@@ -1,0 +1,2976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Interactive 60FPS 3D Engineering Showcase — Explore the AR-15 8 Cycles of Function, Magazine Compatibility & Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Bolt Carrier." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Speed-Tac — Interactive 3D Engineering Showcase" />
+  <meta property="og:description" content="Spin the live 3D cutaway or watch the 60FPS film: 8 Cycles of Function, 4-Magazine Compatibility & 5-Axis CNC Dual-Relief Cell." />
+  <meta property="og:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg" />
+  <meta property="og:url" content="https://fdbjork-dot.github.io/speed-tac-showcase/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg" />
+  <title>Speed-Tac — Precision Engineering &amp; Two-Spine Obsidian Hall (60FPS WebGL2)</title>
+  <link rel="icon" href="data:," />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js"
+    }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #07090e;
+      --obsidian: rgba(11, 14, 20, 0.90);
+      --obsidian-solid: #0c1017;
+      --obsidian-2: rgba(18, 23, 33, 0.94);
+      --border: rgba(255, 255, 255, 0.12);
+      --border-amber: rgba(217, 164, 65, 0.42);
+      --amber: #d9a441;
+      --amber-bright: #f4c45a;
+      --cyan: #38d6f5;
+      --mint: #4ade80;
+      --red: #ef4444;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none; -webkit-user-select: none;
+    }
+    #viewport {
+      position: fixed; inset: 0; width: 100%; height: 100%;
+      cursor: grab; touch-action: none;
+    }
+    #viewport:active { cursor: grabbing; }
+
+    /* Boot Overlay */
+    #boot-overlay {
+      position: fixed; inset: 0; z-index: 90;
+      background: radial-gradient(circle at 50% 38%, #141923 0%, #07090e 76%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 24px; text-align: center; transition: opacity 0.35s ease;
+    }
+    #boot-overlay.fade-out { opacity: 0; pointer-events: none; }
+    .boot-eyebrow {
+      font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.18em;
+      color: var(--amber); text-transform: uppercase; margin-bottom: 10px;
+    }
+    .boot-title { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 8px; }
+    .boot-sub { color: var(--muted); font-size: 13.5px; max-width: 620px; line-height: 1.5; margin-bottom: 20px; }
+    .boot-bar-wrap {
+      width: min(380px, 85vw); height: 7px; border-radius: 999px;
+      background: rgba(255,255,255,0.08); overflow: hidden; border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    #boot-bar { width: 16%; height: 100%; background: linear-gradient(90deg, var(--amber), var(--cyan)); transition: width 0.2s; }
+    #boot-status { font-family: var(--mono); font-size: 11.5px; color: var(--cyan); }
+    .file-protocol-box {
+      margin-top: 18px; padding: 14px 18px; border-radius: 10px;
+      background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.45);
+      max-width: 560px; font-size: 12.5px; line-height: 1.5; color: #fecaca;
+    }
+    .file-protocol-box code {
+      display: block; margin-top: 8px; padding: 8px 10px; border-radius: 6px;
+      background: #07090e; color: var(--amber); font-family: var(--mono); user-select: text;
+    }
+
+    /* Top Precision Telemetry & Controls Bar */
+    #hud-top {
+      position: fixed; top: 10px; left: 12px; right: 12px; z-index: 25;
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .hud-cluster {
+      display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+      pointer-events: auto;
+    }
+    .brand-pill {
+      background: var(--obsidian); backdrop-filter: blur(12px);
+      border: 1px solid var(--border-amber); border-radius: 10px;
+      padding: 7px 12px; display: flex; flex-direction: column; gap: 2px;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+    }
+    .brand-top { display: flex; align-items: center; gap: 8px; }
+    .brand-name { font-weight: 800; font-size: 13px; letter-spacing: 0.08em; color: var(--amber-bright); }
+    .brand-pat { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+    .brand-sub { font-family: var(--mono); font-size: 10px; color: #cbd5e1; opacity: 0.88; }
+
+    .telemetry-pill {
+      background: var(--obsidian); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 12px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.55);
+    }
+    .tel-item { display: flex; flex-direction: column; gap: 1px; }
+    .tel-lbl { font-family: var(--mono); font-size: 9.5px; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; }
+    .tel-val { font-family: var(--mono); font-size: 11.5px; font-weight: 700; color: var(--text); }
+    .tel-val.amber { color: var(--amber-bright); }
+    .tel-val.cyan { color: var(--cyan); }
+    .tel-val.works { color: var(--mint); }
+    .tel-val.fail { color: #f87171; }
+
+    .hud-btn {
+      background: var(--obsidian-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 7px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 6px;
+      transition: border-color 0.14s, background 0.14s, transform 0.12s;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.42);
+    }
+    .hud-btn:hover { border-color: var(--amber); transform: translateY(-1px); }
+    .hud-btn.active {
+      background: rgba(217, 164, 65, 0.20); border-color: var(--amber-bright); color: var(--amber-bright);
+    }
+    .hud-btn.cta-amber {
+      background: linear-gradient(135deg, rgba(217, 164, 65, 0.24), rgba(56, 214, 245, 0.12));
+      border-color: var(--amber); color: var(--amber-bright);
+    }
+    .kbd {
+      font-family: var(--mono); font-size: 9.5px; padding: 1.5px 5px; border-radius: 4px;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: var(--amber-bright);
+    }
+
+    /* Engineering Toast Notification */
+    #lore-toast {
+      position: fixed; right: 14px; top: 112px; z-index: 28;
+      width: min(370px, calc(100vw - 28px));
+      background: rgba(11, 14, 20, 0.95); border: 1px solid var(--border-amber);
+      border-radius: 11px; padding: 11px 14px;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.72);
+    }
+    #lore-toast h4 { font-family: var(--mono); font-size: 11.5px; color: var(--amber-bright); margin-bottom: 4px; letter-spacing: 0.04em; }
+    #lore-toast p { font-size: 12px; line-height: 1.45; color: #cbd5e1; }
+    #lore-toast .close-x {
+      position: absolute; top: 6px; right: 9px; background: none; border: none;
+      color: var(--muted); font-size: 15px; cursor: pointer;
+    }
+
+    /* Bottom Precision Engineering Control Deck */
+    #hud-bottom {
+      position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 25;
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      flex-wrap: nowrap; pointer-events: none;
+    }
+    .dock-bar {
+      pointer-events: auto;
+      background: var(--obsidian); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 9px;
+      padding: 4px 6px; display: flex; align-items: center; gap: 3px;
+      flex-wrap: nowrap; white-space: nowrap; height: 34px;
+      box-shadow: 0 10px 28px rgba(0,0,0,0.58);
+    }
+    .dock-label {
+      font-family: var(--mono); font-size: 9px; color: var(--amber);
+      padding: 0 3px; text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .chip-btn {
+      background: rgba(255,255,255,0.04); color: #cbd5e1;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 6px;
+      padding: 3px 6px; font-size: 10px; font-weight: 600; line-height: 1.2;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 3px;
+      white-space: nowrap; transition: all 0.12s;
+    }
+    .chip-btn:hover { border-color: var(--amber); color: #fff; background: rgba(217, 164, 65, 0.14); }
+    .chip-btn.active { border-color: var(--amber-bright); background: rgba(217, 164, 65, 0.22); color: var(--amber-bright); }
+    .chip-btn.works-badge.active { border-color: var(--mint); background: rgba(74, 222, 128, 0.18); color: var(--mint); }
+    .chip-btn.fail-badge.active { border-color: var(--red); background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+    .cycle-slider {
+      width: 74px; accent-color: var(--amber); cursor: pointer;
+    }
+
+    /* HUD Popovers (Views, Scenarios, Audio Mixer) */
+    .hud-popover {
+      position: fixed; top: 94px; right: 12px; z-index: 35;
+      width: min(370px, calc(100vw - 24px));
+      max-height: calc(100vh - 170px); overflow-y: auto;
+      background: rgba(11, 14, 20, 0.96); backdrop-filter: blur(14px);
+      border: 1px solid var(--border-amber); border-radius: 12px;
+      padding: 12px 14px; box-shadow: 0 18px 46px rgba(0,0,0,0.82);
+      pointer-events: auto;
+    }
+    .pop-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .pop-title {
+      font-family: var(--mono); font-size: 11.5px; font-weight: 800;
+      letter-spacing: 0.06em; color: var(--amber-bright); text-transform: uppercase;
+    }
+    .pop-close {
+      background: none; border: 1px solid var(--border); border-radius: 6px;
+      color: var(--muted); font-size: 13px; padding: 2px 7px; cursor: pointer;
+    }
+    .pop-close:hover { color: var(--text); border-color: var(--amber); }
+    .pop-sec { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    .pop-sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+    .pop-sec-lbl {
+      font-family: var(--mono); font-size: 10px; font-weight: 700;
+      letter-spacing: 0.06em; color: var(--cyan); text-transform: uppercase; margin-bottom: 6px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .pop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+    .pop-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+    .pop-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+    .pop-btn {
+      background: rgba(255,255,255,0.04); color: #e2e8f0;
+      border: 1px solid rgba(255,255,255,0.12); border-radius: 7px;
+      padding: 6px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 5px;
+      text-align: left; transition: border-color 0.12s, background 0.12s;
+    }
+    .pop-btn:hover { border-color: var(--amber); background: rgba(217, 164, 65, 0.14); }
+    .pop-btn.active { border-color: var(--amber-bright); background: rgba(217, 164, 65, 0.24); color: var(--amber-bright); }
+    .pop-btn.center { justify-content: center; text-align: center; }
+    .pop-slider-row {
+      display: flex; align-items: center; gap: 8px; margin-top: 5px;
+      font-family: var(--mono); font-size: 10.5px; color: #cbd5e1;
+    }
+    .pop-slider-row input[type=range] { flex: 1; accent-color: var(--amber); cursor: pointer; }
+    .mixer-row {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 6px 8px; border-radius: 8px; background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08); margin-bottom: 6px;
+    }
+    .mixer-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 700; }
+    .mixer-chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
+    .mixer-chk input { accent-color: var(--amber); cursor: pointer; }
+    .vu-meter {
+      display: flex; align-items: flex-end; gap: 4px; height: 28px;
+      padding: 4px 8px; border-radius: 7px; background: rgba(0,0,0,0.45);
+      border: 1px solid rgba(255,255,255,0.08); margin-bottom: 8px;
+    }
+    .vu-bar {
+      flex: 1; height: 22%; min-height: 3px; border-radius: 2px;
+      background: linear-gradient(180deg, var(--amber-bright), var(--cyan));
+      transition: height 0.08s linear;
+    }
+    .pin-status-grid { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .pin-chip {
+      font-family: var(--mono); font-size: 9.5px; padding: 2px 6px; border-radius: 5px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); color: var(--muted);
+    }
+    .pin-chip.ok { border-color: rgba(74, 222, 128, 0.5); color: var(--mint); background: rgba(74, 222, 128, 0.12); }
+    .stress-table { width: 100%; border-collapse: collapse; margin-top: 7px; font-family: var(--mono); font-size: 10px; }
+    .stress-table th, .stress-table td {
+      padding: 4px 5px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: left;
+    }
+    .stress-table th { color: var(--muted); font-weight: 700; }
+    .stress-pass { color: var(--mint); font-weight: 700; }
+    .stress-fail { color: #f87171; font-weight: 700; }
+    .badge-pill {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800; padding: 2px 6px; border-radius: 999px;
+      background: rgba(56, 214, 245, 0.14); border: 1px solid rgba(56, 214, 245, 0.4); color: var(--cyan);
+    }
+    .badge-pill.ok { background: rgba(74, 222, 128, 0.15); border-color: rgba(74, 222, 128, 0.45); color: var(--mint); }
+    .badge-pill.warn { background: rgba(244, 196, 90, 0.15); border-color: rgba(244, 196, 90, 0.45); color: var(--amber-bright); }
+
+    /* F2 Clickable 3D Part Callout Pin & Engineering Card */
+    #callout-layer { position: fixed; inset: 0; pointer-events: none; z-index: 26; }
+    #callout-pin {
+      position: absolute; top: 0; left: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px;
+      border-radius: 50%; border: 2px solid var(--amber-bright);
+      background: rgba(11, 14, 20, 0.88);
+      box-shadow: 0 0 14px rgba(244, 196, 90, 0.85);
+      pointer-events: none;
+    }
+    #callout-pin::after {
+      content: ''; position: absolute; inset: 4px; border-radius: 50%; background: var(--cyan);
+    }
+    #callout-card {
+      position: fixed; left: 14px; top: 108px;
+      width: min(345px, calc(100vw - 28px)); max-height: calc(100vh - 200px); overflow-y: auto;
+      background: rgba(11, 14, 20, 0.95); backdrop-filter: blur(12px);
+      border: 1px solid var(--border-amber); border-radius: 12px;
+      padding: 12px 14px; box-shadow: 0 16px 42px rgba(0,0,0,0.80);
+      pointer-events: auto;
+    }
+    #callout-role {
+      font-family: var(--mono); font-size: 9.5px; letter-spacing: 0.08em;
+      color: var(--cyan); text-transform: uppercase; margin-bottom: 3px;
+    }
+    #callout-title { font-size: 14.5px; font-weight: 800; color: var(--amber-bright); margin-bottom: 6px; }
+    #callout-spec { font-size: 11.5px; line-height: 1.48; color: #cbd5e1; margin-bottom: 8px; }
+    #callout-legal { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-bottom: 10px; }
+    .callout-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+
+    @media (max-width: 1120px) {
+      #hud-bottom { flex-wrap: wrap; }
+      .dock-bar { height: auto; flex-wrap: wrap; }
+    }
+    @media (max-width: 768px) {
+      #hud-top { top: 6px; left: 6px; right: 6px; gap: 5px; }
+      .brand-pill { padding: 5px 9px; }
+      #telemetry-panel { display: none; }
+      .hud-btn { padding: 5px 8px; font-size: 10.5px; }
+      #hud-bottom { left: 6px; right: 6px; bottom: 6px; gap: 4px; }
+      .chip-btn { padding: 3px 5px; font-size: 9.5px; }
+      #callout-card { left: 10px; right: 10px; width: auto; top: auto; bottom: 118px; max-height: 36vh; overflow-y: auto; }
+    }
+
+    /* Cutaway Lab Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(4, 6, 10, 0.84); backdrop-filter: blur(8px);
+      display: flex; align-items: center; justify-content: center; padding: 18px;
+    }
+    .hidden { display: none !important; }
+    .modal-shell {
+      width: min(1040px, 96vw); max-height: 92vh;
+      background: var(--obsidian-solid); border: 1.5px solid var(--border-amber);
+      border-radius: 16px; display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 28px 80px rgba(0,0,0,0.88);
+    }
+    .modal-hdr {
+      padding: 13px 18px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      background: rgba(255,255,255,0.02);
+    }
+    .modal-hdr h2 { font-size: 16.5px; font-weight: 800; color: var(--amber-bright); letter-spacing: 0.02em; }
+    .modal-hdr .sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .cutaway-body { padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 12px; }
+    #cutaway-canvas {
+      width: 100%; height: 420px; display: block; border-radius: 10px;
+      border: 1px solid var(--border); background: #070b12;
+    }
+    .cutaway-controls {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .slider-wrap {
+      flex: 1; min-width: 240px; display: flex; align-items: center; gap: 10px;
+      font-family: var(--mono); font-size: 12px; color: var(--amber-bright);
+    }
+    .slider-wrap input[type=range] { flex: 1; accent-color: var(--cyan); cursor: pointer; }
+
+    /* Iframe compact-height & mobile rail safeguards */
+    .modal-shell { overflow-y: auto; }
+    @media (max-height: 620px) {
+      #cutaway-canvas { height: 290px; }
+    }
+    @media (max-width: 900px) {
+      #v13-scale-rail {
+        max-width: calc(100vw - 16px);
+        flex-wrap: wrap;
+        justify-content: center;
+        bottom: 92px !important;
+        padding: 6px 10px !important;
+      }
+    }
+    @media (max-width: 768px) {
+      #v13-scale-rail { bottom: 138px !important; }
+      #cutaway-canvas { height: 260px; }
+    }
+
+    /* Public Mobile & Web Polish + Built-In 60FPS Film Modal */
+    @media (max-width: 768px) {
+      .kbd { display: none !important; }
+      #btn-cam-mode, #btn-thermal-mode, #btn-reset-view, #btn-lighting-mode { display: none !important; }
+      #hud-top { top: max(6px, env(safe-area-inset-top)); left: 6px; right: 6px; }
+      #hud-bottom {
+        left: 6px; right: 6px;
+        bottom: max(6px, env(safe-area-inset-bottom));
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        pointer-events: auto;
+      }
+      #hud-bottom::-webkit-scrollbar { display: none; }
+      .dock-bar { height: 36px !important; flex-wrap: nowrap !important; flex-shrink: 0; }
+      .chip-btn { padding: 5px 8px; font-size: 10.5px; }
+      .hud-btn { padding: 6px 9px; font-size: 11px; }
+    }
+    #film-modal {
+      position: fixed; inset: 0; z-index: 95;
+      background: rgba(4, 6, 10, 0.92); backdrop-filter: blur(12px);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 14px;
+    }
+    .film-box {
+      width: min(960px, 96vw); max-height: 90vh;
+      background: #0b0f17; border: 1.5px solid var(--border-amber); border-radius: 14px;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.85);
+    }
+    .film-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .film-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    #film-player {
+      width: 100%; max-height: 72vh; border-radius: 9px; background: #000; outline: none;
+    }
+
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- Boot Overlay -->
+  <div id="boot-overlay">
+    <div class="boot-eyebrow">U.S. Pat. 11,204,208 B1 &bull; Precision Engineering Showcase</div>
+    <div class="boot-title">SPEED-TAC TWO-SPINE OBSIDIAN HALL</div>
+    <div class="boot-sub">
+      Enclosed 44m&times;52m Two-Spine Precision Engineering &amp; Automated Manufacturing Facility.
+      8 Cycles of Function, FCG Pin Assembly, Differential Magazine Compatibility &amp; 5-Axis CNC Dual-Relief Cell.
+    </div>
+    <div class="boot-bar-wrap"><div id="boot-bar"></div></div>
+    <div id="boot-status">Initializing Three.js WebGL2 PBR Engine...</div>
+    <div id="file-protocol-warn" class="file-protocol-box hidden">
+      <strong>HTTPS / HTTP Server Required:</strong> Browsers block ES Modules &amp; <code>.glb</code> loading over <code>file://</code>.
+      <div style="margin-top:8px;color:#e2e8f0;">
+        Upload this <code>speed-tac-3d-lab/</code> folder to your web host over HTTPS, or preview locally via:
+      </div>
+      <code>python3 -m http.server 8080</code>
+    </div>
+  </div>
+
+  <!-- Top Precision Telemetry & Controls Bar -->
+  <div id="hud-top">
+    <div class="hud-cluster">
+      <div class="brand-pill">
+        <div class="brand-top">
+          <span class="brand-name">SPEED-TAC</span>
+          <span class="brand-pat">U.S. Pat. 11,204,208 B1</span>
+        </div>
+        <div class="brand-sub">Fit depends on your magazine.</div>
+      </div>
+
+      <div class="telemetry-pill" id="telemetry-panel">
+        <div class="tel-item">
+          <span class="tel-lbl">BCG Variant</span>
+          <span id="tel-variant" class="tel-val amber">SPEED-TAC +0.100"</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-lbl">Magazine</span>
+          <span id="tel-mag" class="tel-val">30-RD PMAG M3</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-lbl">Closed-Bolt Fit</span>
+          <span id="tel-compat" class="tel-val works">WORKS &bull; 18.6 lbs</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-lbl">Cycle Phase</span>
+          <span id="tel-cycle" class="tel-val cyan">1&middot;FEEDING</span>
+        </div>
+        <div class="tel-item">
+          <span class="tel-lbl">East Spine CMM</span>
+          <span id="tel-cmm" class="tel-val cyan">&plusmn;0.0005" / +0.100"</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-cluster">
+      <button id="btn-views-menu" class="hud-btn" title="Open All 11 Camera Stations &amp; Close-Ups">
+        Views &#9662;
+      </button>
+      <button id="btn-reset-view" class="hud-btn" title="Reset Camera to Hall Overview (R)">
+        <span class="kbd">R</span> Reset
+      </button>
+      <button id="btn-scenarios-menu" class="hud-btn" title="Interactive Engineering Scenarios (CNC Cut, FCG Pins, Speed, 4-Mag Stress)">
+        Scenarios &#9662;
+      </button>
+      <button id="btn-cam-mode" class="hud-btn" title="Toggle Preset Orbit vs. Interior-Clamped Free-Fly (C)">
+        <span class="kbd">C</span> <span id="lbl-cam-mode">Preset Orbit</span>
+      </button>
+      <button id="btn-lighting-mode" class="hud-btn" title="Cycle Studio Lighting Preset (G)">
+        <span class="kbd">G</span> <span id="lbl-lighting-mode">Obsidian Studio</span>
+      </button>
+      <button id="btn-thermal-mode" class="hud-btn" title="Cycle Render Quality: Eco / Balanced / Ultra">
+        <span id="lbl-thermal-mode">60 FPS &bull; Balanced</span>
+      </button>
+      <button id="btn-xray" class="hud-btn" title="Toggle BCG X-Ray Cutaway (X)">
+        <span class="kbd">X</span> X-Ray
+      </button>
+      <button id="btn-open-cutaway" class="hud-btn" title="Open 2D Cutaway Kinematics Force Lab (L)">
+        <span class="kbd">L</span> Cutaway Lab
+      </button>
+            <button id="btn-watch-film" class="hud-btn cta-amber" title="Watch 60FPS Full-Color Film with Sound">
+        &#9654; Watch Film
+      </button>
+      <button id="btn-showcase" class="hud-btn cta-amber" title="Toggle Unified 38.0s 6-Act Showcase Tour (U)">
+        <span class="kbd">U</span> 6-Act Showcase
+      </button>
+      <button id="btn-audio-toggle" class="hud-btn" title="Open WebAudio Mixer &amp; Foley Soundboard (M to Quick-Mute)">
+        <span class="kbd" id="btn-audio-mute-kbd" title="Quick Mute / Unmute (M)">M</span> <span id="lbl-audio">Audio: Ready</span> <span style="opacity:0.75;">&#9662;</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- F1 Views Popover -->
+  <div id="views-popover" class="hud-popover hidden" role="dialog" aria-label="Camera Stations">
+    <div class="pop-hdr">
+      <span class="pop-title">Camera Stations (1&ndash;11)</span>
+      <button class="pop-close" data-close-popover="views-popover" aria-label="Close">&times;</button>
+    </div>
+    <div class="pop-sec">
+      <div class="pop-sec-lbl"><span>Primary Spine Stations</span><span>Keys 1&ndash;6</span></div>
+      <div class="pop-grid">
+        <button class="pop-btn active" data-preset-view="1"><span>1. Hall Overview</span><span class="kbd">1</span></button>
+        <button class="pop-btn" data-preset-view="2"><span>2. Macro Bullet/Bolt</span><span class="kbd">2</span></button>
+        <button class="pop-btn" data-preset-view="3"><span>3. FCG &amp; 8-Cycle</span><span class="kbd">3</span></button>
+        <button class="pop-btn" data-preset-view="4"><span>4. Mag Compatibility</span><span class="kbd">4</span></button>
+        <button class="pop-btn" data-preset-view="5"><span>5. 5-Axis CNC (E1)</span><span class="kbd">5</span></button>
+        <button class="pop-btn" data-preset-view="6"><span>6. Robotics &amp; CMM</span><span class="kbd">6</span></button>
+      </div>
+    </div>
+    <div class="pop-sec">
+      <div class="pop-sec-lbl"><span>Inspection Close-Ups</span><span>Keys 7&ndash;0</span></div>
+      <div class="pop-grid">
+        <button class="pop-btn" data-preset-view="7"><span>7. Cell E2 Robotics/FCG</span><span class="kbd">7</span></button>
+        <button class="pop-btn" data-preset-view="8"><span>8. Cell E3 Staking/Laser</span><span class="kbd">8</span></button>
+        <button class="pop-btn" data-preset-view="9"><span>9. Buffer &amp; 11-Coil</span><span class="kbd">9</span></button>
+        <button class="pop-btn" data-preset-view="10"><span>10. Chamber &amp; M4 Ramps</span><span class="kbd">0</span></button>
+      </div>
+      <div style="margin-top:6px;display:flex;gap:6px;">
+        <button class="pop-btn" style="flex:1;" data-preset-view="11"><span>11. CNC Dual-Relief Cut Close-Up</span><span class="kbd">CNC</span></button>
+        <button class="pop-btn" id="btn-pop-reset-view" style="flex:0 0 auto;"><span>Reset</span><span class="kbd">R</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- F4 Interactive Scenarios Popover -->
+  <div id="scenarios-popover" class="hud-popover hidden" role="dialog" aria-label="Interactive Scenarios">
+    <div class="pop-hdr">
+      <span class="pop-title">Engineering Scenarios</span>
+      <button class="pop-close" data-close-popover="scenarios-popover" aria-label="Close">&times;</button>
+    </div>
+
+    <div class="pop-sec">
+      <div class="pop-sec-lbl">
+        <span>1. 5-Axis CNC Dual-Relief Milling</span>
+        <span id="sc-cnc-badge" class="badge-pill">READY</span>
+      </div>
+      <div class="pop-grid">
+        <button class="pop-btn center" id="btn-sc-cnc-launch">Launch CNC Cut (Stn 11)</button>
+        <button class="pop-btn center" id="btn-sc-cnc-auto">Auto Mill Loop</button>
+      </div>
+      <div class="pop-slider-row">
+        <span>Mill Cut:</span>
+        <input id="sc-cnc-slider" type="range" min="0" max="100" value="0" />
+        <span id="sc-cnc-pct">AUTO</span>
+      </div>
+      <div class="pop-grid" style="margin-top:6px;">
+        <button class="pop-btn center" id="btn-sc-cnc-flat">Pre-Cut (Flat) Test</button>
+        <button class="pop-btn center" id="btn-sc-cnc-speedtac">Post-Cut (Speed-Tac)</button>
+      </div>
+    </div>
+
+    <div class="pop-sec">
+      <div class="pop-sec-lbl">
+        <span>2. FCG &amp; Cotter Pin Workbench</span>
+        <span id="sc-pin-lock-badge" class="badge-pill ok">LOCKED</span>
+      </div>
+      <div class="pop-slider-row">
+        <span>Insert:</span>
+        <input id="sc-pin-slider" type="range" min="0" max="100" value="100" />
+        <span id="sc-pin-pct">100%</span>
+      </div>
+      <div class="pop-grid-3" style="margin-top:6px;">
+        <button class="pop-btn center" id="btn-sc-pin-auto">Auto-Assemble</button>
+        <button class="pop-btn center" id="btn-sc-pin-zero">Disassemble</button>
+        <button class="pop-btn center" id="btn-sc-pin-exit">Seat / Exit</button>
+      </div>
+      <div class="pin-status-grid">
+        <span class="pin-chip ok" id="pin-chip-hammer">Hammer</span>
+        <span class="pin-chip ok" id="pin-chip-trigger">Trigger</span>
+        <span class="pin-chip ok" id="pin-chip-selector">Selector</span>
+        <span class="pin-chip ok" id="pin-chip-antiwalk">Anti-Walk</span>
+        <span class="pin-chip ok" id="pin-chip-cotter">Cotter</span>
+      </div>
+    </div>
+
+    <div class="pop-sec">
+      <div class="pop-sec-lbl">
+        <span>3. Ballistic Cycle Playback Speed</span>
+        <span id="sc-speed-badge" class="badge-pill">1.0x</span>
+      </div>
+      <div class="pop-grid-4">
+        <button class="pop-btn center" data-cycle-speed="0.25">0.25x</button>
+        <button class="pop-btn center active" data-cycle-speed="1">1x</button>
+        <button class="pop-btn center" data-cycle-speed="2">2x</button>
+        <button class="pop-btn center" id="btn-sc-cycle-pause">Pause</button>
+      </div>
+    </div>
+
+    <div class="pop-sec">
+      <div class="pop-sec-lbl">
+        <span>4. Guided 4-Mag Stress Test</span>
+        <span id="sc-stress-badge" class="badge-pill">IDLE</span>
+      </div>
+      <div class="pop-grid">
+        <button class="pop-btn center" id="btn-sc-stress-start">Start 4-Mag Test</button>
+        <button class="pop-btn center" id="btn-sc-stress-stop">Stop Test</button>
+      </div>
+      <div id="sc-stress-status" style="font-family:var(--mono);font-size:10px;color:#cbd5e1;margin-top:6px;">
+        Steps 28/30 USGI, PMAG M3 &amp; Lancer (Flat vs Speed-Tac). Fit depends on your magazine.
+      </div>
+      <table class="stress-table">
+        <thead>
+          <tr><th>Mag</th><th>Flat (0.00)</th><th>Speed-Tac</th></tr>
+        </thead>
+        <tbody id="sc-stress-tbody">
+          <tr data-stress-mag="usgi_28"><td>28 USGI</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="usgi_30"><td>30 USGI</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="pmag_30"><td>PMAG M3</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="lancer_30"><td>Lancer</td><td>&mdash;</td><td>&mdash;</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- F3 Audio Mixer & Foley Soundboard Popover -->
+  <div id="audio-popover" class="hud-popover hidden" role="dialog" aria-label="WebAudio Mixer">
+    <div class="pop-hdr">
+      <span class="pop-title">Spatial Audio Mixer</span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="pop-btn" id="btn-audio-mute-inside" style="padding:3px 8px;font-size:10px;">Mute [M]</button>
+        <button class="pop-close" data-close-popover="audio-popover" aria-label="Close">&times;</button>
+      </div>
+    </div>
+
+    <div class="pop-sec">
+      <div class="pop-sec-lbl">
+        <span>Acoustic Zone &amp; VU</span>
+        <span id="audio-zone-readout" style="color:var(--amber-bright);font-size:9.5px;">OBSIDIAN HALL</span>
+      </div>
+      <div id="audio-vu-meter" class="vu-meter" aria-label="6-band VU Meter">
+        <div class="vu-bar"></div>
+        <div class="vu-bar"></div>
+        <div class="vu-bar"></div>
+        <div class="vu-bar"></div>
+        <div class="vu-bar"></div>
+        <div class="vu-bar"></div>
+      </div>
+
+      <div class="mixer-row">
+        <div class="mixer-top">
+          <span>Master Volume</span>
+          <span id="aud-master-pct" style="font-family:var(--mono);color:var(--amber-bright);">72%</span>
+        </div>
+        <div class="pop-slider-row"><input id="aud-master-slider" type="range" min="0" max="100" value="72" /></div>
+      </div>
+
+      <div class="mixer-row">
+        <div class="mixer-top">
+          <label class="mixer-chk"><input id="aud-amb-chk" type="checkbox" checked /> Ambient Machinery</label>
+          <span id="aud-amb-pct" style="font-family:var(--mono);color:var(--cyan);">100%</span>
+        </div>
+        <div class="pop-slider-row"><input id="aud-amb-slider" type="range" min="0" max="100" value="100" /></div>
+      </div>
+
+      <div class="mixer-row">
+        <div class="mixer-top">
+          <label class="mixer-chk"><input id="aud-foley-chk" type="checkbox" checked /> Mechanical Foley</label>
+          <span id="aud-foley-pct" style="font-family:var(--mono);color:var(--cyan);">100%</span>
+        </div>
+        <div class="pop-slider-row"><input id="aud-foley-slider" type="range" min="0" max="100" value="100" /></div>
+      </div>
+
+      <div class="mixer-row" style="margin-bottom:0;">
+        <div class="mixer-top">
+          <label class="mixer-chk"><input id="aud-rev-chk" type="checkbox" checked /> Hall Reverb IR</label>
+          <span id="aud-rev-pct" style="font-family:var(--mono);color:var(--cyan);">24%</span>
+        </div>
+        <div class="pop-slider-row"><input id="aud-rev-slider" type="range" min="0" max="100" value="24" /></div>
+      </div>
+    </div>
+
+    <div class="pop-sec">
+      <div class="pop-sec-lbl"><span>Foley Soundboard (1-Click Audition)</span><span>HRTF</span></div>
+      <div class="pop-grid">
+        <button class="pop-btn center" data-audition="mag_seat">Mag Seat Click</button>
+        <button class="pop-btn center" data-audition="stack_bind">Stack Bind Impact</button>
+        <button class="pop-btn center" data-audition="bolt_lockup">Bolt Lockup</button>
+        <button class="pop-btn center" data-audition="cnc_cut">5-Axis CNC Cut</button>
+        <button class="pop-btn center" data-audition="hydraulic_stake">Hydraulic Stake</button>
+        <button class="pop-btn center" data-audition="laser_scan">CMM Laser Scan</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- F2 Clickable 3D Part Callout Overlay -->
+  <div id="callout-layer" class="hidden">
+    <div id="callout-pin" class="hidden"></div>
+    <div id="callout-card" class="hidden" role="region" aria-label="Part Specification Callout">
+      <div id="callout-role">COMPONENT</div>
+      <div id="callout-title">Part Name</div>
+      <div id="callout-spec">Specification</div>
+      <div id="callout-legal">U.S. Pat. 11,204,208 B1 &bull; Fit depends on your magazine.</div>
+      <div class="callout-actions">
+        <button class="pop-btn" id="btn-callout-focus">Focus Camera</button>
+        <button class="pop-btn" id="btn-callout-xray">Toggle X-Ray</button>
+        <button class="pop-btn" id="btn-callout-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Engineering Notification Toast -->
+  <div id="lore-toast" class="hidden">
+    <button id="btn-lore-close" class="close-x" aria-label="Close">&times;</button>
+    <h4 id="lore-toast-title">PRECISION TELEMETRY</h4>
+    <p id="lore-toast-body"></p>
+  </div>
+
+  <!-- Bottom Precision Control Deck -->
+  <div id="hud-bottom">
+    <div class="dock-bar" id="preset-dock">
+      <span class="dock-label">Cam</span>
+      <button class="chip-btn active" data-preset="1"><span class="kbd">1</span> Hall</button>
+      <button class="chip-btn" data-preset="2"><span class="kbd">2</span> Macro</button>
+      <button class="chip-btn" data-preset="3"><span class="kbd">3</span> FCG</button>
+      <button class="chip-btn" data-preset="4"><span class="kbd">4</span> Mags</button>
+      <button class="chip-btn" data-preset="5"><span class="kbd">5</span> E1 CNC</button>
+      <button class="chip-btn" data-preset="6"><span class="kbd">6</span> E2-E4</button>
+    </div>
+
+    <div class="dock-bar" id="variant-mag-dock">
+      <span class="dock-label">BCG</span>
+      <button class="chip-btn" id="btn-var-flat" data-variant="flat">Flat</button>
+      <button class="chip-btn active" id="btn-var-speedtac" data-variant="speedtac">Speed-Tac +.100"</button>
+      <span class="dock-label" style="margin-left:2px;">Mag</span>
+      <button class="chip-btn" data-mag="usgi_28">28 USGI</button>
+      <button class="chip-btn" data-mag="usgi_30">30 USGI</button>
+      <button class="chip-btn active" data-mag="pmag_30">PMAG M3</button>
+      <button class="chip-btn" data-mag="lancer_30">Lancer</button>
+      <button class="chip-btn" id="btn-mag-test-mode" title="Toggle 3D Closed-Bolt Magazine Compatibility Rig">3D Test</button>
+    </div>
+
+    <div class="dock-bar" id="cycle-dock">
+      <span class="dock-label">Cycle</span>
+      <button class="chip-btn active" id="btn-cycle-auto">Auto</button>
+      <input id="cycle-scrubber" class="cycle-slider" type="range" min="0" max="7" step="1" value="0" title="Step 8 Cycles of Function (0..7)" />
+      <span id="lbl-cycle-step" style="font-family:var(--mono);font-size:9.5px;color:var(--cyan);min-width:74px;">AUTO LOOP</span>
+    </div>
+  </div>
+
+  <!-- Cutaway Physics Lab Modal (Owned by cutaway_lab.js) -->
+  <div id="cutaway-modal" class="modal-backdrop hidden">
+    <div class="modal-shell">
+      <div class="modal-hdr">
+        <div>
+          <h2>DUAL-RELIEF KINEMATICS CUTAWAY LAB &mdash; U.S. PAT. 11,204,208 B1</h2>
+          <div class="sub">
+            Real-Time 30-Round Closed-Bolt Stack Resistance Comparison &bull; Fit depends on your magazine.
+          </div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button id="btn-cutaway-split" class="hud-btn active">Side-by-Side Split</button>
+          <button id="btn-cutaway-pat" class="hud-btn">Speed-Tac Dual-Relief</button>
+          <button id="btn-cutaway-flat" class="hud-btn">Standard Flat Jam</button>
+          <button id="btn-cutaway-close" class="hud-btn"><span class="kbd">ESC</span> Close</button>
+        </div>
+      </div>
+      <div class="cutaway-body">
+        <canvas id="cutaway-canvas"></canvas>
+        <div class="cutaway-controls">
+          <label class="slider-wrap">
+            <span>UPWARD MAGAZINE SEATING: <strong id="cutaway-pct-val">88%</strong></span>
+            <input id="cutaway-slider" type="range" min="0" max="100" value="88" />
+          </label>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="cutaway-mag-select" class="hud-btn" style="padding:6px 10px;" title="Select Magazine Configuration">
+              <option value="usgi_28">28-Rd USGI (Downloaded)</option>
+              <option value="usgi_30" selected>30-Rd USGI Aluminum</option>
+              <option value="pmag_30">30-Rd PMAG Gen M3</option>
+              <option value="lancer_30">30-Rd Lancer L5 / Comp</option>
+            </select>
+            <button id="btn-cutaway-auto" class="hud-btn active">▶ Auto-Test 1-Finger Click</button>
+            <button id="btn-cutaway-slam" class="hud-btn">Test 74.8-LB Flat-Steel Bind</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- file:// Guard (only runs when opened directly from local disk) -->
+  <script>
+    (function () {
+      if (window.location.protocol === 'file:') {
+        var warn = document.getElementById('file-protocol-warn');
+        var st = document.getElementById('boot-status');
+        if (warn) warn.classList.remove('hidden');
+        if (st) st.textContent = 'Blocked over file:// — serve over HTTPS or python3 -m http.server 8080.';
+      }
+    })();
+  </script>
+
+  <script type="module">
+    import * as THREE from './vendor/three.module.js';
+    import { EffectComposer } from './vendor/EffectComposer.js';
+    import { RenderPass } from './vendor/RenderPass.js';
+    import { UnrealBloomPass } from './vendor/UnrealBloomPass.js';
+    import { OutputPass } from './vendor/OutputPass.js';
+    import { ShaderPass } from './vendor/ShaderPass.js';
+
+    import { SpatialAudioEngine } from './js/spatial_audio.js';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js';
+    import { CutawayPhysicsLab } from './js/cutaway_lab.js';
+    import { PowersOfTenDirector } from './js/powers_of_ten_director.js';
+
+    const PARAMS = new URLSearchParams(window.location.search);
+    const V9_AUDIT_MODE = PARAMS.has('v9audit');
+    const CLEANSHEET_AUDIT_MODE = PARAMS.has('cleansheet_audit');
+    const TOYBOX_PROOF_MODE = PARAMS.has('toyboxproof');
+    const SCALE_CINEMA_MODE = PARAMS.get('scale_cinema') === '1';
+    const SCALE_CAPTURE_MODE = SCALE_CINEMA_MODE && PARAMS.get('capture') === '1';
+    const SCALE_CAP_W = Math.max(320, parseInt(PARAMS.get('w') || '1920', 10));
+    const SCALE_CAP_H = Math.max(320, parseInt(PARAMS.get('h') || '1080', 10));
+    const AUDIT_MODE = PARAMS.has('audit') || V9_AUDIT_MODE || CLEANSHEET_AUDIT_MODE || TOYBOX_PROOF_MODE;
+    const HD_FIXED_MODE = AUDIT_MODE || SCALE_CAPTURE_MODE;
+
+    const runtimeErrors = [];
+    window.__CLEANSHEET_ERRORS__ = runtimeErrors;
+    window.addEventListener('error', (e) => runtimeErrors.push(`error: ${e.message}`));
+    window.addEventListener('unhandledrejection', (e) => runtimeErrors.push(`promise: ${String(e.reason)}`));
+
+    const viewportEl = document.getElementById('viewport');
+    const bootOverlay = document.getElementById('boot-overlay');
+    const bootBar = document.getElementById('boot-bar');
+    const bootStatus = document.getElementById('boot-status');
+
+    // --- 1. WEBGL2 PBR + ACESFILMIC + POST-PROCESSING ---
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: AUDIT_MODE || SCALE_CINEMA_MODE,
+    });
+    if (SCALE_CAPTURE_MODE) {
+      renderer.setPixelRatio(1);
+      renderer.setSize(SCALE_CAP_W, SCALE_CAP_H, false);
+    } else if (HD_FIXED_MODE) {
+      renderer.setPixelRatio(1);
+      renderer.setSize(1280, 720, false);
+    } else {
+      renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio || 1));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    viewportEl.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    const initW = SCALE_CAPTURE_MODE ? SCALE_CAP_W : HD_FIXED_MODE ? 1280 : window.innerWidth;
+    const initH = SCALE_CAPTURE_MODE ? SCALE_CAP_H : HD_FIXED_MODE ? 720 : window.innerHeight;
+    const camera = new THREE.PerspectiveCamera(50, initW / initH, 0.04, 160);
+
+    const composerPR = renderer.getPixelRatio();
+    const rtW = Math.max(1, Math.round(initW * composerPR));
+    const rtH = Math.max(1, Math.round(initH * composerPR));
+    const composerRT = new THREE.WebGLRenderTarget(
+      rtW,
+      rtH,
+      {
+        type: THREE.HalfFloatType,
+        depthTexture: new THREE.DepthTexture(rtW, rtH, THREE.UnsignedIntType),
+      }
+    );
+    composerRT.texture.name = 'EffectComposer.rt1';
+
+    const composer = new EffectComposer(renderer, composerRT);
+    // Give renderTarget2 its own independent DepthTexture (renderTarget.clone() shares DepthTexture.source in Three.js)
+    // so sampling readBuf.depthTexture while writing writeBuf never forms a WebGL framebuffer feedback loop.
+    composer.renderTarget2.depthTexture = new THREE.DepthTexture(rtW, rtH, THREE.UnsignedIntType);
+    composer.setSize(initW, initH);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(320, Math.round(initW * 0.5)), Math.max(180, Math.round(initH * 0.5))),
+      0.14,
+      0.26,
+      0.90
+    );
+    composer.addPass(bloomPass);
+
+    // True Depth-Aware Macro DoF + Optical Vignette Shader (runs BEFORE OutputPass in linear HDR space)
+    const CinemaPhotorealShader = {
+      uniforms: {
+        tDiffuse: { value: null },
+        tDepth: { value: null },
+        uTime: { value: 0.0 },
+        uMacroDof: { value: 0.0 },
+        uFocusDist: { value: 1.05 },
+        uFocalRange: { value: 0.55 },
+        uNearFar: { value: new THREE.Vector2(0.04, 180.0) },
+        uResolution: { value: new THREE.Vector2(rtW, rtH) },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        uniform sampler2D tDiffuse;
+        uniform sampler2D tDepth;
+        uniform float uTime;
+        uniform float uMacroDof;
+        uniform float uFocusDist;
+        uniform float uFocalRange;
+        uniform vec2 uNearFar;
+        uniform vec2 uResolution;
+        varying vec2 vUv;
+
+        float readViewDist(vec2 uv) {
+          float fragZ = texture2D(tDepth, clamp(uv, 0.0, 1.0)).x;
+          float zNdc = fragZ * 2.0 - 1.0;
+          float n = uNearFar.x;
+          float f = uNearFar.y;
+          return (2.0 * n * f) / max(1e-5, f + n - zNdc * (f - n));
+        }
+
+        float computeCoC(float dist) {
+          float deadband = max(0.28, uFocalRange);
+          float delta = max(0.0, abs(dist - uFocusDist) - deadband);
+          float falloff = max(0.60, uFocusDist * 0.90);
+          return clamp(delta / falloff, 0.0, 1.0) * uMacroDof;
+        }
+
+        void main() {
+          vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+          vec2 dir = vUv - 0.5;
+          float r2 = dot(dir, dir);
+          vec2 caOff = dir * r2 * 0.0012;
+          vec4 baseSample = texture2D(tDiffuse, vUv);
+          float cr = texture2D(tDiffuse, clamp(vUv + caOff, 0.0, 1.0)).r;
+          float cb = texture2D(tDiffuse, clamp(vUv - caOff, 0.0, 1.0)).b;
+          vec3 col = vec3(cr, baseSample.g, cb);
+
+          if (uMacroDof > 0.005) {
+            float centerDist = readViewDist(vUv);
+            float coc = computeCoC(centerDist);
+            // Early-exit keeps off-center in-focus macro bullets/carriers 100% razor sharp & >=60FPS
+            if (coc > 0.02) {
+              vec2 bRad = texel * (1.4 + coc * 7.5);
+              vec3 bAcc = col * 1.25;
+              float wAcc = 1.25;
+              for (int k = 0; k < 12; k++) {
+                float ang = float(k) * 0.5235988;
+                float ring = (k < 6) ? 0.55 : 1.0;
+                vec2 sUv = clamp(vUv + vec2(cos(ang), sin(ang)) * bRad * ring, 0.0, 1.0);
+                float sDist = readViewDist(sUv);
+                float sCoc = computeCoC(sDist);
+                // Prevent sharp foreground edges from smearing onto blurred backgrounds
+                float fgGuard = (sDist < centerDist - 0.18 && sCoc < 0.12) ? 0.15 : 1.0;
+                vec3 sCol = texture2D(tDiffuse, sUv).rgb;
+                float sLum = dot(sCol, vec3(0.2126, 0.7152, 0.0722));
+                float bw = fgGuard * (0.4 + 0.6 * smoothstep(0.0, 0.30, sCoc)) * (1.0 + smoothstep(0.70, 1.40, sLum) * 1.1);
+                bAcc += sCol * bw;
+                wAcc += bw;
+              }
+              col = mix(col, bAcc / max(1e-4, wAcc), min(0.85, coc * 0.88));
+            }
+          }
+          col *= 1.0 - smoothstep(0.24, 0.82, r2) * 0.16;
+          gl_FragColor = vec4(max(col, vec3(0.0)), baseSample.a);
+        }
+      `,
+    };
+    const cinemaPass = new ShaderPass(CinemaPhotorealShader);
+    cinemaPass.enabled = SCALE_CINEMA_MODE;
+    const origCinemaRender = cinemaPass.render.bind(cinemaPass);
+    cinemaPass.render = (rend, writeBuf, readBuf, dt, mask) => {
+      cinemaPass.uniforms.tDepth.value = readBuf.depthTexture || null;
+      origCinemaRender(rend, writeBuf, readBuf, dt, mask);
+    };
+    composer.addPass(cinemaPass);
+    composer.addPass(new OutputPass());
+
+    // Thermal / FPS Governor
+    const thermalState = {
+      mode: 'Balanced',
+      modes: ['Eco', 'Balanced', 'Ultra'],
+      idx: 1,
+      idleSec: 0,
+      ecoIdle: false,
+      fps: 60,
+      avgFrameMs: 16.0,
+      _frames: 0,
+      _acc: 0,
+    };
+
+    function applyThermalMode(modeName) {
+      thermalState.mode = modeName;
+      if (AUDIT_MODE || SCALE_CAPTURE_MODE) return;
+      const dpr = window.devicePixelRatio || 1;
+      if (modeName === 'Eco') {
+        renderer.setPixelRatio(1);
+        bloomPass.strength = 0.12;
+      } else if (modeName === 'Balanced') {
+        renderer.setPixelRatio(Math.min(1.6, dpr));
+        bloomPass.strength = 0.18;
+      } else {
+        renderer.setPixelRatio(Math.min(2.0, dpr));
+        bloomPass.strength = 0.22;
+      }
+      const pr = renderer.getPixelRatio();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setPixelRatio(pr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(
+        Math.max(320, Math.round(window.innerWidth * 0.5)),
+        Math.max(180, Math.round(window.innerHeight * 0.5))
+      );
+      cinemaPass.uniforms.uResolution.value.set(
+        Math.max(1, Math.round(window.innerWidth * pr)),
+        Math.max(1, Math.round(window.innerHeight * pr))
+      );
+    }
+
+    // --- 2. CAMERA PRESETS & INTERIOR-CLAMPED CONTROLLER ---
+    const CAMERA_PRESETS = [
+      { id: 1, key: '1', name: 'Hall Overview',           pos: [3.8, 4.6, 15.5],    look: [3.5, 1.8, 0.0],    fov: 50 },
+      { id: 2, key: '2', name: 'Macro Bullet/Bolt',       pos: [-1.28, 2.48, 7.15], look: [0.0, 2.36, 6.72],  fov: 38 },
+      { id: 3, key: '3', name: 'FCG & 8-Cycle',           pos: [-1.85, 2.15, 6.2],  look: [0.0, 2.05, 6.2],   fov: 44 },
+      { id: 4, key: '4', name: 'Mag Compatibility',       pos: [-2.35, 2.08, 7.15], look: [0.0, 2.02, 6.58],  fov: 46 },
+      { id: 5, key: '5', name: '5-Axis CNC (E1)',         pos: [5.35, 1.72, 8.55],  look: [7.78, 1.34, 7.80],  fov: 44 },
+      { id: 6, key: '6', name: 'Robotics & CMM (E2-E4)',  pos: [4.55, 1.92, -9.55], look: [7.58, 1.14, -7.48], fov: 48 },
+      { id: 7, key: '7', name: 'Cell E2 Robotics & Pins', pos: [5.55, 1.64, 3.38],  look: [7.46, 1.22, 2.66],  fov: 38 },
+      { id: 8, key: '8', name: 'Cell E3 Staking & Laser', pos: [5.68, 1.62, -2.50], look: [7.46, 1.15, -2.58], fov: 38 },
+      { id: 9, key: '9', name: 'Buffer & 11-Coil Spring', pos: [-2.35, 2.65, 3.15], look: [0.00, 2.40, 2.85],  fov: 44 },
+      { id: 10, key: '0', name: 'Chamber & M4 Ramps',     pos: [-1.55, 2.52, 7.62], look: [0.00, 2.34, 7.88],  fov: 38 },
+      { id: 11, key: null, name: 'CNC Dual-Relief Cut',   pos: [-2.22, 2.62, 7.25], look: [-0.58, 2.34, 6.52], fov: 42, arMode: 'cnc_cut' },
+    ];
+
+    const CYCLE_NAMES = [
+      '1·Feeding', '2·Chambering', '3·Locking 22.5°', '4·Firing',
+      '5·Unlocking', '6·Extracting', '7·Ejecting', '8·Cocking',
+    ];
+    const MAG_LABELS = {
+      usgi_28: '28-RD USGI',
+      usgi_30: '30-RD USGI',
+      pmag_30: '30-RD PMAG M3',
+      lancer_30: '30-RD LANCER/COMP',
+    };
+
+    const camState = {
+      freeFly: false,
+      activePreset: 1,
+      orbitTarget: new THREE.Vector3(...CAMERA_PRESETS[0].look),
+      orbitYaw: 0,
+      orbitPitch: 0.25,
+      orbitDist: 15.8,
+      orbitFov: 50,
+      glide: null,
+      flyPos: new THREE.Vector3(...CAMERA_PRESETS[0].pos),
+      flyYaw: 0,
+      flyPitch: -0.18,
+    };
+
+    function clampCamVec(v) {
+      v.x = THREE.MathUtils.clamp(v.x, HALL_BOUNDS.camMinX, HALL_BOUNDS.camMaxX);
+      v.y = THREE.MathUtils.clamp(v.y, HALL_BOUNDS.camMinY, HALL_BOUNDS.camMaxY);
+      v.z = THREE.MathUtils.clamp(v.z, HALL_BOUNDS.camMinZ, HALL_BOUNDS.camMaxZ);
+      return v;
+    }
+
+    function syncOrbitSphericalFromPos(posVec, lookVec) {
+      const dx = posVec.x - lookVec.x;
+      const dy = posVec.y - lookVec.y;
+      const dz = posVec.z - lookVec.z;
+      const dist = Math.max(0.45, Math.hypot(dx, dy, dz));
+      camState.orbitTarget.copy(lookVec);
+      camState.orbitDist = dist;
+      camState.orbitYaw = Math.atan2(dx, dz);
+      camState.orbitPitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dy / dist, -0.95, 0.95)), -0.65, 1.25);
+    }
+
+    function applyOrbitCameraNow() {
+      const cp = Math.cos(camState.orbitPitch);
+      const px = camState.orbitTarget.x + Math.sin(camState.orbitYaw) * cp * camState.orbitDist;
+      const py = camState.orbitTarget.y + Math.sin(camState.orbitPitch) * camState.orbitDist;
+      const pz = camState.orbitTarget.z + Math.cos(camState.orbitYaw) * cp * camState.orbitDist;
+      camera.position.set(px, py, pz);
+      clampCamVec(camera.position);
+      camera.lookAt(camState.orbitTarget);
+      if (Math.abs(camera.fov - camState.orbitFov) > 0.05) {
+        camera.fov = camState.orbitFov;
+        camera.updateProjectionMatrix();
+      }
+    }
+
+    function glideCameraTo(posArr, lookArr, fov = 42, dur = 0.60) {
+      camState.freeFly = false;
+      document.getElementById('lbl-cam-mode').textContent = 'Preset Orbit';
+      document.getElementById('btn-cam-mode').classList.remove('active');
+      const tgtPos = clampCamVec(new THREE.Vector3(...posArr));
+      const tgtLook = new THREE.Vector3(...lookArr);
+      camState.glide = {
+        startPos: camera.position.clone(),
+        startLook: camState.orbitTarget.clone(),
+        startFov: camera.fov,
+        endPos: tgtPos,
+        endLook: tgtLook,
+        endFov: fov,
+        t: 0,
+        dur,
+      };
+    }
+
+    function selectPreset(presetIdx, instant = false, opts = {}) {
+      const idx = Math.max(1, Math.min(CAMERA_PRESETS.length, Number(presetIdx) || 1));
+      const p = CAMERA_PRESETS[idx - 1];
+      camState.activePreset = idx;
+      camState.freeFly = false;
+      document.getElementById('lbl-cam-mode').textContent = 'Preset Orbit';
+      document.getElementById('btn-cam-mode').classList.remove('active');
+
+      for (const b of document.querySelectorAll('#preset-dock [data-preset]')) {
+        b.classList.toggle('active', Number(b.dataset.preset) === idx);
+      }
+      for (const b of document.querySelectorAll('#views-popover [data-preset-view]')) {
+        b.classList.toggle('active', Number(b.dataset.presetView) === idx);
+      }
+
+      if (!opts.keepStress && typeof cancelGuidedMagTest === 'function') {
+        cancelGuidedMagTest(false);
+      }
+      exitShowcaseIfActive();
+      const targetArMode = p.arMode || (idx === 4 ? 'mag_test' : 'cycle');
+      if (targetArMode === 'cnc_cut') {
+        setBcgVariant('speedtac', false);
+      }
+      setArMode(targetArMode, { keepStress: Boolean(opts.keepStress) });
+
+      const tgtPos = clampCamVec(new THREE.Vector3(...p.pos));
+      const tgtLook = new THREE.Vector3(...p.look);
+      if (instant) {
+        camState.glide = null;
+        camState.orbitFov = p.fov;
+        syncOrbitSphericalFromPos(tgtPos, tgtLook);
+        applyOrbitCameraNow();
+      } else {
+        camState.glide = {
+          startPos: camera.position.clone(),
+          startLook: camState.orbitTarget.clone(),
+          startFov: camera.fov,
+          endPos: tgtPos,
+          endLook: tgtLook,
+          endFov: p.fov,
+          t: 0,
+          dur: 0.65,
+        };
+      }
+    }
+
+    function resetView(instant = false) {
+      selectPreset(1, instant);
+    }
+
+    function toggleFreeFly(forceState = null) {
+      const next = forceState !== null ? Boolean(forceState) : !camState.freeFly;
+      camState.freeFly = next;
+      camState.glide = null;
+      if (next) {
+        camState.flyPos.copy(camera.position);
+        clampCamVec(camState.flyPos);
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        camState.flyYaw = Math.atan2(-dir.x, -dir.z);
+        camState.flyPitch = Math.asin(THREE.MathUtils.clamp(-dir.y, -0.95, 0.95));
+      } else {
+        syncOrbitSphericalFromPos(camera.position, camState.orbitTarget);
+      }
+      document.getElementById('lbl-cam-mode').textContent = next ? 'Free-Fly [C]' : 'Preset Orbit';
+      document.getElementById('btn-cam-mode').classList.toggle('active', next);
+    }
+
+    // Initialize camera at Preset 1 immediately
+    syncOrbitSphericalFromPos(new THREE.Vector3(...CAMERA_PRESETS[0].pos), new THREE.Vector3(...CAMERA_PRESETS[0].look));
+    applyOrbitCameraNow();
+
+    // --- 3. SUBSYSTEMS & INTERACTIVE STATE ---
+    const audio = new SpatialAudioEngine();
+    let audioMuted = false;
+    let audioInited = false;
+
+    const uiState = {
+      variant: 'speedtac',
+      magId: 'pmag_30',
+      arMode: 'cycle', // 'cycle' | 'mag_test'
+      cycleManual: null, // null = auto, 0..7 = stepped
+      xray: false,
+    };
+
+    const world = new Bay02World(scene, renderer, audio, {
+      onMagStateChange: () => syncTelemetryHud(),
+    });
+    let cutawayLab = null;
+    let scaleDirector = null;
+
+    function showToast(title, body, durMs = 4200) {
+      const box = document.getElementById('lore-toast');
+      document.getElementById('lore-toast-title').textContent = title;
+      document.getElementById('lore-toast-body').textContent = body;
+      const hudBottomY = document.getElementById('hud-top')?.getBoundingClientRect().bottom || 98;
+      box.style.top = `${Math.round(hudBottomY + 10)}px`;
+      box.classList.remove('hidden');
+      window.clearTimeout(showToast._tid);
+      showToast._tid = window.setTimeout(() => box.classList.add('hidden'), durMs);
+    }
+    document.getElementById('btn-lore-close').addEventListener('click', () => {
+      document.getElementById('lore-toast').classList.add('hidden');
+    });
+
+    function ensureAudioInit() {
+      if (!audioInited) {
+        audioInited = true;
+        if (typeof audio.init === 'function') audio.init();
+        else if (typeof audio.unlock === 'function') audio.unlock();
+        document.getElementById('lbl-audio').textContent = audioMuted ? 'Audio: Muted' : 'Audio: ON';
+      }
+    }
+
+    function exitShowcaseIfActive() {
+      if (scaleDirector && scaleDirector.active) {
+        scaleDirector.toggleRail(false);
+        document.getElementById('btn-showcase').classList.remove('active');
+      } else if (world.arCycle3D && typeof world.arCycle3D.setShowcaseTime === 'function') {
+        world.arCycle3D.setShowcaseTime(null);
+      }
+      syncTelemetryHud();
+    }
+
+    function setArMode(modeName, opts = {}) {
+      const next = (modeName === 'mag_test' || modeName === 'cnc_cut') ? modeName : 'cycle';
+      uiState.arMode = next;
+      if (next === 'mag_test' || next === 'cnc_cut') {
+        uiState.cycleManual = null;
+      }
+      if (next !== 'cnc_cut') {
+        world.arCycle3D?.setCncCutProgress?.(null);
+      }
+      if (!opts.keepStress && next !== 'mag_test' && typeof guidedStressState !== 'undefined' && guidedStressState.active) {
+        cancelGuidedMagTest(false);
+      }
+      if (world.arCycle3D && typeof world.arCycle3D.setMode === 'function') {
+        world.arCycle3D.setMode(next);
+      }
+      const magBtn = document.getElementById('btn-mag-test-mode');
+      if (magBtn) magBtn.classList.toggle('active', next === 'mag_test');
+      const autoBtn = document.getElementById('btn-cycle-auto');
+      if (autoBtn) autoBtn.classList.toggle('active', next === 'cycle' && uiState.cycleManual === null);
+      const stepLbl = document.getElementById('lbl-cycle-step');
+      if (stepLbl) {
+        if (next === 'mag_test') {
+          stepLbl.textContent = 'MAG TEST';
+        } else if (next === 'cnc_cut') {
+          stepLbl.textContent = 'CNC CUT';
+        } else {
+          stepLbl.textContent = uiState.cycleManual === null
+            ? 'AUTO LOOP'
+            : (CYCLE_NAMES[Math.max(0, Math.min(7, Number(uiState.cycleManual)))] || 'STEP');
+        }
+      }
+      syncTelemetryHud();
+    }
+
+    function setBcgVariant(variant, activateMagTest = false) {
+      if (activateMagTest) exitShowcaseIfActive();
+      const v = variant === 'flat' || variant === 'slap_flat' ? 'flat' : 'speedtac';
+      uiState.variant = v;
+      if (world.arCycle3D) {
+        if (typeof world.arCycle3D.setVariant === 'function') world.arCycle3D.setVariant(v);
+        else if (typeof world.arCycle3D.setMode === 'function') world.arCycle3D.setMode(v === 'flat' ? 'slap_flat' : 'slap_speedtac');
+      }
+      document.getElementById('btn-var-flat').classList.toggle('active', v === 'flat');
+      document.getElementById('btn-var-speedtac').classList.toggle('active', v === 'speedtac');
+      if (activateMagTest) setArMode('mag_test');
+      else syncTelemetryHud();
+    }
+
+    function setMagazine(magId, activateMagTest = false) {
+      if (activateMagTest) exitShowcaseIfActive();
+      uiState.magId = magId;
+      if (world.arCycle3D && typeof world.arCycle3D.setMagazine === 'function') {
+        world.arCycle3D.setMagazine(magId);
+      }
+      if (cutawayLab && typeof cutawayLab.setMagazine === 'function') {
+        cutawayLab.setMagazine(magId);
+      }
+      const cutSel = document.getElementById('cutaway-mag-select');
+      if (cutSel && cutSel.value !== magId) {
+        cutSel.value = magId;
+      }
+      for (const b of document.querySelectorAll('#variant-mag-dock [data-mag]')) {
+        b.classList.toggle('active', b.dataset.mag === magId);
+      }
+      if (activateMagTest) setArMode('mag_test');
+      else syncTelemetryHud();
+    }
+
+    function setCyclePhase(phaseOrNull) {
+      exitShowcaseIfActive();
+      uiState.cycleManual = phaseOrNull;
+      const isAuto = phaseOrNull === null;
+      if (!isAuto) {
+        document.getElementById('cycle-scrubber').value = String(phaseOrNull);
+      }
+      if (world.arCycle3D && typeof world.arCycle3D.setCyclePhase === 'function') {
+        world.arCycle3D.setCyclePhase(phaseOrNull, 0.5);
+      }
+      setArMode('cycle');
+    }
+
+    function setXRay(enabled) {
+      uiState.xray = Boolean(enabled);
+      document.getElementById('btn-xray').classList.toggle('active', uiState.xray);
+      clearAllPartHighlights();
+      if (world.arCycle3D && typeof world.arCycle3D.setXRay === 'function') {
+        world.arCycle3D.setXRay(uiState.xray);
+      }
+      if (activeCallout) {
+        applyPartHighlight(activeCallout.part, 'select');
+      }
+    }
+
+    let _lastHudSyncKey = '';
+    function syncTelemetryHud() {
+      const arTel = world.arCycle3D?.getTelemetry?.() || null;
+      const eastTel = world.eastSpine?.getTelemetry?.() || null;
+
+      const variant = arTel?.variant || uiState.variant;
+      const magId = arTel?.magId || uiState.magId;
+      const isFlat = variant === 'flat' || variant === 'slap_flat';
+      const works = arTel?.magCompatStatus
+        ? /PASS|WORKS/i.test(arTel.magCompatStatus)
+        : (!isFlat || magId === 'usgi_28');
+      const force = arTel?.seatingForceLbs ?? (works ? 18.6 : 74.8);
+      const effMode = arTel?.effectiveMode || arTel?.mode || uiState.arMode;
+      const manualIdx = (arTel && 'manualCycleIdx' in arTel) ? arTel.manualCycleIdx : uiState.cycleManual;
+      const isXray = Boolean(arTel && 'xray' in arTel ? arTel.xray : uiState.xray);
+      const isShowcase = Boolean(scaleDirector?.active || arTel?.showcaseActive);
+      const cName = arTel?.cycleName || (manualIdx !== null ? CYCLE_NAMES[manualIdx] : 'AUTO CYCLE');
+      const cmmText = eastTel?.toleranceReadout || '±0.0005" / +0.100"';
+      const scrubVal = String(manualIdx !== null ? manualIdx : (arTel?.cycleIdx ?? 0));
+      const cncMan = arTel?.manualCncProgress !== null && arTel?.manualCncProgress !== undefined ? 1 : 0;
+
+      uiState.variant = isFlat ? 'flat' : 'speedtac';
+      uiState.magId = magId;
+      uiState.arMode = arTel?.mode || effMode;
+      uiState.cycleManual = manualIdx;
+      uiState.xray = isXray;
+
+      const syncKey = `${isFlat}|${magId}|${works}|${Number(force).toFixed(1)}|${effMode}|${manualIdx}|${isXray}|${isShowcase}|${cName}|${cmmText}|${scrubVal}|${cncMan}`;
+      if (syncKey === _lastHudSyncKey) return;
+      _lastHudSyncKey = syncKey;
+
+      const vEl = document.getElementById('tel-variant');
+      vEl.textContent = isFlat ? 'FLAT 0.00mm' : 'SPEED-TAC +0.100"';
+      vEl.className = `tel-val ${isFlat ? 'fail' : 'amber'}`;
+
+      document.getElementById('tel-mag').textContent = MAG_LABELS[magId] || String(magId).toUpperCase();
+
+      const cEl = document.getElementById('tel-compat');
+      cEl.textContent = `${works ? 'WORKS' : 'MALFUNCTION'} · ${Number(force).toFixed(1)} lbs`;
+      cEl.className = `tel-val ${works ? 'works' : 'fail'}`;
+
+      document.getElementById('tel-cycle').textContent = String(cName).toUpperCase();
+      document.getElementById('tel-cmm').textContent = eastTel?.toleranceReadout || '±0.0005" / +0.100"';
+
+      document.getElementById('btn-var-flat')?.classList.toggle('active', isFlat);
+      document.getElementById('btn-var-speedtac')?.classList.toggle('active', !isFlat);
+      for (const b of document.querySelectorAll('#variant-mag-dock [data-mag]')) {
+        b.classList.toggle('active', b.dataset.mag === magId);
+      }
+      document.getElementById('btn-mag-test-mode')?.classList.toggle('active', effMode === 'mag_test');
+      document.getElementById('btn-xray')?.classList.toggle('active', isXray);
+      document.getElementById('btn-showcase')?.classList.toggle('active', isShowcase);
+
+      const isAutoCycle = effMode === 'cycle' && manualIdx === null;
+      document.getElementById('btn-cycle-auto')?.classList.toggle('active', isAutoCycle);
+
+      const scrubber = document.getElementById('cycle-scrubber');
+      if (scrubber && document.activeElement !== scrubber) {
+        const scrubTarget = String(manualIdx !== null ? manualIdx : (arTel?.cycleIdx ?? 0));
+        if (scrubber.value !== scrubTarget) scrubber.value = scrubTarget;
+      }
+
+      const stepLbl = document.getElementById('lbl-cycle-step');
+      if (stepLbl) {
+        if (effMode === 'mag_test') stepLbl.textContent = 'MAG TEST';
+        else if (effMode === 'cnc_cut') stepLbl.textContent = 'CNC CUT';
+        else if (manualIdx === null) stepLbl.textContent = 'AUTO LOOP';
+        else stepLbl.textContent = CYCLE_NAMES[Math.max(0, Math.min(7, Number(manualIdx)))] || 'STEP';
+      }
+
+      // Sync Scenario badges if open
+      const cncBadge = document.getElementById('sc-cnc-badge');
+      if (cncBadge) {
+        const isCnc = effMode === 'cnc_cut';
+        cncBadge.textContent = isCnc ? (arTel?.manualCncProgress !== null ? 'MANUAL SCRUB' : 'MILLING') : 'READY';
+        cncBadge.className = `badge-pill ${isCnc ? 'warn' : ''}`;
+      }
+    }
+
+    // --- 3B. POPOVER MANAGEMENT (VIEWS, SCENARIOS, AUDIO MIXER) ---
+    const POPOVER_BTNS = {
+      'views-popover': 'btn-views-menu',
+      'scenarios-popover': 'btn-scenarios-menu',
+      'audio-popover': 'btn-audio-toggle',
+    };
+
+    function closeAllPopovers() {
+      for (const [popId, btnId] of Object.entries(POPOVER_BTNS)) {
+        document.getElementById(popId)?.classList.add('hidden');
+        document.getElementById(btnId)?.classList.remove('active');
+      }
+    }
+
+    function positionPopover(popId) {
+      const pop = document.getElementById(popId);
+      if (!pop || pop.classList.contains('hidden')) return;
+      const btnId = POPOVER_BTNS[popId];
+      const btn = btnId ? document.getElementById(btnId) : null;
+      const hbRect = document.getElementById('hud-bottom')?.getBoundingClientRect();
+      const hbTop = (hbRect && Number.isFinite(hbRect.top) && hbRect.top > 0)
+        ? Math.min(hbRect.top, window.innerHeight)
+        : window.innerHeight;
+      const rect = btn ? btn.getBoundingClientRect() : null;
+      const btnBottom = (rect && rect.height > 0) ? rect.bottom : 86;
+      const hudTopRect = document.getElementById('hud-top')?.getBoundingClientRect();
+      const hudTopBottom = (hudTopRect && hudTopRect.height > 0) ? hudTopRect.bottom : btnBottom;
+      const topPx = Math.max(52, Math.min(Math.round(hbTop - 132), Math.round(Math.max(btnBottom, hudTopBottom) + 8)));
+      pop.style.top = `${topPx}px`;
+      pop.style.maxHeight = `${Math.max(120, Math.round(hbTop - topPx - 12))}px`;
+    }
+
+    function positionOpenPopovers() {
+      for (const popId of Object.keys(POPOVER_BTNS)) {
+        positionPopover(popId);
+      }
+    }
+
+    function togglePopover(popId) {
+      if (isUiSuppressed(Boolean(scaleDirector?.active))) {
+        closeAllPopovers();
+        return;
+      }
+      const pop = document.getElementById(popId);
+      if (!pop) return;
+      const willOpen = pop.classList.contains('hidden');
+      closeAllPopovers();
+      if (!willOpen) return;
+      document.getElementById('lore-toast')?.classList.add('hidden');
+      const btnId = POPOVER_BTNS[popId];
+      const btn = btnId ? document.getElementById(btnId) : null;
+      if (btn) btn.classList.add('active');
+      pop.classList.remove('hidden');
+      if (popId === 'audio-popover') syncAudioMixerUi();
+      if (popId === 'scenarios-popover') syncScenarioUi();
+      positionPopover(popId);
+    }
+
+    function isUiSuppressed(showcaseActive = false) {
+      return Boolean(SCALE_CINEMA_MODE || AUDIT_MODE || showcaseActive || scaleDirector?.active || cutawayLab?.isOpen);
+    }
+
+    // --- 3C. F2 CLICKABLE 3D PART CALLOUTS (RAYCASTER + NON-DESTRUCTIVE HIGHLIGHT) ---
+    const PART_CATALOG = {
+      bolt_carrier: {
+        id: 'bolt_carrier',
+        title: 'M4 Bolt Carrier (8620 Steel)',
+        role: 'WEST SPINE • PRIMARY BCG BODY',
+        spec: 'Case-hardened 8620 steel carrier modeled at 18x showcase scale with gas key, cam slot, and reciprocating mass behind the barrel extension.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Simulated 3D kinematic assembly.',
+        focus: { pos: [-2.10, 2.55, 6.20], look: [0.00, 2.40, 5.95], fov: 40 },
+        matchNames: ['SM_M4_Bolt_Carrier', 'SM_M4_Bolt_Carrier_Key', 'SM_M4_BoltCarrier_Bolt_001', 'SM_M4_BoltCarrier_Bolt_002'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Bolt_Carrier') || null,
+      },
+      twin_relief_pockets: {
+        id: 'twin_relief_pockets',
+        title: 'Speed-Tac Twin Dual-Relief Pockets (-0.100")',
+        role: 'WEST SPINE • PATENTED UNDERSIDE RELIEF',
+        spec: 'Simulated -0.100" dual underside CNC pockets clear the top 30-round feed-stack column on a closed bolt, reducing 3D model seating force to ~14.8–18.8 lbs.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
+        focus: { pos: [-1.25, 2.02, 7.15], look: [0.00, 2.18, 6.58], fov: 34 },
+        matchNames: ['BCG_SpeedTacTwinReliefPockets'],
+        resolveObj: () => world.arCycle3D?.twinPocketGroup || null,
+      },
+      flat_underside: {
+        id: 'flat_underside',
+        title: 'Standard Flat BCG Underside (0.00mm)',
+        role: 'WEST SPINE • BASELINE COMPARISON',
+        spec: 'Unrelieved flat underside profile used as the 3D kinematic baseline. On full 30-round closed-bolt seating in the model, stack compression spikes to ~71–76 lbs and blocks latch engagement.',
+        legal: 'Baseline comparison model • Fit depends on your magazine.',
+        focus: { pos: [-1.25, 2.02, 7.15], look: [0.00, 2.18, 6.58], fov: 34 },
+        matchNames: ['BCG_StandardFlatUnderside'],
+        resolveObj: () => world.arCycle3D?.flatBlockPlate || null,
+      },
+      bolt: {
+        id: 'bolt',
+        title: 'Rotating 7-Lug Bolt (C158)',
+        role: 'WEST SPINE • LOCKING BREECH',
+        spec: 'Seven-lug rotating bolt modeled with 22.5-degree lock/unlock cam rotation into the barrel extension during the 8 cycles of function.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Simulated 3D kinematic model.',
+        focus: { pos: [-1.05, 2.52, 7.55], look: [0.00, 2.40, 7.20], fov: 32 },
+        matchNames: ['SM_M4_Bolt'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Bolt') || null,
+      },
+      cam_pin: {
+        id: 'cam_pin',
+        title: 'Cam Pin (4140 Tool Steel)',
+        role: 'WEST SPINE • HELICAL TIMING PIN',
+        spec: 'Translates along the carrier cam slot to drive the 22.5-degree bolt lockup and unlocking rotation sequence.',
+        legal: 'Simulated 3D kinematic model • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [-0.95, 2.68, 7.25], look: [0.03, 2.49, 7.00], fov: 30 },
+        matchNames: ['SM_M4_Bolt_Cam_Pin'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Bolt_Cam_Pin') || null,
+      },
+      firing_pin: {
+        id: 'firing_pin',
+        title: 'Firing Pin (8640 Chrome-Plated)',
+        role: 'WEST SPINE • AXIAL STRIKER',
+        spec: 'Reciprocates axially inside the carrier bore when struck by the hammer during Cycle 4 (Firing) and resets during Cycle 5.',
+        legal: 'Simulated 3D kinematic model • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [-1.45, 2.48, 6.55], look: [0.00, 2.40, 6.55], fov: 36 },
+        matchNames: ['SM_M4_Firing_Pin'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Firing_Pin') || null,
+      },
+      retaining_pin: {
+        id: 'retaining_pin',
+        title: 'Firing Pin Retaining Cotter Pin (TiN)',
+        role: 'WEST SPINE • CARRIER RETENTION',
+        spec: 'Split retaining pin captured inside the carrier bore; interactively animated in the FCG & Cotter Pin Workbench (72–100% insertion stage).',
+        legal: 'Simulated 3D kinematic model • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [-0.95, 2.54, 6.38], look: [0.00, 2.47, 6.26], fov: 30 },
+        matchNames: ['SM_M4_Bolt_Carrier_Retaining_Pin'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Bolt_Carrier_Retaining_Pin') || null,
+      },
+      extractor: {
+        id: 'extractor',
+        title: 'Spring-Loaded Extractor',
+        role: 'WEST SPINE • CASE EXTRACTION',
+        spec: 'Pivoting claw with spring/buffer assembly that grips the cartridge rim during Cycle 6 (Extracting) from the chamber.',
+        legal: 'Simulated 3D kinematic model • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [-0.92, 2.52, 7.58], look: [-0.04, 2.44, 7.36], fov: 28 },
+        matchNames: ['SM_M4_Bolt_Extractor', 'SM_M4_Extractor_Pin', 'SM_Extractor_Buffer', 'SM_ExtractorSpring'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Bolt_Extractor') || null,
+      },
+      ejector: {
+        id: 'ejector',
+        title: 'Plunger Ejector & Spring',
+        role: 'WEST SPINE • BRASS EJECTION',
+        spec: 'Spring-loaded plunger recessed in the bolt face that launches the spent casing during Cycle 7 (Ejecting).',
+        legal: 'Simulated 3D kinematic model • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [-0.88, 2.46, 7.95], look: [0.04, 2.35, 7.54], fov: 28 },
+        matchNames: ['SM_M4_Bolt_Ejector', 'SM_M4_Bolt_Ejector_Spring', 'SM_M4_Ejector_Spring_Pin'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('SM_M4_Bolt_Ejector') || null,
+      },
+      gas_rings: {
+        id: 'gas_rings',
+        title: '3-Piece McFarland Gas Rings',
+        role: 'WEST SPINE • PISTON GAS SEAL',
+        spec: 'Three staggered stainless compression rings sealing the bolt tail inside the carrier gas bore.',
+        legal: 'Simulated 3D kinematic model • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [-0.88, 2.48, 6.85], look: [0.00, 2.40, 6.71], fov: 28 },
+        matchNames: ['SM_BoltRing_001', 'SM_BoltRing_002', 'SM_BoltRing_003'],
+        resolveObj: () => world.arCycle3D?.boltRingMeshes?.[0] || null,
+      },
+      barrel_extension: {
+        id: 'barrel_extension',
+        title: 'Barrel Extension, M4 Feed Ramps & Chamber',
+        role: 'WEST SPINE • 7-LUG BREECH & RAMPS',
+        spec: 'Cutaway 7-lug locking mortises paired with twin polished concave M4 feed ramps guiding cartridges into the 5.56mm chamber.',
+        legal: 'Simulated 3D kinematic model • Station [0] inspects ramps & lugs.',
+        focus: { pos: [-1.55, 2.52, 7.62], look: [0.00, 2.34, 7.88], fov: 38 },
+        matchNames: ['AR15_BarrelExtension', 'UpperReceiver_M4FeedRamp_L', 'UpperReceiver_M4FeedRamp_R', 'AR15_CutawayChamber'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('AR15_BarrelExtension') || null,
+      },
+      fcg_assembly: {
+        id: 'fcg_assembly',
+        title: 'Fire Control Group & Anti-Walk Pins',
+        role: 'WEST SPINE • HAMMER / TRIGGER / DISCONNECTOR',
+        spec: 'Semi-auto hammer, trigger bow, disconnector, safety selector, and anti-walk pins synchronized with carrier cocking and firing phases.',
+        legal: 'Simulated 3D kinematic model • Scrub pins in Scenarios ▾.',
+        focus: { pos: [-1.62, 1.92, 5.55], look: [0.00, 1.74, 5.42], fov: 38 },
+        matchNames: ['AR15_FCGAssembly'],
+        resolveObj: () => world.arCycle3D?.fcgGroup || null,
+      },
+      buffer_assembly: {
+        id: 'buffer_assembly',
+        title: 'Cutaway Buffer Tube, H2 Weight & 11-Coil Spring',
+        role: 'WEST SPINE • RECOIL ENERGY RETURN',
+        spec: 'Receiver extension cutaway exposing the H2 reciprocating buffer weight and 11-coil helical spring compressing behind the carrier tail.',
+        legal: 'Simulated 3D kinematic model • Station [9] frames cutaway.',
+        focus: { pos: [-2.35, 2.65, 3.15], look: [0.00, 2.40, 2.85], fov: 44 },
+        matchNames: ['AR15_BufferTubeAssembly', 'AR15_BufferWeight', 'AR15_BufferSpring_11Coil'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('AR15_BufferTubeAssembly') || null,
+      },
+      upper_receiver: {
+        id: 'upper_receiver',
+        title: 'Cutaway Forged Upper Receiver & Cam Track',
+        role: 'WEST SPINE • 7075-T6 CUTAWAY CHASSIS',
+        spec: '7075-T6 forged upper receiver cutaway exposing the 12-slot MIL-STD-1913 Picatinny rail, cam-pin relief track, swept brass deflector, and charging handle latch.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Simulated 3D kinematic assembly.',
+        focus: { pos: [-2.15, 2.65, 6.20], look: [0.00, 2.46, 6.10], fov: 44 },
+        matchNames: ['AR15_CutawayUpperReceiver'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('AR15_CutawayUpperReceiver') || null,
+      },
+      lower_receiver: {
+        id: 'lower_receiver',
+        title: 'Cutaway Forged Lower Receiver & Magwell',
+        role: 'WEST SPINE • MAGWELL & FCG POCKET',
+        spec: 'Beveled forged lower receiver cutaway framing the FCG pocket, integral trigger guard, and flared magazine well with catch geometry.',
+        legal: 'Simulated 3D kinematic model • Fit depends on your magazine.',
+        focus: { pos: [-2.05, 1.98, 6.15], look: [0.00, 1.85, 6.05], fov: 44 },
+        matchNames: ['AR15_CutawayLowerReceiver'],
+        resolveObj: () => world.arCycle3D?.cadParts?.get('AR15_CutawayLowerReceiver') || null,
+      },
+      mag_usgi_28: {
+        id: 'mag_usgi_28',
+        title: '28-Round USGI Aluminum Magazine (Downloaded)',
+        role: 'WEST SPINE • 4-MAG INDEXING RIG',
+        spec: 'Downloaded 28-round baseline leaves top-round stack travel headroom, passing closed-bolt seating in both Flat (~16.4 lbs model) and Speed-Tac (~14.8 lbs model).',
+        legal: 'Fit depends on your magazine. • Simulated 3D force model.',
+        focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
+        matchNames: ['Magazine_usgi_28'],
+        resolveObj: () => world.arCycle3D?.magUnits?.get('usgi_28')?.group || null,
+      },
+      mag_usgi_30: {
+        id: 'mag_usgi_30',
+        title: '30-Round USGI Aluminum Magazine',
+        role: 'WEST SPINE • 4-MAG INDEXING RIG',
+        spec: 'Full 30-round stack creates a simulated 2.60mm shortfall against Flat underside (~74.8 lbs bind), while Dual-Relief clears for ~18.6 lbs click-lock in the 3D model.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
+        focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
+        matchNames: ['Magazine_usgi_30'],
+        resolveObj: () => world.arCycle3D?.magUnits?.get('usgi_30')?.group || null,
+      },
+      mag_pmag_30: {
+        id: 'mag_pmag_30',
+        title: '30-Round PMAG Gen M3 Magazine',
+        role: 'WEST SPINE • 4-MAG INDEXING RIG',
+        spec: 'Full 30-round polymer stack in 3D model: Flat BCG encounters ~71.2 lbs stack bind vs ~18.2 lbs simulated click-lock with Speed-Tac Twin Relief.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
+        focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
+        matchNames: ['Magazine_pmag_30'],
+        resolveObj: () => world.arCycle3D?.magUnits?.get('pmag_30')?.group || null,
+      },
+      mag_lancer_30: {
+        id: 'mag_lancer_30',
+        title: '30-Round Lancer L5 / Comp Magazine',
+        role: 'WEST SPINE • 4-MAG INDEXING RIG',
+        spec: 'Translucent steel-feed-lip 30-round magazine in 3D model: Flat BCG registers ~76.4 lbs bind vs ~18.8 lbs simulated click-lock with Speed-Tac Twin Relief.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
+        focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
+        matchNames: ['Magazine_lancer_30'],
+        resolveObj: () => world.arCycle3D?.magUnits?.get('lancer_30')?.group || null,
+      },
+      east_e1: {
+        id: 'east_e1',
+        title: 'Cell E1: 5-Axis CNC Trunnion Milling',
+        role: 'EAST MANUFACTURING SPINE • Z = +7.8m',
+        spec: 'Automated 5-axis A/B tilting trunnion fixture machining the twin -0.100" dual-relief pockets under flood-cooled high-speed carbide tooling.',
+        legal: 'U.S. Pat. 11,204,208 B1 • East Manufacturing Spine.',
+        focus: { pos: [5.45, 1.66, 8.45], look: [7.78, 1.34, 7.80], fov: 38 },
+        matchNames: ['EastCell_E1_5AxisCNC'],
+        resolveObj: () => world.eastSpine?.cells?.e1 || null,
+      },
+      east_e2: {
+        id: 'east_e2',
+        title: 'Cell E2: 6-Axis Robotics & FCG Fixture',
+        role: 'EAST MANUFACTURING SPINE • Z = +2.6m',
+        spec: 'Articulated 6-axis robotic handling cell transferring finished carriers and synchronizing FCG pin assembly inspection fixtures.',
+        legal: 'Station [7] frames Cell E2 • Simulated facility cell.',
+        focus: { pos: [5.55, 1.64, 3.38], look: [7.46, 1.22, 2.66], fov: 38 },
+        matchNames: ['EastCell_E2_RoboticsBCG_FCG'],
+        resolveObj: () => world.eastSpine?.cells?.e2 || null,
+      },
+      east_e3: {
+        id: 'east_e3',
+        title: 'Cell E3: Hydraulic Gas-Key Staking & Galvo Laser',
+        role: 'EAST MANUFACTURING SPINE • Z = -2.6m',
+        spec: 'Dual-ram hydraulic staking station paired with a precision galvo fiber laser marking serials and patent markings.',
+        legal: 'Station [8] frames Cell E3 • U.S. Pat. 11,204,208 B1.',
+        focus: { pos: [5.68, 1.62, -2.50], look: [7.46, 1.15, -2.58], fov: 38 },
+        matchNames: ['EastCell_E3_StakingLaser'],
+        resolveObj: () => world.eastSpine?.cells?.e3 || null,
+      },
+      east_e4: {
+        id: 'east_e4',
+        title: 'Cell E4: Granite Laser CMM & 4-Lane Proof Bank',
+        role: 'EAST MANUFACTURING SPINE • Z = -7.8m',
+        spec: 'Optical laser coordinate measuring station verifying ±0.0005" pocket tolerances alongside a 4-lane magazine proof bank.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
+        focus: { pos: [5.50, 1.66, -7.15], look: [7.58, 1.18, -7.72], fov: 40 },
+        matchNames: ['EastCell_E4_LaserCMM_ProofBank'],
+        resolveObj: () => world.eastSpine?.cells?.e4 || null,
+      },
+    };
+
+    const NAME_TO_PART = new Map();
+    for (const part of Object.values(PART_CATALOG)) {
+      for (const nm of part.matchNames) NAME_TO_PART.set(nm, part);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const ptrNdc = new THREE.Vector2();
+    const _calloutBox = new THREE.Box3();
+    const _calloutVec = new THREE.Vector3();
+    const highlightOrigMats = new WeakMap();
+    const hoverHighlightedMeshes = new Set();
+    const selectHighlightedMeshes = new Set();
+    let hoveredPartId = null;
+    let activeCallout = null; // { part, anchorObj }
+    let lastHoverRaycastMs = 0;
+
+    function isVisibleInTree(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.visible === false) return false;
+        cur = cur.parent;
+      }
+      return true;
+    }
+
+    function isIgnoredRaycastObject(obj) {
+      if (!obj || !obj.isMesh) return true;
+      if (!isVisibleInTree(obj)) return true;
+      const esm = world.eastSpine?.m;
+      if (esm && (obj.material === esm.smokedGlass || obj.material === esm.laserFan || obj.material === esm.galvoBeam)) {
+        return true;
+      }
+      const ar = world.arCycle3D;
+      if (ar && (
+        obj === ar.reliefLaserLine ||
+        obj === ar.bindRing ||
+        obj === ar.latchHalo ||
+        obj === ar.magCatchShortfallIndicator ||
+        obj === ar.gasJetRing ||
+        obj === ar.cutSparkPoints ||
+        (ar.xrayShellMat && obj.material === ar.xrayShellMat)
+      )) {
+        return true;
+      }
+      let hasMagazineAncestor = false;
+      let cur = obj;
+      while (cur) {
+        if (ar && Array.isArray(ar.swarfChips) && ar.swarfChips.includes(cur)) return true;
+        if (ar && cur === ar.cutSparkPoints) return true;
+        if (cur.name && /^ObsidianHall_|^WestProvingPedestal/.test(cur.name)) return true;
+        if (cur.name && /^Magazine_/.test(cur.name)) hasMagazineAncestor = true;
+        cur = cur.parent;
+      }
+      if (!hasMagazineAncestor && obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        if (mats.every((m) => m && m.transparent && m.opacity <= 0.35)) return true;
+      }
+      return false;
+    }
+
+    function resolvePartFromObject(obj) {
+      let cur = obj;
+      while (cur) {
+        if (cur.name && /^EastCell_E[1-4]/.test(cur.name)) {
+          return NAME_TO_PART.get(cur.name) || null;
+        }
+        cur = cur.parent;
+      }
+      cur = obj;
+      while (cur) {
+        if (cur.name && NAME_TO_PART.has(cur.name)) {
+          return NAME_TO_PART.get(cur.name);
+        }
+        cur = cur.parent;
+      }
+      return null;
+    }
+
+    function collectTargetMeshes(rootObj) {
+      const meshes = [];
+      if (!rootObj) return meshes;
+      rootObj.traverse((node) => {
+        if (!node.isMesh || !isVisibleInTree(node)) return;
+        const esm = world.eastSpine?.m;
+        if (esm && (node.material === esm.smokedGlass || node.material === esm.laserFan || node.material === esm.galvoBeam)) return;
+        meshes.push(node);
+      });
+      return meshes;
+    }
+
+    function restoreMeshHighlight(mesh, bucketSet) {
+      bucketSet.delete(mesh);
+      if (hoverHighlightedMeshes.has(mesh) || selectHighlightedMeshes.has(mesh)) return;
+      const orig = highlightOrigMats.get(mesh);
+      if (orig) {
+        const curMat = mesh.material;
+        mesh.material = orig;
+        highlightOrigMats.delete(mesh);
+        if (curMat && curMat !== orig && typeof curMat.dispose === 'function') {
+          curMat.dispose();
+        }
+      }
+    }
+
+    function clearHighlightBucket(bucketSet) {
+      for (const m of Array.from(bucketSet)) {
+        restoreMeshHighlight(m, bucketSet);
+      }
+    }
+
+    function clearAllPartHighlights() {
+      clearHighlightBucket(hoverHighlightedMeshes);
+      clearHighlightBucket(selectHighlightedMeshes);
+    }
+
+    function applyPartHighlight(part, mode = 'hover') {
+      const targetRoot = part?.resolveObj?.();
+      if (!targetRoot) return;
+      const bucket = mode === 'select' ? selectHighlightedMeshes : hoverHighlightedMeshes;
+      clearHighlightBucket(bucket);
+      const meshes = collectTargetMeshes(targetRoot);
+      const tintHex = mode === 'select' ? 0xd9a441 : 0x38d6f5;
+      const tintInt = mode === 'select' ? 0.52 : 0.36;
+      for (const m of meshes) {
+        if (mode === 'hover' && selectHighlightedMeshes.has(m)) continue;
+        if (mode === 'select' && hoverHighlightedMeshes.has(m)) {
+          hoverHighlightedMeshes.delete(m);
+        }
+        const orig = highlightOrigMats.get(m) || m.material;
+        if (!orig || Array.isArray(orig) || typeof orig.clone !== 'function') continue;
+        if (!highlightOrigMats.has(m)) highlightOrigMats.set(m, orig);
+        const cloned = orig.clone();
+        if (cloned.emissive && typeof cloned.emissive.setHex === 'function') {
+          cloned.emissive.setHex(tintHex);
+          cloned.emissiveIntensity = tintInt;
+        }
+        const prevMat = m.material;
+        m.material = cloned;
+        if (prevMat && prevMat !== orig && typeof prevMat.dispose === 'function') {
+          prevMat.dispose();
+        }
+        bucket.add(m);
+      }
+    }
+
+    function pickPartAtClientPoint(clientX, clientY) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      ptrNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ptrNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ptrNdc, camera);
+      const hits = raycaster.intersectObjects(scene.children, true);
+      for (const h of hits) {
+        if (isIgnoredRaycastObject(h.object)) continue;
+        const part = resolvePartFromObject(h.object);
+        return part ? { part, hitObject: h.object, point: h.point.clone() } : null;
+      }
+      return null;
+    }
+
+    function openPartCallout(partOrId) {
+      const part = typeof partOrId === 'string' ? PART_CATALOG[partOrId] : partOrId;
+      if (!part) return false;
+      const anchorObj = part.resolveObj?.();
+      if (!anchorObj) return false;
+      activeCallout = { part, anchorObj };
+      applyPartHighlight(part, 'select');
+      const roleEl = document.getElementById('callout-role');
+      if (roleEl) roleEl.textContent = part.role;
+      const titleEl = document.getElementById('callout-title');
+      if (titleEl) titleEl.textContent = part.title;
+      const specEl = document.getElementById('callout-spec');
+      if (specEl) specEl.textContent = part.spec;
+      const legalEl = document.getElementById('callout-legal');
+      if (legalEl) legalEl.textContent = part.legal;
+      const suppressed = isUiSuppressed(Boolean(scaleDirector?.active));
+      if (!suppressed) {
+        document.getElementById('callout-layer')?.classList.remove('hidden');
+        document.getElementById('callout-card')?.classList.remove('hidden');
+        document.getElementById('callout-pin')?.classList.remove('hidden');
+      }
+      updateCalloutOverlay(suppressed);
+      return true;
+    }
+
+    function closePartCallout() {
+      activeCallout = null;
+      clearHighlightBucket(selectHighlightedMeshes);
+      document.getElementById('callout-layer')?.classList.add('hidden');
+      document.getElementById('callout-card')?.classList.add('hidden');
+      document.getElementById('callout-pin')?.classList.add('hidden');
+    }
+
+    let _uiWasSuppressed = false;
+    function updateCalloutOverlay(suppress) {
+      const layer = document.getElementById('callout-layer');
+      const card = document.getElementById('callout-card');
+      const pin = document.getElementById('callout-pin');
+      if (suppress) {
+        if (layer && !layer.classList.contains('hidden')) layer.classList.add('hidden');
+        if (card && !card.classList.contains('hidden')) card.classList.add('hidden');
+        if (pin && !pin.classList.contains('hidden')) pin.classList.add('hidden');
+        if (!_uiWasSuppressed || document.querySelector('.hud-popover:not(.hidden)')) {
+          closeAllPopovers();
+        }
+        if (!_uiWasSuppressed) {
+          _uiWasSuppressed = true;
+          if (hoveredPartId !== null) {
+            hoveredPartId = null;
+            clearHighlightBucket(hoverHighlightedMeshes);
+            viewportEl.style.cursor = 'grab';
+          }
+        }
+        return;
+      }
+      _uiWasSuppressed = false;
+      if (!activeCallout) return;
+      layer?.classList.remove('hidden');
+      card?.classList.remove('hidden');
+      if (card) {
+        if (window.innerWidth <= 768) {
+          card.style.top = '';
+          card.style.maxHeight = '';
+          const hbTop = document.getElementById('hud-bottom')?.getBoundingClientRect().top;
+          const safeBottom = (Number.isFinite(hbTop) && hbTop > 0)
+            ? Math.max(118, Math.round(window.innerHeight - hbTop + 8))
+            : 118;
+          card.style.bottom = `${safeBottom}px`;
+        } else {
+          card.style.bottom = '';
+          const hudTopBottom = document.getElementById('hud-top')?.getBoundingClientRect().bottom || 98;
+          const hbTop = document.getElementById('hud-bottom')?.getBoundingClientRect().top || window.innerHeight;
+          const topPx = Math.max(108, Math.round(hudTopBottom + 8));
+          card.style.top = `${topPx}px`;
+          card.style.maxHeight = `${Math.max(120, Math.round(hbTop - topPx - 12))}px`;
+        }
+      }
+      const { anchorObj } = activeCallout;
+      if (!isVisibleInTree(anchorObj)) {
+        pin?.classList.add('hidden');
+        return;
+      }
+      _calloutBox.setFromObject(anchorObj);
+      if (!_calloutBox.isEmpty()) {
+        _calloutBox.getCenter(_calloutVec);
+      } else {
+        anchorObj.getWorldPosition(_calloutVec);
+      }
+      _calloutVec.project(camera);
+      if (_calloutVec.z < -1 || _calloutVec.z > 1) {
+        pin?.classList.add('hidden');
+        return;
+      }
+      const w = renderer.domElement.clientWidth || window.innerWidth;
+      const h = renderer.domElement.clientHeight || window.innerHeight;
+      const sx = (_calloutVec.x * 0.5 + 0.5) * w;
+      const sy = (-_calloutVec.y * 0.5 + 0.5) * h;
+      if (pin) {
+        pin.classList.remove('hidden');
+        pin.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+      }
+    }
+
+    // --- 3D. F3 AUDIO MIXER UI SYNC ---
+    function syncAudioMixerUi() {
+      const st = audio.getMixerState ? audio.getMixerState() : null;
+      if (!st) return;
+      audioMuted = Boolean(st.muted);
+      const lblAudio = document.getElementById('lbl-audio');
+      if (lblAudio) lblAudio.textContent = audioMuted ? 'Audio: Muted' : (audioInited ? 'Audio: ON' : 'Audio: Ready');
+      const muteBtn = document.getElementById('btn-audio-mute-inside');
+      if (muteBtn) {
+        muteBtn.textContent = audioMuted ? 'Unmute [M]' : 'Mute [M]';
+        muteBtn.classList.toggle('active', audioMuted);
+      }
+      const mPct = Math.round((st.masterVolume ?? 0.72) * 100);
+      const aPct = Math.round((st.ambientVolume ?? 1.0) * 100);
+      const fPct = Math.round((st.foleyVolume ?? 1.0) * 100);
+      const rPct = Math.round((st.reverbWet ?? 0.24) * 100);
+      const mSl = document.getElementById('aud-master-slider');
+      if (mSl && document.activeElement !== mSl) mSl.value = String(mPct);
+      const aSl = document.getElementById('aud-amb-slider');
+      if (aSl && document.activeElement !== aSl) aSl.value = String(aPct);
+      const fSl = document.getElementById('aud-foley-slider');
+      if (fSl && document.activeElement !== fSl) fSl.value = String(fPct);
+      const rSl = document.getElementById('aud-rev-slider');
+      if (rSl && document.activeElement !== rSl) rSl.value = String(rPct);
+      document.getElementById('aud-master-pct').textContent = `${mPct}%`;
+      document.getElementById('aud-amb-pct').textContent = `${aPct}%`;
+      document.getElementById('aud-foley-pct').textContent = `${fPct}%`;
+      document.getElementById('aud-rev-pct').textContent = `${rPct}%`;
+      document.getElementById('aud-amb-chk').checked = Boolean(st.ambientEnabled);
+      document.getElementById('aud-foley-chk').checked = Boolean(st.foleyEnabled);
+      document.getElementById('aud-rev-chk').checked = Boolean(st.reverbEnabled);
+      const zr = document.getElementById('audio-zone-readout');
+      if (zr && st.acousticState?.zoneLabel) zr.textContent = st.acousticState.zoneLabel;
+    }
+
+    audio._onMixerChange = () => syncAudioMixerUi();
+
+    function updateAudioVuUi() {
+      const pop = document.getElementById('audio-popover');
+      if (!pop || pop.classList.contains('hidden')) return;
+      const bars = document.querySelectorAll('#audio-vu-meter .vu-bar');
+      const lvls = audio.vuLevels || [0.2, 0.2, 0.2, 0.2, 0.2, 0.2];
+      bars.forEach((b, i) => {
+        const v = Math.max(0.06, Math.min(1.0, Number(lvls[i] ?? 0.15)));
+        b.style.height = `${Math.round(v * 100)}%`;
+      });
+      const zr = document.getElementById('audio-zone-readout');
+      if (zr && audio.acousticState?.zoneLabel) {
+        zr.textContent = audio.acousticState.zoneLabel;
+      }
+    }
+
+    // --- 3E. F4 INTERACTIVE SCENARIOS (CNC CUT, FCG PINS, SPEED, GUIDED 4-MAG) ---
+    let pinAutoAnimRaf = null;
+    const guidedStressState = {
+      active: false,
+      timerId: null,
+      stepIdx: 0,
+      results: {},
+    };
+
+    function stopPinAutoAnim() {
+      if (pinAutoAnimRaf !== null) {
+        window.cancelAnimationFrame(pinAutoAnimRaf);
+        pinAutoAnimRaf = null;
+      }
+    }
+
+    function cancelGuidedMagTest(restoreCycle = false) {
+      if (guidedStressState.timerId !== null) {
+        window.clearTimeout(guidedStressState.timerId);
+        guidedStressState.timerId = null;
+      }
+      const wasActive = guidedStressState.active;
+      guidedStressState.active = false;
+      const badge = document.getElementById('sc-stress-badge');
+      if (badge) {
+        badge.textContent = wasActive ? 'STOPPED' : 'IDLE';
+        badge.className = 'badge-pill';
+      }
+      if (restoreCycle && wasActive) {
+        setBcgVariant('speedtac', false);
+        setArMode('cycle');
+        document.getElementById('sc-stress-status').textContent = 'Stress test stopped. Returned to live 8-cycle function.';
+      }
+    }
+
+    function updateStressTableCell(magId, variant, works, forceLbs) {
+      const row = document.querySelector(`#sc-stress-tbody tr[data-stress-mag="${magId}"]`);
+      if (!row) return;
+      const colIdx = variant === 'flat' ? 1 : 2;
+      const td = row.children[colIdx];
+      if (!td) return;
+      td.className = works ? 'stress-pass' : 'stress-fail';
+      td.textContent = `${works ? 'PASS' : 'BIND'} ${Number(forceLbs).toFixed(1)}lb`;
+    }
+
+    function startGuidedMagTest() {
+      cancelGuidedMagTest(false);
+      exitShowcaseIfActive();
+      guidedStressState.active = true;
+      guidedStressState.stepIdx = 0;
+      const steps = [
+        { variant: 'flat', mag: 'usgi_28' },
+        { variant: 'flat', mag: 'usgi_30' },
+        { variant: 'flat', mag: 'pmag_30' },
+        { variant: 'flat', mag: 'lancer_30' },
+        { variant: 'speedtac', mag: 'usgi_28' },
+        { variant: 'speedtac', mag: 'usgi_30' },
+        { variant: 'speedtac', mag: 'pmag_30' },
+        { variant: 'speedtac', mag: 'lancer_30' },
+      ];
+      for (const row of document.querySelectorAll('#sc-stress-tbody tr')) {
+        row.children[1].textContent = '…';
+        row.children[1].className = '';
+        row.children[2].textContent = '…';
+        row.children[2].className = '';
+      }
+      selectPreset(4, false, { keepStress: true });
+      const runStep = () => {
+        if (!guidedStressState.active) return;
+        if (guidedStressState.stepIdx >= steps.length) {
+          guidedStressState.active = false;
+          const badge = document.getElementById('sc-stress-badge');
+          if (badge) { badge.textContent = 'COMPLETE'; badge.className = 'badge-pill ok'; }
+          document.getElementById('sc-stress-status').textContent = '4-Mag Comparison Complete. Fit depends on your magazine.';
+          return;
+        }
+        const st = steps[guidedStressState.stepIdx];
+        const badge = document.getElementById('sc-stress-badge');
+        if (badge) { badge.textContent = `STEP ${guidedStressState.stepIdx + 1}/8`; badge.className = 'badge-pill warn'; }
+        setBcgVariant(st.variant, false);
+        setMagazine(st.mag, false);
+        setArMode('mag_test', { keepStress: true });
+        world.arCycle3D?.restartMagTestCycle?.();
+        const tel = world.arCycle3D?.getTelemetry?.();
+        const works = tel?.magCompatStatus ? /PASS|WORKS/i.test(tel.magCompatStatus) : (st.variant === 'speedtac' || st.mag === 'usgi_28');
+        const force = tel?.seatingForceLbs ?? (works ? 18.6 : 74.8);
+        updateStressTableCell(st.mag, st.variant, works, force);
+        document.getElementById('sc-stress-status').textContent =
+          `Testing ${st.variant === 'flat' ? 'Flat 0.00mm' : 'Speed-Tac +0.100"'} on ${MAG_LABELS[st.mag]} (${works ? 'PASS' : 'STACK BIND'})`;
+        guidedStressState.stepIdx += 1;
+        guidedStressState.timerId = window.setTimeout(runStep, 1450);
+      };
+      runStep();
+    }
+
+    function syncScenarioUi() {
+      const ar = world.arCycle3D;
+      const tel = ar?.getTelemetry?.() || {};
+      const pinT = ar && ar._manualPinProgress !== null && ar._manualPinProgress !== undefined ? ar._manualPinProgress : 1.0;
+      const pinPct = Math.round(pinT * 100);
+      const pSlider = document.getElementById('sc-pin-slider');
+      if (pSlider && document.activeElement !== pSlider) pSlider.value = String(pinPct);
+      const pLbl = document.getElementById('sc-pin-pct');
+      if (pLbl) pLbl.textContent = `${pinPct}%`;
+      const lockBadge = document.getElementById('sc-pin-lock-badge');
+      if (lockBadge) {
+        const seated = Boolean(tel.fcgPinsSeated ?? (pinT >= 0.96));
+        lockBadge.textContent = seated ? 'LOCKED' : 'INSERTING';
+        lockBadge.className = `badge-pill ${seated ? 'ok' : 'warn'}`;
+      }
+      document.getElementById('pin-chip-hammer')?.classList.toggle('ok', pinT >= 0.32);
+      document.getElementById('pin-chip-trigger')?.classList.toggle('ok', pinT >= 0.58);
+      document.getElementById('pin-chip-selector')?.classList.toggle('ok', pinT >= 0.78);
+      document.getElementById('pin-chip-antiwalk')?.classList.toggle('ok', pinT >= 0.92);
+      document.getElementById('pin-chip-cotter')?.classList.toggle('ok', pinT >= 0.99);
+
+      const spd = tel.cycleSpeed ?? 1.0;
+      const paused = Boolean(tel.cyclePaused);
+      for (const b of document.querySelectorAll('#scenarios-popover [data-cycle-speed]')) {
+        b.classList.toggle('active', !paused && Math.abs(Number(b.dataset.cycleSpeed) - spd) < 0.05);
+      }
+      const pauseBtn = document.getElementById('btn-sc-cycle-pause');
+      if (pauseBtn) {
+        pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+        pauseBtn.classList.toggle('active', paused);
+      }
+      const spBadge = document.getElementById('sc-speed-badge');
+      if (spBadge) {
+        spBadge.textContent = paused ? 'PAUSED' : `${spd}x`;
+        spBadge.className = `badge-pill ${paused ? 'warn' : ''}`;
+      }
+      const cncPctEl = document.getElementById('sc-cnc-pct');
+      const cncSl = document.getElementById('sc-cnc-slider');
+      if (tel.manualCncProgress !== null && tel.manualCncProgress !== undefined) {
+        const cp = Math.round(tel.manualCncProgress * 100);
+        if (cncSl && document.activeElement !== cncSl) cncSl.value = String(cp);
+        if (cncPctEl) cncPctEl.textContent = `${cp}%`;
+      } else if (cncPctEl) {
+        cncPctEl.textContent = 'AUTO';
+      }
+    }
+
+    // --- 4. INPUT & HUD WIRING ---
+    const keys = new Set();
+    let isDragging = false;
+    let pointerDownOnCanvas = false;
+    let pointerDownBtn = -1;
+    let downPtrX = 0;
+    let downPtrY = 0;
+    let lastPtrX = 0;
+    let lastPtrY = 0;
+    let dragExceededThreshold = false;
+
+    viewportEl.addEventListener('pointerdown', (e) => {
+      ensureAudioInit();
+      thermalState.idleSec = 0;
+      pointerDownOnCanvas = (e.target === renderer.domElement);
+      pointerDownBtn = e.button;
+      downPtrX = e.clientX;
+      downPtrY = e.clientY;
+      lastPtrX = e.clientX;
+      lastPtrY = e.clientY;
+      dragExceededThreshold = false;
+      isDragging = pointerDownOnCanvas;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      thermalState.idleSec = 0;
+      if (isDragging) {
+        if (!dragExceededThreshold && Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) >= 4) {
+          dragExceededThreshold = true;
+        }
+        const dx = e.clientX - lastPtrX;
+        const dy = e.clientY - lastPtrY;
+        lastPtrX = e.clientX;
+        lastPtrY = e.clientY;
+        if (dragExceededThreshold) {
+          camState.glide = null;
+          if (camState.freeFly) {
+            camState.flyYaw -= dx * 0.0045;
+            camState.flyPitch = THREE.MathUtils.clamp(camState.flyPitch + dy * 0.0038, -1.15, 1.15);
+          } else {
+            camState.orbitYaw -= dx * 0.0052;
+            camState.orbitPitch = THREE.MathUtils.clamp(camState.orbitPitch + dy * 0.0042, -0.55, 1.15);
+          }
+        }
+        return;
+      }
+
+      if (isUiSuppressed() || e.target !== renderer.domElement) {
+        if (hoveredPartId !== null) {
+          hoveredPartId = null;
+          clearHighlightBucket(hoverHighlightedMeshes);
+          viewportEl.style.cursor = 'grab';
+        }
+        return;
+      }
+      const nowMs = performance.now();
+      if (nowMs - lastHoverRaycastMs < 50) return;
+      lastHoverRaycastMs = nowMs;
+      const picked = pickPartAtClientPoint(e.clientX, e.clientY);
+      const nextId = picked ? picked.part.id : null;
+      if (nextId !== hoveredPartId) {
+        hoveredPartId = nextId;
+        clearHighlightBucket(hoverHighlightedMeshes);
+        if (picked) {
+          applyPartHighlight(picked.part, 'hover');
+          viewportEl.style.cursor = 'pointer';
+        } else {
+          viewportEl.style.cursor = 'grab';
+        }
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      const wasCanvasClick = pointerDownOnCanvas && pointerDownBtn === 0 && !isUiSuppressed()
+        && Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) < 5;
+      isDragging = false;
+      pointerDownOnCanvas = false;
+      pointerDownBtn = -1;
+      dragExceededThreshold = false;
+      if (wasCanvasClick) {
+        const picked = pickPartAtClientPoint(e.clientX, e.clientY);
+        if (picked) {
+          openPartCallout(picked.part);
+        } else {
+          closePartCallout();
+        }
+      }
+    });
+
+    viewportEl.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      thermalState.idleSec = 0;
+      camState.glide = null;
+      if (camState.freeFly) {
+        const fwd = new THREE.Vector3();
+        camera.getWorldDirection(fwd);
+        camState.flyPos.addScaledVector(fwd, -e.deltaY * 0.006);
+        clampCamVec(camState.flyPos);
+        const col = world.resolveCollisionXZ(camState.flyPos.x, camState.flyPos.z);
+        camState.flyPos.x = col.x;
+        camState.flyPos.z = col.z;
+      } else {
+        camState.orbitDist = THREE.MathUtils.clamp(camState.orbitDist + e.deltaY * 0.004, 0.45, 18.5);
+      }
+    }, { passive: false });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+      ensureAudioInit();
+      thermalState.idleSec = 0;
+      const k = e.key.toLowerCase();
+      keys.add(k);
+
+      if (e.key === 'Escape') {
+        if (cutawayLab?.isOpen) cutawayLab.close();
+        closeAllPopovers();
+        closePartCallout();
+        cancelGuidedMagTest(false);
+        return;
+      }
+      if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) {
+        selectPreset(Number(k), false);
+      } else if (k === '0') {
+        selectPreset(10, false);
+      } else if (k === 'r') {
+        resetView(false);
+      } else if (k === 'c') {
+        toggleFreeFly();
+      } else if (k === 'g') {
+        const pName = world.cycleLightingPreset();
+        document.getElementById('lbl-lighting-mode').textContent = pName;
+        showToast('STUDIO LIGHTING', `Active preset: ${pName}`, 2400);
+      } else if (k === 'x') {
+        setXRay(!uiState.xray);
+      } else if (k === 'l') {
+        cutawayLab?.toggle();
+      } else if (k === 'u') {
+        cancelGuidedMagTest(false);
+        const on = scaleDirector?.toggleRail();
+        document.getElementById('btn-showcase').classList.toggle('active', Boolean(on));
+        syncTelemetryHud();
+      } else if (k === 'm') {
+        audioMuted = !audioMuted;
+        if (typeof audio.setMuted === 'function') audio.setMuted(audioMuted);
+        else if (typeof audio.toggleMute === 'function') audio.toggleMute();
+        syncAudioMixerUi();
+      } else if (k === 'v') {
+        cancelGuidedMagTest(false);
+        setBcgVariant(uiState.variant === 'flat' ? 'speedtac' : 'flat', true);
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys.delete(e.key.toLowerCase());
+    });
+
+    window.addEventListener('resize', () => {
+      if (AUDIT_MODE || SCALE_CAPTURE_MODE) return;
+      const pr = renderer.getPixelRatio();
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setPixelRatio(pr);
+      composer.setSize(window.innerWidth, window.innerHeight);
+      bloomPass.resolution.set(
+        Math.max(320, Math.round(window.innerWidth * 0.5)),
+        Math.max(180, Math.round(window.innerHeight * 0.5))
+      );
+      cinemaPass.uniforms.uResolution.value.set(
+        Math.max(1, Math.round(window.innerWidth * pr)),
+        Math.max(1, Math.round(window.innerHeight * pr))
+      );
+      positionOpenPopovers();
+      updateCalloutOverlay(isUiSuppressed(Boolean(scaleDirector?.active)));
+    });
+
+    function bindHudControls() {
+      for (const b of document.querySelectorAll('#preset-dock [data-preset]')) {
+        b.addEventListener('click', () => selectPreset(Number(b.dataset.preset), false));
+      }
+      document.getElementById('btn-var-flat').addEventListener('click', () => {
+        cancelGuidedMagTest(false);
+        setBcgVariant('flat', true);
+      });
+      document.getElementById('btn-var-speedtac').addEventListener('click', () => {
+        cancelGuidedMagTest(false);
+        setBcgVariant('speedtac', true);
+      });
+      for (const b of document.querySelectorAll('#variant-mag-dock [data-mag]')) {
+        b.addEventListener('click', () => {
+          cancelGuidedMagTest(false);
+          setMagazine(b.dataset.mag, true);
+        });
+      }
+      document.getElementById('btn-mag-test-mode').addEventListener('click', () => {
+        exitShowcaseIfActive();
+        const curMode = world.arCycle3D?.mode || uiState.arMode;
+        setArMode(curMode === 'mag_test' ? 'cycle' : 'mag_test');
+      });
+      document.getElementById('btn-cycle-auto').addEventListener('click', () => setCyclePhase(null));
+      document.getElementById('cycle-scrubber').addEventListener('input', (e) => {
+        setCyclePhase(Number(e.target.value));
+      });
+
+      document.getElementById('btn-views-menu').addEventListener('click', () => togglePopover('views-popover'));
+      document.getElementById('btn-reset-view').addEventListener('click', () => resetView(false));
+      document.getElementById('btn-pop-reset-view').addEventListener('click', () => {
+        resetView(false);
+        closeAllPopovers();
+      });
+      for (const b of document.querySelectorAll('#views-popover [data-preset-view]')) {
+        b.addEventListener('click', () => {
+          selectPreset(Number(b.dataset.presetView), false);
+          closeAllPopovers();
+        });
+      }
+      for (const cb of document.querySelectorAll('[data-close-popover]')) {
+        cb.addEventListener('click', () => closeAllPopovers());
+      }
+
+      document.getElementById('btn-scenarios-menu').addEventListener('click', () => togglePopover('scenarios-popover'));
+      document.getElementById('btn-cam-mode').addEventListener('click', () => toggleFreeFly());
+      document.getElementById('btn-lighting-mode').addEventListener('click', () => {
+        const pName = world.cycleLightingPreset();
+        document.getElementById('lbl-lighting-mode').textContent = pName;
+      });
+      document.getElementById('btn-thermal-mode').addEventListener('click', () => {
+        thermalState.idx = (thermalState.idx + 1) % thermalState.modes.length;
+        const m = thermalState.modes[thermalState.idx];
+        applyThermalMode(m);
+        document.getElementById('lbl-thermal-mode').textContent = `${Math.round(thermalState.fps)} FPS • ${m}`;
+      });
+      document.getElementById('btn-xray').addEventListener('click', () => setXRay(!uiState.xray));
+      document.getElementById('btn-open-cutaway').addEventListener('click', () => {
+        ensureAudioInit();
+        closeAllPopovers();
+        cutawayLab?.toggle();
+      });
+      document.getElementById('btn-showcase').addEventListener('click', () => {
+        ensureAudioInit();
+        cancelGuidedMagTest(false);
+        closeAllPopovers();
+        const on = scaleDirector?.toggleRail();
+        document.getElementById('btn-showcase').classList.toggle('active', Boolean(on));
+        syncTelemetryHud();
+      });
+
+      document.getElementById('btn-audio-mute-kbd').addEventListener('click', (e) => {
+        e.stopPropagation();
+        ensureAudioInit();
+        audioMuted = !audioMuted;
+        if (typeof audio.setMuted === 'function') audio.setMuted(audioMuted);
+        else if (typeof audio.toggleMute === 'function') audio.toggleMute();
+        syncAudioMixerUi();
+      });
+      document.getElementById('btn-audio-toggle').addEventListener('click', () => {
+        ensureAudioInit();
+        togglePopover('audio-popover');
+      });
+      document.getElementById('btn-audio-mute-inside').addEventListener('click', () => {
+        ensureAudioInit();
+        audioMuted = !audioMuted;
+        audio.setMuted?.(audioMuted);
+        syncAudioMixerUi();
+      });
+      document.getElementById('aud-master-slider').addEventListener('input', (e) => {
+        ensureAudioInit();
+        audio.setMasterVolume?.(Number(e.target.value) / 100);
+      });
+      document.getElementById('aud-amb-chk').addEventListener('change', (e) => {
+        ensureAudioInit();
+        audio.setAmbientEnabled?.(e.target.checked);
+      });
+      document.getElementById('aud-amb-slider').addEventListener('input', (e) => {
+        ensureAudioInit();
+        audio.setAmbientVolume?.(Number(e.target.value) / 100);
+      });
+      document.getElementById('aud-foley-chk').addEventListener('change', (e) => {
+        ensureAudioInit();
+        audio.setFoleyEnabled?.(e.target.checked);
+      });
+      document.getElementById('aud-foley-slider').addEventListener('input', (e) => {
+        ensureAudioInit();
+        audio.setFoleyVolume?.(Number(e.target.value) / 100);
+      });
+      document.getElementById('aud-rev-chk').addEventListener('change', (e) => {
+        ensureAudioInit();
+        audio.setReverbEnabled?.(e.target.checked);
+      });
+      document.getElementById('aud-rev-slider').addEventListener('input', (e) => {
+        ensureAudioInit();
+        audio.setReverbWet?.(Number(e.target.value) / 100);
+      });
+      for (const b of document.querySelectorAll('#audio-popover [data-audition]')) {
+        b.addEventListener('click', () => {
+          ensureAudioInit();
+          audio.auditionFoley?.(b.dataset.audition);
+        });
+      }
+
+      // F2 Callout actions
+      document.getElementById('btn-callout-focus').addEventListener('click', () => {
+        if (!activeCallout?.part?.focus) return;
+        const f = activeCallout.part.focus;
+        glideCameraTo(f.pos, f.look, f.fov);
+      });
+      document.getElementById('btn-callout-xray').addEventListener('click', () => setXRay(!uiState.xray));
+      document.getElementById('btn-callout-close').addEventListener('click', () => closePartCallout());
+
+      // F4 Scenarios wiring
+      document.getElementById('btn-sc-cnc-launch').addEventListener('click', () => {
+        cancelGuidedMagTest(false);
+        exitShowcaseIfActive();
+        setBcgVariant('speedtac', false);
+        world.arCycle3D?.setCncCutProgress?.(null);
+        selectPreset(11, false);
+        syncScenarioUi();
+      });
+      document.getElementById('btn-sc-cnc-auto').addEventListener('click', () => {
+        cancelGuidedMagTest(false);
+        exitShowcaseIfActive();
+        setBcgVariant('speedtac', false);
+        world.arCycle3D?.setCncCutProgress?.(null);
+        setArMode('cnc_cut');
+        syncScenarioUi();
+      });
+      document.getElementById('sc-cnc-slider').addEventListener('input', (e) => {
+        cancelGuidedMagTest(false);
+        exitShowcaseIfActive();
+        setBcgVariant('speedtac', false);
+        setArMode('cnc_cut');
+        world.arCycle3D?.setCncCutProgress?.(Number(e.target.value) / 100);
+        syncScenarioUi();
+      });
+      document.getElementById('btn-sc-cnc-flat').addEventListener('click', () => {
+        cancelGuidedMagTest(false);
+        setBcgVariant('flat', true);
+        selectPreset(4, false);
+        setBcgVariant('flat', true);
+      });
+      document.getElementById('btn-sc-cnc-speedtac').addEventListener('click', () => {
+        cancelGuidedMagTest(false);
+        setBcgVariant('speedtac', true);
+        selectPreset(4, false);
+        setBcgVariant('speedtac', true);
+      });
+
+      document.getElementById('sc-pin-slider').addEventListener('input', (e) => {
+        stopPinAutoAnim();
+        exitShowcaseIfActive();
+        setArMode('cycle');
+        world.arCycle3D?.setPinInsertionProgress?.(Number(e.target.value) / 100);
+        syncScenarioUi();
+      });
+      document.getElementById('btn-sc-pin-auto').addEventListener('click', () => {
+        stopPinAutoAnim();
+        exitShowcaseIfActive();
+        setArMode('cycle');
+        selectPreset(3, false);
+        const startTs = performance.now();
+        const durMs = 1400;
+        const stepAnim = (now) => {
+          const u = Math.min(1, (now - startTs) / durMs);
+          world.arCycle3D?.setPinInsertionProgress?.(u);
+          syncScenarioUi();
+          if (u < 1) {
+            pinAutoAnimRaf = window.requestAnimationFrame(stepAnim);
+          } else {
+            pinAutoAnimRaf = null;
+          }
+        };
+        world.arCycle3D?.setPinInsertionProgress?.(0);
+        pinAutoAnimRaf = window.requestAnimationFrame(stepAnim);
+      });
+      document.getElementById('btn-sc-pin-zero').addEventListener('click', () => {
+        stopPinAutoAnim();
+        exitShowcaseIfActive();
+        setArMode('cycle');
+        world.arCycle3D?.setPinInsertionProgress?.(0);
+        syncScenarioUi();
+      });
+      document.getElementById('btn-sc-pin-exit').addEventListener('click', () => {
+        stopPinAutoAnim();
+        world.arCycle3D?.setPinInsertionProgress?.(null);
+        syncScenarioUi();
+      });
+
+      for (const b of document.querySelectorAll('#scenarios-popover [data-cycle-speed]')) {
+        b.addEventListener('click', () => {
+          exitShowcaseIfActive();
+          setCyclePhase(null);
+          setArMode('cycle');
+          world.arCycle3D?.setCycleSpeed?.(Number(b.dataset.cycleSpeed));
+          world.arCycle3D?.setCyclePaused?.(false);
+          syncScenarioUi();
+        });
+      }
+      document.getElementById('btn-sc-cycle-pause').addEventListener('click', () => {
+        const curPaused = Boolean(world.arCycle3D?.cyclePaused);
+        world.arCycle3D?.setCyclePaused?.(!curPaused);
+        syncScenarioUi();
+      });
+
+      document.getElementById('btn-sc-stress-start').addEventListener('click', () => startGuidedMagTest());
+      document.getElementById('btn-sc-stress-stop').addEventListener('click', () => cancelGuidedMagTest(true));
+    }
+
+    function updateCamera(dt) {
+      if (camState.glide) {
+        camState.glide.t += dt;
+        const u = Math.min(1, camState.glide.t / Math.max(0.05, camState.glide.dur));
+        const ease = u * u * (3 - 2 * u);
+        camera.position.lerpVectors(camState.glide.startPos, camState.glide.endPos, ease);
+        clampCamVec(camera.position);
+        const curLook = new THREE.Vector3().lerpVectors(camState.glide.startLook, camState.glide.endLook, ease);
+        camera.lookAt(curLook);
+        camera.fov = THREE.MathUtils.lerp(camState.glide.startFov, camState.glide.endFov, ease);
+        camera.updateProjectionMatrix();
+        if (u >= 1) {
+          camState.orbitFov = camState.glide.endFov;
+          syncOrbitSphericalFromPos(camera.position, camState.glide.endLook);
+          camState.glide = null;
+        }
+        return;
+      }
+
+      if (camState.freeFly) {
+        let moveFwd = 0, moveRight = 0, moveUp = 0;
+        if (keys.has('w') || keys.has('arrowup')) moveFwd += 1;
+        if (keys.has('s') || keys.has('arrowdown')) moveFwd -= 1;
+        if (keys.has('d') || keys.has('arrowright')) moveRight += 1;
+        if (keys.has('a') || keys.has('arrowleft')) moveRight -= 1;
+        if (keys.has(' ') || keys.has('e')) moveUp += 1;
+        if (keys.has('q') || keys.has('control')) moveUp -= 1;
+
+        const spd = keys.has('shift') ? 9.5 : 4.8;
+        const pitchCos = Math.cos(-camState.flyPitch);
+        const dfx = -Math.sin(camState.flyYaw) * pitchCos;
+        const dfy = Math.sin(-camState.flyPitch);
+        const dfz = -Math.cos(camState.flyYaw) * pitchCos;
+        const rgtX = Math.cos(camState.flyYaw);
+        const rgtZ = -Math.sin(camState.flyYaw);
+
+        camState.flyPos.x += (dfx * moveFwd + rgtX * moveRight) * spd * dt;
+        camState.flyPos.z += (dfz * moveFwd + rgtZ * moveRight) * spd * dt;
+        camState.flyPos.y += (dfy * moveFwd + moveUp) * spd * dt;
+        clampCamVec(camState.flyPos);
+        const col = world.resolveCollisionXZ(camState.flyPos.x, camState.flyPos.z);
+        camState.flyPos.x = col.x;
+        camState.flyPos.z = col.z;
+
+        camera.position.copy(camState.flyPos);
+        camera.rotation.set(-camState.flyPitch, camState.flyYaw, 0, 'YXZ');
+      } else {
+        applyOrbitCameraNow();
+      }
+    }
+
+    // --- 5. BOOT & 60FPS MAIN LOOP ---
+    async function boot() {
+      bootStatus.textContent = 'Loading Clean-Sheet 44m×52m Obsidian Hall & 18-Part BCG CAD...';
+      await world.init((prog) => {
+        bootBar.style.width = `${Math.round(15 + prog * 70)}%`;
+      });
+
+      bootBar.style.width = '92%';
+      bootStatus.textContent = 'Initializing Precision HUD & Unified 6-Act Director...';
+
+      cutawayLab = new CutawayPhysicsLab(
+        document.getElementById('cutaway-modal'),
+        document.getElementById('cutaway-canvas'),
+        audio
+      );
+      scaleDirector = new PowersOfTenDirector({
+        scene,
+        camera,
+        renderer,
+        composer,
+        world,
+        params: PARAMS,
+        onStateChange: (active) => {
+          document.getElementById('btn-showcase').classList.toggle('active', active);
+          syncTelemetryHud();
+        },
+      });
+
+      bindHudControls();
+      setBcgVariant('speedtac', false);
+      setMagazine('pmag_30', false);
+      setArMode('cycle');
+      syncTelemetryHud();
+
+      // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
+      const prevCinemaEnabled = cinemaPass.enabled;
+      cinemaPass.enabled = true;
+      cinemaPass.uniforms.uMacroDof.value = 0.5;
+      renderer.compile(scene, camera);
+      composer.render();
+      cinemaPass.uniforms.uMacroDof.value = 0.0;
+      cinemaPass.enabled = prevCinemaEnabled;
+
+      const clock = new THREE.Clock();
+      let elapsed = 0;
+      let accDt = 0;
+      const _camFwd = new THREE.Vector3();
+      const _camUp = new THREE.Vector3(0, 1, 0);
+
+      function frame(dt) {
+        elapsed += dt;
+        const showcaseActive = Boolean(scaleDirector && scaleDirector.update(dt));
+        if (!showcaseActive && !window.__auditCameraOverride) {
+          updateCamera(dt);
+        }
+        const showcaseTime = scaleDirector ? scaleDirector.getShowcaseTime() : null;
+        world.update(dt, elapsed, camera.position.y, null, camera.position, showcaseTime);
+
+        const arTelNow = world.arCycle3D?.getTelemetry?.() || null;
+        if (typeof audio.update === 'function') {
+          camera.getWorldDirection(_camFwd);
+          audio.update(dt, elapsed, camera.position, {
+            forward: _camFwd,
+            up: _camUp,
+            showcaseActive,
+            showcaseTime,
+            arMode: arTelNow?.mode || 'cycle',
+            cycleIdx: arTelNow?.cycleIdx,
+            magCompatStatus: arTelNow?.magCompatStatus,
+            fcgPinsSeated: arTelNow?.fcgPinsSeated,
+          });
+        }
+        if (cutawayLab) cutawayLab.update(dt, elapsed);
+        syncTelemetryHud();
+        updateCalloutOverlay(isUiSuppressed(showcaseActive));
+        updateAudioVuUi();
+        if (!document.getElementById('scenarios-popover')?.classList.contains('hidden')) {
+          syncScenarioUi();
+        }
+
+        if (window.__skipRender) return;
+        cinemaPass.enabled = Boolean(SCALE_CINEMA_MODE || showcaseActive);
+        cinemaPass.uniforms.uTime.value = elapsed;
+        cinemaPass.uniforms.uNearFar.value.set(camera.near, camera.far);
+        cinemaPass.uniforms.uResolution.value.set(
+          Math.max(1, composer.renderTarget1.width),
+          Math.max(1, composer.renderTarget1.height)
+        );
+        if (showcaseActive) {
+          const st = scaleDirector.t || 0;
+          const focusD = scaleDirector.currentFocusDist || camera.position.distanceTo(camState.orbitTarget);
+          cinemaPass.uniforms.uFocusDist.value = focusD;
+          cinemaPass.uniforms.uFocalRange.value = (st >= 23.5 && st <= 31.5)
+            ? Math.max(1.40, focusD * 0.85)
+            : Math.max(0.32, focusD * 0.34);
+          // Full 1.0 macro DoF in Act 1 (0..4.5s), crisp 0.06 DoF in Act 2 FCG (5.2..9.2s), razor-sharp Act 5 East cells
+          const kMacro = st < 4.5
+            ? 1.0
+            : st < 5.6
+              ? 1.0 - 0.94 * ((st - 4.5) / 1.1)
+              : Math.max(0.0, Math.min(0.06, 0.06 * (9.2 - st) / 3.6));
+          const kEast = 0.0;
+          cinemaPass.uniforms.uMacroDof.value = Math.max(kMacro, kEast);
+        } else {
+          cinemaPass.uniforms.uFocusDist.value = camera.position.distanceTo(camState.orbitTarget);
+          cinemaPass.uniforms.uFocalRange.value = Math.max(0.40, cinemaPass.uniforms.uFocusDist.value * 0.38);
+          cinemaPass.uniforms.uMacroDof.value = 0.0;
+        }
+        composer.render();
+        if (showcaseActive) scaleDirector.composite();
+      }
+      window.__frame = (dt) => frame(dt);
+
+      // Expose deterministic verification & capture API
+      const api = {
+        ready: true,
+        scene,
+        camera,
+        renderer,
+        composer,
+        cinemaPass,
+        world,
+        arCycle3D: world.arCycle3D,
+        eastSpine: world.eastSpine,
+        scaleDirector,
+        cutawayLab,
+        audio,
+        presets: CAMERA_PRESETS,
+        hallBounds: HALL_BOUNDS,
+        errors: runtimeErrors,
+        setPreset: (idx) => {
+          selectPreset(idx, true);
+          frame(1 / 60);
+        },
+        setCamera: (posArr, lookArr, fov = 50) => {
+          camState.glide = null;
+          camState.freeFly = false;
+          const p = clampCamVec(new THREE.Vector3(...posArr));
+          const l = new THREE.Vector3(...lookArr);
+          camState.orbitFov = fov;
+          syncOrbitSphericalFromPos(p, l);
+          applyOrbitCameraNow();
+          frame(1 / 60);
+        },
+        setVariant: (v) => { setBcgVariant(v, false); frame(1 / 60); },
+        setMagazine: (m) => { setMagazine(m, false); frame(1 / 60); },
+        setCyclePhase: (p, scrubFrac = 0.5) => {
+          setCyclePhase(p);
+          if (world.arCycle3D && typeof world.arCycle3D.setCyclePhase === 'function') {
+            world.arCycle3D.setCyclePhase(p, scrubFrac);
+          }
+          frame(1 / 60);
+        },
+        setPinInsertionProgress: (t01) => {
+          world.arCycle3D?.setPinInsertionProgress?.(t01);
+          frame(1 / 60);
+        },
+        setXRay: (b) => { setXRay(b); frame(1 / 60); },
+        setArMode: (m) => { setArMode(m); frame(1 / 60); },
+        resetView: () => { resetView(true); frame(1 / 60); },
+        setCycleSpeed: (s) => { world.arCycle3D?.setCycleSpeed?.(s); frame(1 / 60); },
+        setCyclePaused: (p) => { world.arCycle3D?.setCyclePaused?.(p); frame(1 / 60); },
+        setCncCutProgress: (t) => { world.arCycle3D?.setCncCutProgress?.(t); frame(1 / 60); },
+        selectPartCallout: (id) => openPartCallout(id),
+        closePartCallout: () => closePartCallout(),
+        getCalloutState: () => activeCallout ? { id: activeCallout.part.id, title: activeCallout.part.title } : null,
+        setShowcaseTime: (tSec) => {
+          scaleDirector?.setShowcaseTime(tSec);
+          frame(1 / 60);
+        },
+        stepFrame: (dt = 1 / 60) => frame(dt),
+        getSceneAudit: () => world.getSceneAudit(),
+        getTelemetry: () => ({
+          ar: world.arCycle3D?.getTelemetry?.() || null,
+          east: world.eastSpine?.getTelemetry?.() || null,
+          cameraPos: [
+            Number(camera.position.x.toFixed(3)),
+            Number(camera.position.y.toFixed(3)),
+            Number(camera.position.z.toFixed(3)),
+          ],
+          fps: Number(thermalState.fps.toFixed(1)),
+          errors: runtimeErrors.slice(),
+          sceneAudit: world.getSceneAudit(),
+        }),
+      };
+      window.__CLEANSHEET_WORLD__ = api;
+      window.__CLEANSHEET_AUDIT__ = api;
+      window.__scaleDirector = scaleDirector;
+
+      bootBar.style.width = '100%';
+      bootStatus.textContent = 'Obsidian Hall Ready — 60FPS WebGL2 Active';
+      if (SCALE_CINEMA_MODE || AUDIT_MODE) {
+        bootOverlay.classList.add('fade-out');
+        bootOverlay.style.display = 'none';
+      } else {
+        window.setTimeout(() => {
+          bootOverlay.classList.add('fade-out');
+          showToast(
+            'SPEED-TAC TWO-SPINE OBSIDIAN HALL',
+            'Keys [1–6] Station Presets • [C] Clamped Free-Fly • [V] Flat vs Speed-Tac • [X] X-Ray • [L] Cutaway Lab • [U] 6-Act Showcase',
+            5600
+          );
+        }, 220);
+      }
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const rdt = Math.min(0.05, clock.getDelta());
+        if (window.__manualFrames) return;
+
+        if (!AUDIT_MODE && !SCALE_CAPTURE_MODE) {
+          if (document.hidden) return;
+          thermalState.idleSec += rdt;
+          thermalState.ecoIdle = thermalState.idleSec > 45.0;
+          const capFps = (thermalState.ecoIdle || thermalState.mode === 'Eco') ? 22 : 0;
+          if (capFps > 0) {
+            accDt += rdt;
+            if (accDt < 1 / capFps) return;
+            const stepDt = Math.min(0.05, accDt);
+            accDt = 0;
+            thermalState._frames++;
+            thermalState._acc += stepDt;
+            frame(stepDt);
+          } else {
+            thermalState._frames++;
+            thermalState._acc += rdt;
+            frame(rdt);
+          }
+          if (thermalState._acc >= 1.0) {
+            thermalState.fps = thermalState._frames / thermalState._acc;
+            thermalState._frames = 0;
+            thermalState._acc = 0;
+            const tLbl = document.getElementById('lbl-thermal-mode');
+            if (tLbl) {
+              tLbl.textContent = `${Math.round(thermalState.fps)} FPS • ${thermalState.ecoIdle ? 'Eco-Idle' : thermalState.mode}`;
+            }
+          }
+          return;
+        }
+        frame(rdt);
+      }
+      animate();
+
+      if (SCALE_CAPTURE_MODE && scaleDirector) {
+        window.__manualFrames = true;
+        await scaleDirector.runHeadlessCapture((dt) => frame(dt));
+      } else if (TOYBOX_PROOF_MODE) {
+        // Built-in 6-panel clean-sheet proof sheet capture (?toyboxproof=1)
+        window.__manualFrames = true;
+        const cols = 3, rows = 2, pw = 640, ph = 360;
+        const sheet = document.createElement('canvas');
+        sheet.width = cols * pw;
+        sheet.height = rows * ph;
+        const ctx = sheet.getContext('2d');
+        ctx.fillStyle = '#07090e';
+        ctx.fillRect(0, 0, sheet.width, sheet.height);
+
+        const views = [
+          { label: '1. HALL OVERVIEW (44m x 52m)', sub: 'Two-Spine Obsidian Hall & 7.5m Clear Aisle', fn: () => api.setPreset(1) },
+          { label: '2. MACRO ENGRAVED 5.56mm & BOLT', sub: 'Laser-Etched Copper Projectile & CAD BCG', fn: () => { api.setShowcaseTime(1.8); } },
+          { label: '3. FCG PIN INSERTION & 8-CYCLE', sub: 'Trigger/Hammer Pins + 8 Cycles of Function', fn: () => { api.setShowcaseTime(6.6); } },
+          { label: '4. PRE-CUT FLAT vs MAG COMPAT', sub: '30-Rd Stack Bind (74.8 lbs) vs 28-Rd Pass', fn: () => { api.setShowcaseTime(13.2); } },
+          { label: '5. 5-AXIS CNC & POST-CUT RELIABILITY', sub: 'Twin -0.100" Relief Cut & 18.6 lbs Click-Lock', fn: () => { api.setShowcaseTime(19.6); } },
+          { label: '6. EAST SPINE CELLS E1-E4 & CMM', sub: '5-Axis Trunnion, 6-Axis Robotics & ±0.0005" Laser', fn: () => api.setPreset(6) },
+        ];
+        for (let i = 0; i < views.length; i++) {
+          views[i].fn();
+          for (let s = 0; s < 4; s++) frame(1 / 30);
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const x = col * pw;
+          const y = row * ph;
+          ctx.drawImage(renderer.domElement, x + 2, y + 2, pw - 4, ph - 4);
+          ctx.fillStyle = 'rgba(10, 13, 19, 0.86)';
+          ctx.fillRect(x + 10, y + 10, pw - 20, 42);
+          ctx.strokeStyle = 'rgba(217, 164, 65, 0.55)';
+          ctx.strokeRect(x + 10, y + 10, pw - 20, 42);
+          ctx.fillStyle = '#f4c45a';
+          ctx.font = 'bold 12.5px ui-monospace, Menlo, monospace';
+          ctx.fillText(views[i].label, x + 18, y + 27);
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '11px ui-monospace, Menlo, monospace';
+          ctx.fillText(views[i].sub, x + 18, y + 43);
+        }
+        try {
+          const blob = await new Promise((res) => sheet.toBlob(res, 'image/jpeg', 0.92));
+          await fetch('/toybox_sheet', { method: 'POST', body: blob });
+          await fetch('/toybox_done', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ok: runtimeErrors.length === 0, telemetry: api.getTelemetry() }),
+          });
+        } catch (_e) { /* standalone browser inspection without POST receiver */ }
+      }
+    }
+
+    boot();
+  </script>
+
+  <!-- Built-In 60FPS Film Player Modal (16:9 & Mobile 9:16) -->
+  <div id="film-modal" class="hidden" role="dialog" aria-label="Watch 60FPS Showcase Film">
+    <div class="film-box">
+      <div class="film-hdr">
+        <div class="film-tabs">
+          <button id="tab-film-16x9" class="hud-btn active" type="button">Full 38s Film (16:9 &bull; 60 FPS)</button>
+          <button id="tab-film-9x16" class="hud-btn" type="button">Mobile Vertical Reel (9:16 &bull; 60 FPS)</button>
+        </div>
+        <button id="btn-close-film" class="pop-close" type="button" style="font-size:14px;padding:4px 10px;">Back to 3D &times;</button>
+      </div>
+      <video id="film-player" controls playsinline preload="metadata" poster="./og-preview.jpg" src="./videos/Speed-Tac-COLOR-Showcase-38s-60FPS.mp4"></video>
+    </div>
+  </div>
+  <script>
+    (function() {
+      const modal = document.getElementById("film-modal");
+      const player = document.getElementById("film-player");
+      const btnOpen = document.getElementById("btn-watch-film");
+      const btnClose = document.getElementById("btn-close-film");
+      const tab16 = document.getElementById("tab-film-16x9");
+      const tab9 = document.getElementById("tab-film-9x16");
+      const isMobilePortrait = () => window.innerWidth < 640 && window.innerHeight > window.innerWidth;
+      function selectVariant(vertical) {
+        const src = vertical ? "./videos/Speed-Tac-Mobile-Vertical-9x16-60FPS.mp4" : "./videos/Speed-Tac-COLOR-Showcase-38s-60FPS.mp4";
+        tab9.classList.toggle("active", vertical);
+        tab16.classList.toggle("active", !vertical);
+        if (!player.getAttribute("src").endsWith(src.slice(2))) {
+          player.src = src;
+        }
+        player.play().catch(() => {});
+      }
+      function openFilm() {
+        modal.classList.remove("hidden");
+        selectVariant(isMobilePortrait());
+      }
+      function closeFilm() {
+        player.pause();
+        modal.classList.add("hidden");
+      }
+      if (btnOpen) btnOpen.addEventListener("click", openFilm);
+      if (btnClose) btnClose.addEventListener("click", closeFilm);
+      if (tab16) tab16.addEventListener("click", () => selectVariant(false));
+      if (tab9) tab9.addEventListener("click", () => selectVariant(true));
+      modal.addEventListener("click", (e) => { if (e.target === modal) closeFilm(); });
+      if (new URLSearchParams(window.location.search).has("film")) {
+        window.addEventListener("DOMContentLoaded", openFilm);
+      }
+    })();
+  </script>
+</body>
+</html>
