@@ -43,3 +43,44 @@ simulateQual({ stats, shooter, skill, seed }); // a modeled squad mate's score f
 - Distances are meters: 50, 100, 150, 200, 250, 300.
 - The course keeps running through magazine and position changes. That pressure is the point.
 - Calibration of the modeled shooter: skill 0.15 averages about 22, 0.5 about 30, 0.95 about 39.
+
+# Engine 2.2 hooks: the trigger slide, motion aim, why you missed
+
+## The trigger is a slide, not a tap
+
+```js
+const track = triggerTrack(stats, rng);        // per shot: { lengthPx, wallAt, breakAt, ... }
+// Record the thumb from first touch: samples.push({ t, y, x })
+//   t seconds, y 0..1 down the track, x sideways in track lengths (+ = shooter's left)
+const press = evaluatePress(samples, track);   // { broke, quality, call, line, magMult, biasX, biasY }
+if (press.broke) resolveShot({ ...args, press });
+```
+
+- Fire the shot the moment `y` passes `track.breakAt`. Do not draw the break point; the surprise is the point.
+- `track.lengthPx` is longer for heavier triggers. If `track.wallAt` is set (two-stage), add a visible notch and a short resistance there. Pausing at the wall is correct and is not penalized.
+- Lifting the thumb before the break cancels the shot (no round fired).
+- Show `press.line` after the shot ("Clean press.", "You slapped it.").
+- Calibration: a steady 1 second slide is clean, a natural 0.6 second swipe is about average, anything under 0.25 seconds is a slap.
+- Desktop: hold the mouse button to run `y` forward at a fixed rate and use mouse movement during the hold as `x`. Game controller: the analog trigger value is `y`.
+
+## Motion aim: the phone is the rifle
+
+```js
+let aim = null;
+// on each deviceorientation event (after the user grants motion permission on iOS):
+aim = motionAimStep(aim, { xDeg, yDeg }, dt, { position });
+// aim.xMoa / aim.yMoa are the aim offsets. Pass motionAim: true in breathInfo so simulated muscle sway backs off.
+aim = motionAimRecenter(aim, { xDeg, yDeg });   // a "center" button
+```
+
+- The UI maps the device axes so +xDeg = muzzle left and +yDeg = muzzle up, for portrait and landscape.
+- Breathing stays simulated on top of the player's real hand movement. Hold-breath still works.
+- Keep thumb-drag aiming as the default. Motion aim is a setting.
+
+## Why you missed
+
+```js
+const why = explainShot(shot, press);   // { cause: 'hit'|'press'|'zero'|'hold'|'aim'|'rifle', line }
+```
+
+Show `why.line` after every miss. It is built from the shot's own parts, so it is never a guess.

@@ -681,3 +681,71 @@ test('qualification: skill, zero, kit and nerves all show up in the score; the c
   assert.equal(sum.byDistance.reduce((a, d) => a + d.targets, 0), 40);
   assert.ok(sum.debrief.length > 10);
 });
+
+// ---------------------------------------------------------------- press, motion aim, explainShot
+const slide = ({ dur = 0.9, n = 30, drift = 0, shape = (u) => u }) =>
+  Array.from({ length: n + 1 }, (_, i) => ({ t: (i / n) * dur, y: shape(i / n), x: drift * (i / n) }));
+
+test('press: a smooth straight slide is clean; a slap, a jerk and a drift are not', () => {
+  const s = stats(base), track = E.triggerTrack(s);
+  const clean = E.evaluatePress(slide({}), track);
+  const slap = E.evaluatePress(slide({ dur: 0.1 }), track);
+  const jerk = E.evaluatePress(slide({ shape: (u) => (u < 0.8 ? u * 0.5 : 0.4 + (u - 0.8) * 3) }), track);
+  const left = E.evaluatePress(slide({ drift: 0.4 }), track), right = E.evaluatePress(slide({ drift: -0.4 }), track);
+  assert.equal(clean.call, 'clean'); assert.ok(clean.quality >= 90 && clean.magMult <= 0.3);
+  assert.equal(slap.call, 'slapped'); assert.ok(slap.magMult > 2);
+  assert.equal(jerk.call, 'jerked'); assert.ok(jerk.magMult > clean.magMult * 3);
+  assert.equal(left.call, 'pushed_left'); assert.equal(right.call, 'pushed_right');
+  assert.equal(E.evaluatePress(slide({ shape: (u) => u * 0.5 }), track).broke, false, 'stopping short does not fire');
+  const lane = E.getLane('yd100');
+  const run = (press) => { const rng = E.createSeededRng(11); let x = 0, r = 0; for (let i = 0; i < 2000; i++) { const sh = E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng, press }); x += sh.impactXMoa; r += Math.hypot(sh.parts.pressX, sh.parts.pressY); } return { x: x / 2000, r: r / 2000 }; };
+  assert.ok(run(slap).r > run(clean).r * 4, 'a slap moves the round far more than a clean press');
+  assert.ok(run(left).x > run(clean).x + 0.15 && run(right).x < run(clean).x - 0.15, 'the round follows the thumb');
+  assert.ok(run(clean).r < run(null).r, 'a clean press beats the assumed average press');
+});
+
+test('press: the installed trigger changes the track and how much a bad press costs', () => {
+  const mil = stats({ ...base, trigger: 'trig_milspec' }), two = stats({ ...base, trigger: 'trig_twostage' }), cas = stats({ ...base, trigger: 'trig_cassette' });
+  assert.equal(E.triggerTrack(mil).wallAt, null); assert.ok(E.triggerTrack(two).wallAt > 0);
+  assert.ok(E.triggerTrack(mil).lengthPx > E.triggerTrack(cas).lengthPx, 'heavier pull, longer slide');
+  const rng = E.createSeededRng(2); const pts = new Set();
+  for (let i = 0; i < 20; i++) { const b = E.triggerTrack(mil, rng).breakAt; assert.ok(b >= 0.6 && b <= 0.95); pts.add(b); }
+  assert.ok(pts.size > 5, 'the break point moves from shot to shot');
+  const bad = E.evaluatePress(slide({ dur: 0.1 }), E.triggerTrack(mil)), lane = E.getLane('yd100');
+  const cost = (st) => { const r = E.createSeededRng(4); let a = 0; for (let i = 0; i < 1000; i++) { const sh = E.resolveShot({ stats: st, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng: r, press: bad }); a += Math.hypot(sh.parts.pressX, sh.parts.pressY); } return a; };
+  assert.ok(cost(mil) > cost(two) * 3, 'the same slap costs far more on the mil-spec trigger');
+});
+
+test('motion aim: tilt moves the sights, support steadies them, and it backs off simulated sway', () => {
+  let st = null;
+  for (let i = 0; i < 60; i++) st = E.motionAimStep(st, { xDeg: i === 0 ? 0 : 2, yDeg: i === 0 ? 0 : -1 }, 1 / 60);
+  assert.ok(Math.abs(st.xMoa - 2 * E.MOTION_AIM.moa_per_deg) < 0.1 && st.yMoa < 0);
+  let pr = null;
+  for (let i = 0; i < 60; i++) pr = E.motionAimStep(pr, { xDeg: i === 0 ? 0 : 2, yDeg: 0 }, 1 / 60, { position: 'prone_supported' });
+  assert.ok(pr.xMoa < st.xMoa * 0.6, 'a supported position damps the same hand movement');
+  const one = E.motionAimStep(E.motionAimStep(null, { xDeg: 0, yDeg: 0 }, 0.016), { xDeg: 5, yDeg: 0 }, 0.016);
+  assert.ok(one.xMoa < 5 * E.MOTION_AIM.moa_per_deg * 0.5, 'smoothed, not twitchy');
+  assert.equal(E.motionAimRecenter(st, { xDeg: 2, yDeg: -1 }).xMoa, 0);
+  const s = stats(base);
+  assert.ok(E.computeSwayAndBreathMoa(1, s, { ...restBreath, motionAim: true }).baseAmpMoa < E.computeSwayAndBreathMoa(1, s, restBreath).baseAmpMoa * 0.5);
+});
+
+test('explainShot: names the real cause of a miss', () => {
+  const s = stats(base), lane = E.getLane('yd300');
+  const quiet = () => 0.5;   // an rng that produces almost no random spread
+  const shot = (o) => E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng: quiet, ...o });
+  const hold = -E.evaluateExternalBallistics(300, s.muzzleVelFps).dropMoa;
+  const cleanPress = E.evaluatePress(slide({}), E.triggerTrack(s));
+  assert.equal(E.explainShot(shot({ aimOffsetYMoa: hold, press: cleanPress })).cause, 'hit');
+  const zero = E.explainShot(shot({ aimOffsetYMoa: hold, press: cleanPress, zeroShift: { x: 8, y: 0 } }));
+  assert.equal(zero.cause, 'zero'); assert.match(zero.line, /left/);
+  const aim = E.explainShot(shot({ aimOffsetXMoa: -9, aimOffsetYMoa: hold, press: cleanPress }));
+  assert.equal(aim.cause, 'aim'); assert.match(aim.line, /right/);
+  const far = { id: 'x', distanceYd: 350, plateRadiusIn: 4 };
+  const noHold = E.explainShot(E.resolveShot({ stats: s, lane: far, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng: quiet, press: cleanPress }));
+  assert.equal(noHold.cause, 'hold'); assert.match(noHold.line, /low/);
+  const mil = stats({ ...base, trigger: 'trig_milspec' });
+  const pushed = E.evaluatePress(slide({ dur: 0.1, drift: 0.5 }), E.triggerTrack(mil));
+  const pr = E.explainShot(E.resolveShot({ stats: mil, lane: { id: 'small', distanceYd: 300, plateRadiusIn: 3 }, aimOffsetXMoa: 0, aimOffsetYMoa: hold, barrelHeat: 0, rng: quiet, press: pushed }), pushed);
+  assert.equal(pr.cause, 'press'); assert.match(pr.line, /press/);
+});

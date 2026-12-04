@@ -732,3 +732,26 @@ export const QUAL = {
       exposures: [[50], [100], [50, 150], [200], [100, 150], [50], [250], [100]] },
   ],
 };
+
+// =============================================================================
+// PRESS (the trigger squeeze as a motion) and MOTION AIM (the phone is the rifle). MODELED.
+// =============================================================================
+export const PRESS = {
+  label: 'MODELED',
+  track_base_px: 150,             // suggested on-screen track length for the mil-spec trigger
+  break_at: 0.82, break_jitter: 0.06,   // where along the track the shot breaks; never shown exactly
+  wall_at: 0.50,                  // two-stage triggers stop here before the break
+  judge_from: 0.45,               // share of the track before the break that is judged ("through the wall")
+  min_press_s: 0.22,              // faster than this from first touch to break is a slap
+  good_press_s: 0.60,
+  clean_cv: 0.20, rough_cv: 1.10, // speed evenness: at or below clean is perfect, at rough is a jerk
+  clean_mult: 0.25, rough_mult: 2.5,    // multiplier on the trigger's disturbance (an average press is about 1)
+  full_drift: 0.22,               // sideways thumb drift (in track lengths) that pushes the shot all the way
+};
+export const MOTION_AIM = {
+  label: 'MODELED',
+  moa_per_deg: 7.5,               // phone tilt to sight movement (a real degree is 60 MOA; this is damped to be playable)
+  smoothing_tau_s: 0.07,
+  max_moa: 600,
+  muscle_sway_share: 0.3,         // with motion aim on, the player's real hand supplies most of the wobble
+};

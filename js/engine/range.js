@@ -1,6 +1,6 @@
 // Speed-Tac Simulation Engine — range model: sway, breath, heat, ballistics, shots, strings.
 // Pure functions. The Live Range controller owns the camera, DOM and audio and calls these.
-import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES } from './catalog.js';
+import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES, MOTION_AIM } from './catalog.js';
 import { clamp, smoothstep, lerp, sampleGaussianPair } from './util.js';
 import { shooterSwayMods, shooterTriggerMods, breathTravelMoa } from './shooter.js';
 
@@ -60,7 +60,9 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   const stance = (breathInfo.stanceMult ?? mods.positionMult) * mods.swayMult;
   breathVerticalMoa *= stance;
   const breath = breathTravelMoa(breathInfo.shooter, cyc, breathVerticalMoa * fatigueMult);
-  const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance;
+  // Motion aim: the player's own hand supplies most of the wobble, so the simulated muscle sway backs off.
+  const motionShare = breathInfo.motionAim ? MOTION_AIM.muscle_sway_share : 1.0;
+  const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance * motionShare;
   const swayX =
     breath.x +
     baseAmpMoa * (0.58 * Math.sin(tSec * 1.17 + 0.4) + 0.31 * Math.sin(tSec * 2.43 + 1.7) + 0.14 * Math.cos(tSec * 4.11)) +
@@ -108,15 +110,20 @@ export function evaluateExternalBallistics(distanceYd, muzzleVelFps = 2970) {
 // One shot. theta_shot = aim (player + sway + recoil) + trigger nudge + dispersion + drop.
 // aimOffset is where the reticle sits relative to the plate center when the sear breaks.
 // zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for a perfectly zeroed rifle.
-export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null }) {
+export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null, press = null }) {
   const [gxTrig, gyTrig] = sampleGaussianPair(rng);
   const [gxDisp, gyDisp] = sampleGaussianPair(rng);
 
   // A left-handed shooter pushes the shot the other way; nerves make the press rougher.
   const trig = shooterTriggerMods(shooter);
   const trigMag = stats.triggerDisturbanceMoa * trig.magMult;
-  const trigXMoa = trigMag * (-0.55 * trig.handSign + gxTrig * 0.45);
-  const trigYMoa = trigMag * (-0.35 + gyTrig * 0.45);
+  // press: the result of evaluatePress(). The player's real squeeze replaces the assumed one.
+  const trigXMoa = press
+    ? trigMag * press.magMult * (0.9 * press.biasX + gxTrig * 0.25)
+    : trigMag * (-0.55 * trig.handSign + gxTrig * 0.45);
+  const trigYMoa = press
+    ? trigMag * press.magMult * (0.6 * press.biasY + gyTrig * 0.25)
+    : trigMag * (-0.35 + gyTrig * 0.45);
 
   const sigmaMoa = currentBarrelSpreadMoa(stats, barrelHeat) * RANGE.dispersion_sigma_factor;
   const dispXMoa = gxDisp * sigmaMoa;
@@ -139,6 +146,9 @@ export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelH
     radialMissMoa,
     missInches: moaToInches(radialMissMoa, lane.distanceYd),
     plateRadiusMoa: radiusMoa,
+    // The parts of this shot, so the app can say why it landed where it did (see explainShot).
+    parts: { aimX: aimOffsetXMoa, aimY: aimOffsetYMoa, pressX: trigXMoa, pressY: trigYMoa, rifleX: dispXMoa, rifleY: dispYMoa,
+             zeroX: zx, zeroY: zy, dropY: ballistics.dropMoa },
     intrinsicXMoa: trigXMoa + dispXMoa,
     intrinsicYMoa: trigYMoa + dispYMoa,
     dropMoa: ballistics.dropMoa,
