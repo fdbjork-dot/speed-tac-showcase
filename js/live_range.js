@@ -29,6 +29,7 @@ import {
   viewFovDeg,
   pixelsPerMoa,
   reticleSpec,
+  trajectoryPath,
   ZERO,
 } from './engine/index.js';
 import { ZeroRangeUI } from './range/zero_range_ui.js';
@@ -145,6 +146,8 @@ export class LiveRangeController {
     this._eyeShadowX = 0;
     this._eyeShadowY = 0;
     this._eyeShadowTight = 0;
+    this._lastShotReplay = null;
+    this._bulletReplay = null; // { active, startMs, durMs, path, curvePts, bulletMesh, group, stats, node }
 
     this._injectStyles();
     this._build3DRangeCorridor();
@@ -760,6 +763,7 @@ export class LiveRangeController {
             <span id="lr-breath-btn-txt">STEADY</span>
           </button>
           <div style="display:flex;flex-direction:column;gap:6px;">
+            <button class="lr-act-btn" id="lr-btn-follow-round" style="display:none;border-color:#f4c45a;color:#fef08a;">🎥 Follow Round</button>
             <button class="lr-act-btn" id="lr-btn-reload">🔋 Reload</button>
             <button class="lr-act-btn active" id="lr-btn-results">📊 Card</button>
           </div>
@@ -915,6 +919,7 @@ export class LiveRangeController {
     });
 
     this.hudEl.querySelector('#lr-btn-reload')?.addEventListener('click', () => this.performTacticalReload());
+    this.hudEl.querySelector('#lr-btn-follow-round')?.addEventListener('click', () => this.startBulletReplay());
 
     this.hudEl.querySelectorAll('[data-lr-zoom]').forEach((btn) => {
       btn.addEventListener('click', () => this.setOpticZoom(Number(btn.dataset.lrZoom)));
@@ -1033,6 +1038,8 @@ export class LiveRangeController {
 
   exit() {
     if (!this.active) return;
+    this._clearBulletReplay3D();
+    document.getElementById('lr-trajectory-modal')?.remove();
     this.zeroUI?.leave();
     this.active = false;
     document.body.classList.remove('range-mode-active', 'range-irons-focus', 'range-shades-smoke', 'range-shades-amber');
@@ -1484,6 +1491,17 @@ export class LiveRangeController {
     this.lastShotTime = nowT;
 
     this.shots.push({ ...shot, splitSec });
+
+    // Record shot parameters for P5 "Follow the round" ("Ride the Bullet") slow-mo replay!
+    this._lastShotReplay = {
+      stats,
+      distanceYd: Math.round(bestNode.def.distanceYd),
+      node: bestNode,
+      zeroShift: this.zeroUI.shiftFor(stats),
+      shot,
+    };
+    const followBtn = this.hudEl?.querySelector('#lr-btn-follow-round');
+    if (followBtn) followBtn.style.display = 'inline-flex';
 
     // 6. Update Barrel Heat H_{n+1} & Apply Recoil Kick!
     this.barrelHeat = addShotHeat(this.barrelHeat);
@@ -2184,6 +2202,7 @@ export class LiveRangeController {
         </div>
 
         <div class="rr-actions">
+          <button class="lr-act-btn" id="rr-btn-follow-round" style="border-color:#f4c45a;color:#fef08a;">🎥 Follow the Round</button>
           <button class="lr-act-btn" id="rr-btn-reshoot">🔄 Shoot Another String</button>
           <button class="bb-cta-range" id="rr-btn-swap-bench">🔧 Back to Bench &amp; Swap Parts</button>
         </div>
@@ -2192,6 +2211,10 @@ export class LiveRangeController {
 
     this.resultsModalEl.classList.remove('hidden');
 
+    this.resultsModalEl.querySelector('#rr-btn-follow-round')?.addEventListener('click', () => {
+      this.resultsModalEl.classList.add('hidden');
+      this.startBulletReplay();
+    });
     this.resultsModalEl.querySelector('#rr-btn-reshoot')?.addEventListener('click', () => {
       this.startNewString();
     });
@@ -2202,12 +2225,360 @@ export class LiveRangeController {
   }
 
   // ===========================================================================
+  // P5: "RIDE THE BULLET" — 3D SLOW-MO BULLET CAM + SIDE-VIEW TRAJECTORY & MOA CARD
+  // ===========================================================================
+  _clearBulletReplay3D() {
+    if (this._bulletReplay?.group) {
+      this.corridorGroup?.remove(this._bulletReplay.group);
+      this._bulletReplay.group.traverse((o) => {
+        o.geometry?.dispose?.();
+        if (o.material) {
+          o.material.map?.dispose?.();
+          o.material.dispose?.();
+        }
+      });
+    }
+    this._bulletReplay = null;
+    document.getElementById('lr-replay-hud-bar')?.remove();
+    const ret = this.hudEl?.querySelector('#lr-reticle');
+    const vig = this.hudEl?.querySelector('#lr-vignette');
+    const btm = this.hudEl?.querySelector('.lr-bottom-bar');
+    if (ret) ret.style.opacity = '1';
+    if (vig) vig.style.opacity = '1';
+    if (btm) btm.style.display = '';
+  }
+
+  startBulletReplay() {
+    if (!this.active) return;
+    const { stats } = this.getBuildAndStats();
+    const fallbackNode = this.zeroUI?.active ? this.zeroUI.node : (this.targetNodes[this.selectedLaneIdx] || this.targetNodes[2]);
+    const ctx = this._lastShotReplay || {
+      stats,
+      distanceYd: Math.round(fallbackNode.def.distanceYd),
+      node: fallbackNode,
+      zeroShift: this.zeroUI?.shiftFor(stats) || { x: 0, y: 0 },
+    };
+
+    this._clearBulletReplay3D();
+    document.getElementById('lr-trajectory-modal')?.remove();
+    this.resultsModalEl?.classList.add('hidden');
+    if (this.zeroUI?.modal) this.zeroUI.modal.classList.add('hidden');
+
+    const path = trajectoryPath({
+      stats: ctx.stats,
+      distanceYd: Math.max(25, ctx.distanceYd),
+      zeroShift: ctx.zeroShift,
+      stepYd: ctx.distanceYd > 120 ? 5 : 2,
+    });
+
+    const ar = this.world?.arCycle3D;
+    const sightY = (ar?.boreY ?? 2.40) + 0.96;
+    const startZ = (ar?.muzzleZ ?? 11.57);
+    const endPos = ctx.node.worldPos;
+    const startX = 0;
+    const endX = endPos.x;
+    const endZ = endPos.z;
+
+    // Vertical exaggeration (8x inches -> world meters) so bullet drop/rise is unmistakable over 300m!
+    const VERT_EXAG = 8.0;
+    const IN_TO_WORLD_EXAG = 0.0254 * VERT_EXAG;
+
+    const rGrp = new THREE.Group();
+    rGrp.name = 'LiveRange_BulletReplayGroup';
+
+    // 1. Thin straight Cyan Line-of-Sight ray from sight axis to target center
+    const losGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(startX, sightY, startZ),
+      new THREE.Vector3(endX, sightY, endZ),
+    ]);
+    const losLine = new THREE.Line(
+      losGeo,
+      new THREE.LineBasicMaterial({ color: 0x38d6f5, transparent: true, opacity: 0.92 })
+    );
+    rGrp.add(losLine);
+
+    // 2. Exaggerated Gold Parabolic Bullet Arc from trajectoryPath samples
+    const maxD = Math.max(1, path.atTarget.distanceYd);
+    const ptForSample = (dYd, hIn) => {
+      const u = THREE.MathUtils.clamp(dYd / maxD, 0, 1);
+      return new THREE.Vector3(
+        THREE.MathUtils.lerp(startX, endX, u),
+        sightY + hIn * IN_TO_WORLD_EXAG,
+        THREE.MathUtils.lerp(startZ, endZ, u)
+      );
+    };
+    const curvePts = path.samples.map((s) => ptForSample(s.distanceYd, s.heightIn));
+    const arcCurve = new THREE.CatmullRomCurve3(curvePts);
+    const arcTube = new THREE.Mesh(
+      new THREE.TubeGeometry(arcCurve, Math.max(24, curvePts.length * 2), 0.018, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xf4c45a, fog: false })
+    );
+    rGrp.add(arcTube);
+
+    // 3. 3D Milestone Markers: Muzzle, 1st Crossing, High Point, 2nd Crossing, Impact
+    const addMarker = (title, sub, dYd, hIn, accentHex) => {
+      const p = ptForSample(dYd, hIn);
+      const pin = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 12, 10),
+        new THREE.MeshBasicMaterial({ color: accentHex, fog: false })
+      );
+      pin.position.copy(p);
+      rGrp.add(pin);
+      const sp = makeRangeSignSprite(title, sub, accentHex);
+      const sc = Math.max(0.30, 0.24 + (dYd / maxD) * 0.52);
+      sp.scale.set(sc * 2.1, sc * 0.58, 1);
+      sp.position.set(p.x, p.y + sc * 0.42 + 0.12, p.z);
+      rGrp.add(sp);
+    };
+    addMarker('MUZZLE', `-${path.sightHeightIn.toFixed(1)}" BELOW SIGHTS`, 0, path.samples[0].heightIn, '#f4c45a');
+    if (path.crossingsYd[0] !== undefined && path.crossingsYd[0] < maxD - 3) {
+      addMarker('1ST CROSSING', `${path.crossingsYd[0]}m · 0.0" ON SIGHTS`, path.crossingsYd[0], 0, '#4ade80');
+    }
+    if (path.apex && path.apex.heightIn > 0.15 && path.apex.distanceYd > 10 && path.apex.distanceYd < maxD - 8) {
+      addMarker('HIGH POINT', `${path.apex.distanceYd}m · +${path.apex.heightIn.toFixed(1)}"`, path.apex.distanceYd, path.apex.heightIn, '#38d6f5');
+    }
+    if (path.crossingsYd[1] !== undefined && path.crossingsYd[1] < maxD - 3) {
+      addMarker('2ND CROSSING', `${path.crossingsYd[1]}m · 0.0" ON SIGHTS`, path.crossingsYd[1], 0, '#4ade80');
+    }
+    const endH = path.atTarget.heightIn;
+    addMarker(
+      `IMPACT @ ${maxD}m`,
+      `${endH >= 0 ? '+' : ''}${endH.toFixed(1)}" (${(path.atTarget.tofSec * 1000).toFixed(0)} ms)`,
+      maxD,
+      endH,
+      endH < -2.0 ? '#f87171' : '#4ade80'
+    );
+
+    // 4. Spinning Copper-Jacketed 5.56mm Bullet + Vapor Ring
+    const bulletGrp = new THREE.Group();
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97742, emissive: 0x7c2d12, emissiveIntensity: 0.35, roughness: 0.24, metalness: 0.88, fog: false });
+    const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.13, 14), copperMat);
+    shank.rotation.x = Math.PI * 0.5;
+    const ogive = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.12, 14), copperMat);
+    ogive.rotation.x = Math.PI * 0.5;
+    ogive.position.z = 0.125;
+    const shockRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.055, 0.085, 20),
+      new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.55, side: THREE.DoubleSide, fog: false })
+    );
+    bulletGrp.add(shank, ogive, shockRing);
+    bulletGrp.position.copy(curvePts[0]);
+    rGrp.add(bulletGrp);
+
+    this.corridorGroup?.add(rGrp);
+
+    // Hide 2D reticle, scope mask & bottom fire bar during 3D external bullet-cam flight
+    const ret = this.hudEl?.querySelector('#lr-reticle');
+    const vig = this.hudEl?.querySelector('#lr-vignette');
+    const btm = this.hudEl?.querySelector('.lr-bottom-bar');
+    if (ret) ret.style.opacity = '0';
+    if (vig) vig.style.opacity = '0';
+    if (btm) btm.style.display = 'none';
+
+    const banner = document.createElement('div');
+    banner.id = 'lr-replay-hud-bar';
+    banner.style.cssText = 'position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:54;background:rgba(9,13,22,0.94);border:1.5px solid #f4c45a;border-radius:999px;padding:7px 14px;display:flex;align-items:center;gap:10px;color:#f8fafc;font-family:var(--mono,monospace);font-size:11.5px;font-weight:800;pointer-events:auto;box-shadow:0 16px 40px rgba(0,0,0,0.75);max-width:calc(100vw - 20px);';
+    banner.innerHTML = `
+      <span style="color:#f4c45a;">🎥 RIDE THE BULLET</span>
+      <span style="color:#7dd3fc;">Cyan = Line of Sight · Gold Arc = Bullet Path (Vertical Scale 8× Exaggerated)</span>
+      <button id="lr-btn-skip-replay" style="min-height:44px;padding:4px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.10);color:#fff;font-weight:800;cursor:pointer;">Side Card →</button>
+    `;
+    for (const ev of ['pointerdown', 'pointerup', 'click']) banner.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.appendChild(banner);
+    banner.querySelector('#lr-btn-skip-replay')?.addEventListener('click', () => {
+      this._finishBulletReplayAndShowCard();
+    });
+
+    this._bulletReplay = {
+      active: true,
+      startMs: performance.now(),
+      durMs: 2650,
+      path,
+      arcCurve,
+      bulletMesh: bulletGrp,
+      group: rGrp,
+      stats: ctx.stats,
+    };
+  }
+
+  _finishBulletReplayAndShowCard() {
+    if (!this._bulletReplay) return;
+    const { path, stats } = this._bulletReplay;
+    this._clearBulletReplay3D();
+    this._showTrajectorySideCard(path, stats);
+  }
+
+  _showTrajectorySideCard(path, stats) {
+    document.getElementById('lr-trajectory-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'lr-trajectory-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:58;background:rgba(4,7,14,0.82);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:12px;';
+    for (const ev of ['pointerdown', 'pointerup', 'click']) modal.addEventListener(ev, (e) => e.stopPropagation());
+
+    const endD = path.atTarget.distanceYd;
+    const endH = path.atTarget.heightIn;
+    const holdMoa = path.atTarget.holdMoa;
+    let coachHeadline = '';
+    if (endH < -1.8 && endD >= 250) {
+      coachHeadline = `At ${endD}m the round is ${Math.abs(endH).toFixed(1)} in low (${holdMoa.toFixed(1)} MOA). Hold the second / 300 mark.`;
+    } else if (endD <= 35 && endH < -0.4) {
+      coachHeadline = `At ${endD}m the round is ${Math.abs(endH).toFixed(1)} in low — it leaves the barrel ${path.sightHeightIn.toFixed(1)} in below your sights. Hold slightly high.`;
+    } else if (endH > 0.5) {
+      coachHeadline = `At ${endD}m the round is ${endH.toFixed(1)} in high (+${Math.abs(holdMoa).toFixed(1)} MOA) near the top of its arc.`;
+    } else {
+      coachHeadline = `At ${endD}m point of aim matches point of impact (${endH >= 0 ? '+' : ''}${endH.toFixed(1)} in). Hold dead center.`;
+    }
+
+    modal.innerHTML = `
+      <div style="width:min(780px,96vw);max-height:92dvh;overflow-y:auto;background:rgba(9,13,22,0.97);border:1px solid rgba(244,196,90,0.58);border-radius:16px;padding:15px 17px;color:#f8fafc;box-shadow:0 24px 64px rgba(0,0,0,0.88);font-family:var(--sans,system-ui);box-sizing:border-box;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div>
+            <div style="font-family:var(--mono,monospace);font-size:10px;font-weight:800;color:#f4c45a;letter-spacing:0.08em;">
+              RIDE THE BULLET · SIDE-VIEW TRAJECTORY · <span style="color:#94a3b8;">MODELED (${stats.muzzleVelFps} FPS)</span>
+            </div>
+            <div style="font-size:17px;font-weight:900;color:#fef08a;margin-top:3px;line-height:1.3;">${coachHeadline}</div>
+          </div>
+          <button id="traj-btn-close" style="min-height:44px;min-width:44px;padding:6px 12px;border-radius:9px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:800;cursor:pointer;">&times; Close</button>
+        </div>
+
+        <div style="margin-top:10px;background:rgba(4,8,15,0.95);border:1px solid rgba(56,214,245,0.32);border-radius:11px;padding:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:var(--mono,monospace);font-size:10px;color:#94a3b8;margin-bottom:4px;">
+            <span><b style="color:#38d6f5;">— Line of Sight</b> (straight) &nbsp;·&nbsp; <b style="color:#f4c45a;">⌒ 5.56 Bullet Arc</b></span>
+            <span style="color:#fbbf24;">⚠️ Vertical scale exaggerated so inches are visible over ${endD}m</span>
+          </div>
+          <canvas id="traj-side-canvas" width="720" height="230" style="width:100%;height:auto;display:block;border-radius:7px;"></canvas>
+        </div>
+
+        <div style="margin-top:10px;background:linear-gradient(135deg,rgba(56,214,245,0.12),rgba(15,23,42,0.92));border:1px solid rgba(56,214,245,0.38);border-radius:11px;padding:10px 12px;">
+          <div style="font-family:var(--mono,monospace);font-size:10.5px;font-weight:900;color:#38d6f5;letter-spacing:0.05em;">
+            🧠 THE "1–2–3 INCH" MOA RULE (REMEMBER IT FOREVER):
+          </div>
+          <div style="font-size:12.5px;color:#e2e8f0;margin-top:4px;line-height:1.45;">
+            <b>1 MOA</b> spreads like a cone — about <b>one thumb-width at arm's length</b>:<br>
+            <span style="font-family:var(--mono,monospace);color:#fef08a;font-weight:800;">
+              ¼" @ 25m &nbsp;·&nbsp; 1" @ 100m &nbsp;·&nbsp; 2" @ 200m &nbsp;·&nbsp; 3" @ 300m
+            </span>
+            <span style="color:#94a3b8;"> — so ${Math.abs(endH).toFixed(1)}" at ${endD}m = ${Math.abs(holdMoa).toFixed(1)} MOA!</span>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <button id="traj-btn-replay" class="lr-act-btn" style="border-color:#f4c45a;color:#fef08a;">🎥 Ride the Bullet Again</button>
+          <button id="traj-btn-back" class="bb-cta-range">🎯 Back to Range</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    // Draw crisp 2D side-view trajectory diagram with all 5 labeled milestones
+    const cv = modal.querySelector('#traj-side-canvas');
+    if (cv) {
+      const g = cv.getContext('2d');
+      const W = cv.width, H = cv.height;
+      g.fillStyle = '#060b14';
+      g.fillRect(0, 0, W, H);
+
+      const padL = 54, padR = 58, midY = H * 0.44;
+      const maxD2 = Math.max(1, path.atTarget.distanceYd);
+      const minH = Math.min(-path.sightHeightIn, ...path.samples.map((s) => s.heightIn), -3);
+      const maxH = Math.max(2.0, ...path.samples.map((s) => s.heightIn));
+      const scaleY = Math.min(18, (H * 0.40) / Math.max(Math.abs(minH), maxH));
+      const X = (d) => padL + ((d / maxD2) * (W - padL - padR));
+      const Y = (hIn) => midY - hIn * scaleY;
+
+      // Subtle range vertical grid lines
+      g.strokeStyle = 'rgba(148,163,184,0.12)';
+      g.lineWidth = 1;
+      for (const gd of [0, 50, 100, 200, 300].filter((d) => d <= maxD2)) {
+        const gx = X(gd);
+        g.beginPath(); g.moveTo(gx, 14); g.lineTo(gx, H - 22); g.stroke();
+        g.fillStyle = '#64748b';
+        g.font = '700 10px ui-monospace, Menlo, monospace';
+        g.textAlign = 'center';
+        g.fillText(`${gd}m`, gx, H - 8);
+      }
+
+      // Straight Cyan Line of Sight
+      g.strokeStyle = '#38d6f5';
+      g.lineWidth = 1.8;
+      g.setLineDash([6, 4]);
+      g.beginPath(); g.moveTo(X(0), midY); g.lineTo(X(maxD2), midY); g.stroke();
+      g.setLineDash([]);
+
+      // Gold Parabolic Bullet Path
+      g.strokeStyle = '#f4c45a';
+      g.lineWidth = 3.0;
+      g.beginPath();
+      path.samples.forEach((s, idx) => {
+        if (idx === 0) g.moveTo(X(s.distanceYd), Y(s.heightIn));
+        else g.lineTo(X(s.distanceYd), Y(s.heightIn));
+      });
+      g.stroke();
+
+      const pin = (d, hIn, col, label, above = true) => {
+        const px2 = X(d), py2 = Y(hIn);
+        g.fillStyle = col;
+        g.beginPath(); g.arc(px2, py2, 4.5, 0, Math.PI * 2); g.fill();
+        g.font = '800 10.5px ui-monospace, Menlo, monospace';
+        g.textAlign = d < maxD2 * 0.12 ? 'left' : (d > maxD2 * 0.88 ? 'right' : 'center');
+        g.fillText(label, px2, above ? py2 - 9 : py2 + 15);
+      };
+      pin(0, path.samples[0].heightIn, '#f4c45a', `Muzzle -${path.sightHeightIn}"`, false);
+      if (path.crossingsYd[0] !== undefined && path.crossingsYd[0] < maxD2 - 3) {
+        pin(path.crossingsYd[0], 0, '#4ade80', `1st Cross ${path.crossingsYd[0]}m (0")`, true);
+      }
+      if (path.apex && path.apex.heightIn > 0.15 && path.apex.distanceYd > 10 && path.apex.distanceYd < maxD2 - 8) {
+        pin(path.apex.distanceYd, path.apex.heightIn, '#38d6f5', `Apex ${path.apex.distanceYd}m (+${path.apex.heightIn}")`, true);
+      }
+      if (path.crossingsYd[1] !== undefined && path.crossingsYd[1] < maxD2 - 3) {
+        pin(path.crossingsYd[1], 0, '#4ade80', `2nd Cross ${path.crossingsYd[1]}m (0")`, false);
+      }
+      pin(maxD2, endH, endH < -2 ? '#f87171' : '#4ade80', `Impact ${maxD2}m (${endH >= 0 ? '+' : ''}${endH}")`, endH >= 0);
+    }
+
+    modal.querySelector('#traj-btn-close')?.addEventListener('click', () => modal.remove());
+    modal.querySelector('#traj-btn-back')?.addEventListener('click', () => modal.remove());
+    modal.querySelector('#traj-btn-replay')?.addEventListener('click', () => {
+      modal.remove();
+      this.startBulletReplay();
+    });
+  }
+  // ===========================================================================
   // 60-FPS LIVE RANGE CAMERA, SWAY, BREATH, RECOIL & TARGET PHYSICS UPDATE
   // ===========================================================================
   update(dt) {
     if (!this.active) return false;
     const sdt = Math.min(0.05, dt || 0.016);
     this.rangeElapsed += sdt;
+
+    // P5: Active 3D Slow-Motion "Ride the Bullet" Camera Chase!
+    if (this._bulletReplay?.active) {
+      const rep = this._bulletReplay;
+      const u = THREE.MathUtils.clamp((performance.now() - rep.startMs) / rep.durMs, 0, 1);
+      const pos = rep.arcCurve.getPointAt(u);
+      const tan = rep.arcCurve.getTangentAt(Math.min(0.999, u)).normalize();
+      rep.bulletMesh.position.copy(pos);
+      rep.bulletMesh.lookAt(pos.clone().add(tan));
+      rep.bulletMesh.rotateZ(u * 48.0); // Rifling spin!
+
+      const sideRight = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+      const aspect = (window.innerWidth || 1280) / Math.max(1, window.innerHeight || 720);
+      const sideDist = aspect < 0.8 ? 0.34 : 0.82;
+      const backDist = aspect < 0.8 ? -1.45 : -1.25;
+      this.camera.fov = aspect < 0.8 ? 44 : 38;
+      this.camera.updateProjectionMatrix();
+      this.camera.position.copy(pos)
+        .addScaledVector(sideRight, sideDist)
+        .addScaledVector(tan, backDist)
+        .add(new THREE.Vector3(0, 0.22, 0));
+      this.camera.up.set(0, 1, 0);
+      this.camera.lookAt(pos.clone().addScaledVector(tan, 1.8));
+
+      if (u >= 1.0) {
+        this._finishBulletReplayAndShowCard();
+      }
+      return true;
+    }
 
     const ar = this.world?.arCycle3D;
     if (!ar) return false;

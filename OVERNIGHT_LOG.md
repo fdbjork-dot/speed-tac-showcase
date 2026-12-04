@@ -106,3 +106,24 @@ Baseline (`PANEL_REVIEW.md` at `74bacb2`):
   | 3. Shooter Designer (Fun) | 40 | **50** | Hits ring and swing steel, misses kick desert dirt off the berm and tell you why, and the wall-drop reveal is a genuine "whoa" moment; still needs the 60-second Steel Run arcade loop & streak multiplier (P6). |
   | 4. Monetization | 21 | **24** | The wall-drop Arizona range reveal turns a tech demo into a presentation piece a unit trainer or sponsor remembers immediately. |
   | 5. Learning & First-Run | 53 | **58** | "Teach by the miss" on every berm puff immediately explains drop and trigger jerk, still awaiting "Ride the Bullet" (P5) to show the 2-crossing trajectory visually. |
+
+---
+
+### P5 · Ride the Bullet + "1–2–3 Inch" MOA Coach — **SHIPPED**
+- **What shipped:**
+  - **3D Slow-Motion Bullet-Cam Replay (`js/live_range.js`, `trajectoryPath`):**
+    - After any shot, **`🎥 Follow Round`** (`#lr-btn-follow-round` on Range HUD and `#rr-btn-follow-round` on the Results Card) calls `trajectoryPath({ stats, distanceYd, zeroShift })` from `js/engine/index.js`.
+    - Renders a straight Cyan Line-of-Sight ray, an `8×` vertically exaggerated Gold parabolic bullet arc (explicitly labeled as exaggerated), and 5 3D milestone signs (`MUZZLE`, `1ST CROSSING`, `HIGH POINT`, `2ND CROSSING`, `IMPACT`) with exact distances and inches.
+    - Smooth `2.65s` external chase camera rides beside a rifling-spun copper-jacketed 5.56mm projectile + Mach vapor ring across the Arizona range (portrait-framed on phones with zero bottom-bar overlap).
+  - **Side-View Trajectory Diagram & Memorable MOA Rule (`_showTrajectorySideCard`):**
+    - Concludes on a crisp side-view canvas diagram (*"At 300m the round is 8.0 in low (2.5 MOA). Hold the second / 300 mark."*) using live engine numbers from `trajectoryPath`.
+    - Embeds the **"1–2–3 Inch" MOA Rule** (*1 MOA = one thumb-width at arm's length: `¼" @ 25m · 1" @ 100m · 2" @ 200m · 3" @ 300m`*) so any shooter remembers angular drop forever.
+- **Screenshots:** `docs/panel/overnight_p5_desktop_bullet_flight.png`, `docs/panel/overnight_p5_phone_bullet_flight.png`, `docs/panel/overnight_p5_desktop_trajectory_card.png`, `docs/panel/overnight_p5_phone_trajectory_card.png`.
+- **5-Seat Re-Score after P5:**
+  | Seat | Old | New | Honest Expert Critique (What They Would Still Complain About) |
+  |---|---|---|---|
+  | 1. Gunsmith / Machinist | 68 | **70** | Seeing bore-below-sight offset (`-2.34"`) and muzzle velocity (`2970` vs `3060 FPS`) directly shape the 3D bullet arc honors real rifle geometry. |
+  | 2. Army Doctrine | 53 | **59** | Visually proving why a `50/200` or `300m` battlesight zero crosses the line of sight twice fixes the #1 misconception trainees bring to the zero range; still needs NCO group-first zero coaching & colored group walks (P7). |
+  | 3. Shooter Designer (Fun) | 50 | **54** | Slow-mo bullet-cam chase across the desert range feels cinematic and rewarding, now ready for the 60-second Steel Run arcade loop (P6). |
+  | 4. Monetization | 24 | **27** | A live interactive ballistics visualizer makes this genuinely useful for marksmanship schools and optics brands, awaiting shareable scorecards & tappable provenance (P6). |
+  | 5. Learning & First-Run | 58 | **71** | Watching the copper bullet climb from `-2.34"` across `50m`, peak at `100m (+1.47")`, recross at `203m`, and drop `-8.0"` at `300m` — paired with `¼"–1"–2"–3"` MOA — makes ballistics click in one replay. |
