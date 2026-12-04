@@ -10,14 +10,14 @@ import {
   PARTS_BY_ID,
   getPartsForSlot,
   DEFAULT_BUILD,
-} from './parts_catalog.js';
+} from './engine/catalog.js';
 
 import {
   GOAL_PROFILES,
   normalizeBuild,
   evaluateBuildStats,
   evaluatePartGoalImpacts,
-} from './sim_math.js';
+} from './engine/index.js';
 
 export class BuildBenchController {
   constructor({ onBuildChange = null, onLaunchRange = null, onFocusSlotCamera = null, onTriggerMagTest = null } = {}) {
@@ -316,7 +316,7 @@ export class BuildBenchController {
       /* 7-Stat Telemetry Strip */
       .bb-stats-grid {
         display: grid;
-        grid-template-columns: repeat(7, minmax(0, 1fr));
+        grid-template-columns: repeat(9, minmax(0, 1fr));
         gap: 6px;
         margin-top: 8px;
         padding-top: 7px;
@@ -442,7 +442,9 @@ export class BuildBenchController {
 
   _partMetaLine(part) {
     if (part.slot === 'carrier') {
-      return `${part.weight.toFixed(1)} oz · Seat Interf: ${Math.round(part.seating_interference * 100)}% · Recoil ${part.recoil_mod.toFixed(2)}x`;
+      // Recoil comes from the engine's cycle twin for this carrier in the current build, not a fixed number.
+      const asIf = evaluateBuildStats({ ...this.build, carrier: part.id });
+      return `${part.weight.toFixed(1)} oz · Seat Interf: ${Math.round(part.seating_interference * 100)}% · Recoil ${asIf.cycle.recoilFactor.toFixed(2)}x · Brass ${asIf.cycle.ejectionClockText}`;
     }
     if (part.slot === 'trigger') {
       return `${part.pull_weight.toFixed(1)} lb · ${part.stages}-Stage · Disturb ${part.disturbance_rel.toFixed(2)}x · Split ${part.split_mult.toFixed(2)}x`;
@@ -563,16 +565,26 @@ export class BuildBenchController {
       `;
     }).join('');
 
-    // 7 Live Stat Boxes (every stat shows real units + 0-100 bar + MODELED / VERIFIED badge!)
-    const seatBadge = st.hasVerifiedReserved ? 'VERIFIED_RESERVED' : 'MODELED';
+    // 9 Live Stat Boxes (every stat shows real units + 0-100 bar + MODELED / VERIFIED badge!)
+    // Badges come from the engine's per-stat labels. Only seating can carry the carrier's label.
+    const L = st.labels;
+    const seatVal = st.seating.latched
+      ? `Seats ${st.seating.roundsSeated}/${st.seating.roundsSeated}`
+      : `Stalls ${st.seating.stopPct}%`;
+    const cycVal = st.cycle.shortStroke
+      ? 'Short stroke'
+      : `${st.cycle.cyclicRpm} RPM · ${st.cycle.ejectionClockText}`;
+    const cycPct = st.cycle.shortStroke ? 8 : Math.max(10, Math.round(100 - Math.abs(st.cycle.ejectionClock - 3.75) * 34));
     const statItems = [
-      { lbl: 'Weight', val: `${st.weightLb} lb (${st.weightOz} oz)`, pct: st.planeScores.handling, badge: 'MODELED' },
-      { lbl: 'Balance CG', val: `${st.balanceIn}" fwd grip`, pct: st.planeScores.handling, badge: 'MODELED' },
-      { lbl: 'Recoil Feel', val: `${st.recoilIndex}x (${st.splitTimeSec}s split)`, pct: st.planeScores.recoil, badge: 'MODELED' },
-      { lbl: 'Reliability', val: `${st.mrbs.toLocaleString()} MRBS`, pct: st.planeScores.reliability, badge: seatBadge, badgeTxt: 'VERIFIED' },
+      { lbl: 'Weight', val: `${st.weightLb} lb`, title: `${st.weightOz} oz`, pct: st.planeScores.handling, badge: 'MODELED' },
+      { lbl: 'Balance', val: `${st.balanceIn}" fwd`, pct: st.planeScores.handling, badge: 'MODELED' },
+      { lbl: 'Recoil', val: `${st.recoilIndex}x · ${st.splitTimeSec.toFixed(2)}s`, pct: st.planeScores.recoil, badge: 'MODELED' },
+      { lbl: 'Reliability', val: `${st.mrbs.toLocaleString()} MRBS`, pct: st.planeScores.reliability, badge: L.reliability },
       { lbl: 'Durability', val: `${(st.serviceLifeRds / 1000).toFixed(1)}k rds`, pct: st.planeScores.durability, badge: 'MODELED' },
-      { lbl: 'Trigger Feel', val: `${st.pullWeightLb} lb · ±${st.triggerDisturbanceMoa}'`, pct: st.planeScores.trigger, badge: 'MODELED' },
-      { lbl: 'Precision', val: `${st.coldMoa} MOA · ${st.hitProb300Pct}%@300y`, pct: st.planeScores.accuracy300, badge: 'MODELED' },
+      { lbl: 'Trigger', val: `${st.pullWeightLb} lb · ±${st.triggerDisturbanceMoa}'`, pct: st.planeScores.trigger, badge: 'MODELED' },
+      { lbl: 'Precision', val: `${st.coldMoa} MOA · ${st.hitProb300Pct}%`, pct: st.planeScores.accuracy300, badge: 'MODELED' },
+      { lbl: 'Reload', val: seatVal, pct: st.seating.latched ? 100 : st.seating.stopPct * 0.6, badge: L.seating, badgeTxt: 'SLOT' },
+      { lbl: 'Cycle', val: cycVal, pct: cycPct, badge: L.cycle },
     ];
     const statsHtml = statItems.map((si) => `
       <div class="bb-stat-box">

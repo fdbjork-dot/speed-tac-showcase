@@ -1,0 +1,10 @@
+// Speed-Tac Simulation Engine — public entry point.
+// Pure JavaScript: no DOM, no Three.js, runs in the browser and in Node (tests).
+// Everything the app shows about a build comes from evaluateBuildStats(build).
+export * from './catalog.js';
+export * from './util.js';
+export * from './seating.js';
+export * from './cycle.js';
+export * from './stats.js';
+export * from './range.js';
+export const ENGINE_VERSION = '2.0.0';

@@ -24,15 +24,31 @@
   - Whenever Claude wants new 3D meshes, add specs to `ASSET_REQUESTS.md` (mesh name, local origin, dimensions in rifle space).
 
 ## 4. Current File & 3D Coordinate Reference (`18:1` Studio Scale)
-- **`index.html`** — Boot, Three.js EffectComposer, HUD wiring, raycaster callouts, and `frame(dt)` loop (`window.__SPEEDTAC_DEBUG__` exposed for automated testing).
+- **`index.html`** — Boot, Three.js EffectComposer, HUD wiring, raycaster callouts, and `frame(dt)` loop (note: `window.__SPEEDTAC_DEBUG__` is not exposed yet; browser smoke tests drive the DOM).
 - **`js/world.js`** — Two-Spine Obsidian Hall (`HALL_BOUNDS`, studio HDRI & lighting, West Proving Spine + East Manufacturing Spine).
 - **`js/ar_live_cycle_3d.js`** — Hero cutaway AR-15 rig anchored at:
   - Bore centerline `boreY = 2.40`, Bolt face in battery `boltFaceZ = 7.65`, Magwell `magZ = 6.58`, Muzzle `muzzleZ = 11.57`.
   - `+Z` = Muzzle forward (downrange), `+Y` = Up, `-X` = Shooter's Right (cutaway camera side), `+X` = Shooter's Left.
   - Optical cowitness axis: `(0, boreY + 0.96, z)` (`y = 3.36`).
   - `applyBenchBuild(build, parts)` swaps 3D visibility/materials across Carrier (`flat` / `speedtac` / `carrierLwFlutesGroup`), 4 Finishes (`phosphate`, `nitride`, `np3`, `dlc`), Trigger (`trigMilspecGroup`, `trigEnhancedGroup`, `trigTwoStageGroup`, `trigCassetteBladeGroup` + `trigCassetteHousingGroup`), Optic (`opticIronsGroup`, `opticRedDotGroup`, `opticPrismGroup`, `scopeOpticGroup`), Barrel (`_sculptedBarrelProfileMeshes` radial scale + `barrelHeavyFlutesGroup` + lining PBR), and Magazine (`usgi_28`, `usgi_30`, `pmag_30`, `lancer_30`).
-- **`js/parts_catalog.js` & `js/sim_math.js`** — Current v0 catalog and stat/sway/seating math (target for Claude's unified engine rebuild).
-- **`js/build_bench_ui.js`** — Bottom `#build-bench-dock` UI controller.
-- **`js/live_range.js`** — Downrange shooting range & Results Card controller.
+- **`js/engine/`** — The simulation engine (engine v2). Pure JavaScript: no DOM, no Three.js, runs in the browser and in Node. **Single source of truth for every number the app shows.**
+  - `catalog.js` — all data: parts, finishes, linings, buffers, gas systems, gas ports, cycle constants, range constants, target lanes, ballistics table. Adding a part is a data entry here. A field a part does not define means **no effect**.
+  - `seating.js` — closed-bolt magazine seating force model.
+  - `cycle.js` — internal cycle twin: carrier + buffer mass, gas system, gas port and barrel length drive launch velocity, unlock time, residual pressure, buffer impact, cycle time / RPM and the brass ejection clock. Also returns `display` (what the oscilloscope draws) and the hooks into recoil, reliability and bolt life.
+  - `stats.js` — `evaluateBuildStats(build)`: weight, balance, reliability, durability, recoil, trigger, speed, precision, goal scores, per-stat credibility `labels`, plus `seating` and `cycle`.
+  - `range.js` — sway and breath, barrel heat, external ballistics, `resolveShot`, `recordSplit`, `summarizeString`, `compareStrings`, `resolveTacReload`.
+  - `index.js` — re-exports everything. UI code imports from here.
+- **`js/parts_catalog.js` & `js/sim_math.js`** — compatibility shims that re-export the engine. Do not add logic to them.
+- **`tests/engine.test.mjs`** — invariant / property tests over every part combination (about 110,000 builds). Run `npm test` (Node 20+, no dependencies) before every push. Add a test with every new rule.
+- **`js/build_bench_ui.js`** — Bottom `#build-bench-dock` UI controller. Reads stats and badges from the engine; contains no math.
+- **`js/live_range.js`** — Downrange shooting range & Results Card controller. Owns camera, 3D corridor, DOM and audio only; every shot, split, group and comparison is resolved by `js/engine/range.js`.
 - **`js/engineering_marvel.js`** — Stress/Gas/Heat Vision shaders, `68 ms` oscilloscope canvas, 3-axis MRI slicer, Blueprint force arrows, and 3D CNC toolpaths.
 - **`js/miniature_joyride.js`** — `ST-208` Tandem Starfighter with Foreman Tony & Carl Williams.
+
+## 5. Engine Rules (enforced by `npm test`)
+- **Honest carrier math:** Speed-Tac and the standard carrier are identical on reliability, durability, recoil, split time and precision. The relief geometry changes **seating only**, which shows up as the closed-bolt reload result and the speed score. Speed-Tac's weight is assumed equal to the standard carrier until a measured weight is submitted.
+- **Badges:** every stat is `MODELED`. Only the seating stat carries the carrier's label (`VERIFIED_RESERVED` for Speed-Tac). A stat becomes `VERIFIED` only when backed by submitted data.
+- **Reliability is the firing cycle only.** A stalled reload is a reload result, not a stoppage. Magazines are consumables and do not set service life.
+- **Carrier recoil / stoppage / life effects come from the cycle twin**, not per-part constants. An untuned lightweight carrier is harsh because it unlocks early; a tuned one uses an adjustable gas block solved to a soft buffer impact.
+- **Range fairness:** plates are drawn and scored at the same size (`RANGE.target_scale`). Strings are compared shot-for-shot only at the same single distance; rifle capability is always compared.
+- **Build fields added in v2:** `buffer` (`buffer_carbine|h1|h2|h3`), `gasSystem` (`gas_carbine|gas_mid`), `gasPort` (`standard|overgassed|undergassed`). Defaults reproduce the old rifle. They have no bench UI or meshes yet.

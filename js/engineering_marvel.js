@@ -84,6 +84,13 @@ function makeBlueprintBadgeSprite(text, subText = '', borderHex = '#38d6f5') {
   return sp;
 }
 
+// Fallback display config (reference rifle) used only before the bench has synced a build.
+const DEFAULT_CYCLE_DISPLAY = {
+  cycleMs: 68.4, cyclicRpm: 877, peakGasPsi: 2507, unlockStartP: 0.452, unlockPeakP: 0.500,
+  gasDecay: 23.0, accelExp: 1.0, camMult: 0.92, dwellDecay: 22.0, strokeFracMax: 1.0,
+  massMult: 1.0, gasTuned: true, untunedLw: false, heatProfile: 1.0, muzzleVelFps: 2970,
+};
+
 export class EngineeringMarvelController {
   constructor({ scene, camera, renderer, world, oscCanvas = null, onStateChange = null }) {
     this.scene = scene;
@@ -108,16 +115,7 @@ export class EngineeringMarvelController {
     // 2) 68.0 ms Scrubbable Ballistic Oscilloscope State + Build-Reactive Physics Config
     this.oscVisible = false;
     this._oscDragging = false;
-    this._benchCycleCfg = {
-      massMult: 1.0,
-      gasTuned: true,
-      heatProfile: 1.0,
-      muzzleVelFps: 2970,
-      cycleMs: 68.0,
-      cyclicRpm: 882,
-      carrierLabel: 'Speed-Tac Dual-Relief',
-      barrelLabel: 'Standard Profile',
-    };
+    this._benchCycleCfg = { ...DEFAULT_CYCLE_DISPLAY, carrierLabel: 'Speed-Tac Dual-Relief', barrelLabel: 'Standard Profile', ejectionClockText: '3:00', ejectionLabel: 'TUNED' };
     this._gradientUniforms = {
       uMarvelMode: { value: 0.0 },
       uBreechSpot: { value: new THREE.Vector3(0, this.ar?.boreY ?? 2.40, (this.ar?.boltFaceZ ?? 7.65) + 0.18) },
@@ -173,35 +171,41 @@ export class EngineeringMarvelController {
   // ===========================================================================
   syncBenchBuild(build, stats) {
     if (!build || !stats) return;
+    // Every cycle number comes from the engine's cycle twin (js/engine/cycle.js).
+    // This controller only draws it.
     const carrier = stats.parts.carrier;
     const barrel = stats.parts.barrel;
-    const massMult = carrier.cycle_mass_mult || 1.0;
-    const untunedLw = Boolean(carrier.supports_gas_tune && !build.gasTuned);
-    const cycleMs = massMult < 0.85
-      ? (untunedLw ? 56.5 : 62.4)
-      : 68.0;
+    const cyc = stats.cycle;
     this._benchCycleCfg = {
-      massMult,
+      ...cyc.display,
+      massMult: carrier.cycle_mass_mult || 1.0,
       gasTuned: Boolean(build.gasTuned),
-      untunedLw,
+      untunedLw: Boolean(stats.isUntunedLw),
+      shortStroke: cyc.shortStroke,
       heatProfile: barrel.heat_profile || 1.0,
       muzzleVelFps: barrel.muzzle_vel_fps || 2970,
-      cycleMs: Number(cycleMs.toFixed(1)),
-      cyclicRpm: Math.round(60000 / cycleMs),
+      ejectionClockText: cyc.ejectionClockText,
+      ejectionLabel: cyc.ejectionLabel,
       carrierLabel: carrier.shortName,
       barrelLabel: barrel.shortName,
     };
+    const titleEl = typeof document !== 'undefined' ? document.getElementById('mvl-cycle-ms-title') : null;
+    if (titleEl) {
+      titleEl.textContent = cyc.shortStroke
+        ? 'SHORT STROKE — CARRIER DID NOT COMPLETE THE CYCLE'
+        : `${cyc.display.cycleMs.toFixed(1)} ms SPLIT-SECOND SHOT TIMELINE`;
+    }
     this._precomputedCurves = this._buildBallisticReferenceCurves(240);
     this.onStateChange?.();
   }
 
   evaluatePhysicsAt(frac01) {
     const p = ((frac01 % 1) + 1) % 1;
-    const cfg = this._benchCycleCfg || { massMult: 1.0, gasTuned: true, untunedLw: false, heatProfile: 1.0, muzzleVelFps: 2970, cycleMs: 68.0 };
+    const cfg = { ...DEFAULT_CYCLE_DISPLAY, ...(this._benchCycleCfg || {}) };
     const tMs = p * cfg.cycleMs;
 
     // Barrel length/velocity changes bore dwell decay (Heavy 16" holds pressure longer; Light 14.5" decays faster)
-    const dwellDecay = cfg.muzzleVelFps > 3010 ? 19.2 : (cfg.muzzleVelFps < 2955 ? 24.5 : 22.0);
+    const dwellDecay = cfg.dwellDecay;
 
     // 1. Chamber Pressure (0 .. 55,000 PSI / 379.2 MPa): Ignites right at 4·FIRE (p=0.382, peaking at p=0.404!)
     let chamberPsi = 0;
@@ -215,25 +219,22 @@ export class EngineeringMarvelController {
     }
 
     // 2. Coaxial Stoner Carrier Gas-Cavity Pressure: responds to Adjustable Gas Block & Barrel dwell!
-    const peakGasPsi = cfg.massMult < 0.85
-      ? (cfg.untunedLw ? 3420 : 2260)
-      : (cfg.muzzleVelFps > 3010 ? 3020 : 2850);
-    const unlockStartP = cfg.untunedLw ? 0.440 : 0.452;
-    const unlockPeakP = cfg.untunedLw ? 0.482 : 0.500;
+    const peakGasPsi = cfg.peakGasPsi;
+    const unlockStartP = cfg.unlockStartP;
+    const unlockPeakP = cfg.unlockPeakP;
     let gasCavityPsi = 0;
     if (p >= unlockStartP && p <= 0.64) {
       if (p < unlockPeakP) {
         const u = (p - unlockStartP) / Math.max(0.01, unlockPeakP - unlockStartP);
         gasCavityPsi = peakGasPsi * Math.sin(u * Math.PI * 0.5);
       } else {
-        gasCavityPsi = peakGasPsi * Math.exp(-(p - unlockPeakP) * (cfg.untunedLw ? 19.5 : 23.0));
+        gasCavityPsi = peakGasPsi * Math.exp(-(p - unlockPeakP) * cfg.gasDecay);
       }
     }
 
     // 3. Carrier Displacement (0 .. 95.2 mm) & Bolt Rotation (responds to carrier reciprocating mass!)
     const kin = this.ar ? this.ar._computeCycleKinematics(p) : { strokeFrac: 0, boltSpin: 0, fireFlash: 0 };
-    const accelExp = cfg.massMult < 0.85 ? (cfg.untunedLw ? 0.72 : 0.84) : 1.0;
-    const shapedStroke = kin.strokeFrac > 0 ? Math.pow(kin.strokeFrac, accelExp) : 0;
+    const shapedStroke = (kin.strokeFrac > 0 ? Math.pow(kin.strokeFrac, cfg.accelExp) : 0) * cfg.strokeFracMax;
     const carrierMm = shapedStroke * 95.2;
     const boltLockDeg = (1.0 - kin.boltSpin) * 22.5;
 
@@ -241,7 +242,7 @@ export class EngineeringMarvelController {
     const springLbf = 9.4 + shapedStroke * 9.2;
 
     // 5. Cam-Pin Helical Track Contact Stress (spikes higher on untuned early-unlocking Lightweight carrier!)
-    const camMult = cfg.untunedLw ? 1.18 : (cfg.massMult < 0.85 ? 0.86 : 0.92);
+    const camMult = cfg.camMult;
     const camStressNorm = (p >= (unlockPeakP - 0.01) && p <= 0.60)
       ? Math.min(1.0, Math.sin(clamp01((p - (unlockPeakP - 0.01)) / 0.11) * Math.PI) * camMult)
       : (p >= 0.28 && p <= 0.38 ? Math.sin(clamp01((p - 0.28) / 0.10) * Math.PI) * 0.48 : 0.08);
@@ -690,11 +691,13 @@ export class EngineeringMarvelController {
     ctx.textAlign = 'center';
     for (let k = 0; k <= 4; k++) {
       const tx = padL + (k / 4) * pw;
-      ctx.fillText(`${((totMs * k) / 4).toFixed(totMs === 68 ? 0 : 1)} ms`, tx, cssH - 8);
+      ctx.fillText(`${((totMs * k) / 4).toFixed(1)} ms`, tx, cssH - 8);
     }
     ctx.fillStyle = '#7dd3fc';
     ctx.textAlign = 'right';
-    ctx.fillText(`${this._benchCycleCfg?.cyclicRpm || 882} RPM • ${this._benchCycleCfg?.carrierLabel || 'Speed-Tac'}`, padL + pw - 2, padT + 11);
+    const cc = this._benchCycleCfg || DEFAULT_CYCLE_DISPLAY;
+    const rateTxt = cc.shortStroke ? 'SHORT STROKE' : `${cc.cyclicRpm} RPM`;
+    ctx.fillText(`${rateTxt} • brass ${cc.ejectionClockText || '3:00'} • ${cc.carrierLabel || 'Speed-Tac'}`, padL + pw - 2, padT + 11);
 
     ctx.restore();
   }

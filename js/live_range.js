@@ -7,49 +7,36 @@
 //     speed-of-sound delayed AR500 steel PING, shot timer, MOA group calculation & Bench-to-Range Results Card with build-vs-build deltas!
 
 import * as THREE from '../vendor/three.module.js';
+// All shot, sway, heat, ballistics, split and comparison math lives in the pure engine (js/engine/).
+// This controller owns only the camera, 3D corridor, DOM and audio.
 import {
   GOAL_PROFILES,
+  TARGET_LANES as ENGINE_LANES,
+  RANGE,
   hashBuildSeed,
   createSeededRng,
-  sampleGaussianPair,
   computeSwayAndBreathMoa,
   decayBarrelHeat,
+  addShotHeat,
+  resolveShot,
+  recordSplit,
+  summarizeString,
+  compareStrings,
+  resolveTacReload,
+  plateRadiusMoa,
   currentBarrelSpreadMoa,
-  evaluateExternalBallistics,
-} from './sim_math.js';
+} from './engine/index.js';
 
 const MOA_TO_RAD = (Math.PI / 180) / 60; // 0.0002908882 rad per MOA
 const RAD_TO_MOA = 1.0 / MOA_TO_RAD;
 
-const TARGET_LANES = [
-  {
-    id: 'yd25',
-    distanceYd: 25,
-    label: '25 YD CQB',
-    zDistFromEye: 19.8,      // Three.js meters forward of eyepiece (angular MOA scaled 1:1!)
-    yawDeg: 5.6,             // Cleanly separated Left Bay (+X) — zero sign overlap at 1x-8x!
-    plateRadiusIn: 5.5,      // 11" CQB steel circle (21.0 MOA radius -> fast 1x target)
-    shape: 'circle',
-  },
-  {
-    id: 'yd100',
-    distanceYd: 100,
-    label: '100 YD GONG',
-    zDistFromEye: 54.0,      // Center Bay (0 deg)
-    yawDeg: 0.0,
-    plateRadiusIn: 6.5,      // 13" AR500 gong (6.21 MOA radius)
-    shape: 'circle',
-  },
-  {
-    id: 'yd300',
-    distanceYd: 300,
-    label: '300 YD IPSC',
-    zDistFromEye: 126.0,     // Cleanly separated Right Bay (-X)
-    yawDeg: -5.6,
-    plateRadiusIn: 8.0,      // 16" full-size long-range steel (2.55 MOA radius -> demands magnification & breath control!)
-    shape: 'ipsc',
-  },
-];
+// 3D placement only. Distance and plate size come from the engine's TARGET_LANES.
+const LANE_VISUALS = {
+  yd25:  { zDistFromEye: 19.8,  yawDeg: 5.6 },   // Left bay (+X)
+  yd100: { zDistFromEye: 54.0,  yawDeg: 0.0 },   // Center bay
+  yd300: { zDistFromEye: 126.0, yawDeg: -5.6 },  // Right bay (-X)
+};
+const TARGET_LANES = ENGINE_LANES.map((lane) => ({ ...lane, ...LANE_VISUALS[lane.id] }));
 
 function makeRangeSignSprite(title, sub, borderHex = '#f4c45a') {
   const c = document.createElement('canvas');
@@ -87,7 +74,7 @@ export class LiveRangeController {
     this.onZoomChange = onZoomChange;
 
     this.active = false;
-    this.targetShotsPerString = 5;
+    this.targetShotsPerString = RANGE.shots_per_string;
     this.selectedLaneIdx = 1; // Default 100 YD center gong!
 
     // Aim & Recoil state (radians: yawLeft > 0 = left/+X, pitchUp > 0 = up/+Y)
@@ -465,8 +452,9 @@ export class LiveRangeController {
       const tx = Math.sin(yawRad) * lane.zDistFromEye;
 
       // Exact MOA radius for hit math, plus 1.9x monitor-readability visual plate scale so splatters read crisply at 720p/1080p!
-      const radiusMoa = (lane.plateRadiusIn * 1.35) / (lane.distanceYd * 0.01047);
-      const worldRadius = lane.zDistFromEye * Math.tan(radiusMoa * MOA_TO_RAD) * 1.65;
+      // Drawn plate and scored plate are the same size: both come from the engine.
+      const radiusMoa = plateRadiusMoa(lane);
+      const worldRadius = lane.zDistFromEye * Math.tan(radiusMoa * MOA_TO_RAD);
 
       const tGrp = new THREE.Group();
       tGrp.position.set(tx, 0, tz);
@@ -835,14 +823,15 @@ export class LiveRangeController {
   performTacticalReload() {
     if (!this.active) return;
     const { stats } = this.getBuildAndStats();
+    const reload = resolveTacReload(stats);
     this.didTacReload = true;
-    this.tacReloadLatched = stats.seating.latched;
-    if (stats.seating.latched) {
+    this.tacReloadLatched = reload.latched;
+    if (reload.latched) {
       this._showShotBanner(`CLICK! ${stats.seating.roundsSeated}-RD CLOSED-BOLT TAC-RELOAD LATCHED (+0.00s)`, true);
       this.audio?.playMagSeatClick?.();
     } else {
-      this.reloadPenaltyAccumSec += 1.45;
-      this._showShotBanner(`MAG STALLED AT ${stats.seating.stopPct}%! DOUBLE-SLAP RETRY (+1.45s PENALTY)`, false);
+      this.reloadPenaltyAccumSec += reload.penaltySec;
+      this._showShotBanner(`MAG STALLED AT ${reload.stopPct}%! DOUBLE-SLAP RETRY (+${reload.penaltySec.toFixed(2)}s PENALTY)`, false);
       this.audio?.playFlatStackBind?.();
     }
     this._syncHudLabels();
@@ -910,33 +899,16 @@ export class LiveRangeController {
       }
     });
 
-    // 3. Apply Simulation Math v0 Shot Vector: theta_shot = theta_aim + theta_trigger + theta_dispersion + drop!
-    const [gxTrig, gyTrig] = sampleGaussianPair(this._rng);
-    const [gxDisp, gyDisp] = sampleGaussianPair(this._rng);
-
-    // Trigger break nudge (mostly right/low-right pull + Gaussian variance)
-    const trigMag = stats.triggerDisturbanceMoa;
-    const trigXMoa = trigMag * (-0.55 + gxTrig * 0.45);
-    const trigYMoa = trigMag * (-0.35 + gyTrig * 0.45);
-
-    // Barrel spread sigma(H) with current barrel heat!
-    const spreadSigmaMoa = currentBarrelSpreadMoa(stats, this.barrelHeat) * 0.5;
-    const dispXMoa = gxDisp * spreadSigmaMoa;
-    const dispYMoa = gyDisp * spreadSigmaMoa;
-
-    // External ballistics vertical bullet drop at target distance!
-    const extBall = evaluateExternalBallistics(bestNode.def.distanceYd, stats.muzzleVelFps);
-
-    // Offset relative to target bullseye center in MOA
-    const aimOffsetXMoa = (totalAimYawRad - bestNode.yawRad) * RAD_TO_MOA;
-    const aimOffsetYMoa = totalAimPitchRad * RAD_TO_MOA;
-
-    const impactXMoa = aimOffsetXMoa + trigXMoa + dispXMoa;
-    const impactYMoa = aimOffsetYMoa + trigYMoa + dispYMoa + extBall.dropMoa;
-
-    const radialMissMoa = Math.hypot(impactXMoa, impactYMoa);
-    const missInches = bestNode.def.distanceYd * 0.01047 * radialMissMoa;
-    const hit = radialMissMoa <= bestNode.radiusMoa;
+    // 3. Resolve the shot in the engine: aim (player + sway + recoil) + trigger nudge + dispersion + drop.
+    const shot = resolveShot({
+      stats,
+      lane: bestNode.def,
+      aimOffsetXMoa: (totalAimYawRad - bestNode.yawRad) * RAD_TO_MOA,
+      aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
+      barrelHeat: this.barrelHeat,
+      rng: this._rng,
+    });
+    const { hit, impactXMoa, impactYMoa, missInches } = shot;
 
     // 4. Stamp 3D Splatter Mark on Steel Plate (or Miss Marker)!
     const worldDx = bestNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
@@ -960,7 +932,7 @@ export class LiveRangeController {
 
     if (hit) {
       bestNode.swingVel = 0.85;
-      const soundDelay = extBall.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
+      const soundDelay = shot.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
       this._playDownrangeSteelPing(soundDelay);
       this._showShotBanner(
         `HIT! ${bestNode.def.distanceYd} YD STEEL — ${missInches.toFixed(1)}" FROM CENTER`,
@@ -976,31 +948,18 @@ export class LiveRangeController {
       );
     }
 
-    // 5. Timing & Split Recording
+    // 5. Timing: the player's real pace, floored by what the rifle can do (engine).
     const nowT = this.rangeElapsed;
-    let splitSec;
-    if (this.shots.length === 0) {
-      splitSec = Math.max(stats.firstShotSec, Number((nowT - this.stringStartTime).toFixed(2)));
-    } else {
-      const rawDt = nowT - (this.lastShotTime ?? nowT);
-      splitSec = Number(Math.max(stats.splitTimeSec * 0.82, Math.min(rawDt, 4.5)).toFixed(2));
-    }
+    const sincePrev = this.shots.length === 0
+      ? nowT - this.stringStartTime
+      : nowT - (this.lastShotTime ?? nowT);
+    const splitSec = recordSplit({ stats, shotIndex: this.shots.length, secondsSincePrev: sincePrev });
     this.lastShotTime = nowT;
 
-    this.shots.push({
-      laneId: bestNode.def.id,
-      distanceYd: bestNode.def.distanceYd,
-      hit,
-      missInches,
-      impactXMoa,
-      impactYMoa,
-       intrinsicXMoa: trigXMoa + dispXMoa,
-      intrinsicYMoa: trigYMoa + dispYMoa,
-      splitSec,
-    });
+    this.shots.push({ ...shot, splitSec });
 
     // 6. Update Barrel Heat H_{n+1} & Apply Recoil Kick!
-    this.barrelHeat += 0.16;
+    this.barrelHeat = addShotHeat(this.barrelHeat);
     const kick = stats.recoilIndex;
     this.recoilPitchRad += (5.2 + this._rng() * 1.6) * kick * MOA_TO_RAD;
     this.recoilYawRad += ((this._rng() - 0.62) * 3.4) * kick * MOA_TO_RAD;
@@ -1018,43 +977,11 @@ export class LiveRangeController {
   }
 
   computeCurrentGroupStats() {
-    const n = this.shots.length;
-    if (n === 0) {
-      return { shots: 0, hits: 0, groupMoa: 0, groupIn100: 0, avgSplitSec: 0, totalTimeSec: 0 };
-    }
-    const hits = this.shots.filter((s) => s.hit).length;
-    // Extreme Spread (center-to-center max pairwise MOA distance across the string!)
-    let maxPairMoa = 0;
-    if (n === 1) {
-      maxPairMoa = Math.hypot(this.shots[0].impactXMoa, this.shots[0].impactYMoa);
-    } else {
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const d = Math.hypot(
-            this.shots[i].impactXMoa - this.shots[j].impactXMoa,
-            this.shots[i].impactYMoa - this.shots[j].impactYMoa
-          );
-          if (d > maxPairMoa) maxPairMoa = d;
-        }
-      }
-    }
-    const splits = this.shots.slice(1).map((s) => s.splitSec);
-    const avgSplitSec = splits.length > 0
-      ? splits.reduce((a, b) => a + b, 0) / splits.length
-      : this.shots[0].splitSec;
-    const rawSum = this.shots.reduce((a, s) => a + s.splitSec, 0);
-    const totalTimeSec = rawSum + this.zoomPenaltyAccumSec + this.reloadPenaltyAccumSec;
-
-    return {
-      shots: n,
-      hits,
-      hitPct: Math.round((hits / n) * 100),
-      groupMoa: Number(maxPairMoa.toFixed(2)),
-      groupIn100: Number((maxPairMoa * 1.047).toFixed(2)),
-      avgSplitSec: Number(avgSplitSec.toFixed(2)),
-      firstShotSec: this.shots[0].splitSec,
-      totalTimeSec: Number(totalTimeSec.toFixed(2)),
-    };
+    return summarizeString({
+      shots: this.shots,
+      zoomPenaltySec: this.zoomPenaltyAccumSec,
+      reloadPenaltySec: this.reloadPenaltyAccumSec,
+    });
   }
 
   _syncHudLabels() {
@@ -1116,30 +1043,39 @@ export class LiveRangeController {
     const deltaLines = [];
 
     if (prev && prev.grp.shots >= 1 && grp.shots >= 1) {
-      if (prev.grp.groupMoa > 0.05 && grp.shots >= 2 && prev.grp.shots >= 2) {
-        const pctGrp = Math.round(((prev.grp.groupMoa - grp.groupMoa) / prev.grp.groupMoa) * 100);
-        if (pctGrp !== 0) {
-          deltaLines.push(
-            pctGrp > 0
-              ? `✅ <b>Group ${pctGrp}% tighter</b> (${prev.grp.groupMoa} → ${grp.groupMoa} MOA) with ${stats.parts.trigger.shortName} &amp; ${stats.parts.barrel.shortName}.`
-              : `⚠️ <b>Group ${Math.abs(pctGrp)}% wider</b> (${prev.grp.groupMoa} → ${grp.groupMoa} MOA).`
-          );
-        }
-      }
-      if (prev.grp.avgSplitSec > 0.05) {
-        const pctSplit = Math.round(((prev.grp.avgSplitSec - grp.avgSplitSec) / prev.grp.avgSplitSec) * 100);
-        if (pctSplit !== 0) {
-          deltaLines.push(
-            pctSplit > 0
-              ? `⚡ <b>Splits ${pctSplit}% faster</b> (${prev.grp.avgSplitSec}s → ${grp.avgSplitSec}s) from recoil &amp; reset tuning.`
-              : `⏱️ <b>Splits ${Math.abs(pctSplit)}% slower</b> (${prev.grp.avgSplitSec}s → ${grp.avgSplitSec}s).`
-          );
-        }
-      }
-      const goalDelta = stats.activeGoalScore - (prev.stats.goalScores[build.goal] ?? prev.stats.activeGoalScore);
-      if (goalDelta !== 0) {
+      // Engine decides what is fair to compare: shot results only at the same single distance,
+      // rifle capability (split floor, spread, goal score) always.
+      const cmp = compareStrings(prev, currentSnapshot, build.goal);
+      if (cmp.group && cmp.group.pctTighter !== 0) {
         deltaLines.push(
-          `${goalDelta > 0 ? '🏆' : '📉'} <b>${goalDef.name} Score ${goalDelta > 0 ? '+' : ''}${goalDelta} pts</b> (${prev.stats.goalScores[build.goal]} → ${stats.activeGoalScore}/100).`
+          cmp.group.pctTighter > 0
+            ? `✅ <b>Group ${cmp.group.pctTighter}% tighter at ${cmp.group.distanceYd} yd</b> (${cmp.group.prev} → ${cmp.group.cur} MOA).`
+            : `⚠️ <b>Group ${Math.abs(cmp.group.pctTighter)}% wider at ${cmp.group.distanceYd} yd</b> (${cmp.group.prev} → ${cmp.group.cur} MOA).`
+        );
+      }
+      if (cmp.split && cmp.split.pctFaster !== 0) {
+        deltaLines.push(
+          cmp.split.pctFaster > 0
+            ? `⚡ <b>Your splits ${cmp.split.pctFaster}% faster</b> (${cmp.split.prev}s → ${cmp.split.cur}s).`
+            : `⏱️ <b>Your splits ${Math.abs(cmp.split.pctFaster)}% slower</b> (${cmp.split.prev}s → ${cmp.split.cur}s).`
+        );
+      }
+      if (!cmp.sameDistance) {
+        deltaLines.push(`ℹ️ Previous string was at a different distance, so groups and splits are not compared. Rifle capability below is.`);
+      }
+      if (cmp.modelSplit.pctFaster !== 0) {
+        deltaLines.push(
+          `🔧 <b>Rifle split floor ${cmp.modelSplit.pctFaster > 0 ? `${cmp.modelSplit.pctFaster}% faster` : `${Math.abs(cmp.modelSplit.pctFaster)}% slower`}</b> (${cmp.modelSplit.prev}s → ${cmp.modelSplit.cur}s recoil recovery &amp; reset).`
+        );
+      }
+      if (cmp.modelSpread.pctTighter !== 0) {
+        deltaLines.push(
+          `🔧 <b>Rifle spread ${cmp.modelSpread.pctTighter > 0 ? `${cmp.modelSpread.pctTighter}% tighter` : `${Math.abs(cmp.modelSpread.pctTighter)}% wider`}</b> (${cmp.modelSpread.prev} → ${cmp.modelSpread.cur} MOA barrel + trigger).`
+        );
+      }
+      if (cmp.goal.delta !== 0) {
+        deltaLines.push(
+          `${cmp.goal.delta > 0 ? '🏆' : '📉'} <b>${goalDef.name} Score ${cmp.goal.delta > 0 ? '+' : ''}${cmp.goal.delta} pts</b> (${cmp.goal.prev} → ${cmp.goal.cur}/100).`
         );
       }
     }
@@ -1153,13 +1089,16 @@ export class LiveRangeController {
         `🔩 <b>${stats.parts.barrel.shortName}:</b> ${stats.coldMoa} MOA cold dispersion · thermal growth h=${stats.heatProfile.toFixed(2)}.`
       );
     }
+    deltaLines.push(
+      `🕒 <b>Cycle:</b> ${stats.cycle.cyclicRpm} RPM · brass at ${stats.cycle.ejectionClockText} (${stats.cycle.ejectionLabel.toLowerCase()}) · ${stats.parts.buffer.shortName} buffer, ${stats.parts.gasSystem.shortName.toLowerCase()}.`
+    );
     if (build.carrier === 'carrier_speedtac') {
       deltaLines.push(
         `★ <b>Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1):</b> ${stats.seating.statusText} — zero closed-bolt reload penalty.`
       );
     } else if (!stats.seating.latched) {
       deltaLines.push(
-        `⚠️ <b>Closed-Bolt Reload Warning:</b> ${stats.parts.carrier.shortName} stalls at ${stats.seating.stopPct}% on a full ${stats.parts.mag.capacity}-rd mag (+1.45s tac-reload penalty).`
+        `⚠️ <b>Closed-Bolt Reload Warning:</b> ${stats.parts.carrier.shortName} stalls at ${stats.seating.stopPct}% on a full ${stats.parts.mag.capacity}-rd mag (+${RANGE.reload_stall_penalty_s.toFixed(2)}s tac-reload penalty).`
       );
     }
 
@@ -1197,7 +1136,7 @@ export class LiveRangeController {
           <div class="rr-kpi">
             <div class="rr-kpi-lbl"><span>Group Size</span><span class="cred-badge modeled">MODELED</span></div>
             <div class="rr-kpi-val">${grp.shots >= 2 ? `${grp.groupMoa} MOA` : '—'}</div>
-            <div class="rr-kpi-sub">${grp.shots >= 2 ? `~${grp.groupIn100}" @ 100 yd` : 'Fire 2+ shots for group'}</div>
+            <div class="rr-kpi-sub">${grp.shots >= 2 ? (grp.mixedDistance ? 'mixed distances' : `${grp.groupInches}" @ ${grp.distanceYd} yd`) : 'Fire 2+ shots for group'}</div>
           </div>
           <div class="rr-kpi">
             <div class="rr-kpi-lbl"><span>Avg Split</span><span class="cred-badge modeled">MODELED</span></div>

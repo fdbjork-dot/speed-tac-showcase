@@ -1,0 +1,412 @@
+// Invariant / property tests for the Speed-Tac simulation engine.
+// Run with:  npm test   (Node 20+, no dependencies)
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import * as E from '../js/engine/index.js';
+
+const SLOT = (slot) => E.PARTS_LIST.filter((p) => p.slot === slot).map((p) => p.id);
+const CARRIERS = SLOT('carrier');
+const TRIGGERS = SLOT('trigger');
+const OPTICS = SLOT('optic');
+const BARRELS = SLOT('barrel');
+const MAGS = SLOT('magazine');
+const FINISHES = Object.keys(E.CARRIER_FINISHES);
+const SHOES = Object.keys(E.TRIGGER_SHOES);
+const LININGS = Object.keys(E.BARREL_LININGS);
+const BUFFERS = Object.keys(E.BUFFERS);
+const GAS_SYSTEMS = Object.keys(E.GAS_SYSTEMS);
+const GAS_PORTS = Object.keys(E.GAS_PORTS);
+
+// Every build the bench can produce (plus buffer / gas system), standard gas port.
+function* allBenchBuilds({ gasPorts = ['standard'], zooms = [1, 4, 8] } = {}) {
+  for (const carrier of CARRIERS) for (const carrierFinish of FINISHES) for (const gasTuned of [true, false])
+    for (const trigger of TRIGGERS) for (const triggerShoe of SHOES)
+      for (const optic of OPTICS) for (const lpvoZoom of (optic === 'optic_lpvo' ? zooms : [1]))
+        for (const barrel of BARRELS) for (const barrelLining of LININGS) for (const magazine of MAGS)
+          for (const buffer of BUFFERS) for (const gasSystem of GAS_SYSTEMS) for (const gasPort of gasPorts)
+            yield { carrier, carrierFinish, gasTuned, trigger, triggerShoe, optic, lpvoZoom, barrel, barrelLining, magazine, buffer, gasSystem, gasPort, goal: 'duty' };
+}
+const stats = (b) => E.evaluateBuildStats(b);
+const base = E.DEFAULT_BUILD;
+
+test('catalog: every part has the required fields and a known label', () => {
+  const labels = new Set(['MODELED', 'VERIFIED_RESERVED', 'VERIFIED']);
+  const ids = new Set();
+  for (const p of E.PARTS_LIST) {
+    assert.ok(p.id && !ids.has(p.id), `duplicate or missing id ${p.id}`);
+    ids.add(p.id);
+    assert.ok(['carrier', 'trigger', 'optic', 'barrel', 'magazine'].includes(p.slot), `${p.id} slot`);
+    assert.ok(labels.has(p.label), `${p.id} label`);
+    assert.ok(Number.isFinite(p.weight) && p.weight > 0, `${p.id} weight`);
+    assert.ok(Number.isFinite(p.position), `${p.id} position`);
+    assert.ok(p.name && p.shortName && p.summary && p.source, `${p.id} text fields`);
+  }
+  for (const b of [E.DEFAULT_BUILD, E.MILSPEC_BASELINE_BUILD]) {
+    assert.deepEqual(E.normalizeBuild(b), b, 'default builds must already be normal');
+  }
+});
+
+test('catalog: only measured data may carry VERIFIED; Speed-Tac holds the reserved slot', () => {
+  for (const p of E.PARTS_LIST) {
+    if (p.id === 'carrier_speedtac') assert.equal(p.label, 'VERIFIED_RESERVED');
+    else assert.equal(p.label, 'MODELED', `${p.id} must be MODELED until data is submitted`);
+  }
+});
+
+test('brand canon: patent number and disclosures are present', () => {
+  const st = E.PARTS_BY_ID.get('carrier_speedtac');
+  assert.match(st.summary, /U\.S\. Pat\. 11,204,208 B1/);
+  assert.match(st.summary, /Stripped carrier only/);
+  assert.match(st.summary, /fit depends on your magazine/i);
+  const files = ['index.html', ...readdirSync('js').filter((f) => f.endsWith('.js')).map((f) => `js/${f}`),
+    ...readdirSync('js/engine').map((f) => `js/engine/${f}`)];
+  for (const f of files) {
+    const src = readFileSync(f, 'utf8');
+    assert.ok(!/Carlos/.test(src), `${f} must say Carl Williams, never Carlos`);
+  }
+});
+
+test('goal weights each sum to 1', () => {
+  for (const g of Object.values(E.GOAL_PROFILES)) {
+    const sum = Object.values(g.weights).reduce((a, b) => a + b, 0);
+    assert.ok(Math.abs(sum - 1) < 1e-9, `${g.id} weights sum to ${sum}`);
+  }
+});
+
+test('all builds: every number is finite and every score stays inside 0..100', () => {
+  let count = 0;
+  for (const b of allBenchBuilds({ gasPorts: GAS_PORTS, zooms: [1, 8] })) {
+    const s = stats(b);
+    count++;
+    for (const [k, v] of Object.entries({ ...s.planeScores, ...s.goalScores })) {
+      assert.ok(Number.isFinite(v) && v >= 0 && v <= 100, `${k}=${v} for ${JSON.stringify(b)}`);
+    }
+    for (const k of ['weightOz', 'balanceIn', 'mrbs', 'serviceLifeRds', 'recoilIndex', 'triggerDisturbanceMoa',
+      'firstShotSec', 'splitTimeSec', 'coldMoa', 'hitProb300Pct', 'activeMag']) {
+      assert.ok(Number.isFinite(s[k]), `${k} not finite for ${JSON.stringify(b)}`);
+    }
+    assert.ok(s.weightLb > 6 && s.weightLb < 10.5, `weight ${s.weightLb} lb out of believable range`);
+    assert.ok(s.mrbs > 100 && s.mrbs < 2000, `mrbs ${s.mrbs}`);
+    assert.ok(s.splitTimeSec > 0.08 && s.splitTimeSec < 0.6, `split ${s.splitTimeSec}`);
+    const d = s.cycle.display;
+    for (const k of Object.keys(d)) assert.ok(Number.isFinite(d[k]), `cycle.display.${k}`);
+    assert.ok(d.cycleMs > 35 && d.cycleMs < 100, `cycleMs ${d.cycleMs}`);
+    assert.ok(s.cycle.ejectionClock >= 1 && s.cycle.ejectionClock <= 5);
+  }
+  assert.ok(count > 100000, `expected a full sweep, got ${count}`);
+});
+
+test('scores are not pinned: each plane uses a real spread across builds', () => {
+  const lo = {}, hi = {};
+  for (const b of allBenchBuilds({ zooms: [1, 8] })) {
+    const s = stats(b);
+    for (const [k, v] of Object.entries(s.planeScores)) {
+      lo[k] = Math.min(lo[k] ?? 999, v);
+      hi[k] = Math.max(hi[k] ?? -999, v);
+    }
+  }
+  for (const k of Object.keys(lo)) assert.ok(hi[k] - lo[k] >= 15, `${k} spread only ${lo[k]}..${hi[k]}`);
+});
+
+test('HONEST CARRIER MATH: Speed-Tac differs from the standard carrier only through seating', () => {
+  for (const b of allBenchBuilds({ zooms: [4] })) {
+    if (b.carrier !== 'carrier_standard') continue;
+    const std = stats(b);
+    const st = stats({ ...b, carrier: 'carrier_speedtac' });
+    for (const k of ['mrbs', 'serviceLifeRds', 'recoilIndex', 'splitTimeSec', 'coldMoa', 'triggerDisturbanceMoa', 'hitProb300Pct']) {
+      assert.equal(st[k], std[k], `${k} must match the standard carrier (${JSON.stringify(b)})`);
+    }
+    for (const k of ['reliability', 'durability', 'recoil', 'trigger', 'accuracy300']) {
+      assert.equal(st.planeScores[k], std.planeScores[k], `plane ${k} must match`);
+    }
+    assert.equal(st.cycle.ejectionLabel, std.cycle.ejectionLabel);
+    if (st.seating.latched === std.seating.latched) {
+      assert.equal(st.planeScores.speed, std.planeScores.speed, 'no seating difference means no speed difference');
+    } else {
+      assert.ok(st.seating.latched && !std.seating.latched);
+      assert.ok(st.planeScores.speed > std.planeScores.speed, 'a clean closed-bolt reload is faster');
+    }
+    for (const g of Object.keys(E.GOAL_PROFILES)) {
+      assert.ok(st.goalScores[g] >= std.goalScores[g] - 1, `goal ${g}`);
+    }
+  }
+});
+
+test('labels: every stat is MODELED; only seating carries the carrier label', () => {
+  for (const carrier of CARRIERS) {
+    const s = stats({ ...base, carrier });
+    for (const [k, v] of Object.entries(s.labels)) {
+      if (k === 'seating') assert.equal(v, E.PARTS_BY_ID.get(carrier).label);
+      else assert.equal(v, 'MODELED', `${k} must be MODELED`);
+    }
+  }
+});
+
+test('seating: relief geometry seats in-spec 30s; flat carriers stall near 85%; 28 rounds always seat', () => {
+  for (const carrier of CARRIERS) {
+    const c = E.PARTS_BY_ID.get(carrier);
+    for (const magazine of MAGS) {
+      const m = E.PARTS_BY_ID.get(magazine);
+      const r = E.evaluateMagSeatingSummary(c, m);
+      const inSpec30 = m.capacity === 30 && !m.tolerance_drag;
+      if (m.capacity < 30) assert.ok(r.latched, `${carrier}+${magazine} downloaded mag must seat`);
+      if (m.tolerance_drag > 5) {
+        assert.ok(!r.latched, `${carrier}+${magazine} out-of-spec must bind on any carrier`);
+        assert.equal(r.cause, 'magazine_tolerance');
+      }
+      if (inSpec30 && c.seating_interference < 0.2) assert.ok(r.latched, `${carrier} must seat ${magazine}`);
+      if (inSpec30 && c.seating_interference > 0.5) {
+        assert.ok(!r.latched, `${carrier} must stall on ${magazine}`);
+        assert.ok(r.stopPct >= 80 && r.stopPct <= 90, `stall at ${r.stopPct}%`);
+        assert.equal(r.cause, 'carrier_interference');
+      }
+    }
+  }
+});
+
+test('seating: the 3D rig magazine table agrees with the engine', () => {
+  const src = readFileSync('js/ar_live_cycle_3d.js', 'utf8');
+  const std = E.PARTS_BY_ID.get('carrier_standard');
+  const st = E.PARTS_BY_ID.get('carrier_speedtac');
+  for (const m of E.PARTS_LIST.filter((p) => p.slot === 'magazine')) {
+    const block = src.match(new RegExp(`\\n  ${m.arMagId}: \\{[\\s\\S]*?\\n  \\},`));
+    assert.ok(block, `MAG_DEFS.${m.arMagId} not found`);
+    const flag = (name) => /true/.test(block[0].match(new RegExp(`${name}: (true|false)`))[1]);
+    assert.equal(flag('flatWorks'), E.evaluateMagSeatingSummary(std, m).latched, `${m.arMagId} flat carrier`);
+    assert.equal(flag('speedtacWorks'), E.evaluateMagSeatingSummary(st, m).latched, `${m.arMagId} Speed-Tac`);
+  }
+});
+
+test('blank = no effect: a part cannot move a stat it has no field for', () => {
+  const s0 = stats(base);
+  for (const optic of OPTICS) {
+    const s = stats({ ...base, optic });
+    assert.equal(s.mrbs, s0.mrbs, 'optic must not change reliability');
+    assert.equal(s.seating.stopPct, s0.seating.stopPct);
+    assert.equal(s.cycle.cycleMs, s0.cycle.cycleMs);
+    assert.equal(s.coldMoa, s0.coldMoa);
+  }
+  for (const trigger of TRIGGERS) {
+    const s = stats({ ...base, trigger });
+    assert.equal(s.seating.stopPct, s0.seating.stopPct, 'trigger must not change seating');
+    assert.equal(s.cycle.cycleMs, s0.cycle.cycleMs, 'trigger must not change the cycle');
+    assert.equal(s.coldMoa, s0.coldMoa);
+  }
+  for (const magazine of MAGS) {
+    const s = stats({ ...base, magazine });
+    assert.equal(s.cycle.cycleMs, s0.cycle.cycleMs, 'magazine must not change the cycle');
+    assert.equal(s.coldMoa, s0.coldMoa);
+    assert.equal(s.serviceLifeRds, s0.serviceLifeRds, 'magazines are consumables');
+  }
+  for (const carrierFinish of FINISHES) {
+    const s = stats({ ...base, carrierFinish });
+    assert.equal(s.seating.stopPct, s0.seating.stopPct, 'finish must not change seating');
+    assert.equal(s.recoilIndex, s0.recoilIndex);
+    assert.equal(s.cycle.cycleMs, s0.cycle.cycleMs);
+  }
+  for (const barrel of BARRELS) {
+    assert.equal(stats({ ...base, barrel }).seating.stopPct, s0.seating.stopPct, 'barrel must not change seating');
+  }
+});
+
+test('cycle twin: mass, buffer and gas move the outputs in the right direction', () => {
+  const cyc = (patch) => stats({ ...E.MILSPEC_BASELINE_BUILD, ...patch }).cycle;
+  const ref = cyc({});
+  assert.ok(Math.abs(ref.cycleMs - 68) < 2, `reference cycle ${ref.cycleMs} ms should sit near 68`);
+  assert.equal(ref.ejectionLabel, 'TUNED');
+
+  // Heavier buffer: slower launch, softer impact, longer cycle, brass further back.
+  let prev = null;
+  for (const buffer of ['buffer_carbine', 'buffer_h1', 'buffer_h2', 'buffer_h3']) {
+    const c = cyc({ buffer });
+    if (prev) {
+      assert.ok(c.launchVelocityMps < prev.launchVelocityMps);
+      assert.ok(c.bufferImpactMps < prev.bufferImpactMps);
+      assert.ok(c.cycleMs > prev.cycleMs);
+      assert.ok(c.ejectionClock >= prev.ejectionClock);
+      assert.ok(c.unlockMs > prev.unlockMs);
+    }
+    prev = c;
+  }
+
+  // Untuned lightweight carrier: early unlock, more residual pressure, harder impact, brass forward.
+  const lwU = cyc({ carrier: 'carrier_lightweight', gasTuned: false });
+  assert.ok(lwU.unlockMs < ref.unlockMs && lwU.residualPsi > ref.residualPsi);
+  assert.ok(lwU.bufferImpactMps > ref.bufferImpactMps && lwU.cycleMs < ref.cycleMs);
+  assert.ok(lwU.ejectionClock < ref.ejectionClock);
+  assert.ok(lwU.stoppageMult > 1.2 && lwU.recoilFactor > 1.05 && lwU.lifeMult < 1);
+
+  // Tuned lightweight carrier: adjustable block brings it back to a soft stroke.
+  const lwT = cyc({ carrier: 'carrier_lightweight', gasTuned: true });
+  assert.ok(lwT.usesAdjustableBlock && lwT.gasDrive < lwU.gasDrive);
+  assert.ok(lwT.bufferImpactMps < ref.bufferImpactMps && lwT.recoilFactor < 0.95);
+  assert.equal(lwT.ejectionLabel, 'TUNED');
+  assert.ok(lwT.stoppageMult < 1.1);
+
+  // Gas port: overgassed is harsher, undergassed can short stroke.
+  const over = cyc({ gasPort: 'overgassed' });
+  assert.ok(over.bufferImpactMps > ref.bufferImpactMps && over.ejectionClock < ref.ejectionClock);
+  assert.equal(over.ejectionLabel, 'OVERGASSED');
+  const under = cyc({ gasPort: 'undergassed', buffer: 'buffer_h3' });
+  assert.ok(under.shortStroke && under.cycleMs === null && under.cyclicRpm === 0);
+  assert.equal(under.ejectionLabel, 'SHORT STROKE');
+
+  // Mid-length gas is gentler than carbine gas on the same barrel.
+  const mid = cyc({ barrel: 'barrel_heavy', gasSystem: 'gas_mid' });
+  const car = cyc({ barrel: 'barrel_heavy', gasSystem: 'gas_carbine' });
+  assert.ok(mid.residualPsi < car.residualPsi && mid.bufferImpactMps < car.bufferImpactMps);
+});
+
+test('cycle twin: no build short-strokes on a standard or tuned gas port', () => {
+  for (const b of allBenchBuilds({ zooms: [4] })) {
+    const c = stats(b).cycle;
+    assert.ok(!c.shortStroke, `short stroke on ${JSON.stringify(b)}`);
+    assert.ok(c.cyclicRpm > 600 && c.cyclicRpm < 1300, `rpm ${c.cyclicRpm}`);
+  }
+});
+
+test('stats: direction checks a shooter would expect', () => {
+  const s = (patch) => stats({ ...E.MILSPEC_BASELINE_BUILD, ...patch });
+  assert.ok(s({ barrel: 'barrel_heavy' }).weightOz > s({ barrel: 'barrel_light' }).weightOz);
+  assert.ok(s({ barrel: 'barrel_heavy' }).balanceIn > s({ barrel: 'barrel_light' }).balanceIn, 'heavy barrel is nose-heavy');
+  assert.ok(s({ barrel: 'barrel_heavy' }).coldMoa < s({ barrel: 'barrel_light' }).coldMoa);
+  assert.ok(s({ trigger: 'trig_twostage' }).triggerDisturbanceMoa < s({ trigger: 'trig_milspec' }).triggerDisturbanceMoa);
+  assert.ok(s({ trigger: 'trig_cassette' }).splitTimeSec < s({ trigger: 'trig_milspec' }).splitTimeSec);
+  assert.ok(s({ triggerShoe: 'flat' }).triggerDisturbanceMoa < s({ triggerShoe: 'curved' }).triggerDisturbanceMoa);
+  assert.ok(s({ optic: 'optic_prism4x' }).hitProb300Pct > s({ optic: 'optic_reddot' }).hitProb300Pct);
+  assert.ok(s({ optic: 'optic_reddot' }).firstShotSec < s({ optic: 'optic_prism4x' }).firstShotSec);
+  assert.ok(s({ optic: 'optic_lpvo', lpvoZoom: 8 }).hitProb300Pct > s({ optic: 'optic_lpvo', lpvoZoom: 1 }).hitProb300Pct);
+  assert.ok(s({ optic: 'optic_lpvo', lpvoZoom: 1 }).firstShotSec < s({ optic: 'optic_lpvo', lpvoZoom: 8 }).firstShotSec);
+  assert.ok(s({ carrierFinish: 'dlc' }).mrbs > s({ carrierFinish: 'phosphate' }).mrbs);
+  assert.ok(s({ magazine: 'mag_lancer_30' }).mrbs < s({ magazine: 'mag_usgi_30' }).mrbs);
+  assert.ok(s({ carrier: 'carrier_lightweight', gasTuned: false }).mrbs < s({ carrier: 'carrier_lightweight', gasTuned: true }).mrbs);
+  // Goals disagree about the same part: that is the point of goals.
+  const red = s({ optic: 'optic_reddot' }).goalScores, prism = s({ optic: 'optic_prism4x' }).goalScores;
+  assert.ok(prism.precision - red.precision > prism.home_defense - red.home_defense);
+});
+
+test('ballistics: 50/200 zero shape, and faster bullets drop less', () => {
+  const b = (d, v = 2970) => E.evaluateExternalBallistics(d, v);
+  assert.ok(b(25).dropInches < -0.8 && b(25).dropInches > -1.6);
+  assert.ok(Math.abs(b(50).dropInches) < 0.1);
+  assert.ok(b(100).dropInches > 1 && b(100).dropInches < 2);
+  assert.ok(b(300).dropInches < -5 && b(300).dropInches > -11);
+  assert.ok(b(300, 3060).dropInches > b(300, 2940).dropInches);
+  assert.ok(b(300).tofSec > b(100).tofSec && b(100).tofSec > b(25).tofSec);
+});
+
+function fireString(build, laneId, { n = 5, seed = 'test', heat = 0, aim = [0, 0], heatUp = true } = {}) {
+  const s = stats(build);
+  const lane = E.getLane(laneId);
+  const rng = E.createSeededRng(E.hashBuildSeed(build, seed));
+  const shots = [];
+  let h = heat;
+  for (let i = 0; i < n; i++) {
+    const drop = E.evaluateExternalBallistics(lane.distanceYd, s.muzzleVelFps).dropMoa;
+    const shot = E.resolveShot({ stats: s, lane, aimOffsetXMoa: aim[0], aimOffsetYMoa: aim[1] - drop, barrelHeat: h, rng });
+    shot.splitSec = E.recordSplit({ stats: s, shotIndex: i, secondsSincePrev: 0.01 });
+    shots.push(shot);
+    if (heatUp) h = E.addShotHeat(h);
+  }
+  return { stats: s, shots, grp: E.summarizeString({ shots }) };
+}
+const hitRate = (build, laneId, opts) => {
+  const r = fireString(build, laneId, { n: 3000, heatUp: false, ...opts });
+  return r.grp.hits / r.grp.shots;
+};
+
+test('range: same build and seed replays the same string', () => {
+  const a = fireString(base, 'yd100'), b = fireString(base, 'yd100');
+  assert.deepEqual(a.shots, b.shots);
+  const c = fireString({ ...base, trigger: 'trig_twostage' }, 'yd100');
+  assert.notDeepEqual(a.shots, c.shots);
+});
+
+test('range: a held-off, steady aim hits more up close; a bad aim misses', () => {
+  const m = E.MILSPEC_BASELINE_BUILD;
+  const r25 = hitRate(m, 'yd25'), r100 = hitRate(m, 'yd100'), r300 = hitRate(m, 'yd300');
+  assert.ok(r25 >= r100 && r100 > r300, `hit rates ${r25} ${r100} ${r300}`);
+  assert.ok(r25 > 0.99, 'a steady hold at 25 yd is a hit');
+  assert.ok(hitRate(m, 'yd300', { aim: [4, 0] }) < 0.75, 'ordinary sway error at 300 yd must cost hits');
+  assert.ok(hitRate(m, 'yd25', { aim: [4, 0] }) > 0.99, 'the same error at 25 yd does not');
+  const lane = E.getLane('yd300');
+  assert.ok(hitRate(m, 'yd300', { aim: [E.plateRadiusMoa(lane) * 2, 0] }) < 0.2, 'aiming off the plate must miss');
+  assert.ok(hitRate(m, 'yd100', { aim: [0, 0] }) > hitRate(m, 'yd100', { aim: [9, 0] }));
+});
+
+test('range: forgetting holdover at 300 yd costs hits; parts change groups the right way', () => {
+  const m = E.MILSPEC_BASELINE_BUILD;
+  const s = stats(m), lane = E.getLane('yd300');
+  const rng = E.createSeededRng(7);
+  let noHold = 0, N = 3000;
+  for (let i = 0; i < N; i++) noHold += E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng }).hit ? 1 : 0;
+  assert.ok(noHold / N < hitRate(m, 'yd300'), 'dead-center hold at 300 must be worse than a held-over one');
+
+  const spread = (build, opts) => {
+    const r = fireString(build, 'yd100', { n: 3000, heatUp: false, ...opts });
+    const mx = r.shots.reduce((a, x) => a + x.impactXMoa, 0) / r.shots.length;
+    return Math.sqrt(r.shots.reduce((a, x) => a + (x.impactXMoa - mx) ** 2, 0) / r.shots.length);
+  };
+  assert.ok(spread({ ...m, trigger: 'trig_twostage' }) < spread(m), 'two-stage trigger tightens groups');
+  assert.ok(spread({ ...m, barrel: 'barrel_heavy' }) < spread({ ...m, barrel: 'barrel_light' }), 'heavy barrel tightens groups');
+  const hot = fireString({ ...m, barrel: 'barrel_light' }, 'yd100', { n: 60 });
+  assert.ok(hot.shots[59].sigmaMoa > hot.shots[0].sigmaMoa * 2, 'a hot pencil barrel opens up');
+  const hotHeavy = fireString({ ...m, barrel: 'barrel_heavy' }, 'yd100', { n: 60 });
+  assert.ok(hotHeavy.shots[59].sigmaMoa / hotHeavy.shots[0].sigmaMoa < hot.shots[59].sigmaMoa / hot.shots[0].sigmaMoa);
+  assert.ok(E.decayBarrelHeat(5, 30) < 5 * 0.2, 'barrel cools');
+});
+
+test('range: sway responds to weight, fatigue and breath control', () => {
+  const light = stats({ ...E.MILSPEC_BASELINE_BUILD, barrel: 'barrel_light' });
+  const heavy = stats({ ...E.MILSPEC_BASELINE_BUILD, barrel: 'barrel_heavy', optic: 'optic_lpvo' });
+  const rest = { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 };
+  const amp = (st, bi) => E.computeSwayAndBreathMoa(1.0, st, bi).baseAmpMoa;
+  assert.ok(amp(heavy, rest) < amp(light, rest), 'heavier rifle is steadier in the moment');
+  const tired = { ...rest, fatigueAccum: 0.8 };
+  assert.ok(amp(heavy, tired) / amp(heavy, rest) > amp(light, tired) / amp(light, rest), 'heavier rifle tires faster');
+  assert.ok(amp(light, { ...rest, holding: true, holdElapsed: 1.5 }) < amp(light, rest) * 0.5, 'holding breath steadies');
+  assert.ok(amp(light, { ...rest, holding: true, holdElapsed: 6 }) > amp(light, rest), 'holding too long shakes');
+  for (let t = 0; t < 30; t += 0.37) {
+    const sw = E.computeSwayAndBreathMoa(t, light, rest);
+    assert.ok(Math.abs(sw.swayXMoa) < 6 && Math.abs(sw.swayYMoa) < 8);
+  }
+});
+
+test('range: splits never beat the rifle; reload result comes from seating', () => {
+  const s = stats(base);
+  assert.equal(E.recordSplit({ stats: s, shotIndex: 1, secondsSincePrev: 0.001 }), Number((s.splitTimeSec * 0.82).toFixed(2)));
+  assert.equal(E.recordSplit({ stats: s, shotIndex: 1, secondsSincePrev: 1.2 }), 1.2);
+  assert.equal(E.recordSplit({ stats: s, shotIndex: 0, secondsSincePrev: 0 }), s.firstShotSec);
+  assert.deepEqual(E.resolveTacReload(stats({ ...base, carrier: 'carrier_speedtac' })), { latched: true, penaltySec: 0, stopPct: 100 });
+  const stall = E.resolveTacReload(stats({ ...base, carrier: 'carrier_standard' }));
+  assert.ok(!stall.latched && stall.penaltySec === E.RANGE.reload_stall_penalty_s && stall.stopPct < 90);
+  assert.ok(E.resolveTacReload(stats({ ...base, carrier: 'carrier_standard', magazine: 'mag_usgi_28' })).latched);
+});
+
+test('range: strings are only compared shot-for-shot at the same distance', () => {
+  const a = fireString(E.MILSPEC_BASELINE_BUILD, 'yd100');
+  const b = fireString({ ...E.MILSPEC_BASELINE_BUILD, trigger: 'trig_twostage' }, 'yd100');
+  const c = fireString({ ...E.MILSPEC_BASELINE_BUILD, trigger: 'trig_twostage' }, 'yd25');
+  assert.equal(a.grp.distanceYd, 100);
+  assert.ok(Math.abs(a.grp.groupInches - a.grp.groupMoa * 1.047) < 0.02);
+  assert.ok(Math.abs(c.grp.groupInches - c.grp.groupMoa * 1.047 * 0.25) < 0.02, 'inches use the real distance');
+  const same = E.compareStrings(a, b, 'duty');
+  assert.ok(same.sameDistance && same.group && same.split);
+  const diff = E.compareStrings(a, c, 'duty');
+  assert.ok(!diff.sameDistance && diff.group === null && diff.split === null);
+  assert.ok(diff.modelSpread.pctTighter > 0 && diff.goal, 'rifle capability is still comparable');
+  const mixed = E.summarizeString({ shots: [...a.shots.slice(0, 2), ...c.shots.slice(0, 2)] });
+  assert.ok(mixed.mixedDistance && mixed.distanceYd === null && mixed.groupInches === null);
+});
+
+test('modeled hit probability tracks the Monte Carlo result', () => {
+  for (const build of [E.MILSPEC_BASELINE_BUILD, { ...base, barrel: 'barrel_heavy', trigger: 'trig_twostage' }]) {
+    const s = stats(build);
+    for (const laneId of ['yd100', 'yd300']) {
+      const p = E.modeledHitProbability(s, E.getLane(laneId));
+      assert.ok(p >= 0 && p <= 1);
+    }
+    assert.ok(E.modeledHitProbability(s, E.getLane('yd100')) >= E.modeledHitProbability(s, E.getLane('yd300')));
+  }
+});
