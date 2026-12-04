@@ -1,7 +1,8 @@
 // Speed-Tac Simulation Engine — range model: sway, breath, heat, ballistics, shots, strings.
 // Pure functions. The Live Range controller owns the camera, DOM and audio and calls these.
-import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES, STEEL_RUN } from './catalog.js';
+import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES, STEEL_RUN, MOTION_AIM } from './catalog.js';
 import { clamp, smoothstep, lerp, sampleGaussianPair } from './util.js';
+import { shooterSwayMods, shooterTriggerMods, breathTravelMoa } from './shooter.js';
 
 export const MOA_PER_INCH_AT_100YD = 1 / 1.047;
 
@@ -30,22 +31,32 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   let kBreath = 1.0;
   let breathVerticalMoa = 0.0;
   let shakeMoa = 0.0;
+  let cyc = 0;
+  // Optional shooter profile (hand, breathing pattern, kit, nerves) and position. Absent = old behavior.
+  const mods = shooterSwayMods(breathInfo.shooter, breathInfo.position);
 
+  // breathPhase (0..1, optional): the caller owns the breath clock and stops it while the shooter
+  // holds. The sights then stay where the lungs are, so holding at the natural pause (after the
+  // exhale) is steady and on your natural point of aim, and holding on full lungs is neither.
+  const phased = breathInfo.breathPhase != null;
+  const waveAt = (c) => (c < RANGE.breath_active_share
+    ? Math.sin((c / RANGE.breath_active_share) * Math.PI)
+    : 0.04 * Math.sin(((c - RANGE.breath_active_share) / (1 - RANGE.breath_active_share)) * Math.PI));
   if (breathInfo.holding && breathInfo.exhausted <= 0.01) {
+    const fill = phased ? Math.max(0, waveAt(breathInfo.breathPhase)) : 0;
+    const reduction = RANGE.breath_hold_reduction * (1 - RANGE.breath_full_lung_penalty * fill);
     if (breathInfo.holdElapsed <= RANGE.breath_hold_steady_s) {
-      kBreath = 1.0 - RANGE.breath_hold_reduction * smoothstep(0.0, 0.25, breathInfo.holdElapsed);
+      kBreath = 1.0 - reduction * smoothstep(0.0, 0.25, breathInfo.holdElapsed);
     } else {
       const over = breathInfo.holdElapsed - RANGE.breath_hold_steady_s;
-      kBreath = (1.0 - RANGE.breath_hold_reduction) + over * 0.85;
+      kBreath = (1.0 - reduction) + over * 0.85;
       shakeMoa = Math.min(4.8, over * 1.65);
     }
+    if (phased) { cyc = breathInfo.breathPhase; breathVerticalMoa = waveAt(cyc) * RANGE.breath_drift_moa; }
   } else {
     // Natural respiratory cycle with a quiet pause at the bottom of the exhale.
-    const cyc = (tSec % RANGE.breath_cycle_s) / RANGE.breath_cycle_s;
-    const respWave = cyc < 0.64
-      ? Math.sin((cyc / 0.64) * Math.PI)
-      : 0.04 * Math.sin(((cyc - 0.64) / 0.36) * Math.PI);
-    breathVerticalMoa = respWave * RANGE.breath_drift_moa;
+    cyc = phased ? breathInfo.breathPhase : (tSec % RANGE.breath_cycle_s) / RANGE.breath_cycle_s;
+    breathVerticalMoa = waveAt(cyc) * RANGE.breath_drift_moa;
     if (breathInfo.exhausted > 0.01) {
       kBreath = 1.35 + breathInfo.exhausted * 0.45;
       shakeMoa = breathInfo.exhausted * 1.15;
@@ -53,18 +64,32 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   }
 
   // stanceMult: 1 = standing unsupported. A supported position is far steadier.
-  const stance = breathInfo.stanceMult ?? 1.0;
+  const stance = (breathInfo.stanceMult ?? mods.positionMult) * mods.swayMult;
   breathVerticalMoa *= stance;
-  const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance;
+  const breath = breathTravelMoa(breathInfo.shooter, cyc, breathVerticalMoa * fatigueMult);
+  // Motion aim: the player's own hand supplies most of the wobble, so the simulated muscle sway backs off.
+  const motionShare = breathInfo.motionAim ? MOTION_AIM.muscle_sway_share : 1.0;
+  const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance * motionShare;
   const swayX =
+    breath.x +
     baseAmpMoa * (0.58 * Math.sin(tSec * 1.17 + 0.4) + 0.31 * Math.sin(tSec * 2.43 + 1.7) + 0.14 * Math.cos(tSec * 4.11)) +
     shakeMoa * Math.sin(tSec * 23.0 + 0.8);
   const swayY =
-    breathVerticalMoa * fatigueMult +
+    breath.y +
     baseAmpMoa * (0.52 * Math.cos(tSec * 0.93 + 1.1) + 0.28 * Math.sin(tSec * 2.09 + 2.6)) +
     shakeMoa * Math.cos(tSec * 27.5);
 
-  return { swayXMoa: swayX, swayYMoa: swayY, kBreath, shakeMoa, baseAmpMoa };
+  return { swayXMoa: swayX, swayYMoa: swayY, kBreath, shakeMoa, baseAmpMoa, breathXMoa: breath.x, breathYMoa: breath.y };
+}
+
+// The breath clock for callers that pass breathPhase. It stops while the shooter holds.
+export function breathPhaseStep(phase, dtSec, holding) {
+  return holding ? phase : (phase + dtSec / RANGE.breath_cycle_s) % 1;
+}
+// What the lungs are doing at a phase: fill 0..1 and whether this is the natural pause.
+export function breathState(phase) {
+  const a = RANGE.breath_active_share;
+  return { lungFill: phase < a ? Math.sin((phase / a) * Math.PI) : 0, inPause: phase >= a, inhaling: phase < a / 2, pauseStartsAt: a };
 }
 
 // Barrel heat: H decays with time, each shot adds heat, a hot barrel spreads shots wider.
@@ -102,13 +127,20 @@ export function evaluateExternalBallistics(distanceYd, muzzleVelFps = 2970) {
 // One shot. theta_shot = aim (player + sway + recoil) + trigger nudge + dispersion + drop.
 // aimOffset is where the reticle sits relative to the plate center when the sear breaks.
 // zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for a perfectly zeroed rifle.
-export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null }) {
+export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null, press = null }) {
   const [gxTrig, gyTrig] = sampleGaussianPair(rng);
   const [gxDisp, gyDisp] = sampleGaussianPair(rng);
 
-  const trigMag = stats.triggerDisturbanceMoa;
-  const trigXMoa = trigMag * (-0.55 + gxTrig * 0.45);
-  const trigYMoa = trigMag * (-0.35 + gyTrig * 0.45);
+  // A left-handed shooter pushes the shot the other way; nerves make the press rougher.
+  const trig = shooterTriggerMods(shooter);
+  const trigMag = stats.triggerDisturbanceMoa * trig.magMult;
+  // press: the result of evaluatePress(). The player's real squeeze replaces the assumed one.
+  const trigXMoa = press
+    ? trigMag * press.magMult * (0.9 * press.biasX + gxTrig * 0.25)
+    : trigMag * (-0.55 * trig.handSign + gxTrig * 0.45);
+  const trigYMoa = press
+    ? trigMag * press.magMult * (0.6 * press.biasY + gyTrig * 0.25)
+    : trigMag * (-0.35 + gyTrig * 0.45);
 
   const sigmaMoa = currentBarrelSpreadMoa(stats, barrelHeat) * RANGE.dispersion_sigma_factor;
   const dispXMoa = gxDisp * sigmaMoa;
@@ -131,6 +163,9 @@ export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelH
     radialMissMoa,
     missInches: moaToInches(radialMissMoa, lane.distanceYd),
     plateRadiusMoa: radiusMoa,
+    // The parts of this shot, so the app can say why it landed where it did (see explainShot).
+    parts: { aimX: aimOffsetXMoa, aimY: aimOffsetYMoa, pressX: trigXMoa, pressY: trigYMoa, rifleX: dispXMoa, rifleY: dispYMoa,
+             zeroX: zx, zeroY: zy, dropY: ballistics.dropMoa },
     intrinsicXMoa: trigXMoa + dispXMoa,
     intrinsicYMoa: trigYMoa + dispYMoa,
     dropMoa: ballistics.dropMoa,

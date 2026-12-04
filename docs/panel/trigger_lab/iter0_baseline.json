@@ -1,0 +1,88 @@
+{
+ "bar": 40.0,
+ "go": false,
+ "seats": {
+  "First-run designer": 51.5,
+  "Game-feel designer": 73.0,
+  "Marksmanship coach": 72.5,
+  "Gunsmith": 62.5
+ },
+ "metrics": {
+  "open_words": 52.2,
+  "open_controls": 60.0,
+  "open_target_share": 55.5,
+  "open_min_tap": 38.5,
+  "press_fire_rate": 76.9,
+  "press_travel": 75.2,
+  "judge_accuracy": 100.0,
+  "breath_pause_real": 77.1,
+  "breath_hold_no_jump": 100.0,
+  "aim_fineness": 100.0,
+  "shot_moment": 40.0,
+  "coach_brevity": 85.5,
+  "zero_loop": 100.0,
+  "terms_explained": 0.0,
+  "realism_checklist": 25.0
+ },
+ "blockers": [
+  "first-run: tapping the trigger gives no hint that it is a slide",
+  "feel: a robot thumb fails to fire (trig_twostage / low start: 0%)",
+  "doctrine: 7 of 7 terms on screen are never explained",
+  "gunsmith: the sight is a generic crosshair, not a sight a shooter would recognize"
+ ],
+ "notes": {
+  "first": {
+   "words": 62,
+   "controls": 8,
+   "minTap": 40,
+   "share": 0.421927406124681
+  },
+  "press": {
+   "fired": 67,
+   "of": 72,
+   "worst": [
+    "trig_twostage / low start",
+    0.0
+   ]
+  },
+  "needPx": 111,
+  "judge": "12/12",
+  "pauseS": 1.66,
+  "holdJumpMoa": 0.0,
+  "moaPerPx300": 0.032,
+  "moment": [
+   false,
+   false,
+   true,
+   false,
+   true
+  ],
+  "coachWords": 13.5,
+  "zero": {
+   "zeroed": true,
+   "rounds": 10
+  },
+  "jargon": {
+   "used": [
+    "MOA",
+    "zero",
+    "group",
+    "hold",
+    "press",
+    "pause",
+    "sight"
+   ],
+   "explained": []
+  },
+  "realism": {
+   "real sight picture (not a crosshair)": false,
+   "rifle in the view": false,
+   "impact sound arrives late*": false,
+   "triggers differ in the hand* (x6.7)": true,
+   "recoil follows the build": true,
+   "barrel heat opens groups": false,
+   "brass leaves the rifle": false,
+   "breath pause is the real length*": false
+  }
+ }
+}

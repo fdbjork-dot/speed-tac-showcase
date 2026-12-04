@@ -51,13 +51,16 @@ a calm, beautiful outdoor range is out there. This is world work (`js/world.js`,
 | C4 | Keep the geometry contract | Do not move the targets. Lane positions come from `js/live_range.js` (`LANE_VISUALS`: z distance from eye 19.8 / 54.0 / 126.0, yaw +5.6 / 0 / -5.6 degrees; 25 m paper at z 21.0, yaw 0). Eye point is `(0, boreY + 0.96, boltFaceZ - 3.36)`. Build the scenery around those. |
 | C5 | Ambient sound | Wind, distant birds, flag rope tapping. Quiet between shots. — **DONE** (`DesertRange_Environment` + `world.openRangeDoor()` / `world.closeRangeDoor()` in `js/world.js`, preserving `LANE_VISUALS` contract 100%). |
 
-## D. Qualification Targets & Firing-Position Props (Sculpted for Claude's Qualification Engine)
+## D. Qualification range (`js/engine/qual.js`, see `docs/ENGINE_HOOKS_v2_1.md`)
 
-All four groups live in `assets/models/qual_targets_and_props.glb` at the same kit scale (`1 in = 0.4572` units; `+Y` up; front strike/firing face facing `-Z` toward shooter):
+Requested items from Claude (4 Dec 2026) and delivered 3D kit (`assets/models/qual_targets_and_props.glb`, `1 in = 0.4572` units, `+Y` up, front strike/firing face facing `-Z` toward shooter):
 
-| # | Scene-root group | Child hierarchy & animation hook | Origin | Real-world size (in) | Status |
-| --- | --- | --- | --- | --- | --- |
-| D1 | `qualTargetE` | `QualE_LifterBase` (static armored range lifter box + hinge pillows) + `QualE_PivotArm` (`QualE_WoodPost_L/R`, `QualE_Clamp_L/R`, `QualE_Silhouette`, `QualE_CenterRib`). Rotate `QualE_PivotArm.rotation.x` from `-Math.PI / 2` (down in pit) to `0` (exposed). | Lifter hinge shaft axis (`y = 0`) | `19.5 W × 40.0 H` olive-drab E-type silhouette (`+4"` above hinge) + `20" × 12" × 6.2"` lifter | **DONE** — `assets/models/qual_targets_and_props.glb` |
-| D2 | `qualTargetF` | `QualF_LifterBase` + `QualF_PivotArm` (`QualF_WoodPost_L/R`, `QualF_Clamp_L/R`, `QualF_Silhouette`). Same `rotation.x` pop-up hinge convention as `qualTargetE`. | Lifter hinge shaft axis (`y = 0`) | `26.0 W × 20.0 H` olive-drab F-type prone/foxhole silhouette (`+3"` above hinge) | **DONE** — `assets/models/qual_targets_and_props.glb` |
-| D3 | `propSandbagRest` | `Sandbag_Bottom_L`, `Sandbag_Bottom_R`, `Sandbag_TopCradle` (each with `*_TieNeck` ears and top V-saddle dip for handguard support). | Ground center under bag stack (`y = 0`) | `~25 W × 18 D × 10.2 H` stacked burlap range sandbags | **DONE** — `assets/models/qual_targets_and_props.glb` |
-| D4 | `propBarricadeVTAC` | `Barricade_Skid_L/R`, `Barricade_Post_L/R`, `Barricade_Header`, `Barricade_Brace_L/R`, `Barricade_KneelSill` (`30"–40"` port), `Barricade_StandSill` (`50"–60"` port), plywood cheeks & panels. | Ground center between base skids (`y = 0`) | `48.0 W × 38.0 D × 72.0 H` kneeling & standing-supported barricade | **DONE** — `assets/models/qual_targets_and_props.glb` |
+- **D1. Pop-up silhouettes on lifters (`DONE` in GLB):**
+  - `qualTargetE`: `QualE_LifterBase` + `QualE_PivotArm` (`19.5 W × 40.0 H` olive-drab torso silhouette, hinge at `y = 0`, rotate `QualE_PivotArm.rotation.x` from `-Math.PI / 2` down to `0` exposed).
+  - `qualTargetF`: `QualF_LifterBase` + `QualF_PivotArm` (`26.0 W × 20.0 H` olive-drab head-and-shoulders silhouette, same hinge convention).
+- **D2. One lane with targets at 50, 100, 150, 200, 250 and 300 m**, left and right of the lane centerline, so pairs come up on different sides (ready for range wiring).
+- **D3. Firing point props (`DONE` in GLB):**
+  - `propSandbagRest`: stacked burlap range sandbags (`~25 W × 18 D × 10.2 H`, V-saddle cradle) at `y = 0`.
+  - `propBarricadeVTAC`: kneeling (`30"–40"` port) and standing-supported (`50"–60"` port) barricade (`48.0 W × 38.0 D × 72.0 H`) at `y = 0`.
+- **D4. Camera heights** for the five positions in `SHOOTER.positions`, and a short get-down / get-up move between them.
+- **D5. Sound:** tower voice bed (no official wording until Fernandez supplies it), neighboring lanes firing, the quiet of ear pro.

@@ -1,0 +1,118 @@
+{
+ "bar": 82.9,
+ "go": true,
+ "seats": {
+  "First-run designer": 99.7,
+  "Game-feel designer": 100.0,
+  "Marksmanship coach": 100.0,
+  "Gunsmith": 100.0
+ },
+ "metrics": {
+  "open_words": 98.9,
+  "open_controls": 100.0,
+  "open_target_share": 100.0,
+  "open_min_tap": 100.0,
+  "press_fire_rate": 100.0,
+  "press_travel": 100.0,
+  "judge_accuracy": 100.0,
+  "breath_pause_real": 100.0,
+  "breath_hold_no_jump": 100.0,
+  "aim_fineness": 100.0,
+  "shot_moment": 100.0,
+  "coach_brevity": 100.0,
+  "zero_loop": 100.0,
+  "terms_explained": 100.0,
+  "realism_checklist": 100.0
+ },
+ "blockers": [],
+ "notes": {
+  "first": {
+   "words": 19,
+   "controls": 3,
+   "minTap": 56,
+   "share": 0.7251184834123223
+  },
+  "press": {
+   "fired": 72,
+   "of": 72,
+   "worst": [
+    "",
+    1.0
+   ]
+  },
+  "needPx": 84,
+  "judge": "12/12",
+  "pauseS": 2.5,
+  "holdJumpMoa": 0.0,
+  "moaPerPx300": 0.029,
+  "moment": [
+   true,
+   true,
+   true,
+   true,
+   true
+  ],
+  "coachWords": 3.8,
+  "zero": {
+   "zeroed": true,
+   "rounds": 10
+  },
+  "jargon": {
+   "used": [
+    "zero",
+    "group",
+    "hold",
+    "press",
+    "pause"
+   ],
+   "explained": [
+    "zero",
+    "group",
+    "hold",
+    "press",
+    "pause"
+   ]
+  },
+  "realism": {
+   "real sight picture (not a crosshair)": true,
+   "rifle in the view": true,
+   "impact sound arrives late*": true,
+   "triggers differ in the hand* (x6.7)": true,
+   "recoil follows the build": true,
+   "barrel heat opens groups": true,
+   "brass leaves the rifle": true,
+   "breath pause is the real length*": true
+  },
+  "sloppy": "12/12",
+  "firstTimer": {
+   "fired": true,
+   "seconds": 4.8
+  },
+  "landscape": {
+   "share": 0.67,
+   "bad": [],
+   "overflow": false
+  },
+  "small": {
+   "share": 0.59,
+   "bad": [],
+   "overflow": false
+  },
+  "cleanScores": [
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100,
+   100
+  ]
+ }
+}
