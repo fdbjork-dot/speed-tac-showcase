@@ -4988,6 +4988,9 @@
       marvel?.syncBenchBuild?.(buildBench.build, buildBench.stats);
       syncTelemetryHud();
 
+      // Handles for automated browser tests. Not used by the app itself.
+      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, marvel, world };
+
       // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
       const prevCinemaEnabled = cinemaPass.enabled;
       cinemaPass.enabled = true;

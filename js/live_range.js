@@ -25,6 +25,9 @@ import {
   resolveTacReload,
   plateRadiusMoa,
   currentBarrelSpreadMoa,
+  viewFovDeg,
+  pixelsPerMoa,
+  reticleSpec,
 } from './engine/index.js';
 
 const MOA_TO_RAD = (Math.PI / 180) / 60; // 0.0002908882 rad per MOA
@@ -494,7 +497,7 @@ export class LiveRangeController {
       // Yardage Sign Sprite above target
       const sign = makeRangeSignSprite(
         `${lane.distanceYd} YDS`,
-        `${lane.plateRadiusIn * 2}" AR500 (${(radiusMoa * 2).toFixed(1)} MOA)`,
+        `${lane.plateRadiusIn * 2}" AR500 STEEL`,
         lane.distanceYd === 300 ? '#38d6f5' : '#f4c45a'
       );
       const signScale = Math.max(0.55, lane.zDistFromEye * 0.025);
@@ -511,6 +514,7 @@ export class LiveRangeController {
         worldPos: new THREE.Vector3(tx, sightY, tz),
         group: tGrp,
         platePivot,
+        sign,
         swingAngle: 0,
         swingVel: 0,
       });
@@ -531,6 +535,7 @@ export class LiveRangeController {
     hud.className = 'hidden';
     hud.innerHTML = `
       <div id="lr-vignette"></div>
+      <canvas id="lr-reticle" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
 
       <div class="lr-top-bar" id="lr-top-bar">
         <span style="font-family:var(--mono);font-size:10.5px;font-weight:900;color:#f4c45a;">🎯 LIVE RANGE:</span>
@@ -556,7 +561,7 @@ export class LiveRangeController {
           <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-heat-bar" style="width:8%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);"></div></div>
         </div>
         <div style="font-family:var(--mono);font-size:9.5px;color:#94a3b8;line-height:1.35;">
-          Click 3D view or Space to Fire · Scroll = LPVO Zoom · 300yd drop = 2.5 MOA
+          Move mouse to aim · Click or Space to fire · Hold Shift to steady · Scroll = LPVO zoom · Use the reticle mark for the distance
         </div>
       </div>
 
@@ -682,6 +687,14 @@ export class LiveRangeController {
     this.camera.far = 240;
     this.camera.updateProjectionMatrix();
 
+    // Sight picture: the eye is behind the optic, so the rifle itself is not drawn. The reticle
+    // is a 2D overlay sized in true MOA from the engine (see _drawReticle).
+    if (this.world?.arCycle3D?.group) {
+      this._savedRigVisible = this.world.arCycle3D.group.visible;
+      this.world.arCycle3D.group.visible = false;
+    }
+    this._reticleKey = '';
+
     if (this.corridorGroup) this.corridorGroup.visible = true;
     this.hudEl?.classList.remove('hidden');
     this.resultsModalEl?.classList.add('hidden');
@@ -706,6 +719,7 @@ export class LiveRangeController {
     if (this.world?.arCycle3D?.group) {
       this.world.arCycle3D.group.position.set(0, 0, 0);
       this.world.arCycle3D.group.quaternion.identity();
+      this.world.arCycle3D.group.visible = this._savedRigVisible !== false;
       this.world.arCycle3D.setExactCycleFraction(null);
       this.world.arCycle3D.setCyclePaused(false);
     }
@@ -808,9 +822,9 @@ export class LiveRangeController {
   handlePointerAim(dxPx, dyPx) {
     if (!this.active || !this.resultsModalEl?.classList.contains('hidden')) return;
     const { stats } = this.getBuildAndStats();
-    // Finer mouse sensitivity at higher magnification!
-    const magScale = 1.0 / Math.max(1.0, stats.activeMag * 0.85);
-    const sens = 0.00055 * magScale;
+    // One pixel of mouse travel moves the aim about half a pixel of sight picture, at any zoom.
+    const ppm = pixelsPerMoa(window.innerHeight, viewFovDeg(stats));
+    const sens = (MOA_TO_RAD / ppm) * 0.5;
     this.userYawRad = THREE.MathUtils.clamp(this.userYawRad - dxPx * sens, -0.10, 0.10);
     this.userPitchRad = THREE.MathUtils.clamp(this.userPitchRad - dyPx * sens, -0.06, 0.06);
   }
@@ -1000,7 +1014,9 @@ export class LiveRangeController {
 
     const vig = this.hudEl.querySelector('#lr-vignette');
     if (vig) {
-      vig.classList.toggle('wide-view', build.optic === 'optic_irons' || build.optic === 'optic_reddot');
+      // Magnified optics draw their own scope shadow on the reticle canvas.
+      vig.classList.add('wide-view');
+      vig.style.opacity = stats.activeMag > 1.05 ? '0' : '1';
     }
 
     const shotsEl = this.hudEl.querySelector('#lr-lbl-shots');
@@ -1017,6 +1033,141 @@ export class LiveRangeController {
     const grpEl = this.hudEl.querySelector('#lr-lbl-group');
     if (grpEl) {
       grpEl.textContent = grp.shots >= 2 ? `${grp.groupMoa.toFixed(2)} MOA` : (grp.shots === 1 ? `${grp.hits}/1 HIT` : '— MOA');
+    }
+  }
+
+  // ===========================================================================
+  // SIGHT PICTURE: 2D reticle overlay drawn at true angular size (engine reticleSpec).
+  // Redrawn only when the optic, zoom or viewport changes.
+  // ===========================================================================
+  _drawReticle(stats, fovDeg) {
+    const cv = this.hudEl?.querySelector('#lr-reticle');
+    if (!cv) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}`;
+    if (key === this._reticleKey) return;
+    this._reticleKey = key;
+
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    const spec = reticleSpec(stats);
+    const ppm = pixelsPerMoa(h, fovDeg);
+    const cx = w / 2;
+    const cy = h / 2;
+    const px = (moa) => moa * ppm;
+    const magnified = spec.kind === 'chevron' || spec.kind === 'ffp_cross';
+
+    // Scope tube shadow for magnified optics; open view for irons and dots.
+    if (magnified) {
+      const r = h * 0.455;
+      g.fillStyle = 'rgba(2, 4, 8, 0.97)';
+      g.beginPath();
+      g.rect(0, 0, w, h);
+      g.arc(cx, cy, r, 0, Math.PI * 2, true);
+      g.fill('evenodd');
+      const edge = g.createRadialGradient(cx, cy, r * 0.90, cx, cy, r);
+      edge.addColorStop(0, 'rgba(2,4,8,0)');
+      edge.addColorStop(1, 'rgba(2,4,8,0.85)');
+      g.fillStyle = edge;
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+    }
+
+    const drawMarks = (color) => {
+      g.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.textBaseline = 'middle';
+      for (const m of spec.marks) {
+        const y = cy + px(m.belowAimMoa);
+        const half = Math.max(7, px(1.2));
+        g.strokeStyle = color;
+        g.lineWidth = 1.5;
+        g.beginPath(); g.moveTo(cx - half, y); g.lineTo(cx + half, y); g.stroke();
+        g.fillStyle = color;
+        // Alternate sides so close marks do not overlap.
+        const right = spec.marks.indexOf(m) % 2 === 0;
+        g.textAlign = right ? 'left' : 'right';
+        g.fillText(`${m.distanceYd}`, right ? cx + half + 5 : cx - half - 5, y);
+      }
+    };
+
+    if (spec.kind === 'ffp_cross') {
+      const reach = px(spec.hashEveryMoa * spec.hashCount);
+      const gap = Math.max(5, px(1.0));
+      g.strokeStyle = 'rgba(10, 12, 16, 0.92)';
+      g.lineWidth = Math.max(1, px(0.12));
+      g.beginPath();
+      g.moveTo(cx - reach, cy); g.lineTo(cx - gap, cy);
+      g.moveTo(cx + gap, cy); g.lineTo(cx + reach, cy);
+      g.moveTo(cx, cy - reach); g.lineTo(cx, cy - gap);
+      g.moveTo(cx, cy + gap); g.lineTo(cx, cy + reach);
+      for (let i = 1; i <= spec.hashCount; i++) {
+        const d = px(spec.hashEveryMoa * i);
+        const t = Math.max(3, px(i % 5 === 0 ? 0.9 : 0.5));
+        g.moveTo(cx - d, cy - t); g.lineTo(cx - d, cy + t);
+        g.moveTo(cx + d, cy - t); g.lineTo(cx + d, cy + t);
+        g.moveTo(cx - t, cy - d); g.lineTo(cx + t, cy - d);
+        g.moveTo(cx - t, cy + d); g.lineTo(cx + t, cy + d);
+      }
+      g.stroke();
+      // Heavy outer posts lead the eye to center.
+      g.lineWidth = Math.max(3, px(0.6));
+      g.beginPath();
+      g.moveTo(0, cy); g.lineTo(cx - reach, cy);
+      g.moveTo(cx + reach, cy); g.lineTo(w, cy);
+      g.moveTo(cx, cy + reach); g.lineTo(cx, h);
+      g.stroke();
+      g.fillStyle = '#ef4444';
+      g.beginPath(); g.arc(cx, cy, Math.max(1.6, px(spec.dotMoa / 2)), 0, Math.PI * 2); g.fill();
+      drawMarks('#b91c1c');
+    } else if (spec.kind === 'chevron') {
+      const hw = px(spec.chevronHalfWidthMoa);
+      g.strokeStyle = '#22c55e';
+      g.shadowColor = 'rgba(34, 197, 94, 0.7)';
+      g.shadowBlur = 5;
+      g.lineWidth = Math.max(2, px(spec.strokeMoa));
+      g.lineJoin = 'miter';
+      g.beginPath();
+      g.moveTo(cx - hw, cy + hw); g.lineTo(cx, cy); g.lineTo(cx + hw, cy + hw);
+      g.stroke();
+      g.shadowBlur = 0;
+      // Thin stadia line under the chevron carries the hold marks.
+      const lowest = Math.max(hw * 1.3, ...spec.marks.map((m) => px(m.belowAimMoa) + 8));
+      g.strokeStyle = 'rgba(10, 12, 16, 0.9)';
+      g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(cx, cy + hw * 1.15); g.lineTo(cx, cy + lowest + hw); g.stroke();
+      drawMarks('#15803d');
+    } else if (spec.kind === 'dot') {
+      const win = Math.min(h * 0.44, px(spec.windowRadiusMoa));
+      g.strokeStyle = 'rgba(8, 10, 14, 0.92)';
+      g.lineWidth = Math.max(10, h * 0.022);
+      g.beginPath(); g.arc(cx, cy, win, 0, Math.PI * 2); g.stroke();
+      const r = Math.max(2.2, px(spec.dotMoa / 2));
+      g.shadowColor = 'rgba(239, 68, 68, 0.95)';
+      g.shadowBlur = 10;
+      g.fillStyle = '#ff3b30';
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.shadowBlur = 0;
+    } else {
+      // Iron sights: rear aperture ghost ring, front post with protective ears. Top of post = aim point.
+      const ring = Math.min(h * 0.40, px(spec.apertureRadiusMoa));
+      g.strokeStyle = 'rgba(6, 8, 12, 0.30)';
+      g.lineWidth = Math.max(18, h * 0.035);
+      g.beginPath(); g.arc(cx, cy, ring, 0, Math.PI * 2); g.stroke();
+      const pw = Math.max(7, px(spec.postWidthMoa));
+      g.fillStyle = 'rgba(8, 10, 14, 0.96)';
+      g.fillRect(cx - pw / 2, cy, pw, ring * 0.92);
+      const earX = pw * 3.2;
+      g.lineWidth = Math.max(4, pw * 0.55);
+      g.strokeStyle = 'rgba(8, 10, 14, 0.9)';
+      g.beginPath();
+      g.moveTo(cx - earX, cy + ring * 0.92); g.quadraticCurveTo(cx - earX * 1.25, cy + ring * 0.2, cx - earX * 0.8, cy - pw * 1.2);
+      g.moveTo(cx + earX, cy + ring * 0.92); g.quadraticCurveTo(cx + earX * 1.25, cy + ring * 0.2, cx + earX * 0.8, cy - pw * 1.2);
+      g.stroke();
     }
   }
 
@@ -1250,25 +1401,9 @@ export class LiveRangeController {
     const boltFaceZ = ar.boltFaceZ ?? 7.65;
     const sightY = boreY + 0.96;
 
-    let eyeOffsetZ = -3.36;
-    let targetFov = 28.0;
-    if (build.optic === 'optic_irons') {
-      eyeOffsetZ = -3.22;
-      targetFov = 31.0;
-    } else if (build.optic === 'optic_reddot') {
-      eyeOffsetZ = -2.72;
-      targetFov = 30.0;
-    } else if (build.optic === 'optic_prism4x') {
-      eyeOffsetZ = -2.96;
-      targetFov = 8.4;
-    } else {
-      // Simulation Math v0 Page 4 exact optical law: FOV = FOV_1x / M!
-      eyeOffsetZ = -3.22;
-      targetFov = 20.0 / Math.max(1.0, stats.activeMag);
-      if (ar.scopeReticleMesh) {
-        ar.scopeReticleMesh.scale.setScalar(0.88);
-      }
-    }
+    // Field of view comes from the engine: 1x base view divided by magnification.
+    const eyeOffsetZ = -3.22;
+    const targetFov = viewFovDeg(stats);
 
     if (Math.abs(this.camera.fov - targetFov) > 0.04) {
       this.camera.fov = targetFov;
@@ -1293,6 +1428,11 @@ export class LiveRangeController {
     this.camera.position.copy(this._tmpEye);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(sightForwardPt);
+
+    this._drawReticle(stats, targetFov);
+    // Yardage signs help at 1x; under magnification they would fill the scope, so hide them.
+    const showSigns = stats.activeMag < 2.5;
+    for (const node of this.targetNodes) if (node.sign) node.sign.visible = showSigns;
 
     // 8. Live Gauge Bar Updates (Lung Stamina & Barrel Heat)
     const lungBar = this.hudEl?.querySelector('#lr-lung-bar');

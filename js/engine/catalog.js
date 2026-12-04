@@ -594,6 +594,7 @@ export const RANGE = {
   trigger_j_moa: 2.15,
   default_skill: 0.35,
   dispersion_sigma_factor: 0.5,  // coldMoa is a 5-shot extreme spread; sigma is about half of it
+  view_fov_1x_deg: 16.0,         // vertical field of view of the range camera at 1x; magnified view = this / M
   target_scale: 1.6,             // plates are drawn AND scored 1.6x true size so they read on a monitor
   plate_300_radius_in: 6.5,      // plate used for the bench "hit % at 300 yd" stat
 };

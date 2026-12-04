@@ -410,3 +410,39 @@ test('modeled hit probability tracks the Monte Carlo result', () => {
     assert.ok(E.modeledHitProbability(s, E.getLane('yd100')) >= E.modeledHitProbability(s, E.getLane('yd300')));
   }
 });
+
+test('sight picture: magnification narrows the view and enlarges the plate on screen', () => {
+  const s1 = stats({ ...base, optic: 'optic_reddot' });
+  const s4 = stats({ ...base, optic: 'optic_prism4x' });
+  const s8 = stats({ ...base, optic: 'optic_lpvo', lpvoZoom: 8 });
+  assert.equal(E.viewFovDeg(s1), E.RANGE.view_fov_1x_deg);
+  assert.ok(Math.abs(E.viewFovDeg(s4) - E.RANGE.view_fov_1x_deg / 4) < 1e-9);
+  const px = (st, laneId, h = 900) => E.plateRadiusMoa(E.getLane(laneId)) * E.pixelsPerMoa(h, E.viewFovDeg(st));
+  assert.ok(px(s8, 'yd300') > px(s4, 'yd300') && px(s4, 'yd300') > px(s1, 'yd300'));
+  assert.ok(px(s1, 'yd25') > 20, '25 yd plate is easy to see at 1x');
+  assert.ok(px(s1, 'yd300') < 6, '300 yd plate is a speck at 1x');
+  assert.ok(px(s4, 'yd300') > 10, '300 yd plate is workable at 4x');
+  assert.ok(Math.abs(E.pixelsPerMoa(900, 16) * 4 - E.pixelsPerMoa(900, 4)) / E.pixelsPerMoa(900, 4) < 0.02);
+});
+
+test('sight picture: holding the reticle mark for the distance beats a dead-center hold', () => {
+  for (const optic of ['optic_prism4x', 'optic_lpvo']) {
+    const build = { ...E.MILSPEC_BASELINE_BUILD, optic, lpvoZoom: 6 };
+    const s = stats(build);
+    const spec = E.reticleSpec(s);
+    assert.ok(['chevron', 'ffp_cross'].includes(spec.kind));
+    const mark = spec.marks.find((m) => m.distanceYd === 300);
+    assert.ok(mark && mark.belowAimMoa > 1.5 && mark.belowAimMoa < 4, `300 yd mark ${mark?.belowAimMoa}`);
+    const lane = E.getLane('yd300');
+    const rate = (aimY) => {
+      const rng = E.createSeededRng(99);
+      let hits = 0;
+      for (let i = 0; i < 2000; i++) hits += E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: aimY, barrelHeat: 0, rng }).hit ? 1 : 0;
+      return hits / 2000;
+    };
+    // Putting the mark on the plate center means the aiming point sits belowAimMoa above center.
+    assert.ok(rate(mark.belowAimMoa) > rate(0), `${optic}: hold mark must help`);
+  }
+  assert.equal(E.reticleSpec(stats({ ...base, optic: 'optic_reddot' })).kind, 'dot');
+  assert.equal(E.reticleSpec(stats({ ...base, optic: 'optic_irons' })).kind, 'irons');
+});

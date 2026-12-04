@@ -24,7 +24,7 @@
   - Whenever Claude wants new 3D meshes, add specs to `ASSET_REQUESTS.md` (mesh name, local origin, dimensions in rifle space).
 
 ## 4. Current File & 3D Coordinate Reference (`18:1` Studio Scale)
-- **`index.html`** — Boot, Three.js EffectComposer, HUD wiring, raycaster callouts, and `frame(dt)` loop (note: `window.__SPEEDTAC_DEBUG__` is not exposed yet; browser smoke tests drive the DOM).
+- **`index.html`** — Boot, Three.js EffectComposer, HUD wiring, raycaster callouts, and `frame(dt)` loop (`window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, marvel, world }` is exposed for automated browser tests).
 - **`js/world.js`** — Two-Spine Obsidian Hall (`HALL_BOUNDS`, studio HDRI & lighting, West Proving Spine + East Manufacturing Spine).
 - **`js/ar_live_cycle_3d.js`** — Hero cutaway AR-15 rig anchored at:
   - Bore centerline `boreY = 2.40`, Bolt face in battery `boltFaceZ = 7.65`, Magwell `magZ = 6.58`, Muzzle `muzzleZ = 11.57`.
@@ -51,4 +51,6 @@
 - **Reliability is the firing cycle only.** A stalled reload is a reload result, not a stoppage. Magazines are consumables and do not set service life.
 - **Carrier recoil / stoppage / life effects come from the cycle twin**, not per-part constants. An untuned lightweight carrier is harsh because it unlocks early; a tuned one uses an adjustable gas block solved to a soft buffer impact.
 - **Range fairness:** plates are drawn and scored at the same size (`RANGE.target_scale`). Strings are compared shot-for-shot only at the same single distance; rifle capability is always compared.
+- **Sight picture:** in the Live Range the rifle rig is hidden and the reticle is a 2D canvas drawn at true angular size from `reticleSpec(stats)` and `pixelsPerMoa()`. Camera FOV is `viewFovDeg(stats)` (`RANGE.view_fov_1x_deg / magnification`). Hold marks come from the ballistics table. Do not add 3D reticle meshes to the range view.
+- **Browser checks:** `tests/browser_smoke.py` and `tests/browser_sight_picture.py` (Python Playwright + Chrome, serve on port 8640 first) load the app headless, fire strings and save screenshots.
 - **Build fields added in v2:** `buffer` (`buffer_carbine|h1|h2|h3`), `gasSystem` (`gas_carbine|gas_mid`), `gasPort` (`standard|overgassed|undergassed`). Defaults reproduce the old rifle. They have no bench UI or meshes yet.

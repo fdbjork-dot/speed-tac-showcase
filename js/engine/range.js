@@ -226,3 +226,41 @@ export function resolveTacReload(stats) {
     ? { latched: true, penaltySec: 0, stopPct: 100 }
     : { latched: false, penaltySec: RANGE.reload_stall_penalty_s, stopPct: stats.seating.stopPct };
 }
+
+// Vertical field of view of the range camera for the equipped optic (degrees).
+export function viewFovDeg(stats) {
+  return RANGE.view_fov_1x_deg / Math.max(1, stats.activeMag);
+}
+
+// Screen pixels per MOA for a viewport height and vertical FOV. Lets the UI draw
+// reticles and plates at their true angular size.
+export function pixelsPerMoa(viewportHeightPx, fovDeg) {
+  const halfFovRad = (fovDeg * Math.PI) / 360;
+  return (viewportHeightPx / 2 / Math.tan(halfFovRad)) * Math.tan(Math.PI / 180 / 60);
+}
+
+// Where to hold for each lane: how far BELOW the aiming point the correct hold mark sits (MOA).
+// Positive = the bullet lands low at that distance, so hold that mark on the plate.
+export function holdMarksMoa(stats) {
+  return TARGET_LANES.map((lane) => {
+    const drop = evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps).dropMoa;
+    return { laneId: lane.id, distanceYd: lane.distanceYd, belowAimMoa: Number((-drop).toFixed(2)) };
+  });
+}
+
+// Reticle description for the equipped optic. Pure data: the UI draws it at pixelsPerMoa.
+export function reticleSpec(stats) {
+  const type = stats.parts.optic.type;
+  const marks = holdMarksMoa(stats);
+  if (type === 'iron_sights') {
+    return { kind: 'irons', postWidthMoa: 7.0, apertureRadiusMoa: 170, marks: [] };
+  }
+  if (type === 'red_dot') {
+    return { kind: 'dot', dotMoa: 2.0, windowRadiusMoa: 190, marks: [] };
+  }
+  if (type === 'fixed_prism') {
+    return { kind: 'chevron', chevronHalfWidthMoa: 5.0, strokeMoa: 0.5, marks: marks.filter((m) => m.belowAimMoa > 0.6) };
+  }
+  // First focal plane variable optic: subtensions are constant in MOA, so the reticle grows with zoom.
+  return { kind: 'ffp_cross', dotMoa: 0.5, hashEveryMoa: 2, hashCount: 10, marks: marks.filter((m) => m.belowAimMoa > 0.6) };
+}
