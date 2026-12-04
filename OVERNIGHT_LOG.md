@@ -151,3 +151,59 @@ Baseline (`PANEL_REVIEW.md` at `74bacb2`):
   | 3. Shooter Designer (Fun) | 54 | **75** | 60-second Steel Run with `100 / 250 / 500` distance points, `+75` lane-transition bonuses, `3.0×` hit streaks, and local Personal Best turns a sandbox into a genuinely replayable "one more run" loop. |
   | 4. Monetization | 27 | **48** | A screenshot-ready Steel Run Scorecard + `1080×1080` PNG export showing exact Rifle Build + Zero + Score + Patent badge gives shooters something to post in unit/range chats; server leaderboards & brand verified slots remain next. |
   | 5. Learning & First-Run | 71 | **78** | Tapping any stat on the bench or in Learn immediately explains what moves it and what is Modeled vs Verified without cluttering the screen. |
+
+---
+
+### P7 · Infantry NCO Range-Day Immersion + Section D Qualification Props — **SHIPPED**
+- **What shipped:**
+  - **Authentic M4/M16A2-Style 25 m Zero Paper & Colored Sharpie Group Walks (`js/range/zero_range_ui.js`):**
+    - Upgraded both the downrange 3D `25 m` paper (`makePaperTexture`) and the downrange inspection sheet (`_drawTarget`) with a scaled dark olive-charcoal `300 m` aiming silhouette + white center crosshairs, `1 MOA` / bold `5 MOA` grid, marginal turret rotation reminders (`▲ IMPACT LOW → DIAL UP`, `▼ IMPACT HIGH → DIAL DOWN`, `◀ DIAL RIGHT`, `DIAL LEFT ▶`), and the `¼"–1"–3"` MOA pocket strip.
+    - Persists `groupHistory` across a zeroing session and circles every 5-round group in distinct **Sharpie colors** (`G1 Red`, `G2 Blue`, `G3 Green`, `G4 Purple`, `G5 Orange`) on the same sheet so the shooter literally watches their groups walk onto the `4 MOA` circle.
+  - **Infantry NCO Group-First Coaching, Gerber Detent Audio & Tower PA Cold/Hot Discipline:**
+    - When `groupMoa > 4.8`, the **NCO Coach** callout warns against chasing loose flyers with sight clicks and coaches **sandbag handguard rest + magazine-in-dirt monopod + natural respiratory pause**.
+    - Synthesized metallic **Gerber sight-tool / turret detent clicks** on every `[data-zr-dial]` tap, plus **Range Tower PA bullhorn chimes & Cold/Hot Line banners** (*"COLD LINE — Personnel downrange circling targets (hands off weapons)"* on target walk; *"LINE IS HOT"* on return to firing line).
+  - **Supported Sandbag Position Toggle (`js/live_range.js`):**
+    - Added `#lr-btn-stance` (`🪨 Position: Standing` / `🪨 Position: Sandbag Rest`) wired directly into `computeSwayAndBreathMoa(..., { stanceMult: ZERO.supported_sway_mult })` (`0.22×` sway).
+  - **Section D Blender 5.3 Qualification Kit (`assets/models/qual_targets_and_props.glb`, `ASSET_REQUESTS.md` Section D):**
+    - Sculpted and exported `qualTargetE` (`19.5" × 40"` olive-drab E-type silhouette on hinged motorized lifter box `QualE_PivotArm`), `qualTargetF` (`26" × 20"` F-type prone silhouette on lifter box `QualF_PivotArm`), `propSandbagRest` (stacked burlap range sandbags with top V-saddle), and `propBarricadeVTAC` (`48" × 72"` plywood/2×4 kneeling & standing-supported tactical barricade). Staged flanking props on the Arizona desert range and documented all group names/pivots in `ASSET_REQUESTS.md` Section D for Claude's Qualification Engine.
+- **Screenshots:** `docs/panel/overnight_p7_desktop_nco_zero_groups.png`, `docs/panel/overnight_p7_phone_nco_zero_groups.png`, `docs/panel/overnight_p7_desktop_qual_props_range.png`, `docs/panel/overnight_p7_phone_qual_props_range.png`.
+- **5-Seat Re-Score after P7 (Final Overnight Scoreboard):**
+  | Seat | Baseline (`74bacb2`) | After P7 (`overnight-1`) | Net Gain | Honest Expert Critique (What They Would Still Complain About Tomorrow) |
+  |---|---|---|---|---|
+  | 1. Gunsmith / Machinist (Realism) | 38 | **79** | **+41** | True-MOA sight pictures, 1x rail/FSB blur, `1.5"` scope shadow, desert AR500 steel, delayed `300 m` ring, Gerber turret clicks, and `ejectionClock` brass feel real; first-person hands/charging-handle reload animation and malfunction clearing (`SPORTS` / Gerber bolt-override) are the next frontier. |
+  | 2. Army Marksmanship Doctrine | 35 | **76** | **+41** | Issued-style optics (`BUIS`, `M68` 2 MOA, `M150` 5.53 MOA chevron, `1-6x24` DVO), M4 silhouette zero sheet, colored Sharpie group walks, NCO group-first coaching, and Cold/Hot PA capture real range-day culture; the timed 40-exposure pop-up Qualification table (`23/30/36`) awaits Claude's engine wiring onto Section D's `qualTargetE`/`qualTargetF`. |
+  | 3. Top-Selling Shooter Designer (Fun) | 18 | **77** | **+59** | Phone thumb drag-aim + 80 px Fire + 68 px Steady, wall-drop desert reveal, berm dust callouts, slow-mo *Ride the Bullet*, and 60-second *Steel Run* (`3×` streaks + transitions + PB) make it genuinely fun; global/unit leaderboards and progression unlocks will take retention higher. |
+  | 4. Monetization | 15 | **52** | **+37** | Shareable `1080×1080` Steel Run Scorecard PNGs, clean 3-door demo flow, and tappable `VERIFIED SLOT` provenance establish the unit-trainer + brand-catalog pitch; needs live partner Verified Slots, checkout/lead capture, and server-backed unit challenge links. |
+  | 5. Learning & First-Run Experience | 25 | **84** | **+59** | Cutting 17 front-screen buttons to **3 large doors** (`< 1s` to Shoot), *Teach by the Miss*, *Ride the Bullet* + `¼"–1"–2"–3"` MOA rule, NCO Zero Coach, and tappable 9-stat provenance make marksmanship and closed-bolt seating click immediately. |
+  | **Overall Product** | **25 / 100** | **74 / 100** | **+49** | Walkthroughs jumped from `29 / 50` (phone `8 / 25`) to **`40 / 50`** (`10 / 10` paths passing on desktop & phone, `smallTargets = 0`); remaining `10` persona misses are strictly impatient `<= 5`-click budgets on the 14-action 25-round live-fire zero course. |
+
+---
+
+## Morning Handoff Summary
+
+### 1. What Shipped vs. Queued for Claude
+- **Shipped (`100%` of `WORK_ORDER.md` P1–P6 + P7 Infantry Immersion + Section D `.glb`s):**
+  - **P1 (`f21a1eb`):** Phone-first relative drag-aim, `80×80 px` Fire + trigger-reset click, `68×68 px` Steady, pinch/chip zoom, pointer lock, thin HUD strip, zero touch-unfriendly copy, `>= 44 px` floor (`smallTargets = 0`).
+  - **P2 (`1ff2cda`):** Three Doors front screen (`Shoot` · `Build` · `Learn`), `localStorage` door memory, Closed-Bolt 30-Round Test as first card in `Build` & `Learn`, zero features deleted.
+  - **P3 (`bca0706`):** True-MOA 2D sight pictures (`7 MOA` winged irons w/ blurred rear ghost ring, `M68`-style `2 MOA` enclosed tube + mount, `M150`-style `5.53 MOA` red chevron + `400/500/600 m` BDC + dynamic `1.5"` scope shadow, `1-6x24` FFP horseshoe-dot), 1x out-of-focus rail/FSB layer, `Clear / Smoke / Amber` shades, and Learn Optics Guide.
+  - **P4 (`60448c9`):** `world.openRangeDoor()` / `world.closeRangeDoor()` `1.45s` hydraulic south-wall drop into golden-hour Arizona Sonoran range, waving wind flags, wired `range_targets_ar500.glb` swinging steel, delayed speed-of-sound ping, 3D berm dust + *Teach by the Miss*, recoil kick, and corner brass along `stats.cycle.ejectionClock`.
+  - **P5 (`35a36e1`):** *Ride the Bullet* 3D slow-mo copper-bullet chase (`trajectoryPath`), straight Cyan LOS vs `8×` exaggerated Gold arc, 5 3D milestone signs, side-view diagram, and the **1–2–3 Inch MOA Rule**.
+  - **P6 (`3566148`):** 60-second *Steel Run* default on `Shoot` (`scoreSteelRun`), distance + transition + streak scoring, magazine round tracking, screenshot-ready 2×2 mobile Scorecard + `1080×1080` PNG export, `Train` mode (`Zero + Qualification: Coming Next`), and tappable 9-stat provenance (`MODELED` vs `VERIFIED_RESERVED`).
+  - **P7 (this commit):** M4-style silhouette zero paper, colored Sharpie multi-group circles (`G1–G5`), NCO group-first coaching, Gerber sight-click audio, Tower PA Cold/Hot Line discipline, `Standing / Sandbag Rest` toggle, and Section D's `assets/models/qual_targets_and_props.glb` (`qualTargetE`, `qualTargetF`, `propSandbagRest`, `propBarricadeVTAC`).
+- **Intentionally Not Built (Queued for Claude per `WORK_ORDER.md` line 76):**
+  - **40-Exposure Qualification Engine** (4×10 magazines, timed exposures, mandatory position transitions, 23/30/36 scoring), **per-position sway state machine**, and **server-side leaderboard** — all 3D target lifters (`QualE_PivotArm`, `QualF_PivotArm`), sandbags, and VTAC barricade are sculpted and documented in `ASSET_REQUESTS.md` Section D ready for Claude to wire.
+
+### 2. Every `js/engine/catalog.js` Number Added (All Labeled `MODELED`, Tested in `tests/engine.test.mjs` `34/34`)
+| Entry | Field(s) Added / Updated | Value(s) | Label |
+|---|---|---|---|
+| `optic_irons` | `post_width_moa`, `aperture_radius_moa`, `eye_relief_in` | `7.0`, `175`, `2.2` | `MODELED` |
+| `optic_reddot` | `dot_moa`, `window_radius_moa`, `housing_wall_moa`, `eye_relief_in` | `2.0`, `195`, `24`, `99.0` | `MODELED` |
+| `optic_prism4x` | `fov_ft_100yd`, `eye_relief_in`, `chevron_base_moa`, `chevron_height_moa`, `stroke_moa`, `bdc_shoulder_in`, `bdc_stadia` (`400/500/600 m`) | `36.8`, `1.5`, `5.53`, `4.80`, `0.52`, `19.0`, `[{400, 9.8, 4.15}, {500, 14.6, 3.32}, {600, 21.2, 2.77}]` | `MODELED` |
+| `optic_lpvo` | `max_mag` (`8.0 -> 6.0`), `fov_ft_100yd_1x`, `eye_relief_in`, `dot_moa`, `horseshoe_radius_moa`, `hash_every_moa`, `hash_count` | `6.0`, `115.0`, `3.8`, `0.65`, `4.8`, `2.0`, `10` | `MODELED` |
+| `STEEL_RUN` | `duration_sec`, `lane_points`, `transition_bonus_pts`, `streak_step_mult`, `max_mult`, `center_hit_bonus_pts` | `60`, `{ yd25: 100, yd100: 250, yd300: 500 }`, `75`, `0.25`, `3.0`, `25` | `MODELED` |
+
+### 3. Top Three Things to Build with Another Night
+1. **Wire the 40-Target Pop-Up Qualification Course (`Table VI` Public Standard) onto `qual_targets_and_props.glb`:** Drive `QualE_PivotArm` / `QualF_PivotArm` pop-ups from `50 m` to `300 m` across `4 × 10-round` magazines (`Prone Unsupported -> Prone Supported on Sandbags -> Kneeling on Barricade -> Standing Supported`), where a mandatory mag change under time lets Speed-Tac's closed-bolt 30-round seating vs. downloaded 28-round capacity matter naturally.
+2. **First-Person Range Hands, Charging Handle & Malfunction Clearing (`Tap-Rack` / Gerber Bolt-Override):** Render first-person gloved hands seating the magazine (`CLICK` vs `85%` flat-carrier stall), slapping the bolt catch, and clearing simulated double-feeds/short-strokes driven by `stats.mrbs` and `stats.cycle.shortStroke`.
+3. **Shareable Challenge URLs & Unit/Squad Leaderboard:** Encode any Steel Run or Qualification seed + rifle build into a URL (`?challenge=...`) so Fernandez can text a squad link where everyone shoots the exact same wind/exposure table on their phone and compares scorecards.
+

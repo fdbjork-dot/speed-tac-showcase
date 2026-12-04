@@ -145,6 +145,7 @@ export class LiveRangeController {
     this.detailsOpen = false;
     this.showHeatGauge = true;
     this.shadesMode = 'off'; // 'off' | 'smoke' | 'amber'
+    this.supportedPosition = false; // P7: Sandbag + Mag-Monopod Supported Position toggle
     this._aimMovedInString = false;
     this._triggerHeldDown = false;
     this._lastFirePointerDownTs = 0;
@@ -712,6 +713,38 @@ export class LiveRangeController {
       () => { /* keep procedural fallback */ }
     );
 
+    // P7 / Section D: Stage sculpted Qualification Pop-Up Silhouettes, Sandbag Rest & VTAC Barricade on flanking lanes!
+    new GLTFLoader().load(
+      './assets/models/qual_targets_and_props.glb?v=20261204',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const propScale = 0.0556; // 1 kit unit (0.4572/in) * 0.0556 -> real meters in range world (~0.0254 m/in)
+        const placeProp = (name, x, y, z, ry = 0, sc = propScale) => {
+          const src = gltf.scene.getObjectByName(name);
+          if (!src) return null;
+          const cl = src.clone(true);
+          cl.scale.setScalar(sc);
+          cl.position.set(x, y, z);
+          cl.rotation.y = ry;
+          cl.traverse((m) => {
+            if (m.isMesh && m.material) {
+              m.material = m.material.clone();
+              m.material.fog = false;
+            }
+          });
+          grp.add(cl);
+          return cl;
+        };
+        // Flanking Qualification Lane (Lane 03 / Lane 05) props ready for Claude's Table VI engine:
+        placeProp('propSandbagRest', 1.55, 0.02, eyeZ + 9.2, -0.18, propScale * 1.15);
+        placeProp('propBarricadeVTAC', -3.65, 0.02, eyeZ + 13.5, 0.12, propScale);
+        placeProp('qualTargetF', 3.40, 0.02, eyeZ + 32.0, 0.0, propScale * 1.35);
+        placeProp('qualTargetE', -4.80, 0.02, eyeZ + 44.0, 0.0, propScale * 1.35);
+      },
+      undefined,
+      () => {}
+    );
+
     this.splatterGroup = new THREE.Group();
     this.splatterGroup.name = 'LiveRange_BulletSplatters';
     grp.add(this.splatterGroup);
@@ -767,6 +800,7 @@ export class LiveRangeController {
           <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-heat-bar" style="width:8%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);"></div></div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="lr-act-btn" id="lr-btn-stance" style="flex:1;font-size:10.5px;">🪨 Position: Standing</button>
           <button class="lr-act-btn active" id="lr-btn-toggle-heat" style="flex:1;font-size:10.5px;">Heat Bar: ON</button>
           <button class="lr-act-btn" id="lr-btn-bench" style="flex:1;font-size:10.5px;">🔧 Bench</button>
         </div>
@@ -939,6 +973,19 @@ export class LiveRangeController {
       heatRow?.classList.toggle('hidden', !this.showHeatGauge);
       heatToggle.classList.toggle('active', this.showHeatGauge);
       heatToggle.textContent = this.showHeatGauge ? 'Heat Bar: ON' : 'Heat Bar: OFF';
+    });
+
+    const stanceBtn = this.hudEl.querySelector('#lr-btn-stance');
+    stanceBtn?.addEventListener('click', () => {
+      this.supportedPosition = !this.supportedPosition;
+      stanceBtn.classList.toggle('active', this.supportedPosition);
+      stanceBtn.textContent = this.supportedPosition ? '🪨 Position: Sandbag Rest' : '🪨 Position: Standing';
+      this._showShotBanner(
+        this.supportedPosition
+          ? '🪨 PRONE + SANDBAG + MAG MONOPOD: SWAY REDUCED 78%'
+          : '🪖 STANDING OFFHAND POSITION: FULL NATURAL SWAY',
+        true
+      );
     });
 
     const shadesBtn = this.hudEl.querySelector('#lr-btn-shades');
@@ -2947,7 +2994,7 @@ export class LiveRangeController {
       holdElapsed: this.holdElapsed,
       exhausted: this.exhaustedTimer,
       fatigueAccum: this.fatigueAccum,
-      stanceMult: this.zeroUI.active ? ZERO.supported_sway_mult : 1.0, // prone supported on the zero range
+      stanceMult: (this.zeroUI.active || this.supportedPosition) ? ZERO.supported_sway_mult : 1.0,
     });
     this._lastSway = sway;
 
