@@ -846,6 +846,39 @@
       padding: 7px 16px; display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; white-space: nowrap;
       box-shadow: 0 14px 38px rgba(0,0,0,0.82); pointer-events: auto;
     }
+
+    /* P1: Mobile & Touch-First Ergonomics (>= 44px tap targets, zero horizontal overflow) */
+    .cin-push-wrap { flex-wrap: wrap; }
+    @media (pointer: coarse), (max-width: 820px) {
+      button, [role="button"], .cin-pill, .cin-seg-btn, .hud-btn, .chip-btn, .pop-btn, .pop-close {
+        min-height: 44px !important;
+        min-width: 44px !important;
+      }
+      input[type="range"] {
+        min-height: 44px !important;
+      }
+      #cinema-header {
+        left: 8px;
+        right: 8px;
+        top: 8px;
+        padding: 6px 8px;
+      }
+      #cinema-try-card {
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        transform: none;
+        width: auto;
+        max-width: calc(100vw - 16px);
+        padding: 10px 12px;
+        box-sizing: border-box;
+      }
+      #cin-peel-slider {
+        width: 96px !important;
+        flex: 1 1 90px;
+      }
+      .kbd { display: none !important; }
+    }
   </style>
 </head>
 <body>
@@ -1646,7 +1679,8 @@
       renderer.setPixelRatio(1);
       renderer.setSize(1280, 720, false);
     } else {
-      renderer.setPixelRatio(Math.min(1.6, window.devicePixelRatio || 1));
+      const isMobileOrTouch = window.innerWidth <= 820 || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
+      renderer.setPixelRatio(isMobileOrTouch ? 1.0 : Math.min(1.6, window.devicePixelRatio || 1));
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
     renderer.shadowMap.enabled = true;
@@ -3297,28 +3331,46 @@
     let lastPtrX = 0;
     let lastPtrY = 0;
     let dragExceededThreshold = false;
+    let pointerDownType = 'mouse';
+
+    let _rangePtrInit = false;
+    let _rangeLastX = 0;
+    let _rangeLastY = 0;
 
     viewportEl.addEventListener('pointerdown', (e) => {
       ensureAudioInit();
       thermalState.idleSec = 0;
       pointerDownOnCanvas = (e.target === renderer.domElement);
       pointerDownBtn = e.button;
+      pointerDownType = e.pointerType || 'mouse';
       downPtrX = e.clientX;
       downPtrY = e.clientY;
       lastPtrX = e.clientX;
       lastPtrY = e.clientY;
       dragExceededThreshold = false;
       isDragging = pointerDownOnCanvas;
-    });
 
-    let _rangePtrInit = false;
-    let _rangeLastX = 0;
-    let _rangeLastY = 0;
+      // P1: Reset relative drag origin on touch/down so aim NEVER jumps to the finger!
+      if (liveRange?.active && pointerDownOnCanvas) {
+        _rangeLastX = e.clientX;
+        _rangeLastY = e.clientY;
+        _rangePtrInit = true;
+        if (pointerDownType === 'mouse' && !navigator.webdriver && document.pointerLockElement !== renderer.domElement) {
+          renderer.domElement.requestPointerLock?.();
+        }
+      }
+    });
 
     window.addEventListener('pointermove', (e) => {
       thermalState.idleSec = 0;
       iglooAtmos?.handlePointerMove(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
       if (liveRange?.active) {
+        if (document.pointerLockElement === renderer.domElement) {
+          liveRange.handlePointerAim(e.movementX || 0, e.movementY || 0, false);
+          return;
+        }
+        const isTouch = (e.pointerType === 'touch');
+        if (isTouch && !isDragging) return;
         if (!_rangePtrInit) {
           _rangeLastX = e.clientX;
           _rangeLastY = e.clientY;
@@ -3328,8 +3380,11 @@
           const rdy = e.clientY - _rangeLastY;
           _rangeLastX = e.clientX;
           _rangeLastY = e.clientY;
+          if (!dragExceededThreshold && Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) >= 4) {
+            dragExceededThreshold = true;
+          }
           if (e.target === renderer.domElement || isDragging) {
-            liveRange.handlePointerAim(rdx, rdy);
+            liveRange.handlePointerAim(rdx, rdy, isTouch);
           }
         }
         viewportEl.style.cursor = 'crosshair';
@@ -3386,15 +3441,21 @@
     });
 
     window.addEventListener('pointerup', (e) => {
+      const pType = e.pointerType || pointerDownType || 'mouse';
+      const locked = (document.pointerLockElement === renderer.domElement);
       const wasCanvasClick = pointerDownOnCanvas && pointerDownBtn === 0 && !isUiSuppressed()
-        && Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) < 5;
+        && (locked || Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) < 5);
       isDragging = false;
       pointerDownOnCanvas = false;
       pointerDownBtn = -1;
       dragExceededThreshold = false;
       if (wasCanvasClick) {
         if (liveRange?.active) {
-          liveRange.fireShot();
+          // On touch, dragging the canvas aims; right-thumb FIRE button shoots!
+          if (pType !== 'touch') {
+            liveRange.fireShot();
+            liveRange._triggerHeldDown = true;
+          }
           return;
         }
         const picked = pickPartAtClientPoint(e.clientX, e.clientY);
@@ -3403,6 +3464,10 @@
         } else {
           closePartCallout();
         }
+      }
+      if (liveRange?.active && pType !== 'touch' && liveRange._triggerHeldDown) {
+        liveRange._triggerHeldDown = false;
+        liveRange._playTriggerResetClick?.();
       }
     });
 
@@ -3441,8 +3506,9 @@
       }
     }, { passive: false });
 
-    // Mobile & Gun-Counter 2-Finger Pinch-to-Zoom Support
+    // Mobile & Gun-Counter 2-Finger Pinch-to-Zoom Support (Orbit + Live Range LPVO Zoom!)
     let _pinchStartDist = 0;
+    let _pinchLastDist = 0;
     let _pinchStartOrbitDist = 15.8;
     viewportEl.addEventListener('touchstart', (e) => {
       if (e.touches && e.touches.length === 2) {
@@ -3450,6 +3516,7 @@
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         _pinchStartDist = Math.max(10, Math.hypot(dx, dy));
+        _pinchLastDist = _pinchStartDist;
         _pinchStartOrbitDist = camState.orbitDist;
       }
     }, { passive: true });
@@ -3457,10 +3524,17 @@
     viewportEl.addEventListener('touchmove', (e) => {
       if (e.touches && e.touches.length === 2 && _pinchStartDist > 0) {
         e.preventDefault();
-        camState.glide = null;
         const dx = e.touches[0].clientX - e.touches[1].clientX;
         const dy = e.touches[0].clientY - e.touches[1].clientY;
         const dist = Math.max(10, Math.hypot(dx, dy));
+        if (liveRange?.active) {
+          if (_pinchLastDist > 0) {
+            liveRange.handlePinchZoom(dist / _pinchLastDist);
+          }
+          _pinchLastDist = dist;
+          return;
+        }
+        camState.glide = null;
         const ratio = _pinchStartDist / dist;
         camState.orbitDist = THREE.MathUtils.clamp(_pinchStartOrbitDist * ratio, 0.55, 18.5);
       }
@@ -3469,6 +3543,7 @@
     viewportEl.addEventListener('touchend', (e) => {
       if (!e.touches || e.touches.length < 2) {
         _pinchStartDist = 0;
+        _pinchLastDist = 0;
       }
     }, { passive: true });
 
@@ -3610,6 +3685,9 @@
       keys.delete(e.key.toLowerCase());
       if (e.key === 'Shift') {
         liveRange?.setShiftBreathHold(false);
+      }
+      if ((e.code === 'Space' || e.key === ' ') && liveRange?.active) {
+        liveRange._playTriggerResetClick?.();
       }
     });
 
@@ -5320,16 +5398,15 @@
         bootOverlay.classList.add('fade-out');
         bootOverlay.style.display = 'none';
       } else {
-        window.setTimeout(() => {
-          bootOverlay.classList.add('fade-out');
-          if (!cinemaFirstMode) {
-            showToast(
-              'SPEED-TAC RIGHT-HANDED 3D PROVING LAB',
-              '1) Compare Standard Flat vs Speed-Tac below • 2) Watch live copper bullet flight & right-side ejection • 3) Click [🚀 Miniature Joyride] to fly inside the cycling rifle!',
-              5200
-            );
-          }
-        }, 220);
+        bootOverlay.classList.add('fade-out');
+        bootOverlay.style.pointerEvents = 'none';
+        if (!cinemaFirstMode) {
+          showToast(
+            'SPEED-TAC RIGHT-HANDED 3D PROVING LAB',
+            '1) Compare Standard Flat vs Speed-Tac below • 2) Watch live copper bullet flight & right-side ejection • 3) Click [🚀 Miniature Joyride] to fly inside the cycling rifle!',
+            5200
+          );
+        }
       }
 
       function animate() {

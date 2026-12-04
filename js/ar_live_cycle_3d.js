@@ -1352,7 +1352,7 @@ export class ARLiveCycle3D {
         procBarrelGroup.visible = false;
         upperGroup.add(sb);
         if (this._activeBenchBuild && this._activeBenchParts) {
-          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats);
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats, { preserveInteractiveState: true });
         }
       },
       undefined,
@@ -3159,7 +3159,7 @@ export class ARLiveCycle3D {
         for (const m of this._shoeFlatMeshes) m.visible = initFlat;
 
         if (this._activeBenchBuild) {
-          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats);
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats, { preserveInteractiveState: true });
         }
       },
       undefined,
@@ -3225,7 +3225,7 @@ export class ARLiveCycle3D {
         }
 
         if (this._activeBenchBuild) {
-          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats);
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats, { preserveInteractiveState: true });
         }
       },
       undefined,
@@ -3429,7 +3429,7 @@ export class ARLiveCycle3D {
     return this.finish;
   }
 
-  applyBenchBuild(build, parts = null, stats = null) {
+  applyBenchBuild(build, parts = null, stats = null, opts = {}) {
     if (!build) return;
     const fullStats = stats || evaluateBuildStats(build);
     const resolvedParts = parts || fullStats.parts;
@@ -3442,16 +3442,20 @@ export class ARLiveCycle3D {
 
     // 1. Carrier geometry (Flat vs Speed-Tac Dual-Relief + Lightweight skeleton flutes + Patent plaque)
     const cVis = resolvedParts.carrier?.visual || {};
-    this.setVariant(cVis.variant === 'flat' ? 'flat' : 'speedtac');
+    if (!opts.preserveInteractiveState) {
+      this.setVariant(cVis.variant === 'flat' ? 'flat' : 'speedtac');
+    }
     if (this.carrierLwFlutesGroup) {
       this.carrierLwFlutesGroup.visible = Boolean(cVis.lightweightCuts);
     }
-    const isSpeedTac = b.carrier === 'carrier_speedtac';
+    const isSpeedTac = opts.preserveInteractiveState ? (this.variant === 'speedtac') : (b.carrier === 'carrier_speedtac');
     if (this.etchPlaneRight) this.etchPlaneRight.visible = isSpeedTac;
     if (this.etchPlaneLeft) this.etchPlaneLeft.visible = isSpeedTac;
 
     // 2. Carrier surface finish (Phosphate, Nitride/ST2, NP3/ST3, DLC — PBR read directly from engine catalog!)
-    this.setFinish(b.carrierFinish || 'np3');
+    if (!opts.preserveInteractiveState) {
+      this.setFinish(b.carrierFinish || 'np3');
+    }
 
     // 3. Trigger group + Hammer variant + Curved vs Flat Shoe (A1)
     const tStyle = resolvedParts.trigger?.visual?.style || 'milspec';
@@ -3502,7 +3506,7 @@ export class ARLiveCycle3D {
     }
 
     // 6. Magazine selection
-    if (resolvedParts.mag?.arMagId) {
+    if (resolvedParts.mag?.arMagId && !opts.preserveInteractiveState) {
       this.setMagazine(resolvedParts.mag.arMagId);
     }
 

@@ -7,6 +7,8 @@ import {
   CARRIER_FINISHES,
   TRIGGER_SHOES,
   BARREL_LININGS,
+  BUFFERS,
+  GAS_SYSTEMS,
   PARTS_BY_ID,
   getPartsForSlot,
   DEFAULT_BUILD,
@@ -323,7 +325,69 @@ export class BuildBenchController {
         border-top: 1px solid rgba(255, 255, 255, 0.10);
       }
       @media (max-width: 1020px) {
-        .bb-stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .bb-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      }
+      @media (max-width: 820px), (pointer: coarse) {
+        #build-bench-dock {
+          bottom: 6px;
+          width: calc(100vw - 12px);
+          max-height: 60dvh;
+          padding: 7px 9px 9px;
+          border-radius: 14px;
+        }
+        .bb-top-bar {
+          gap: 5px;
+          padding-bottom: 5px;
+          flex-wrap: nowrap;
+        }
+        .bb-goal-cluster {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          gap: 4px;
+          flex: 1 1 auto;
+          min-width: 0;
+        }
+        .bb-goal-cluster::-webkit-scrollbar,
+        .bb-tabs-left::-webkit-scrollbar,
+        .bb-props-bar::-webkit-scrollbar { display: none; }
+        .bb-goal-cluster .bb-eyebrow,
+        .bb-delta-strip,
+        .bb-slot-tab span.eq-sub,
+        .bb-kbd-hint { display: none !important; }
+        .bb-goal-btn, .bb-score-pill { white-space: nowrap; flex-shrink: 0; }
+        .bb-impact-row { display: none; }
+        .bb-slot-tabs { margin-top: 4px; gap: 4px; }
+        .bb-tabs-left, .bb-props-bar {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          width: 100%;
+          gap: 4px;
+        }
+        .bb-slot-tab, .bb-prop-btn { white-space: nowrap; flex-shrink: 0; }
+        .bb-goal-btn, .bb-slot-tab, .bb-cta-range, .bb-prop-chip, #build-bench-dock button {
+          min-height: 44px;
+          min-width: 44px;
+        }
+        .bb-part-card {
+          min-height: 48px;
+          padding: 6px 8px;
+          gap: 2px;
+        }
+        .bb-card-desc {
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          font-size: 9.8px;
+        }
+        .bb-card-meta { display: none; }
+        .bb-cards-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+          gap: 5px !important;
+          margin-top: 5px;
+        }
       }
       .bb-stat-box {
         background: rgba(13, 19, 30, 0.88);
@@ -472,10 +536,15 @@ export class BuildBenchController {
           ${fin.shortName}
         </button>
       `).join('');
+      const bufBtns = Object.values(BUFFERS).map((buf) => `
+        <button class="bb-prop-btn ${b.buffer === buf.id ? 'active' : ''}" data-bb-buffer="${buf.id}" title="${buf.name} (${buf.weight_oz} oz)">
+          ${buf.shortName}
+        </button>
+      `).join('');
       const lwToggle = b.carrier === 'carrier_lightweight'
         ? `<button class="bb-prop-btn ${b.gasTuned ? 'active' : ''}" id="bb-btn-gastune" title="Adjustable Gas Block tuning for Lightweight Carrier">💨 Gas Tuned: ${b.gasTuned ? 'YES' : 'NO (Overgassed!)'}</button>`
         : '';
-      return `<span class="bb-eyebrow" style="color:#94a3b8;">Finish:</span>${finBtns}${lwToggle}`;
+      return `<span class="bb-eyebrow" style="color:#94a3b8;">Finish:</span>${finBtns}<span class="bb-eyebrow" style="color:#94a3b8;margin-left:4px;">Buffer:</span>${bufBtns}${lwToggle}`;
     }
     if (s === 'trigger') {
       return `<span class="bb-eyebrow" style="color:#94a3b8;">Shoe:</span>` +
@@ -492,12 +561,18 @@ export class BuildBenchController {
         `).join('');
     }
     if (s === 'barrel') {
+      const gasBtns = Object.values(GAS_SYSTEMS).map((gs) => `
+        <button class="bb-prop-btn ${b.gasSystem === gs.id ? 'active' : ''}" data-bb-gas="${gs.id}" title="${gs.name}">
+          ${gs.shortName}
+        </button>
+      `).join('');
       return `<span class="bb-eyebrow" style="color:#94a3b8;">Bore Lining:</span>` +
         Object.values(BARREL_LININGS).map((ln) => `
           <button class="bb-prop-btn ${b.barrelLining === ln.id ? 'active' : ''}" data-bb-lining="${ln.id}">
             ${ln.name}
           </button>
-        `).join('');
+        `).join('') +
+        `<span class="bb-eyebrow" style="color:#94a3b8;margin-left:4px;">Gas:</span>${gasBtns}`;
     }
     if (s === 'magazine') {
       const seat = this.stats.seating;
@@ -608,9 +683,9 @@ export class BuildBenchController {
           </span>
           ${this.lastSwapGoalDeltaText ? `<span class="bb-delta-strip">Δ ${this.lastSwapGoalDeltaText}</span>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <button class="bb-cta-range" id="bb-btn-shoot-range" title="Test this exact rifle build at 25, 100 &amp; 300 yards! [O]">🎯 Shoot on Live Range [O]</button>
-          <button class="bb-prop-btn" id="bb-btn-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">× Minimize</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button class="bb-cta-range" id="bb-btn-shoot-range" title="Test this exact rifle build at 25, 100 &amp; 300m!">🎯 Shoot<span class="bb-kbd-hint"> on Live Range [O]</span></button>
+          <button class="bb-prop-btn" id="bb-btn-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">× Close</button>
         </div>
       </div>
 
@@ -660,6 +735,18 @@ export class BuildBenchController {
     this.rootEl.querySelectorAll('[data-bb-finish]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setBuildPatch({ carrierFinish: btn.dataset.bbFinish });
+      });
+    });
+
+    this.rootEl.querySelectorAll('[data-bb-buffer]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setBuildPatch({ buffer: btn.dataset.bbBuffer });
+      });
+    });
+
+    this.rootEl.querySelectorAll('[data-bb-gas]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setBuildPatch({ gasSystem: btn.dataset.bbGas });
       });
     });
 

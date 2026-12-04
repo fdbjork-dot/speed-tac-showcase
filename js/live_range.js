@@ -132,6 +132,12 @@ export class LiveRangeController {
     this._tmpQuat = new THREE.Quaternion();
     this._tmpEuler = new THREE.Euler(0, 0, 0, 'YXZ');
 
+    this.detailsOpen = false;
+    this.showHeatGauge = true;
+    this._aimMovedInString = false;
+    this._triggerHeldDown = false;
+    this._lastFirePointerDownTs = 0;
+
     this._injectStyles();
     this._build3DRangeCorridor();
     this._mountHudAndModal();
@@ -139,16 +145,35 @@ export class LiveRangeController {
     this.zeroUI = new ZeroRangeUI(this);
   }
 
+  _isTouchUI() {
+    if (typeof window === 'undefined') return false;
+    return Boolean(
+      this._sawTouchEvent ||
+      window.matchMedia?.('(pointer: coarse)')?.matches ||
+      (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
+    );
+  }
+
   _injectStyles() {
     if (document.getElementById('live-range-styles')) return;
     const st = document.createElement('style');
     st.id = 'live-range-styles';
     st.textContent = `
+      body.range-mode-active #cinema-header,
+      body.range-mode-active #cinema-try-card,
+      body.range-mode-active #hud-top,
+      body.range-mode-active #hud-bottom,
+      body.range-mode-active #build-bench-dock,
+      body.range-mode-active #marvel-deck,
+      body.range-mode-active #joyride-dock {
+        display: none !important;
+      }
+
       #live-range-hud {
         position: fixed;
         inset: 0;
         pointer-events: none;
-        z-index: 34;
+        z-index: 44;
         font-family: var(--sans, -apple-system, BlinkMacSystemFont, sans-serif);
       }
       #live-range-hud.hidden { display: none !important; }
@@ -162,41 +187,52 @@ export class LiveRangeController {
         transition: opacity 0.2s ease;
       }
       #lr-vignette.wide-view {
-        background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(4, 7, 13, 0.42) 82%, rgba(3, 5, 10, 0.78) 100%);
+        background: radial-gradient(circle at 50%, transparent 56%, rgba(4, 7, 13, 0.42) 82%, rgba(3, 5, 10, 0.78) 100%);
       }
 
-      /* Top Telemetry & Target Lane Selector Bar */
+      /* P1: Thin Non-Overlapping Top Strip (never wraps into a tall oval!) */
       .lr-top-bar {
         position: absolute;
-        top: 88px;
-        left: 50%;
-        transform: translateX(-50%);
+        top: 8px;
+        left: 8px;
+        right: 8px;
         display: flex;
         align-items: center;
-        gap: 8px;
+        justify-content: space-between;
+        gap: 6px;
         flex-wrap: wrap;
-        justify-content: center;
-        background: rgba(9, 13, 22, 0.90);
-        border: 1px solid rgba(56, 214, 245, 0.42);
-        border-radius: 999px;
-        padding: 6px 14px;
+        background: rgba(8, 12, 20, 0.90);
+        border: 1px solid rgba(56, 214, 245, 0.36);
+        border-radius: 12px;
+        padding: 5px 8px;
         backdrop-filter: blur(12px);
         pointer-events: auto;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      }
+      .lr-strip-lanes, .lr-strip-stats {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        flex-wrap: wrap;
       }
       .lr-lane-btn {
-        background: rgba(255, 255, 255, 0.06);
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.07);
+        border: 1px solid rgba(255, 255, 255, 0.18);
         color: #cbd5e1;
-        border-radius: 999px;
-        padding: 4px 11px;
+        border-radius: 9px;
+        min-height: 44px;
+        min-width: 46px;
+        padding: 0 10px;
         font-family: var(--mono, monospace);
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 800;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
       }
       .lr-lane-btn.active {
-        background: rgba(244, 196, 90, 0.22);
+        background: rgba(244, 196, 90, 0.24);
         border-color: #f4c45a;
         color: #fef08a;
       }
@@ -204,53 +240,61 @@ export class LiveRangeController {
         font-family: var(--mono, monospace);
         font-size: 11px;
         color: #cbd5e1;
-        padding: 0 6px;
-        border-left: 1px solid rgba(255, 255, 255, 0.12);
+        padding: 2px 6px;
+        white-space: nowrap;
       }
       .lr-metric b { color: #f8fafc; }
 
-      /* Center Shot Hit/Miss Banner */
+      /* Center Shot Hit/Miss Banner — tucked cleanly below top strip, well above plate! */
       #lr-shot-banner {
         position: absolute;
-        top: 142px;
+        top: 66px;
         left: 50%;
         transform: translateX(-50%);
         font-family: var(--mono, monospace);
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 900;
-        letter-spacing: 0.04em;
-        padding: 5px 16px;
+        letter-spacing: 0.03em;
+        padding: 5px 14px;
         border-radius: 999px;
         background: rgba(9, 14, 24, 0.92);
         border: 1px solid rgba(74, 222, 128, 0.6);
         color: #4ade80;
         opacity: 0;
+        white-space: nowrap;
+        max-width: calc(100vw - 24px);
+        overflow: hidden;
+        text-overflow: ellipsis;
         transition: opacity 0.16s ease;
+        pointer-events: none;
       }
       #lr-shot-banner.show { opacity: 1; }
       #lr-shot-banner.miss { border-color: rgba(248, 113, 113, 0.65); color: #f87171; }
 
-      /* Right-Side Lung Stamina & Barrel Heat Gauges */
+      /* Collapsible Details Popover (Closed by default so NOTHING ever covers the target!) */
       .lr-gauges {
         position: absolute;
-        right: 22px;
-        top: 50%;
-        transform: translateY(-50%);
+        right: 10px;
+        top: 64px;
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        background: rgba(9, 13, 22, 0.86);
-        border: 1px solid rgba(255, 255, 255, 0.14);
+        gap: 9px;
+        background: rgba(9, 13, 22, 0.95);
+        border: 1px solid rgba(56, 214, 245, 0.35);
         border-radius: 12px;
         padding: 10px 12px;
-        width: 168px;
-        backdrop-filter: blur(10px);
+        width: min(230px, calc(100vw - 20px));
+        backdrop-filter: blur(12px);
+        pointer-events: auto;
+        z-index: 5;
+        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
       }
+      .lr-gauges.hidden { display: none !important; }
       .lr-gauge-lbl {
         display: flex;
         justify-content: space-between;
         font-family: var(--mono, monospace);
-        font-size: 10px;
+        font-size: 10.5px;
         color: #cbd5e1;
         margin-bottom: 4px;
       }
@@ -267,48 +311,108 @@ export class LiveRangeController {
         transition: width 0.08s linear;
       }
 
-      /* Bottom Shooter Action Dock */
+      /* P1: Thumb-First Split Corner Controls (Left Thumb = Steady/Reload, Right Thumb = Zoom + Large 78px Fire!) */
       .lr-bottom-bar {
         position: absolute;
-        bottom: 18px;
-        left: 50%;
-        transform: translateX(-50%);
+        left: 10px;
+        right: 10px;
+        bottom: 12px;
         display: flex;
-        align-items: center;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 10px;
+        pointer-events: none;
+      }
+      .lr-thumb-left, .lr-thumb-right {
+        display: flex;
+        align-items: flex-end;
         gap: 8px;
-        flex-wrap: wrap;
-        justify-content: center;
-        background: rgba(9, 13, 22, 0.92);
-        border: 1px solid rgba(217, 164, 65, 0.42);
-        border-radius: 999px;
-        padding: 7px 16px;
         pointer-events: auto;
-        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.7);
+      }
+      .lr-thumb-right {
+        flex-direction: column;
+        align-items: flex-end;
+      }
+      .lr-breath-pad {
+        width: 68px;
+        height: 68px;
+        min-width: 64px;
+        min-height: 64px;
+        border-radius: 50%;
+        background: rgba(12, 20, 34, 0.90);
+        border: 2px solid rgba(56, 214, 245, 0.55);
+        color: #e0f2fe;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .lr-breath-pad.active {
+        background: rgba(56, 214, 245, 0.28);
+        border-color: #38d6f5;
+        box-shadow: 0 0 20px rgba(56, 214, 245, 0.45);
       }
       .lr-fire-btn {
-        background: linear-gradient(135deg, #ef4444, #b91c1c);
+        width: 80px;
+        height: 80px;
+        min-width: 72px;
+        min-height: 72px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 38% 32%, #f87171, #dc2626 58%, #991b1b 100%);
         color: #fff;
-        border: 1px solid #fca5a5;
-        border-radius: 999px;
-        padding: 6px 16px;
-        font-size: 12px;
+        border: 2.5px solid #fecaca;
+        font-size: 13px;
         font-weight: 900;
+        letter-spacing: 0.04em;
         cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        box-shadow: 0 10px 28px rgba(220, 38, 38, 0.55);
+        user-select: none;
+        -webkit-user-select: none;
+        transition: transform 0.06s ease;
+      }
+      .lr-fire-btn:active, .lr-fire-btn.pressed {
+        transform: scale(0.93);
+        background: radial-gradient(circle at 50% 50%, #ef4444, #7f1d1d);
       }
       .lr-act-btn {
-        background: rgba(255, 255, 255, 0.07);
-        border: 1px solid rgba(255, 255, 255, 0.18);
+        background: rgba(12, 18, 30, 0.90);
+        border: 1px solid rgba(255, 255, 255, 0.20);
         color: #e2e8f0;
-        border-radius: 999px;
-        padding: 5px 12px;
-        font-size: 11px;
-        font-weight: 700;
+        border-radius: 10px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 12px;
+        font-size: 11.5px;
+        font-weight: 800;
         cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
       }
       .lr-act-btn.active {
         border-color: #38d6f5;
         background: rgba(56, 214, 245, 0.20);
         color: #e0f2fe;
+      }
+      @media (max-width: 680px) {
+        .lr-hide-xs { display: none !important; }
+        .lr-top-bar { padding: 4px 6px; gap: 4px; }
+        .lr-lane-btn { padding: 0 8px; font-size: 11px; min-width: 44px; }
+        .lr-metric { font-size: 10.5px; padding: 2px 4px; }
+        #lr-shot-banner { top: 158px; font-size: 11px; padding: 4px 11px; }
       }
 
       /* Bench-to-Range Results Card Modal */
@@ -533,7 +637,7 @@ export class LiveRangeController {
   }
 
   _mountHudAndModal() {
-    // 1. Live Range HUD
+    // 1. Live Range HUD (P1: Thin non-overlapping top strip + collapsible details + thumb-first corner controls)
     const hud = document.createElement('div');
     hud.id = 'live-range-hud';
     hud.className = 'hidden';
@@ -542,49 +646,71 @@ export class LiveRangeController {
       <canvas id="lr-reticle" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
 
       <div class="lr-top-bar" id="lr-top-bar">
-        <span style="font-family:var(--mono);font-size:10.5px;font-weight:900;color:#f4c45a;">🎯 LIVE RANGE:</span>
-        <button class="lr-lane-btn" data-lr-lane="0">[1] 25 YD</button>
-        <button class="lr-lane-btn active" data-lr-lane="1">[2] 100 YD</button>
-        <button class="lr-lane-btn" data-lr-lane="2">[3] 300 YD</button>
-        <button class="lr-lane-btn" id="lr-btn-zero" title="Boresight, group and zero at 25 meters, then confirm at distance">[Z] ZERO 25 M</button>
-        <span class="lr-metric">Zero: <b id="lr-lbl-zero">Factory</b></span>
-        <span class="lr-metric">Optic: <b id="lr-lbl-optic">LPVO 4.0x</b></span>
-        <span class="lr-metric">Shots: <b id="lr-lbl-shots">0 / 5</b></span>
-        <span class="lr-metric">Timer: <b id="lr-lbl-timer">0.00s</b></span>
-        <span class="lr-metric">Last Split: <b id="lr-lbl-split">—</b></span>
-        <span class="lr-metric">Group: <b id="lr-lbl-group" style="color:#4ade80;">— MOA</b></span>
+        <div class="lr-strip-lanes">
+          <button class="lr-lane-btn" data-lr-lane="0" id="lr-lane-0">25m</button>
+          <button class="lr-lane-btn active" data-lr-lane="1" id="lr-lane-1">100m</button>
+          <button class="lr-lane-btn" data-lr-lane="2" id="lr-lane-2">300m</button>
+          <button class="lr-lane-btn" id="lr-btn-zero" title="Boresight, group and zero at 25 meters">Zero 25m</button>
+        </div>
+        <div class="lr-strip-stats">
+          <span class="lr-metric">Shots <b id="lr-lbl-shots">0/5</b></span>
+          <span class="lr-metric">Time <b id="lr-lbl-timer">0.00s</b></span>
+          <span class="lr-metric">Last <b id="lr-lbl-last" style="color:#4ade80;">—</b></span>
+          <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">LPVO 4.0x</b></span>
+          <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
+          <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false">Details &#9662;</button>
+          <button class="lr-act-btn" id="lr-btn-bench" style="border-color:#f4c45a;color:#fef08a;">&times; Exit</button>
+        </div>
       </div>
 
       <div id="lr-shot-banner">HIT! 100 YD</div>
 
-      <div class="lr-gauges">
-        <div>
-          <div class="lr-gauge-lbl"><span>🫁 Breath [Hold Shift]</span><b id="lr-lung-pct">100%</b></div>
-          <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-lung-bar" style="width:100%;background:#38d6f5;"></div></div>
+      <div class="lr-gauges hidden" id="lr-details-drawer">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-family:var(--mono);font-size:10.5px;font-weight:800;color:#f4c45a;">RANGE DETAILS</span>
+          <span class="lr-metric" style="padding:0;">Split <b id="lr-lbl-split">—</b> · <b id="lr-lbl-group" style="color:#4ade80;">— MOA</b></span>
         </div>
         <div>
+          <div class="lr-gauge-lbl"><span id="lr-breath-lbl">🫁 Steady Hold</span><b id="lr-lung-pct">100%</b></div>
+          <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-lung-bar" style="width:100%;background:#38d6f5;"></div></div>
+        </div>
+        <div id="lr-heat-row">
           <div class="lr-gauge-lbl"><span>🔥 Barrel Heat σ(H)</span><b id="lr-heat-moa">1.55'</b></div>
           <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-heat-bar" style="width:8%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);"></div></div>
         </div>
-        <div style="font-family:var(--mono);font-size:9.5px;color:#94a3b8;line-height:1.35;">
-          Move mouse to aim · Click or Space to fire · Hold Shift to steady · Scroll = LPVO zoom · Use the reticle mark for the distance
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="lr-act-btn active" id="lr-btn-toggle-heat" style="flex:1;font-size:10.5px;">Heat Bar: ON</button>
+        </div>
+        <div id="lr-help-copy" style="font-family:var(--mono);font-size:10px;color:#94a3b8;line-height:1.4;">
+          Drag view to aim · Hold Steady, then press FIRE · Use reticle marks for distance
         </div>
       </div>
 
       <div class="lr-bottom-bar" id="lr-bottom-bar">
-        <button class="lr-fire-btn" id="lr-btn-fire">🔥 FIRE SHOT [Click / Space]</button>
-        <button class="lr-act-btn" id="lr-btn-breath" title="Hold down to steady breathing for 3 seconds!">🫁 Hold Breath [Shift]</button>
-        <button class="lr-act-btn" id="lr-btn-reload" title="Perform Closed-Bolt 30-Round Tactical Reload on the Clock! [R]">🔋 Tac-Reload [R]</button>
-        <span id="lr-zoom-wrap" style="display:inline-flex;gap:4px;align-items:center;">
-          <button class="lr-act-btn" data-lr-zoom="1">1x</button>
-          <button class="lr-act-btn" data-lr-zoom="4">4x</button>
-          <button class="lr-act-btn" data-lr-zoom="8">8x</button>
-        </span>
-        <button class="lr-act-btn active" id="lr-btn-results">📊 Finish &amp; Results Card</button>
-        <button class="lr-act-btn" id="lr-btn-bench" style="border-color:#f4c45a;color:#fef08a;">🔧 Back to Bench</button>
+        <div class="lr-thumb-left">
+          <button class="lr-breath-pad" id="lr-btn-breath" title="Hold to steady your breathing">
+            <span style="font-size:16px;">🫁</span>
+            <span id="lr-breath-btn-txt">STEADY</span>
+          </button>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button class="lr-act-btn" id="lr-btn-reload">🔋 Reload</button>
+            <button class="lr-act-btn active" id="lr-btn-results">📊 Card</button>
+          </div>
+        </div>
+        <div class="lr-thumb-right">
+          <span id="lr-zoom-wrap" style="display:inline-flex;gap:6px;align-items:center;">
+            <button class="lr-act-btn" data-lr-zoom="1">1x</button>
+            <button class="lr-act-btn" data-lr-zoom="4">4x</button>
+            <button class="lr-act-btn" data-lr-zoom="8">8x</button>
+          </span>
+          <button class="lr-fire-btn" id="lr-btn-fire">
+            <span style="font-size:16px;">🔥</span>
+            <span id="lr-fire-btn-txt">FIRE</span>
+          </button>
+        </div>
       </div>
     `;
-    for (const barSel of ['#lr-top-bar', '#lr-bottom-bar']) {
+    for (const barSel of ['#lr-top-bar', '#lr-details-drawer', '.lr-thumb-left', '.lr-thumb-right']) {
       const sub = hud.querySelector(barSel);
       for (const ev of ['pointerdown', 'pointerup', 'click']) {
         sub?.addEventListener(ev, (e) => e.stopPropagation());
@@ -604,6 +730,48 @@ export class LiveRangeController {
     this.resultsModalEl = modal;
 
     this._bindHudEvents();
+    this._applyInputDeviceCopy();
+  }
+
+  _applyInputDeviceCopy() {
+    if (!this.hudEl) return;
+    const touch = this._isTouchUI();
+    const help = this.hudEl.querySelector('#lr-help-copy');
+    if (help) {
+      help.textContent = touch
+        ? 'Drag anywhere to aim · Hold STEADY with left thumb · Press & release FIRE for trigger reset click'
+        : 'Move aim to target · Click or Space to fire (release for sear reset click) · Hold Shift to steady · Scroll for zoom';
+    }
+    const breathLbl = this.hudEl.querySelector('#lr-breath-lbl');
+    if (breathLbl) {
+      breathLbl.textContent = touch ? '🫁 Steady Hold' : '🫁 Steady Hold [Shift]';
+    }
+  }
+
+  _playTriggerResetClick() {
+    try {
+      navigator.vibrate?.(8);
+      const ctx = this.audio?.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const oscHi = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      oscHi.type = 'sine';
+      osc.frequency.setValueAtTime(2480, now);
+      osc.frequency.exponentialRampToValueAtTime(1720, now + 0.024);
+      oscHi.frequency.setValueAtTime(4150, now);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.028);
+      osc.connect(gain);
+      oscHi.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      oscHi.start(now);
+      osc.stop(now + 0.030);
+      oscHi.stop(now + 0.030);
+    } catch (_) { /* optional reset audio */ }
   }
 
   _bindHudEvents() {
@@ -611,11 +779,66 @@ export class LiveRangeController {
       btn.addEventListener('click', () => this.selectTargetLane(Number(btn.dataset.lrLane)));
     });
     this.hudEl.querySelector('#lr-btn-zero')?.addEventListener('click', () => this.zeroUI.open());
-    this.hudEl.querySelector('#lr-btn-fire')?.addEventListener('click', () => this.fireShot());
+
+    const fireBtn = this.hudEl.querySelector('#lr-btn-fire');
+    fireBtn?.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        this._sawTouchEvent = true;
+        this._applyInputDeviceCopy();
+      }
+      fireBtn.classList.add('pressed');
+      this._triggerHeldDown = true;
+      this._lastFirePointerDownTs = performance.now();
+      this.fireShot();
+    });
+    fireBtn?.addEventListener('pointerup', () => {
+      fireBtn.classList.remove('pressed');
+      if (this._triggerHeldDown) {
+        this._triggerHeldDown = false;
+        this._playTriggerResetClick();
+      }
+    });
+    fireBtn?.addEventListener('click', () => {
+      // Fallback for keyboard / automated synthetic click without prior pointerdown
+      if (performance.now() - this._lastFirePointerDownTs > 350) {
+        this.fireShot();
+      }
+    });
 
     const breathBtn = this.hudEl.querySelector('#lr-btn-breath');
-    breathBtn?.addEventListener('pointerdown', () => { this.breathHolding = true; });
-    window.addEventListener('pointerup', () => { if (this.breathHolding && !this._shiftKeyDown) this.breathHolding = false; });
+    breathBtn?.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') {
+        this._sawTouchEvent = true;
+        this._applyInputDeviceCopy();
+      }
+      this.breathHolding = true;
+    });
+    window.addEventListener('pointerup', () => {
+      fireBtn?.classList.remove('pressed');
+      if (this._triggerHeldDown) {
+        this._triggerHeldDown = false;
+        this._playTriggerResetClick();
+      }
+      if (this.breathHolding && !this._shiftKeyDown) this.breathHolding = false;
+    });
+
+    const detBtn = this.hudEl.querySelector('#lr-btn-details');
+    const detDrawer = this.hudEl.querySelector('#lr-details-drawer');
+    detBtn?.addEventListener('click', () => {
+      this.detailsOpen = !this.detailsOpen;
+      detDrawer?.classList.toggle('hidden', !this.detailsOpen);
+      detBtn.classList.toggle('active', this.detailsOpen);
+      detBtn.setAttribute('aria-expanded', String(this.detailsOpen));
+    });
+
+    const heatToggle = this.hudEl.querySelector('#lr-btn-toggle-heat');
+    const heatRow = this.hudEl.querySelector('#lr-heat-row');
+    heatToggle?.addEventListener('click', () => {
+      this.showHeatGauge = !this.showHeatGauge;
+      heatRow?.classList.toggle('hidden', !this.showHeatGauge);
+      heatToggle.classList.toggle('active', this.showHeatGauge);
+      heatToggle.textContent = this.showHeatGauge ? 'Heat Bar: ON' : 'Heat Bar: OFF';
+    });
 
     this.hudEl.querySelector('#lr-btn-reload')?.addEventListener('click', () => this.performTacticalReload());
 
@@ -633,6 +856,8 @@ export class LiveRangeController {
   enter(laneIdx = null) {
     if (laneIdx !== null) this.selectedLaneIdx = THREE.MathUtils.clamp(laneIdx, 0, TARGET_LANES.length - 1);
     this.active = true;
+    document.body.classList.add('range-mode-active');
+    this._applyInputDeviceCopy();
 
     // Open downrange corridor by hiding indoor south wall & short-range bullet trap
     const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
@@ -720,6 +945,10 @@ export class LiveRangeController {
     if (!this.active) return;
     this.zeroUI?.leave();
     this.active = false;
+    document.body.classList.remove('range-mode-active');
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
     this.breathHolding = false;
     this._shiftKeyDown = false;
 
@@ -766,6 +995,7 @@ export class LiveRangeController {
     // Deterministic seeded RNG per build so identical build replays with identical dispersion characteristics!
     this._rng = createSeededRng(hashBuildSeed(build, 'range_v1'));
     this.shots = [];
+    this._aimMovedInString = false;
     this.stringStartTime = this.rangeElapsed;
     this.lastShotTime = null;
     this.zoomPenaltyAccumSec = 0.0;
@@ -828,12 +1058,32 @@ export class LiveRangeController {
     return true;
   }
 
-  handlePointerAim(dxPx, dyPx) {
+  handlePinchZoom(scaleRatio) {
+    if (!this.active) return false;
+    const { build, stats } = this.getBuildAndStats();
+    if (build.optic === 'optic_lpvo' && Number.isFinite(scaleRatio) && scaleRatio > 0) {
+      const next = THREE.MathUtils.clamp(stats.activeMag * scaleRatio, 1.0, 8.0);
+      this.onZoomChange?.(next);
+    }
+    return true;
+  }
+
+  handlePointerAim(dxPx, dyPx, isTouch = false) {
     if (!this.active || this._cardOpen()) return;
+    if (isTouch && !this._sawTouchEvent) {
+      this._sawTouchEvent = true;
+      this._applyInputDeviceCopy();
+    }
+    if (!this._aimMovedInString && Math.hypot(dxPx, dyPx) > 0.4) {
+      this._aimMovedInString = true;
+      if (this.shots.length === 0) {
+        this.stringStartTime = this.rangeElapsed;
+      }
+    }
     const { stats } = this.getBuildAndStats();
-    // One pixel of mouse travel moves the aim about half a pixel of sight picture, at any zoom.
+    // Smooth relative angular drag scaled to current sight-picture magnification
     const ppm = pixelsPerMoa(window.innerHeight, viewFovDeg(stats));
-    const sens = (MOA_TO_RAD / ppm) * 0.5;
+    const sens = (MOA_TO_RAD / ppm) * (isTouch ? 0.68 : 0.5);
     this.userYawRad = THREE.MathUtils.clamp(this.userYawRad - dxPx * sens, -0.10, 0.10);
     this.userPitchRad = THREE.MathUtils.clamp(this.userPitchRad - dyPx * sens, -0.06, 0.06);
   }
@@ -971,7 +1221,7 @@ export class LiveRangeController {
       const soundDelay = shot.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
       this._playDownrangeSteelPing(soundDelay);
       this._showShotBanner(
-        `HIT! ${bestNode.def.distanceYd} YD STEEL — ${missInches.toFixed(1)}" FROM CENTER`,
+        `HIT! ${bestNode.def.distanceYd}m STEEL — ${missInches.toFixed(1)}" FROM CENTER`,
         true
       );
     } else {
@@ -979,7 +1229,7 @@ export class LiveRangeController {
       const hHint = impactXMoa < -1.0 ? 'RIGHT' : (impactXMoa > 1.0 ? 'LEFT' : '');
       const dirTxt = [vHint, hHint].filter(Boolean).join('-') || 'EDGE';
       this._showShotBanner(
-        `MISS @ ${bestNode.def.distanceYd} YD (${missInches.toFixed(1)}" ${dirTxt})`,
+        `MISS @ ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" ${dirTxt})`,
         false
       );
     }
@@ -1043,10 +1293,27 @@ export class LiveRangeController {
     }
 
     const shotsEl = this.hudEl.querySelector('#lr-lbl-shots');
-    if (shotsEl) shotsEl.textContent = `${grp.shots} / ${this.targetShotsPerString}`;
+    if (shotsEl) shotsEl.textContent = `${grp.shots}/${this.targetShotsPerString}`;
 
     const timerEl = this.hudEl.querySelector('#lr-lbl-timer');
-    if (timerEl) timerEl.textContent = `${grp.totalTimeSec.toFixed(2)}s`;
+    if (timerEl) {
+      const liveTime = grp.shots > 0
+        ? grp.totalTimeSec
+        : (this._aimMovedInString ? Math.max(0, this.rangeElapsed - this.stringStartTime) : 0);
+      timerEl.textContent = `${liveTime.toFixed(2)}s`;
+    }
+
+    const lastEl = this.hudEl.querySelector('#lr-lbl-last');
+    if (lastEl) {
+      if (this.shots.length === 0) {
+        lastEl.textContent = '—';
+        lastEl.style.color = '#94a3b8';
+      } else {
+        const ls = this.shots[this.shots.length - 1];
+        lastEl.textContent = ls.hit ? `HIT ${ls.missInches.toFixed(1)}"` : `MISS ${ls.missInches.toFixed(1)}"`;
+        lastEl.style.color = ls.hit ? '#4ade80' : '#f87171';
+      }
+    }
 
     const splitEl = this.hudEl.querySelector('#lr-lbl-split');
     if (splitEl) {
@@ -1381,6 +1648,14 @@ export class LiveRangeController {
       this.holdElapsed = 0.0;
       this.lungStamina = Math.min(1.0, this.lungStamina + sdt * 0.36);
       if (this.exhaustedTimer > 0) this.exhaustedTimer = Math.max(0, this.exhaustedTimer - sdt);
+    }
+
+    // Keep first-shot timer parked at 0.00s until the shooter actually moves aim or fires!
+    if (!this._aimMovedInString && this.shots.length === 0) {
+      this.stringStartTime = this.rangeElapsed;
+    } else if (this.shots.length === 0) {
+      const timerEl = this.hudEl?.querySelector('#lr-lbl-timer');
+      if (timerEl) timerEl.textContent = `${Math.max(0, this.rangeElapsed - this.stringStartTime).toFixed(2)}s`;
     }
 
     // Heavier builds accumulate shoulder hold fatigue faster over long strings!

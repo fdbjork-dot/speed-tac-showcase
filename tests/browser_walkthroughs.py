@@ -2,9 +2,10 @@
 # Not real people. Each task is attempted through VISIBLE controls only; a step fails if its
 # control is off-screen, covered, or smaller than a fingertip on the phone.
 # Serve the repo on port 8640 first.   python3 tests/browser_walkthroughs.py out.json
-import asyncio, json, sys
+import asyncio, json, os, sys
 from playwright.async_api import async_playwright
 OUT = sys.argv[1] if len(sys.argv) > 1 else 'walkthroughs.json'
+CHROME_BIN = '/usr/bin/google-chrome' if os.path.exists('/usr/bin/google-chrome') else '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 ARGS = ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--no-sandbox']
 DEVICES = {
   'desktop': dict(viewport={'width':1440,'height':900}, has_touch=False, is_mobile=False),
@@ -83,7 +84,7 @@ FIRST_SCREEN = """() => { const vis = [...document.querySelectorAll('button, [ro
 async def main():
     results = {'devices': {}, 'runs': []}
     async with async_playwright() as p:
-        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=ARGS)
+        b = await p.chromium.launch(executable_path=CHROME_BIN, args=ARGS)
         for dev, opts in DEVICES.items():
             for tname, fn in TASKS.items():
                 ctx = await b.new_context(**opts)

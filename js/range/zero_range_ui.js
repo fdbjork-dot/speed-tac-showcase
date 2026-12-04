@@ -161,20 +161,28 @@ export class ZeroRangeUI {
     const st = document.createElement('style');
     st.textContent = `
       #zero-range-modal.hidden { display: none !important; }
-      .zr-card { width: min(860px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: rgba(9,13,21,0.97);
-        border: 1px solid rgba(217,164,65,0.5); border-radius: 14px; padding: 16px 18px; color: #e2e8f0; font-family: var(--sans, system-ui); }
+      .zr-card { width: min(860px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: rgba(9,13,21,0.97);
+        border: 1px solid rgba(217,164,65,0.5); border-radius: 14px; padding: 14px 16px; color: #e2e8f0; font-family: var(--sans, system-ui); box-sizing: border-box; }
       .zr-eyebrow { font-family: var(--mono, monospace); font-size: 10.5px; font-weight: 800; color: #f4c45a; letter-spacing: .04em; }
-      .zr-row { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
-      .zr-col { flex: 1 1 300px; min-width: 0; }
-      .zr-btn { background: rgba(13,19,30,.9); color: #e2e8f0; border: 1px solid rgba(255,255,255,.18); border-radius: 8px; padding: 7px 11px; font-weight: 700; font-size: 12.5px; cursor: pointer; }
+      .zr-row { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; align-items: flex-start; }
+      .zr-col { flex: 1 1 260px; min-width: 0; }
+      .zr-btn { background: rgba(13,19,30,.92); color: #e2e8f0; border: 1px solid rgba(255,255,255,.20); border-radius: 9px; min-height: 44px; min-width: 44px; padding: 8px 13px; font-weight: 800; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
       .zr-btn:hover { border-color: #f4c45a; }
       .zr-btn.primary { background: linear-gradient(180deg,#f4c45a,#d9a441); color: #111; border-color: #f4c45a; }
       .zr-btn.sel { border-color: #38d6f5; color: #7dd3fc; }
-      .zr-kv { font-family: var(--mono, monospace); font-size: 12px; line-height: 1.75; }
+      .zr-kv { font-family: var(--mono, monospace); font-size: 11.5px; line-height: 1.55; }
       .zr-kv b { color: #f4c45a; }
-      .zr-dial { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-family: var(--mono, monospace); font-size: 12px; }
-      .zr-dial span.v { min-width: 118px; text-align: center; font-weight: 800; color: #7dd3fc; }
-      .zr-note { font-size: 11.5px; color: #94a3b8; margin-top: 8px; line-height: 1.5; }
+      .zr-dial { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-family: var(--mono, monospace); font-size: 12px; }
+      .zr-dial span.v { min-width: 112px; text-align: center; font-weight: 800; color: #7dd3fc; }
+      .zr-note { font-size: 11.5px; color: #94a3b8; margin-top: 6px; line-height: 1.42; }
+      #zr-target { width: 340px; max-width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 8px; display: block; }
+      @media (max-width: 680px) {
+        .zr-card { padding: 10px 12px; }
+        .zr-row { gap: 8px; margin-top: 6px; }
+        #zr-target { width: min(196px, calc(100vw - 44px)); margin: 0 auto; }
+        .zr-kv { font-size: 11px; line-height: 1.4; }
+        .zr-note { font-size: 10.5px; margin-top: 4px; }
+      }
     `;
     document.head.appendChild(st);
     document.body.appendChild(m);
@@ -250,7 +258,7 @@ export class ZeroRangeUI {
           <div class="zr-eyebrow">ZERO RANGE · GROUP ${zero.groupsFired} · ROUNDS ${zero.roundsFired} / ${ZERO.round_budget} · <span style="color:#94a3b8">MODELED</span></div>
           <h3 style="font-size:18px;font-weight:900;margin:4px 0 0;color:${a.zeroed ? '#4ade80' : '#e2e8f0'};">${a.verdict}</h3>
           <div class="zr-row">
-            <div class="zr-col" style="flex:0 0 auto;"><canvas id="zr-target" width="400" height="400" style="width:400px;max-width:100%;border-radius:8px;"></canvas></div>
+            <div class="zr-col" style="flex:0 0 auto;width:auto;"><canvas id="zr-target" width="400" height="400"></canvas></div>
             <div class="zr-col">
               <div class="zr-kv">
                 ${a.readable ? `
