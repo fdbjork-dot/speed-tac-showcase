@@ -7,6 +7,7 @@
 //     speed-of-sound delayed AR500 steel PING, shot timer, MOA group calculation & Bench-to-Range Results Card with build-vs-build deltas!
 
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
 // All shot, sway, heat, ballistics, split and comparison math lives in the pure engine (js/engine/).
 // This controller owns only the camera, 3D corridor, DOM and audio.
 import {
@@ -544,67 +545,34 @@ export class LiveRangeController {
     grp.name = 'LiveRange_300YdBallisticCorridor';
     grp.visible = false;
 
-    // 1. Range Berm Floor (z = 14 .. 148m)
-    const floorMat = new THREE.MeshStandardMaterial({ color: 0x161c26, roughness: 0.88, metalness: 0.12 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 138), floorMat);
-    floor.rotation.x = -Math.PI * 0.5;
-    floor.position.set(0, 0.01, 82);
-    grp.add(floor);
+    this._dustPuffs = [];
+    this._brassCases = [];
+    this.fxGroup = new THREE.Group();
+    this.fxGroup.name = 'LiveRange_OutdoorFX';
+    grp.add(this.fxGroup);
 
-    // Subtle distance grid stripes & dark ballistic backstop berm (zero haze washout!)
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.88, metalness: 0.15, side: THREE.DoubleSide });
-    for (const sx of [-18.0, 18.0]) {
-      const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(142, 10.0), wallMat);
-      sideWall.position.set(sx, 5.0, 82);
-      sideWall.rotation.y = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-      grp.add(sideWall);
-    }
-    const ceilingTunnel = new THREE.Mesh(new THREE.PlaneGeometry(36, 142), wallMat);
-    ceilingTunnel.rotation.x = Math.PI * 0.5;
-    ceilingTunnel.position.set(0, 8.6, 82);
-    grp.add(ceilingTunnel);
-
-    const bermBack = new THREE.Mesh(
-      new THREE.BoxGeometry(40, 10.5, 4.0),
-      new THREE.MeshBasicMaterial({ color: 0x080c14 })
-    );
-    bermBack.position.set(0, 4.8, 146);
-    grp.add(bermBack);
-
-    const baffleMat = new THREE.MeshBasicMaterial({ color: 0x38d6f5 });
-    for (const bz of [24, 44, 64, 88, 112, 134]) {
-      const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.06, 0.16), baffleMat);
-      lightStrip.position.set(0, 7.6, bz);
-      grp.add(lightStrip);
-    }
-    // Dedicated directional downrange target illumination so AR500 plates pop cleanly against dark berm!
-    const rangeSun = new THREE.DirectionalLight(0xffffff, 1.85);
-    rangeSun.position.set(-4, 14, 10);
-    rangeSun.target.position.set(0, sightY, 95);
-    grp.add(rangeSun, rangeSun.target);
-
-    // 2. Build 25 YD, 100 YD & 300 YD AR500 Steel Target Stations with Exact MOA Subtension!
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.75 });
-    const ar500WhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
-    const ar500RimMat = new THREE.MeshBasicMaterial({ color: 0x38d6f5, side: THREE.DoubleSide });
-    const bullMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
+    // Build 25m, 100m & 300m AR500 Steel Target Stations with Exact MOA Subtension!
+    // Procedural fallback renders on frame 0; sculpted range_targets_ar500.glb replaces it seamlessly at exact scored size.
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.75, fog: false });
+    const ar500WhiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x262c34, emissiveIntensity: 0.35, roughness: 0.52, metalness: 0.14, side: THREE.DoubleSide, fog: false });
+    const ar500RimMat = new THREE.MeshBasicMaterial({ color: 0x334155, side: THREE.DoubleSide, fog: false });
+    const bullMat = new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide, fog: false });
 
     for (const lane of TARGET_LANES) {
       const yawRad = THREE.MathUtils.degToRad(lane.yawDeg);
       const tz = eyeZ + lane.zDistFromEye;
       const tx = Math.sin(yawRad) * lane.zDistFromEye;
 
-      // Exact MOA radius for hit math, plus 1.9x monitor-readability visual plate scale so splatters read crisply at 720p/1080p!
-      // Drawn plate and scored plate are the same size: both come from the engine.
+      // Drawn plate and scored plate are the exact same size: both come from the engine.
       const radiusMoa = plateRadiusMoa(lane);
       const worldRadius = lane.zDistFromEye * Math.tan(radiusMoa * MOA_TO_RAD);
 
       const tGrp = new THREE.Group();
       tGrp.position.set(tx, 0, tz);
 
-      // Steel post from floor up to target
-      const postH = Math.max(0.5, sightY - worldRadius * 0.8);
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(worldRadius * 0.12, worldRadius * 0.14, postH, 10), standMat);
+      // Galvanized range post anchoring stand solidly into desert gravel
+      const postH = Math.max(0.5, sightY - worldRadius * 0.95);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(worldRadius * 0.10, worldRadius * 0.13, postH, 10), standMat);
       post.position.y = postH * 0.5;
       tGrp.add(post);
 
@@ -612,26 +580,29 @@ export class LiveRangeController {
       const platePivot = new THREE.Group();
       platePivot.position.set(0, sightY, 0);
 
-      let plateMesh;
+      const procFallback = new THREE.Group();
       if (lane.shape === 'ipsc') {
-        const ipscGrp = new THREE.Group();
         const torso = new THREE.Mesh(new THREE.BoxGeometry(worldRadius * 1.75, worldRadius * 2.1, 0.04), ar500WhiteMat.clone());
         const head = new THREE.Mesh(new THREE.BoxGeometry(worldRadius * 0.75, worldRadius * 0.75, 0.04), ar500WhiteMat.clone());
         head.position.y = worldRadius * 1.38;
-        ipscGrp.add(torso, head);
-        plateMesh = ipscGrp;
+        procFallback.add(torso, head);
       } else {
-        plateMesh = new THREE.Group();
         const disc = new THREE.Mesh(new THREE.CylinderGeometry(worldRadius, worldRadius, 0.035, 32), ar500WhiteMat.clone());
         disc.rotation.x = Math.PI * 0.5;
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(worldRadius, Math.max(0.008, worldRadius * 0.055), 8, 32), ar500RimMat);
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(worldRadius, Math.max(0.008, worldRadius * 0.045), 8, 32), ar500RimMat);
         rim.position.z = -0.022;
-        plateMesh.add(disc, rim);
+        procFallback.add(disc, rim);
       }
-      const centerDot = new THREE.Mesh(new THREE.CircleGeometry(worldRadius * 0.22, 20), bullMat);
-      centerDot.position.z = -0.025;
+      const centerDot = new THREE.Mesh(new THREE.CircleGeometry(worldRadius * 0.20, 20), bullMat);
+      centerDot.position.z = -0.026;
       centerDot.rotation.y = Math.PI;
-      platePivot.add(plateMesh, centerDot);
+      procFallback.add(centerDot);
+      platePivot.add(procFallback);
+
+      // Group attached to platePivot so lead paint impact marks swing WITH the plate!
+      const plateMarksGroup = new THREE.Group();
+      plateMarksGroup.name = `LiveRange_PlateMarks_${lane.id}`;
+      platePivot.add(plateMarksGroup);
       tGrp.add(platePivot);
 
       // Distance Sign Sprite above target
@@ -642,7 +613,7 @@ export class LiveRangeController {
       );
       const signScale = Math.max(0.55, lane.zDistFromEye * 0.025);
       sign.scale.set(signScale * 2.0, signScale * 0.56, 1);
-      sign.position.set(0, sightY + worldRadius * 2.55 + signScale * 0.52, 0);
+      sign.position.set(0, sightY + worldRadius * 2.65 + signScale * 0.52, 0);
       tGrp.add(sign);
 
       grp.add(tGrp);
@@ -654,11 +625,72 @@ export class LiveRangeController {
         worldPos: new THREE.Vector3(tx, sightY, tz),
         group: tGrp,
         platePivot,
+        plateMarksGroup,
+        procFallback,
         sign,
         swingAngle: 0,
         swingVel: 0,
       });
     }
+
+    // Wire sculpted AR500 steel targets & A-frame / canted stands from range_targets_ar500.glb (A8)
+    const kitSpecByLaneId = {
+      yd25:  { root: 'rangeGong25',  plate: 'Gong25_Plate',  stand: 'Gong25_Stand',  kitRadius: 2.5146 },
+      yd100: { root: 'rangeGong100', plate: 'Gong100_Plate', stand: 'Gong100_Stand', kitRadius: 2.9718 },
+      yd300: { root: 'rangeIpsc300', plate: 'Ipsc300_Plate', stand: 'Ipsc300_Stand', kitRadius: 3.6576 },
+    };
+    new GLTFLoader().load(
+      './assets/models/range_targets_ar500.glb?v=20261204',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        for (const node of this.targetNodes) {
+          const spec = kitSpecByLaneId[node.def.id];
+          if (!spec) continue;
+          const rootObj = gltf.scene.getObjectByName(spec.root);
+          const plateSrc = (rootObj || gltf.scene).getObjectByName(spec.plate);
+          const standSrc = (rootObj || gltf.scene).getObjectByName(spec.stand);
+          if (!plateSrc) continue;
+          const s = node.worldRadius / spec.kitRadius;
+
+          const plateClone = plateSrc.clone(true);
+          plateClone.scale.setScalar(s);
+          plateClone.traverse((m) => {
+            if (!m.isMesh) return;
+            if (m.material) {
+              m.material = m.material.clone();
+              m.material.fog = false;
+              if ((m.name || '').includes('WhitePaintFace')) {
+                m.material.color?.setHex(0xf8fafc);
+                m.material.emissive?.setHex(0x28303b);
+                m.material.emissiveIntensity = 0.36;
+                m.material.roughness = 0.50;
+              } else if ((m.name || '').includes('CenterAimSpot')) {
+                m.material.color?.setHex(0xdc2626);
+                m.material.emissive?.setHex(0x991b1b);
+                m.material.emissiveIntensity = 0.35;
+              }
+            }
+          });
+          node.platePivot.add(plateClone);
+          if (node.procFallback) node.procFallback.visible = false;
+
+          if (standSrc) {
+            const standClone = standSrc.clone(true);
+            standClone.scale.setScalar(s);
+            standClone.position.set(0, sightY, 0);
+            standClone.traverse((m) => {
+              if (m.isMesh && m.material) {
+                m.material = m.material.clone();
+                m.material.fog = false;
+              }
+            });
+            node.group.add(standClone);
+          }
+        }
+      },
+      undefined,
+      () => { /* keep procedural fallback */ }
+    );
 
     this.splatterGroup = new THREE.Group();
     this.splatterGroup.name = 'LiveRange_BulletSplatters';
@@ -922,21 +954,16 @@ export class LiveRangeController {
     this._applyInputDeviceCopy();
     this._syncShadesVisuals();
 
-    // Open downrange corridor by hiding indoor south wall & short-range bullet trap
-    const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
-    if (southWall) {
-      this._savedSouthWallVis = southWall.visible;
-      southWall.visible = false;
-    }
-    const trap = this.scene.getObjectByName('WestSpine_BallisticBulletTrap');
-    if (trap) {
-      this._savedTrapVis = trap.visible;
-      trap.visible = false;
-    }
-    const gong = this.scene.getObjectByName('WestSpine_BallisticBulletTrap_UpperBoresightGong');
-    if (gong) {
-      this._savedGongVis = gong.visible;
-      gong.visible = false;
+    // C1: Lower South Blast Wall smoothly to reveal the Golden-Hour Arizona Outdoor Range!
+    if (typeof this.world?.openRangeDoor === 'function') {
+      this.world.openRangeDoor();
+    } else {
+      const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
+      if (southWall) { this._savedSouthWallVis = southWall.visible; southWall.visible = false; }
+      const trap = this.scene.getObjectByName('WestSpine_BallisticBulletTrap');
+      if (trap) { this._savedTrapVis = trap.visible; trap.visible = false; }
+      const gong = this.scene.getObjectByName('WestSpine_BallisticBulletTrap_UpperBoresightGong');
+      if (gong) { this._savedGongVis = gong.visible; gong.visible = false; }
     }
     // Swap LPVO reticle to razor-fine precision etched crosshair in Live Range so target center & bullet splatters are 100% unobstructed!
     const retMesh = this.world?.arCycle3D?.scopeReticleMesh;
@@ -979,7 +1006,7 @@ export class LiveRangeController {
     }
     this._savedCamFar = this.camera.far;
     this.camera.near = 0.02;
-    this.camera.far = 240;
+    this.camera.far = 310;
     this.camera.updateProjectionMatrix();
 
     // Sight picture: the eye is behind the optic, so the rifle itself is not drawn. The reticle
@@ -1024,12 +1051,16 @@ export class LiveRangeController {
       this.world.arCycle3D.setCyclePaused(false);
     }
 
-    const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
-    if (southWall) southWall.visible = this._savedSouthWallVis;
-    const trap = this.scene.getObjectByName('WestSpine_BallisticBulletTrap');
-    if (trap) trap.visible = this._savedTrapVis;
-    const gong = this.scene.getObjectByName('WestSpine_BallisticBulletTrap_UpperBoresightGong');
-    if (gong) gong.visible = this._savedGongVis;
+    if (typeof this.world?.closeRangeDoor === 'function') {
+      this.world.closeRangeDoor();
+    } else {
+      const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
+      if (southWall) southWall.visible = this._savedSouthWallVis;
+      const trap = this.scene.getObjectByName('WestSpine_BallisticBulletTrap');
+      if (trap) trap.visible = this._savedTrapVis;
+      const gong = this.scene.getObjectByName('WestSpine_BallisticBulletTrap_UpperBoresightGong');
+      if (gong) gong.visible = this._savedGongVis;
+    }
     const objGlass = this.world?.arCycle3D?.scopeOpticGroup?.getObjectByName('Scope_ObjectiveGlass');
     if (objGlass) objGlass.visible = true;
     if (this.world?.arCycle3D?.scopeReticleMesh) {
@@ -1074,11 +1105,21 @@ export class LiveRangeController {
   }
 
   _clearSplatters() {
-    if (!this.splatterGroup) return;
-    while (this.splatterGroup.children.length > 0) {
-      const ch = this.splatterGroup.children.pop();
-      ch.geometry?.dispose?.();
-      ch.material?.dispose?.();
+    if (this.splatterGroup) {
+      while (this.splatterGroup.children.length > 0) {
+        const ch = this.splatterGroup.children.pop();
+        ch.geometry?.dispose?.();
+        ch.material?.dispose?.();
+      }
+    }
+    for (const n of this.targetNodes) {
+      if (n.plateMarksGroup) {
+        while (n.plateMarksGroup.children.length > 0) {
+          const m = n.plateMarksGroup.children.pop();
+          m.geometry?.dispose?.();
+          m.material?.dispose?.();
+        }
+      }
     }
   }
 
@@ -1179,31 +1220,142 @@ export class LiveRangeController {
     this._syncHudLabels();
   }
 
+  _playOutdoorGunshot(recoilIdx = 1.0) {
+    try {
+      const ctx = this.audio?.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      // 1. Supersonic muzzle crack (filtered white noise transient)
+      const nLen = Math.floor(ctx.sampleRate * 0.28);
+      const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+      const nd = nBuf.getChannelData(0);
+      for (let i = 0; i < nLen; i++) {
+        nd[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.038));
+      }
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = nBuf;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450, now);
+      bp.Q.value = 0.7;
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.32 * Math.min(1.3, recoilIdx), now);
+      nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      nSrc.connect(bp); bp.connect(nGain); nGain.connect(ctx.destination);
+      nSrc.start(now);
+
+      // 2. Low chest thump + desert canyon roll-off
+      const thump = ctx.createOscillator();
+      const tGain = ctx.createGain();
+      thump.type = 'triangle';
+      thump.frequency.setValueAtTime(132, now);
+      thump.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      tGain.gain.setValueAtTime(0.34, now);
+      tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      thump.connect(tGain); tGain.connect(ctx.destination);
+      thump.start(now); thump.stop(now + 0.24);
+    } catch (_) {}
+  }
+
   _playDownrangeSteelPing(delaySec) {
     setTimeout(() => {
       try {
         const ctx = this.audio?.ctx;
         if (!ctx || ctx.state !== 'running') return;
         const now = ctx.currentTime;
-        const osc1 = ctx.createOscillator();
-        const osc2 = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc1.type = 'sine';
-        osc2.type = 'triangle';
-        osc1.frequency.setValueAtTime(1680, now);
-        osc1.frequency.exponentialRampToValueAtTime(1420, now + 0.42);
-        osc2.frequency.setValueAtTime(2890, now);
-        gain.gain.setValueAtTime(0.22, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(ctx.destination);
-        osc1.start(now);
-        osc2.start(now);
-        osc1.stop(now + 0.50);
-        osc2.stop(now + 0.50);
+        const freqs = [1560, 2345, 3910];
+        const master = ctx.createGain();
+        master.gain.setValueAtTime(0.24, now);
+        master.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+        master.connect(ctx.destination);
+        for (const f of freqs) {
+          const osc = ctx.createOscillator();
+          osc.type = f > 3000 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, now);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.985, now + 0.72);
+          osc.connect(master);
+          osc.start(now);
+          osc.stop(now + 0.78);
+        }
       } catch (_) { /* ignore audio fallback */ }
     }, Math.max(20, delaySec * 1000));
+  }
+
+  _spawnBermDustPuff(worldX, worldY, worldZ, scaleRef = 0.25) {
+    if (!this.fxGroup) return;
+    const puffCount = 6;
+    for (let i = 0; i < puffCount; i++) {
+      const r = Math.max(0.08, scaleRef * (0.45 + Math.random() * 0.55));
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xd6ba94 : 0xbca07a,
+        transparent: true,
+        opacity: 0.74,
+        depthWrite: false,
+        fog: false,
+      });
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat);
+      m.position.set(
+        worldX + (Math.random() - 0.5) * r * 1.1,
+        Math.max(0.18, worldY + (Math.random() - 0.35) * r),
+        worldZ + (Math.random() - 0.5) * 0.4
+      );
+      this.fxGroup.add(m);
+      this._dustPuffs.push({
+        mesh: m,
+        vx: 0.35 + (Math.random() - 0.3) * 0.55, // drifts gently with range wind flags
+        vy: 0.45 + Math.random() * 0.65,
+        vz: -0.15 + Math.random() * 0.25,
+        age: 0,
+        life: 1.15 + Math.random() * 0.35,
+      });
+    }
+  }
+
+  _spawnCornerBrass(stats) {
+    if (!this.fxGroup || !this.camera) return;
+    const cyc = stats.cycle || {};
+    // Ejection clock: 12:00 = forward (+Z camera forward), 3:00 = shooter's right (+X camera right)
+    const clockHr = cyc.shortStroke ? 5.0 : (cyc.ejectionClock ?? 3.75);
+    const thetaFromFwd = (clockHr / 12.0) * Math.PI * 2; // rad clockwise from forward when viewed from above
+    const speedScale = cyc.shortStroke ? 0.32 : THREE.MathUtils.clamp((cyc.launchVelocityMps || 3.8) / 3.8, 0.55, 1.65);
+
+    const caseGrp = new THREE.Group();
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xeab308,
+      emissive: 0x854d0e,
+      emissiveIntensity: 0.32,
+      roughness: 0.26,
+      metalness: 0.88,
+      fog: false,
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.010, 0.046, 8), brassMat);
+    body.rotation.z = Math.PI * 0.5;
+    caseGrp.add(body);
+
+    // Start in lower-right peripheral view just ahead of ejection port
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+
+    caseGrp.position.copy(this.camera.position)
+      .addScaledVector(camFwd, 0.48)
+      .addScaledVector(camRight, 0.14)
+      .addScaledVector(camUp, -0.10);
+
+    const horizSpeed = 1.65 * speedScale;
+    const vel = new THREE.Vector3()
+      .addScaledVector(camRight, Math.sin(thetaFromFwd) * horizSpeed)
+      .addScaledVector(camFwd, Math.cos(thetaFromFwd) * horizSpeed)
+      .addScaledVector(camUp, (cyc.shortStroke ? 0.25 : 0.72) * speedScale);
+
+    this.fxGroup.add(caseGrp);
+    this._brassCases.push({
+      mesh: caseGrp,
+      vel,
+      spin: new THREE.Vector3(14 * speedScale, 22 * speedScale, 19 * speedScale),
+      age: 0,
+      life: 0.85,
+    });
   }
 
   _showShotBanner(text, isHit = true) {
@@ -1219,9 +1371,11 @@ export class LiveRangeController {
     if (!this.active || this._cardOpen()) return;
     const { stats } = this.getBuildAndStats();
 
-    // 1. Trigger single-shot mechanical pulse & foley!
+    // 1. Trigger outdoor gunshot crack, mechanical pulse & corner-of-eye brass along ejectionClock!
+    this._playOutdoorGunshot(stats.recoilIndex);
     this.audio?.playSearHammerSnap?.();
     this.audio?.playBrassEjectClink?.();
+    this._spawnCornerBrass(stats);
     this._shotCycleAnimT = 0.001; // Sweeps rifle through 1 crisp firing/ejection/lockup cycle!
 
     // 2. Compute current aim angle (in MOA) at the moment the sear breaks
@@ -1258,30 +1412,36 @@ export class LiveRangeController {
     });
     const { hit, impactXMoa, impactYMoa, missInches } = shot;
 
-    // 4. Stamp 3D Splatter Mark on Steel Plate (or Miss Marker)!
+    // 4. Stamp Paint Mark on Swinging Steel Plate (on Hit) OR Kick Up 3D Berm Dust Puff (on Miss)!
     const worldDx = bestNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
     const worldDy = bestNode.def.zDistFromEye * Math.tan(impactYMoa * MOA_TO_RAD);
-    const splatR = Math.max(0.024, bestNode.worldRadius * 0.16);
-    const splatMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(splatR, 16),
-      new THREE.MeshBasicMaterial({
-        color: hit ? 0x4ade80 : 0xef4444,
-        side: THREE.DoubleSide,
-        polygonOffset: true,
-        polygonOffsetFactor: -4,
-      })
-    );
-    splatMesh.position.set(
-      bestNode.worldPos.x + worldDx,
-      bestNode.worldPos.y + worldDy,
-      bestNode.worldPos.z - 0.045
-    );
-    this.splatterGroup.add(splatMesh);
 
     if (zeroing) {
+      const splatR = Math.max(0.018, bestNode.worldRadius * 0.09);
+      const hole = new THREE.Mesh(
+        new THREE.CircleGeometry(splatR, 12),
+        new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, fog: false })
+      );
+      hole.position.set(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z - 0.025);
+      this.splatterGroup.add(hole);
       this._showShotBanner(`ZERO GROUP · ROUND ${this.shots.length + 1} OF ${ZERO.rounds_per_group}`, true);
     } else if (hit) {
-      bestNode.swingVel = 0.85;
+      // Lead-gray bullet paint splash attached to platePivot so it swings WITH the AR500 steel!
+      const splatR = Math.max(0.022, bestNode.worldRadius * 0.14);
+      const splashGrp = new THREE.Group();
+      const halo = new THREE.Mesh(
+        new THREE.CircleGeometry(splatR * 1.45, 14),
+        new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.72, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, fog: false })
+      );
+      const core = new THREE.Mesh(
+        new THREE.CircleGeometry(splatR * 0.85, 14),
+        new THREE.MeshBasicMaterial({ color: 0x1e293b, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, fog: false })
+      );
+      splashGrp.add(halo, core);
+      splashGrp.position.set(worldDx, worldDy, -0.028);
+      (bestNode.plateMarksGroup || this.splatterGroup).add(splashGrp);
+
+      bestNode.swingVel = 0.95 + (300 / Math.max(25, bestNode.def.distanceYd)) * 0.16;
       const soundDelay = shot.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
       this._playDownrangeSteelPing(soundDelay);
       this._showShotBanner(
@@ -1289,13 +1449,30 @@ export class LiveRangeController {
         true
       );
     } else {
-      const vHint = impactYMoa < -1.0 ? 'LOW' : (impactYMoa > 1.0 ? 'HIGH' : '');
-      const hHint = impactXMoa < -1.0 ? 'RIGHT' : (impactXMoa > 1.0 ? 'LEFT' : '');
-      const dirTxt = [vHint, hHint].filter(Boolean).join('-') || 'EDGE';
-      this._showShotBanner(
-        `MISS @ ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" ${dirTxt})`,
-        false
+      // Miss: 3D sandy dirt puff on the berm behind the target + 1-line "Teach by the Miss" coaching!
+      const bermZ = bestNode.worldPos.z + 3.4;
+      const bermScale = Math.max(0.18, bestNode.worldRadius * 0.72);
+      this._spawnBermDustPuff(
+        bestNode.worldPos.x + worldDx * 1.04,
+        bestNode.worldPos.y + worldDy,
+        bermZ,
+        bermScale
       );
+
+      let coachMsg = '';
+      if (bestNode.def.distanceYd >= 300 && impactYMoa < -1.6 && Math.abs(totalAimPitchRad * RAD_TO_MOA) < 1.2) {
+        coachMsg = `Low ${Math.abs(missInches).toFixed(1)}": 300m drops ~7.5" — hold the 300 mark`;
+      } else if (this.exhaustedTimer > 0.05) {
+        coachMsg = `Missed ${missInches.toFixed(1)}": breath held too long — let lungs recover`;
+      } else if (stats.triggerDisturbanceMoa > 0.9 && impactXMoa < -1.2) {
+        coachMsg = `Left ${missInches.toFixed(1)}": heavy trigger break pushed sights left`;
+      } else {
+        const vHint = impactYMoa < -1.0 ? 'LOW' : (impactYMoa > 1.0 ? 'HIGH' : '');
+        const hHint = impactXMoa < -1.0 ? 'RIGHT' : (impactXMoa > 1.0 ? 'LEFT' : '');
+        const dirTxt = [vHint, hHint].filter(Boolean).join('-') || 'WIDE';
+        coachMsg = `MISS @ ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" ${dirTxt})`;
+      }
+      this._showShotBanner(coachMsg, false);
     }
 
     // 5. Timing: the player's real pace, floored by what the rifle can do (engine).
@@ -2094,12 +2271,49 @@ export class LiveRangeController {
       }
     }
 
-    // 6. Animate AR500 Steel Plate Spring Swing on Hit!
+    // 6. Animate AR500 Steel Plate Spring Swing, Berm Dust Puffs & Corner-of-Eye Brass!
     for (const node of this.targetNodes) {
       if (Math.abs(node.swingAngle) > 0.001 || Math.abs(node.swingVel) > 0.001) {
         node.swingAngle += node.swingVel * sdt;
-        node.swingVel += (-38.0 * node.swingAngle - 5.5 * node.swingVel) * sdt;
-        node.platePivot.rotation.x = -Math.max(-0.45, Math.min(0.65, node.swingAngle));
+        node.swingVel += (-38.0 * node.swingAngle - 5.2 * node.swingVel) * sdt;
+        node.platePivot.rotation.x = -Math.max(-0.52, Math.min(0.72, node.swingAngle));
+      }
+    }
+
+    if (this._dustPuffs?.length) {
+      for (let i = this._dustPuffs.length - 1; i >= 0; i--) {
+        const dp = this._dustPuffs[i];
+        dp.age += sdt;
+        if (dp.age >= dp.life) {
+          this.fxGroup?.remove(dp.mesh);
+          dp.mesh.geometry?.dispose?.();
+          dp.mesh.material?.dispose?.();
+          this._dustPuffs.splice(i, 1);
+          continue;
+        }
+        const u = dp.age / dp.life;
+        dp.mesh.position.x += dp.vx * sdt;
+        dp.mesh.position.y += dp.vy * (1.0 - u * 0.65) * sdt;
+        dp.mesh.position.z += dp.vz * sdt;
+        dp.mesh.scale.setScalar(1.0 + u * 2.1);
+        dp.mesh.material.opacity = 0.72 * (1.0 - u) * (1.0 - u);
+      }
+    }
+
+    if (this._brassCases?.length) {
+      for (let i = this._brassCases.length - 1; i >= 0; i--) {
+        const bc = this._brassCases[i];
+        bc.age += sdt;
+        if (bc.age >= bc.life) {
+          this.fxGroup?.remove(bc.mesh);
+          this._brassCases.splice(i, 1);
+          continue;
+        }
+        bc.vel.y -= 9.8 * sdt;
+        bc.mesh.position.addScaledVector(bc.vel, sdt);
+        bc.mesh.rotation.x += bc.spin.x * sdt;
+        bc.mesh.rotation.y += bc.spin.y * sdt;
+        bc.mesh.rotation.z += bc.spin.z * sdt;
       }
     }
 

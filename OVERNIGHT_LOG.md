@@ -84,3 +84,25 @@ Baseline (`PANEL_REVIEW.md` at `74bacb2`):
   | 3. Shooter Designer (Fun) | 36 | **40** | Swapping optics now radically changes how aiming feels (especially `1.5"` eye-box shadow vs both-eyes-open dot + shades), still waiting on outdoor range juice and 60s Steel Run. |
   | 4. Monetization | 18 | **21** | Realistic issued sight pictures make unit pre-live-fire Table II demos immediately credible to NCOs/commanders. |
   | 5. Learning & First-Run | 48 | **53** | Looking through a `7 MOA` post vs `2 MOA` dot vs `5.53 MOA` chevron at `300 m` teaches optic trade-offs visually in 5 seconds, plus the new Optics Guide card. |
+
+---
+
+### P4 · Arizona Outdoor Range Reveal, Swinging AR500 Steel, Berm Dust & Ejection Brass — **SHIPPED**
+- **What shipped:**
+  - **Mechanical South-Wall Drop & Golden-Hour Arizona Desert Range (`js/world.js`, `ASSET_REQUESTS.md` Section C):**
+    - Exposed `world.openRangeDoor()` and `world.closeRangeDoor()` lowering `ObsidianHall_Wall_South`, `WestSpine_BallisticBulletTrap`, and `ObsidianHall_SouthSanctuaryMonolith` into the floor over `1.45s` cubic ease-in-out with a synthesized low hydraulic servo rumble.
+    - Built `DesertRange_Environment` (zero forbidden node names): golden-hour Sonoran sky vault (zero fog), layered terracotta/purple Arizona mountain & mesa ridges, Saguaro cacti & creosote scrub on outer flanks, decomposed-granite firing lane with mowed grass strips & `LANE 03 · LANE 04 · LANE 05` boards, flat-crested bulldozer impact berms behind `25m / 100m / 300m` preserving 100% of `LANE_VISUALS` geometry, three animated waving wind flags, and quiet outdoor desert breeze + distant bird calls + halyard rope taps.
+  - **Sculpted Swinging AR500 Steel, Hit/Miss Juice & Corner Brass (`js/live_range.js`, `A8`):**
+    - Wired `assets/models/range_targets_ar500.glb` (`rangeGong25`, `rangeGong100`, `rangeIpsc300` + stands) scaled to exact scored `worldRadius`.
+    - **Hit:** Plate swings on chains/hinge, dark lead paint splash stamps onto `platePivot` (swinging with the steel), punchy outdoor gunshot crack followed by harmonic AR500 steel ring delayed by `shot.tofSec + distanceMeters / 343`.
+    - **Miss:** 3D billowing tan dirt/dust puff on the earthen berm at the missed round's impact point + one-line *"Teach by the Miss"* callout (`"Left 18.9\": heavy trigger break pushed sights left"`, `"Low ... 300m drops ~7.5\" — hold the 300 mark"`).
+    - **Shot feel:** Recoil muzzle rise/settle scaled from `stats.recoilIndex` + 3D spinning brass casing flying out of the right corner of view along `stats.cycle.ejectionClock` (`1:00` overgassed -> `3:45` tuned -> `5:00` short-stroke dribble).
+- **Screenshots:** `docs/panel/overnight_p4_desktop_walldrop_mid.png`, `docs/panel/overnight_p4_desktop_desert_1x_hit.png`, `docs/panel/overnight_p4_desktop_desert_300m_miss_dust.png`, `docs/panel/overnight_p4_phone_desert_1x_hit.png`, `docs/panel/overnight_p4_phone_desert_300m_miss_dust.png`.
+- **5-Seat Re-Score after P4:**
+  | Seat | Old | New | Honest Expert Critique (What They Would Still Complain About) |
+  |---|---|---|---|
+  | 1. Gunsmith / Machinist | 55 | **68** | Stepping out into daylight Arizona desert with swinging chained AR500 gongs, delayed `300 m` steel ring, berm dust, and `ejectionClock` brass finally looks and sounds like a real rifle range; still missing position-based prone/kneeling rests. |
+  | 2. Army Doctrine | 49 | **53** | Firing-line lane boards, wind flags, and meter lanes build real range familiarity, though zeroing still needs colored group walks & NCO group-first coaching, and pop-up qual awaits Claude's engine. |
+  | 3. Shooter Designer (Fun) | 40 | **50** | Hits ring and swing steel, misses kick desert dirt off the berm and tell you why, and the wall-drop reveal is a genuine "whoa" moment; still needs the 60-second Steel Run arcade loop & streak multiplier (P6). |
+  | 4. Monetization | 21 | **24** | The wall-drop Arizona range reveal turns a tech demo into a presentation piece a unit trainer or sponsor remembers immediately. |
+  | 5. Learning & First-Run | 53 | **58** | "Teach by the miss" on every berm puff immediately explains drop and trigger jerk, still awaiting "Ride the Bullet" (P5) to show the 2-crossing trajectory visually. |
