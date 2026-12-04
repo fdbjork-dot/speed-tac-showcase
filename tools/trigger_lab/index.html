@@ -46,7 +46,7 @@ select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var
 .m i{display:block;font:500 11px var(--body);color:var(--dim);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m b{font:700 19px/1.1 var(--display);font-variant-numeric:tabular-nums}
 #trace{display:block;width:100%;height:16px;margin-top:2px}
-#hands{display:flex;gap:10px;padding:8px 16px 12px;align-items:stretch;height:226px}
+#hands{display:flex;gap:10px;padding:8px 16px 40px;align-items:stretch;height:262px}
 #breath{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 17px var(--display);letter-spacing:.05em;text-transform:uppercase;position:relative;overflow:hidden;padding-left:44px}
 #breath small{display:block;font:400 12px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;margin-top:4px}
 #lungs{position:absolute;left:12px;top:14px;bottom:14px;width:22px;border-radius:11px;background:#262b20;overflow:hidden}
@@ -57,6 +57,7 @@ select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var
 #trig::before{content:"TRIGGER";position:absolute;top:8px;left:0;right:0;text-align:center;font:600 13px var(--display);letter-spacing:.12em;color:var(--dim)}
 #rail{position:absolute;left:50%;top:34px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
 #wall{position:absolute;left:50%;width:34px;height:3px;margin-left:-17px;background:var(--amber);display:none}
+#trig,#breath,#view{-webkit-touch-callout:none}
 #knob{will-change:transform;position:absolute;left:50%;top:34px;width:76px;height:56px;margin:-10px 0 0 -38px;border-radius:12px;background:linear-gradient(#d8dde3,#8e969e);box-shadow:0 3px 0 #50575e;display:grid;place-items:center;color:#2a2f33;font:700 13px var(--display);letter-spacing:.08em}
 #trig.live #knob{background:linear-gradient(#f6c46f,#d98f1e);box-shadow:0 2px 0 #7a4f0c}
 #trig.hold #knob{background:linear-gradient(#a9e3b1,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
@@ -186,19 +187,25 @@ bBtn.addEventListener('pointerup', bEnd); bBtn.addEventListener('pointercancel',
 // ---- trigger slide
 const trig = $('trig');
 let tp = null;
-trig.addEventListener('pointerdown', (e) => { if (S.mustLift || S.pending) return;
+trig.addEventListener('pointerdown', (e) => {
+  if (S.pending) { $('ctext').querySelector('b').textContent = 'Decide first: adjust, or leave the sights.'; $('zbtns').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 250); buzz(12); return; }
+  if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
+  S.mustLift = false; trig.classList.remove('hold'); $('knob').textContent = 'PRESS';
   tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false };
   trig.setPointerCapture(e.pointerId); trig.classList.add('live'); });
 trig.addEventListener('pointermove', (e) => { if (tp && e.pointerId === tp.id) { tp.x = e.clientX; tp.y = e.clientY; tp.moved = true; } });
 const tEnd = (e) => {
+  if (!tp && !S.mustLift) return;
   if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
   if (tp && e.pointerId === tp.id) tp = null;
-  S.mustLift = false; trig.classList.remove('live', 'hold'); $('knob').textContent = 'PRESS'; setKnob(0, 0); };
-trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd);
+  S.mustLift = false; trig.classList.remove('live', 'hold'); $('knob').textContent = S.pending ? 'DECIDE' : 'PRESS'; setKnob(0, 0); };
+trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd); trig.addEventListener('lostpointercapture', tEnd);
+// Keep the phone from treating a slide as a scroll or a swipe-to-close.
+for (const el of [trig, view, bBtn]) for (const ev of ['touchstart', 'touchmove']) el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 function pressProgress() {
   // Thumb travel to trigger travel. The trigger stiffens toward the break (more for a heavier pull),
   // and a two-stage stops dead at the wall until you push through it.
-  const len = S.track.lengthPx, wall = S.track.wallAt, stop = 0.22, stiff = 0.10 + 0.12 * (stats.parts.trigger.pull_rel ?? 1);
+  const len = S.track.lengthPx * 0.72, wall = S.track.wallAt, stop = 0.2, stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1);   // about 85 to 110 px of thumb
   let raw = Math.max(0, (tp.y - tp.y0) / len), squash = 0;
   if (wall != null) { const rw = (1 - Math.sqrt(1 - 4 * stiff * wall)) / (2 * stiff);      // thumb travel that reaches the wall
     if (raw >= rw && raw < rw + stop) { squash = (raw - rw) / stop; raw = rw; if (!tp.walled) { tp.walled = true; tick(900, 0.05); buzz(10); } }
@@ -283,13 +290,13 @@ function readGroup() {
   $('coach').className = c.call === 'zeroed' ? 'good' : c.call === 'adjust_sights' ? 'mid' : 'bad';
   const size = a.readable ? ` Group ${a.groupMoa} MOA, center ${Math.abs(a.offXMoa)} MOA ${a.offXMoa > 0 ? 'left' : 'right'} and ${Math.abs(a.offYMoa)} MOA ${a.offYMoa > 0 ? 'high' : 'low'}.` : '';
   setCoach(c.line, c.detail + size);
-  $('zbtns').style.display = 'flex';
+  $('zbtns').style.display = 'flex'; $('knob').textContent = 'DECIDE';
   $('zAdjust').classList.toggle('rec', c.touchSights); $('zLeave').classList.toggle('rec', !c.touchSights && c.call !== 'zeroed');
   $('zAdjust').textContent = a.readable ? `Adjust: ${Math.abs(a.recommend.clicksX)} ${a.recommend.clicksX >= 0 ? 'L' : 'R'}, ${Math.abs(a.recommend.clicksY)} ${a.recommend.clicksY >= 0 ? 'up' : 'down'}` : 'Adjust';
   $('zLeave').textContent = c.call === 'zeroed' ? 'Shoot another group' : 'Leave the sights';
 }
 function nextGroup(adjust) {
-  const { a, c } = S.pending; S.pending = null; $('zbtns').style.display = 'none';
+  const { a, c } = S.pending; S.pending = null; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS';
   if (adjust && a.readable) S.zero = E.applyClicks(S.zero, a.recommend.clicksX, a.recommend.clicksY);
   S.group = []; S.groupNo++; S.aim = { x: 0, y: 0 }; $('coach').className = '';
   setCoach(adjust ? (c.touchSights ? 'Sights moved. Fire 5 to confirm.' : 'You moved the sights on a loose group. Watch where this one goes.')
