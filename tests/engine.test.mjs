@@ -574,3 +574,21 @@ test('trajectory: the round starts below the sights, crosses the line of sight, 
   const up = E.trajectoryPath({ stats: s, distanceYd: 300, zeroShift: { x: 0, y: 2 } });
   assert.ok(Math.abs((up.atTarget.heightIn - t.atTarget.heightIn) - 6.28) < 0.05);
 });
+
+test('sight picture specs: issued-style reticle dimensions and 1-6x variable range come from catalog', () => {
+  const irons = E.reticleSpec(stats({ ...base, optic: 'optic_irons' }));
+  assert.equal(irons.postWidthMoa, 7.0);
+  const dot = E.reticleSpec(stats({ ...base, optic: 'optic_reddot' }));
+  assert.equal(dot.dotMoa, 2.0);
+  const prismStats = stats({ ...base, optic: 'optic_prism4x' });
+  const prism = E.reticleSpec(prismStats);
+  assert.equal(prism.chevronBaseMoa, 5.53);
+  assert.equal(prism.fovFt100Yd, 36.8);
+  assert.equal(prism.eyeReliefIn, 1.5);
+  assert.deepEqual(prism.bdcStadia.map((x) => x.meters), [400, 500, 600]);
+  const lpvoMax = stats({ ...base, optic: 'optic_lpvo', lpvoZoom: 6 });
+  assert.equal(lpvoMax.parts.optic.max_mag, 6.0);
+  assert.equal(lpvoMax.activeMag, 6.0);
+  const lpvoSpec = E.reticleSpec(lpvoMax);
+  assert.ok(lpvoSpec.horseshoeRadiusMoa > 3 && lpvoSpec.dotMoa > 0.3);
+});

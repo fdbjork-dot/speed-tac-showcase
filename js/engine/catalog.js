@@ -251,7 +251,7 @@ export const PARTS_LIST = [
     click_moa: 0.75,            // sight adjustment per click (front post / rear drum)
     slot: 'optic',
     type: 'iron_sights',
-    name: 'Flip-Up Backup Iron Sights (BUIS)',
+    name: 'Backup Iron Sights (Dual-Aperture)',
     shortName: 'Iron Sights (1x)',
     label: 'MODELED',
     weight: 2.8,                 // oz (0.20x optic baseline)
@@ -262,10 +262,15 @@ export const PARTS_LIST = [
     min_mag: 1.0,
     max_mag: 1.0,
     fov_deg: 60,
+    post_width_moa: 7.0,         // MODELED: standard 0.072 in A2 front post across ~14.5 in sight radius (~7 MOA)
+    aperture_radius_moa: 175,    // MODELED: blurred close rear peep ring apparent radius
+    eye_relief_in: 2.2,          // MODELED: nose-to-charging-handle distance to rear peep
     pickup_close: 1.10,
     pickup_far: 1.32,
-    aim_fineness: 1.30,          // Coarser front post covers small 300-yd steel
-    summary: 'Featherweight 2.8 oz machined A2 peep & front post. Zero batteries, 50,000-round durability, and lively rifle handling, but front post subtends wide past 100 yards.',
+    aim_fineness: 1.30,          // Coarser front post covers small 300 m targets
+    modeled_reference: 'Backup iron sights (dual-aperture rear peep + winged front post)',
+    doctrine_tradeoff: 'Nothing to break or run out of battery and featherweight handling, but slowest to align well and the ~7 MOA post covers small 300 m targets.',
+    summary: 'Featherweight 2.8 oz dual-aperture rear peep & winged front post. Zero batteries, 50,000-round durability, and lively rifle handling, but the ~7 MOA post covers small 300 m targets.',
     source: 'Simulation Math v0 — Iron Sights Baseline',
     visual: { opticKind: 'irons' },
   },
@@ -274,10 +279,10 @@ export const PARTS_LIST = [
     click_moa: 0.5,            // sight adjustment per click (1/2 MOA)
     slot: 'optic',
     type: 'red_dot',
-    name: 'Micro Enclosed Red Dot (2 MOA)',
-    shortName: 'Red Dot (1x)',
+    name: '1x Close Combat Red Dot (2 MOA)',
+    shortName: '1x Red Dot (2 MOA)',
     label: 'MODELED',
-    weight: 6.2,                 // oz with skeletonized lower-1/3 mount (1.00x optic baseline)
+    weight: 6.2,                 // oz with lower-1/3 mount (1.00x optic baseline)
     position: 3.6,
     stoppage_rate: 0.0,
     service_life: 35000,
@@ -285,11 +290,17 @@ export const PARTS_LIST = [
     min_mag: 1.0,
     max_mag: 1.0,
     fov_deg: 56,
+    dot_moa: 2.0,                // MODELED: 2 MOA LED emitter dot (M68 style)
+    window_radius_moa: 195,      // MODELED: 30 mm / enclosed tube apparent window radius
+    housing_wall_moa: 24,        // MODELED: enclosed aluminum tube wall thickness in view
+    eye_relief_in: 99.0,         // MODELED: unlimited eye relief (both eyes open)
     pickup_close: 1.00,          // Fastest close-quarters target pickup!
     pickup_far: 1.14,
     aim_fineness: 1.00,
-    summary: 'Parallax-free 1x crisp 2 MOA red dot on a skeletonized riser. Fastest close-range target pickup and light handling; unmagnified at 300 yards.',
-    source: 'Simulation Math v0 — 1x Red Dot Baseline',
+    modeled_reference: 'M68-style close combat optic (1x tube body, 2 MOA dot, lower-1/3 mount)',
+    doctrine_tradeoff: 'Fastest target pickup inside 100 m with both eyes open and unlimited eye relief, but no magnification makes 300 m targets appear very small.',
+    summary: 'Parallax-free 1x 2 MOA red dot seen through an enclosed tube on a lower-1/3 mount. Fastest inside 100 m with both eyes open; unmagnified at 300 m.',
+    source: 'Simulation Math v0 — 1x Red Dot (M68 Style)',
     visual: { opticKind: 'reddot' },
   },
   {
@@ -297,8 +308,8 @@ export const PARTS_LIST = [
     click_moa: 0.5,            // sight adjustment per click (1/2 MOA)
     slot: 'optic',
     type: 'fixed_prism',
-    name: 'Fixed 4x32 Combat Prism (BDC)',
-    shortName: 'Fixed 4x Prism',
+    name: '4x32 Chevron Optic (BDC)',
+    shortName: '4x32 Chevron Optic',
     label: 'MODELED',
     weight: 12.4,                // oz (2.00x optic baseline)
     position: 2.6,
@@ -308,11 +319,24 @@ export const PARTS_LIST = [
     min_mag: 4.0,
     max_mag: 4.0,
     fov_deg: 14.5,
-    pickup_close: 1.40,          // Narrow 4x view slows 25-yd pickup
-    pickup_far: 1.00,            // Instant BDC stadia hold at 100-300 yd!
+    fov_ft_100yd: 36.8,          // MODELED: published 36.8 ft linear FOV at 100 yd (7 deg real optical FOV)
+    eye_relief_in: 1.5,          // MODELED: short 1.5 in eye relief (creates scope shadow when off-axis)
+    chevron_base_moa: 5.53,      // MODELED: published chevron base width = 5.53 MOA (19 in shoulders at 300 m)
+    chevron_height_moa: 4.80,    // MODELED: tip (100 m) to base legs (300 m) vertical span; inner crotch = 200 m
+    stroke_moa: 0.52,            // MODELED: illuminated red fiber chevron leg thickness
+    bdc_shoulder_in: 19.0,       // MODELED: horizontal stadia bar width = 19 in man-size silhouette at range
+    bdc_stadia: [                // MODELED: 400, 500, 600 m BDC stadia drop (MOA below 100 m tip) & width (MOA)
+      { meters: 400, distanceYd: 437.4, belowTipMoa: 9.8,  widthMoa: 4.15 },
+      { meters: 500, distanceYd: 546.8, belowTipMoa: 14.6, widthMoa: 3.32 },
+      { meters: 600, distanceYd: 656.2, belowTipMoa: 21.2, widthMoa: 2.77 },
+    ],
+    pickup_close: 1.40,          // Narrow 4x view & tight eye relief slow 25 m pickup
+    pickup_far: 1.00,            // Instant BDC stadia hold at 100-300 m!
     aim_fineness: 0.25,          // 1 / 4x = 0.25 fine hold
-    summary: 'Forged 4x32 prism with fiber-illuminated etched chevron & 100/200/300 yd BDC stadia. Bombproof duty glass and sharp 300-yd hits, but slower at 25 yards.',
-    source: 'Simulation Math v0 — Fixed 4x ACOG-Style Prism',
+    modeled_reference: 'M150-style 4x32 fiber-illuminated chevron prism (5.53 MOA base, 36.8 ft FOV @ 100 yd, 1.5 in eye relief)',
+    doctrine_tradeoff: 'Built-in 100–600 m range/drop stadia and sharp 4x target ID without batteries, but narrow FOV and tight 1.5 in eye relief cause scope shadow when moving fast up close.',
+    summary: 'Forged 4x32 prism with red fiber-optic chevron (tip = 100 m, 5.53 MOA base = 300 m) and 400–600 m BDC stadia. Sharp 300 m hits, but 1.5 in eye relief slows close transitions.',
+    source: 'Simulation Math v0 — 4x32 Chevron Optic (M150 Style)',
     visual: { opticKind: 'prism4x' },
   },
   {
@@ -320,23 +344,31 @@ export const PARTS_LIST = [
     click_moa: 0.344,            // sight adjustment per click (0.1 MRAD)
     slot: 'optic',
     type: 'lpvo',
-    name: 'Tactical 1-8x24 FFP LPVO Scope',
-    shortName: 'LPVO 1-8x24',
+    name: '1-6x24 Variable Optic (FFP)',
+    shortName: '1-6x24 Variable',
     label: 'MODELED',
     weight: 21.6,                // oz with 7075 cantilever mount (3.50x optic baseline)
     position: 3.5,
     stoppage_rate: 0.0,
     service_life: 26000,
-    magnification: 4.0,          // Default starting zoom; live adjustable 1x..8x!
+    magnification: 4.0,          // Default starting zoom; live adjustable 1x..6x!
     min_mag: 1.0,
-    max_mag: 8.0,
-    fov_deg: 54,                 // 54 deg at 1x -> 6.75 deg at 8x
+    max_mag: 6.0,                // MODELED: 1-6x24 Direct View Optic magnification range
+    fov_deg: 54,                 // 54 deg at 1x -> 9.0 deg at 6x
+    fov_ft_100yd_1x: 115.0,      // MODELED: wide 1x FOV (~115 ft @ 100 yd) -> ~19.2 ft @ 6x
+    eye_relief_in: 3.8,          // MODELED: ~3.8 in eye relief (tightens exit pupil at 6x)
+    dot_moa: 0.65,               // MODELED: daylight-illuminated center dot
+    horseshoe_radius_moa: 4.8,   // MODELED: rapid-pickup illuminated CQB horseshoe ring
+    hash_every_moa: 2.0,
+    hash_count: 10,
     pickup_close: 1.05,          // 1.05 at 1x, scales up with zoom M!
     pickup_far: 1.12,
     aim_fineness: 0.16,          // Computed dynamically as 1 / M!
     zoom_penalty_sec: 0.55,      // Throw-lever zoom switch costs 0.55s on shot timer
-    summary: 'First-Focal-Plane 1-8x24 variable optic in a 7075 dual-ring mount. True 1x speed up close and 8x precision at 300 yards — at the cost of 21.6 oz high-mounted weight and throw-lever time.',
-    source: 'Simulation Math v0 — Variable LPVO Model',
+    modeled_reference: '1-6x24 Direct View Optic style (FFP illuminated horseshoe-dot + zero-linked drop marks)',
+    doctrine_tradeoff: 'Covers both 1x close speed and 6x 300 m precision in one optic, at the cost of 21.6 oz weight, higher cost, and one more lever to manage under time.',
+    summary: 'First-Focal-Plane 1-6x24 variable optic with illuminated horseshoe-dot and drop marks synced to your zero. Fast at 1x and precise at 6x — at the cost of 21.6 oz weight and throw-lever time.',
+    source: 'Simulation Math v0 — 1-6x24 Variable Optic (DVO Style)',
     visual: { opticKind: 'lpvo' },
   },
 

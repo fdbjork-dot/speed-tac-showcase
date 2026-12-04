@@ -595,8 +595,10 @@ export class BuildBenchController {
         `).join('');
     }
     if (s === 'optic' && b.optic === 'optic_lpvo') {
+      const maxM = this.stats.parts.optic.max_mag || 6;
+      const presets = maxM <= 6 ? [1, 3, 6] : [1, 4, 8];
       return `<span class="bb-eyebrow" style="color:#94a3b8;">Throw Lever:</span>` +
-        [1, 3, 6, 8].map((z) => `
+        presets.map((z) => `
           <button class="bb-prop-btn ${Math.abs(b.lpvoZoom - z) < 0.5 ? 'active' : ''}" data-bb-zoom="${z}">${z}x</button>
         `).join('');
     }

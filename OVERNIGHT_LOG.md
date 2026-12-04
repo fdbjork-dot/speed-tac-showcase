@@ -56,3 +56,31 @@ Baseline (`PANEL_REVIEW.md` at `74bacb2`):
   | 3. Shooter Designer (Fun) | 30 | **36** | First-session onboarding now drops straight into action in `< 1s` from 3 clear doors, though the 60-second Steel Run loop and hit/miss berm juice aren't built yet. |
   | 4. Monetization | 16 | **18** | A clean 3-door front door makes demos immediately legible to unit trainers and parts brands, still awaiting shareable scorecards and tappable provenance. |
   | 5. Learning & First-Run | 33 | **48** | Cutting the first screen from 17 controls to 3 large doors (`>= 75 px` on phone, `>= 101 px` on desktop) transforms first-run clarity; still needs "Ride the Bullet" and tappable stat explanations. |
+
+---
+
+### P3 · Real Sight Pictures, First-Person 1x Layer, Dynamic Scope Shadow & Ballistic Shades — **SHIPPED**
+- **What shipped:**
+  - **Catalog & Engine (`js/engine/catalog.js`, `js/engine/range.js`, `tests/engine.test.mjs`):**
+    - Updated all 4 optics to descriptive issued-archetype names and `MODELED` angular parameters (`33/33` engine tests pass, including new `sight picture specs` test):
+      - `optic_irons` (*"Backup Iron Sights (Dual-Aperture)"*): `post_width_moa: 7.0`, `aperture_radius_moa: 175`, `eye_relief_in: 2.2`, `modeled_reference`, `doctrine_tradeoff`.
+      - `optic_reddot` (*"1x Close Combat Red Dot (2 MOA)"*, M68 style): `dot_moa: 2.0`, `window_radius_moa: 195`, `housing_wall_moa: 24`, `eye_relief_in: 99.0`.
+      - `optic_prism4x` (*"4x32 Chevron Optic (BDC)"*, M150 style): `chevron_base_moa: 5.53` (19 in shoulders @ 300 m), `chevron_height_moa: 4.80`, `stroke_moa: 0.52`, `fov_ft_100yd: 36.8`, `eye_relief_in: 1.5`, `bdc_stadia` for `400, 500, 600 m` (`widthMoa: 4.15 / 3.32 / 2.77`, `belowTipMoa: 9.8 / 14.6 / 21.2`).
+      - `optic_lpvo` (*"1-6x24 Variable Optic (FFP)"*, Direct View Optic style): changed `max_mag` from `8.0` to **`6.0`** (verified compatible with all 33 engine invariant tests!), `dot_moa: 0.65`, `horseshoe_radius_moa: 4.8`, `fov_ft_100yd_1x: 115.0`, `eye_relief_in: 3.8`.
+  - **True-Scale 2D Sight Pictures (`js/live_range.js`):**
+    - **Iron sights:** Soft blurred ghost-ring rear aperture + rear protective ears, razor-sharp `7 MOA` Parkerized front post + two A2 wings, and slight depth-of-field target softness (`range-irons-focus`).
+    - **1x Red Dot (M68 style):** Crisp `2 MOA` glowing LED dot seen through an enclosed aluminum tube with turret caps, AA battery housing bulge, lower-1/3 mount below, and faint bluish-emerald dichroic glass tint.
+    - **4x32 Chevron Optic (M150 style):** Daylight red fiber-optic chevron (`tip = 100 m`, `crotch = 200 m`, `5.53 MOA base = 300 m`), etched vertical BDC post with `4, 5, 6` (`400, 500, 600 m`) shoulder-width stadia + mil scale, and **dynamic black off-axis scope shadow** driven by angular aim velocity & recoil (`1.5"` short eye relief feel).
+    - **1-6x24 Variable (DVO style):** Etched FFP crosshair + daylight-illuminated red horseshoe-dot center + zero-scheme-linked BDC marks + exit-pupil shadow at `6x`.
+    - **First-person 1x layer:** Out-of-focus top of M-LOK handguard rail, charging-handle T-latch, and lower-1/3 front sight base at the bottom of `1x` views.
+  - **Ballistic Eye-Pro Shades (`🕶️ Clear / Smoke / Amber`):** 1-tap toggle right in Range HUD shifting daylight glare & target contrast.
+  - **Optics Guide in `Learn` (`#btn-learn-optics`):** Explains which issued optic each models and lists its trade-offs (`PANEL_REVIEW.md` Seat 2) with 1-tap *Look Through It* buttons.
+- **Screenshots:** `docs/panel/overnight_p3_desktop_irons.png`, `overnight_p3_desktop_reddot.png`, `docs/panel/overnight_p3_desktop_prism4x.png`, `docs/panel/overnight_p3_desktop_lpvo6x.png`, `docs/panel/overnight_p3_phone_reddot.png`, `docs/panel/overnight_p3_phone_prism4x.png`.
+- **5-Seat Re-Score after P3:**
+  | Seat | Old | New | Honest Expert Critique (What They Would Still Complain About) |
+  |---|---|---|---|
+  | 1. Gunsmith / Machinist | 42 | **55** | All four sight pictures finally look like real glass/irons at true MOA with a rifle rail in your lower vision and real eye-box shadow, but the range behind the glass is still a dark box and plates are still procedural discs. |
+  | 2. Army Doctrine | 39 | **49** | The four issued-style optics (`BUIS`, `M68`-style 2 MOA dot, `M150`-style 5.53 MOA chevron w/ 400–600 m BDC, `1-6x24` DVO) and their trade-offs are spot-on, though zeroing still lacks NCO group-first coaching and pop-up qual isn't built yet. |
+  | 3. Shooter Designer (Fun) | 36 | **40** | Swapping optics now radically changes how aiming feels (especially `1.5"` eye-box shadow vs both-eyes-open dot + shades), still waiting on outdoor range juice and 60s Steel Run. |
+  | 4. Monetization | 18 | **21** | Realistic issued sight pictures make unit pre-live-fire Table II demos immediately credible to NCOs/commanders. |
+  | 5. Learning & First-Run | 48 | **53** | Looking through a `7 MOA` post vs `2 MOA` dot vs `5.53 MOA` chevron at `300 m` teaches optic trade-offs visually in 5 seconds, plus the new Optics Guide card. |

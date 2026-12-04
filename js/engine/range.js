@@ -257,17 +257,50 @@ export function holdMarksMoa(stats, idealShiftYMoa = 0) {
 
 // Reticle description for the equipped optic. Pure data: the UI draws it at pixelsPerMoa.
 export function reticleSpec(stats, idealShiftYMoa = 0) {
-  const type = stats.parts.optic.type;
+  const optic = stats.parts.optic;
+  const type = optic.type;
   const marks = holdMarksMoa(stats, idealShiftYMoa);
   if (type === 'iron_sights') {
-    return { kind: 'irons', postWidthMoa: 7.0, apertureRadiusMoa: 170, marks: [] };
+    return {
+      kind: 'irons',
+      postWidthMoa: optic.post_width_moa ?? 7.0,
+      apertureRadiusMoa: optic.aperture_radius_moa ?? 175,
+      eyeReliefIn: optic.eye_relief_in ?? 2.2,
+      marks: [],
+    };
   }
   if (type === 'red_dot') {
-    return { kind: 'dot', dotMoa: 2.0, windowRadiusMoa: 190, marks: [] };
+    return {
+      kind: 'dot',
+      dotMoa: optic.dot_moa ?? 2.0,
+      windowRadiusMoa: optic.window_radius_moa ?? 195,
+      housingWallMoa: optic.housing_wall_moa ?? 24,
+      eyeReliefIn: optic.eye_relief_in ?? 99.0,
+      marks: [],
+    };
   }
   if (type === 'fixed_prism') {
-    return { kind: 'chevron', chevronHalfWidthMoa: 5.0, strokeMoa: 0.5, marks: marks.filter((m) => m.belowAimMoa > 0.6) };
+    const baseMoa = optic.chevron_base_moa ?? 5.53;
+    return {
+      kind: 'chevron',
+      chevronBaseMoa: baseMoa,
+      chevronHalfWidthMoa: Number((baseMoa / 2).toFixed(3)),
+      chevronHeightMoa: optic.chevron_height_moa ?? 4.80,
+      strokeMoa: optic.stroke_moa ?? 0.52,
+      fovFt100Yd: optic.fov_ft_100yd ?? 36.8,
+      eyeReliefIn: optic.eye_relief_in ?? 1.5,
+      bdcStadia: optic.bdc_stadia ?? [],
+      marks: marks.filter((m) => m.belowAimMoa > 0.6),
+    };
   }
   // First focal plane variable optic: subtensions are constant in MOA, so the reticle grows with zoom.
-  return { kind: 'ffp_cross', dotMoa: 0.5, hashEveryMoa: 2, hashCount: 10, marks: marks.filter((m) => m.belowAimMoa > 0.6) };
+  return {
+    kind: 'ffp_cross',
+    dotMoa: optic.dot_moa ?? 0.65,
+    horseshoeRadiusMoa: optic.horseshoe_radius_moa ?? 4.8,
+    hashEveryMoa: optic.hash_every_moa ?? 2,
+    hashCount: optic.hash_count ?? 10,
+    eyeReliefIn: optic.eye_relief_in ?? 3.8,
+    marks: marks.filter((m) => m.belowAimMoa > 0.6),
+  };
 }

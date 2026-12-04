@@ -135,9 +135,15 @@ export class LiveRangeController {
 
     this.detailsOpen = false;
     this.showHeatGauge = true;
+    this.shadesMode = 'off'; // 'off' | 'smoke' | 'amber'
     this._aimMovedInString = false;
     this._triggerHeldDown = false;
     this._lastFirePointerDownTs = 0;
+    this._prevTotalYaw = 0;
+    this._prevTotalPitch = 0;
+    this._eyeShadowX = 0;
+    this._eyeShadowY = 0;
+    this._eyeShadowTight = 0;
 
     this._injectStyles();
     this._build3DRangeCorridor();
@@ -189,6 +195,31 @@ export class LiveRangeController {
       }
       #lr-vignette.wide-view {
         background: radial-gradient(circle at 50%, transparent 56%, rgba(4, 7, 13, 0.42) 82%, rgba(3, 5, 10, 0.78) 100%);
+      }
+      /* P3: Iron Sights Depth-of-Field (sharp front post, slightly soft target) + Ballistic Eye-Pro Shades */
+      body.range-irons-focus #viewport canvas {
+        filter: blur(0.62px);
+      }
+      body.range-shades-smoke #viewport {
+        filter: brightness(0.86) contrast(1.09) saturate(0.90);
+      }
+      body.range-shades-amber #viewport {
+        filter: brightness(1.04) contrast(1.18) sepia(0.24) saturate(1.25);
+      }
+      #lr-shades-tint {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.18s ease, background 0.18s ease;
+      }
+      #lr-shades-tint.smoke {
+        opacity: 1;
+        background: linear-gradient(180deg, rgba(15, 23, 42, 0.24) 0%, rgba(15, 23, 42, 0.08) 60%, rgba(15, 23, 42, 0.14) 100%);
+      }
+      #lr-shades-tint.amber {
+        opacity: 1;
+        background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(251, 191, 36, 0.08) 65%, rgba(217, 119, 6, 0.12) 100%);
       }
 
       /* P1: Thin Non-Overlapping Top Strip (never wraps into a tall oval!) */
@@ -603,9 +634,9 @@ export class LiveRangeController {
       platePivot.add(plateMesh, centerDot);
       tGrp.add(platePivot);
 
-      // Yardage Sign Sprite above target
+      // Distance Sign Sprite above target
       const sign = makeRangeSignSprite(
-        `${lane.distanceYd} YDS`,
+        `${lane.distanceYd}M`,
         `${lane.plateRadiusIn * 2}" AR500 STEEL`,
         lane.distanceYd === 300 ? '#38d6f5' : '#f4c45a'
       );
@@ -643,6 +674,7 @@ export class LiveRangeController {
     hud.id = 'live-range-hud';
     hud.className = 'hidden';
     hud.innerHTML = `
+      <div id="lr-shades-tint"></div>
       <div id="lr-vignette"></div>
       <canvas id="lr-reticle" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
 
@@ -657,8 +689,9 @@ export class LiveRangeController {
           <span class="lr-metric">Shots <b id="lr-lbl-shots">0/5</b></span>
           <span class="lr-metric">Time <b id="lr-lbl-timer">0.00s</b></span>
           <span class="lr-metric">Last <b id="lr-lbl-last" style="color:#4ade80;">—</b></span>
-          <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">LPVO 4.0x</b></span>
+          <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24 4.0x</b></span>
           <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
+          <button class="lr-act-btn" id="lr-btn-shades" title="Cycle ballistic eye-pro: Clear, Smoke (cuts glare), Amber (target contrast)">🕶️ Eye-Pro: Clear</button>
           <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false">Details &#9662;</button>
           <button class="lr-act-btn" id="lr-btn-doors" style="border-color:#f4c45a;color:#fef08a;">&times; Doors</button>
         </div>
@@ -702,8 +735,8 @@ export class LiveRangeController {
         <div class="lr-thumb-right">
           <span id="lr-zoom-wrap" style="display:inline-flex;gap:6px;align-items:center;">
             <button class="lr-act-btn" data-lr-zoom="1">1x</button>
-            <button class="lr-act-btn" data-lr-zoom="4">4x</button>
-            <button class="lr-act-btn" data-lr-zoom="8">8x</button>
+            <button class="lr-act-btn" data-lr-zoom="3">3x</button>
+            <button class="lr-act-btn" data-lr-zoom="6">6x</button>
           </span>
           <button class="lr-fire-btn" id="lr-btn-fire">
             <span style="font-size:16px;">🔥</span>
@@ -842,6 +875,13 @@ export class LiveRangeController {
       heatToggle.textContent = this.showHeatGauge ? 'Heat Bar: ON' : 'Heat Bar: OFF';
     });
 
+    const shadesBtn = this.hudEl.querySelector('#lr-btn-shades');
+    shadesBtn?.addEventListener('click', () => {
+      const order = ['off', 'smoke', 'amber'];
+      this.shadesMode = order[(order.indexOf(this.shadesMode) + 1) % order.length];
+      this._syncShadesVisuals();
+    });
+
     this.hudEl.querySelector('#lr-btn-reload')?.addEventListener('click', () => this.performTacticalReload());
 
     this.hudEl.querySelectorAll('[data-lr-zoom]').forEach((btn) => {
@@ -860,11 +900,27 @@ export class LiveRangeController {
     });
   }
 
+  _syncShadesVisuals() {
+    document.body.classList.toggle('range-shades-smoke', this.active && this.shadesMode === 'smoke');
+    document.body.classList.toggle('range-shades-amber', this.active && this.shadesMode === 'amber');
+    const tint = this.hudEl?.querySelector('#lr-shades-tint');
+    if (tint) {
+      tint.className = this.shadesMode === 'off' ? '' : this.shadesMode;
+    }
+    const btn = this.hudEl?.querySelector('#lr-btn-shades');
+    if (btn) {
+      const names = { off: '🕶️ Clear', smoke: '🕶️ Smoke', amber: '🕶️ Amber' };
+      btn.textContent = names[this.shadesMode] || '🕶️ Clear';
+      btn.classList.toggle('active', this.shadesMode !== 'off');
+    }
+  }
+
   enter(laneIdx = null) {
     if (laneIdx !== null) this.selectedLaneIdx = THREE.MathUtils.clamp(laneIdx, 0, TARGET_LANES.length - 1);
     this.active = true;
     document.body.classList.add('range-mode-active');
     this._applyInputDeviceCopy();
+    this._syncShadesVisuals();
 
     // Open downrange corridor by hiding indoor south wall & short-range bullet trap
     const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
@@ -952,7 +1008,7 @@ export class LiveRangeController {
     if (!this.active) return;
     this.zeroUI?.leave();
     this.active = false;
-    document.body.classList.remove('range-mode-active');
+    document.body.classList.remove('range-mode-active', 'range-irons-focus', 'range-shades-smoke', 'range-shades-amber');
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
     }
@@ -1043,7 +1099,8 @@ export class LiveRangeController {
   setOpticZoom(nextMag) {
     const { build, stats } = this.getBuildAndStats();
     if (build.optic !== 'optic_lpvo') return;
-    const clamped = THREE.MathUtils.clamp(nextMag, 1.0, 8.0);
+    const maxMag = stats.parts.optic.max_mag || 6.0;
+    const clamped = THREE.MathUtils.clamp(nextMag, stats.parts.optic.min_mag || 1.0, maxMag);
     if (Math.abs(clamped - stats.activeMag) > 0.15) {
       // Simulation Math v0 Page 5: LPVO zoom switch costs a fixed throw-lever time penalty!
       if (this.shots.length > 0) {
@@ -1059,7 +1116,7 @@ export class LiveRangeController {
     const { build, stats } = this.getBuildAndStats();
     if (build.optic === 'optic_lpvo') {
       const step = -deltaY * 0.005;
-      const next = THREE.MathUtils.clamp(stats.activeMag + step, 1.0, 8.0);
+      const next = THREE.MathUtils.clamp(stats.activeMag + step, stats.parts.optic.min_mag || 1.0, stats.parts.optic.max_mag || 6.0);
       this.onZoomChange?.(next);
     }
     return true;
@@ -1069,7 +1126,7 @@ export class LiveRangeController {
     if (!this.active) return false;
     const { build, stats } = this.getBuildAndStats();
     if (build.optic === 'optic_lpvo' && Number.isFinite(scaleRatio) && scaleRatio > 0) {
-      const next = THREE.MathUtils.clamp(stats.activeMag * scaleRatio, 1.0, 8.0);
+      const next = THREE.MathUtils.clamp(stats.activeMag * scaleRatio, stats.parts.optic.min_mag || 1.0, stats.parts.optic.max_mag || 6.0);
       this.onZoomChange?.(next);
     }
     return true;
@@ -1286,7 +1343,7 @@ export class LiveRangeController {
     const opticLbl = this.hudEl.querySelector('#lr-lbl-optic');
     if (opticLbl) {
       opticLbl.textContent = build.optic === 'optic_lpvo'
-        ? `LPVO ${stats.activeMag.toFixed(1)}x`
+        ? `1-6x24 @ ${stats.activeMag.toFixed(1)}x`
         : stats.parts.optic.shortName;
     }
     const zoomWrap = this.hudEl.querySelector('#lr-zoom-wrap');
@@ -1341,8 +1398,80 @@ export class LiveRangeController {
 
   // ===========================================================================
   // SIGHT PICTURE: 2D reticle overlay drawn at true angular size (engine reticleSpec).
-  // Redrawn only when the optic, zoom or viewport changes.
+  // Models the four issued archetypes: Iron Sights, 1x Red Dot (M68 style),
+  // 4x32 Chevron Optic (M150 style), and 1-6x24 Variable Optic (DVO style),
+  // plus out-of-focus first-person handguard/FSB on 1x views & dynamic scope shadow.
   // ===========================================================================
+  _drawFirstPerson1xLayer(g, w, h, cx, cy, kind, ppm) {
+    g.save();
+    try { g.filter = 'blur(4.2px)'; } catch (_) {}
+
+    // 1. Out-of-focus lower-1/3 front sight base / folded BUIS silhouette ahead on the barrel
+    if (kind === 'dot' || kind === 'ffp_cross') {
+      const fsbTopY = cy + Math.min(h * 0.24, ppm * 86);
+      const fsbBotY = h;
+      const earSpread = Math.max(26, ppm * 28);
+      g.fillStyle = 'rgba(12, 16, 23, 0.56)';
+      g.beginPath();
+      g.moveTo(cx - earSpread * 1.45, fsbBotY);
+      g.lineTo(cx - earSpread * 0.92, fsbTopY);
+      g.lineTo(cx - earSpread * 0.68, fsbTopY);
+      g.lineTo(cx - earSpread * 0.45, fsbTopY + 26);
+      g.lineTo(cx - 4, fsbTopY + 26);
+      g.lineTo(cx - 4, fsbTopY + 6);
+      g.lineTo(cx + 4, fsbTopY + 6);
+      g.lineTo(cx + 4, fsbTopY + 26);
+      g.lineTo(cx + earSpread * 0.45, fsbTopY + 26);
+      g.lineTo(cx + earSpread * 0.68, fsbTopY);
+      g.lineTo(cx + earSpread * 0.92, fsbTopY);
+      g.lineTo(cx + earSpread * 1.45, fsbBotY);
+      g.closePath();
+      g.fill();
+    }
+
+    // 2. Out-of-focus top of M-LOK handguard Picatinny rail & charging-handle nose at bottom of view
+    const railTopY = h * 0.825;
+    const topHalfW = Math.max(30, w * 0.048);
+    const botHalfW = Math.max(92, w * 0.165);
+    const railGrad = g.createLinearGradient(0, railTopY, 0, h);
+    railGrad.addColorStop(0, 'rgba(18, 24, 34, 0.72)');
+    railGrad.addColorStop(0.45, 'rgba(12, 16, 24, 0.92)');
+    railGrad.addColorStop(1, 'rgba(7, 10, 16, 0.98)');
+    g.fillStyle = railGrad;
+    g.beginPath();
+    g.moveTo(cx - botHalfW, h);
+    g.lineTo(cx - topHalfW, railTopY);
+    g.lineTo(cx + topHalfW, railTopY);
+    g.lineTo(cx + botHalfW, h);
+    g.closePath();
+    g.fill();
+
+    // Picatinny T-slot cross ribs receding forward
+    g.strokeStyle = 'rgba(56, 68, 86, 0.42)';
+    g.lineWidth = 2.2;
+    for (let i = 1; i <= 5; i++) {
+      const u = i / 6;
+      const ry = railTopY + (h - railTopY) * (u * u);
+      const rw = topHalfW + (botHalfW - topHalfW) * (u * u);
+      g.beginPath();
+      g.moveTo(cx - rw * 0.88, ry);
+      g.lineTo(cx + rw * 0.88, ry);
+      g.stroke();
+    }
+
+    // Charging handle T-latch silhouette right under shooter's nose
+    const chY = h * 0.945;
+    const chW = Math.max(68, w * 0.11);
+    g.fillStyle = 'rgba(22, 29, 41, 0.95)';
+    g.beginPath();
+    g.roundRect?.(cx - chW, chY, chW * 2, h - chY + 8, 8);
+    if (!g.roundRect) g.rect(cx - chW, chY, chW * 2, h - chY + 8);
+    g.fill();
+
+    try { g.filter = 'none'; } catch (_) {}
+    g.restore();
+  }
+
   _drawReticle(stats, fovDeg) {
     const cv = this.hudEl?.querySelector('#lr-reticle');
     if (!cv) return;
@@ -1350,7 +1479,16 @@ export class LiveRangeController {
     const h = window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const schemeShiftY = this.zeroUI ? this.zeroUI.idealShiftY(stats) : 0;
-    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}|${schemeShiftY.toFixed(2)}`;
+    const spec = reticleSpec(stats, schemeShiftY);
+
+    // Iron sights: crisp focus on front post, slight depth-of-field softness on distant target
+    const ironsFocus = Boolean(this.active && spec.kind === 'irons' && !this._cardOpen());
+    document.body.classList.toggle('range-irons-focus', ironsFocus);
+
+    const sxQ = Math.round((this._eyeShadowX || 0) * 120);
+    const syQ = Math.round((this._eyeShadowY || 0) * 120);
+    const stQ = Math.round((this._eyeShadowTight || 0) * 120);
+    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ}`;
     if (key === this._reticleKey) return;
     this._reticleKey = key;
 
@@ -1360,39 +1498,67 @@ export class LiveRangeController {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    const spec = reticleSpec(stats, schemeShiftY);
     const ppm = pixelsPerMoa(h, fovDeg);
     const cx = w / 2;
     const cy = h / 2;
     const px = (moa) => moa * ppm;
     const magnified = spec.kind === 'chevron' || spec.kind === 'ffp_cross';
 
-    // Scope tube shadow for magnified optics; open view for irons and dots.
+    // 1x first-person rifle silhouette at bottom of sight picture (irons, 1x red dot, 1-6x @ <= 1.6x)
+    if (!magnified || stats.activeMag <= 1.6) {
+      this._drawFirstPerson1xLayer(g, w, h, cx, cy, spec.kind, ppm);
+    }
+
+    // Scope tube & dynamic eye-relief shadow for magnified / variable optics
     if (magnified) {
-      const r = h * 0.455;
+      const r = Math.min(w * 0.48, h * 0.455);
+      // Outer matte-black ocular housing mask
       g.fillStyle = 'rgba(2, 4, 8, 0.97)';
       g.beginPath();
       g.rect(0, 0, w, h);
       g.arc(cx, cy, r, 0, Math.PI * 2, true);
       g.fill('evenodd');
-      const edge = g.createRadialGradient(cx, cy, r * 0.90, cx, cy, r);
-      edge.addColorStop(0, 'rgba(2,4,8,0)');
-      edge.addColorStop(1, 'rgba(2,4,8,0.85)');
-      g.fillStyle = edge;
-      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+
+      // Machined ocular bezel ring
+      g.strokeStyle = 'rgba(30, 41, 59, 0.72)';
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(cx, cy, r + 1.5, 0, Math.PI * 2); g.stroke();
+
+      // Dynamic Eye-Relief Scope Shadow (1.5" on 4x32 chevron grows fast when moving/recoiling; 3.8" on 1-6x tightens at 6x)
+      const reliefSens = spec.kind === 'chevron'
+        ? 1.85
+        : (0.22 + 0.95 * Math.max(0, (stats.activeMag - 1.0) / 5.0));
+      const offX = (this._eyeShadowX || 0) * r * 0.42 * reliefSens;
+      const offY = (this._eyeShadowY || 0) * r * 0.42 * reliefSens;
+      const offMag = Math.hypot(offX, offY);
+      const tight = Math.min(0.32, (this._eyeShadowTight || 0) * 0.22 * reliefSens + (offMag / Math.max(1, r)) * 0.45);
+      const clearR = r * (0.90 - tight);
+
+      const shadowGrad = g.createRadialGradient(
+        cx - offX, cy - offY, Math.max(12, clearR * 0.72),
+        cx - offX * 0.35, cy - offY * 0.35, r * 1.02
+      );
+      shadowGrad.addColorStop(0, 'rgba(2, 4, 8, 0)');
+      shadowGrad.addColorStop(0.68, `rgba(2, 4, 8, ${(0.18 + tight * 1.1).toFixed(2)})`);
+      shadowGrad.addColorStop(1, 'rgba(2, 4, 8, 0.95)');
+
+      g.save();
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.clip();
+      g.fillStyle = shadowGrad;
+      g.fillRect(cx - r, cy - r, r * 2, r * 2);
+      g.restore();
     }
 
-    const drawMarks = (color) => {
-      g.font = '700 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const drawZeroHoldMarks = (color, labelColor = color) => {
+      g.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       g.textBaseline = 'middle';
       for (const m of spec.marks) {
         const y = cy + px(m.belowAimMoa);
-        const half = Math.max(7, px(1.2));
+        const half = Math.max(6, px(1.35));
         g.strokeStyle = color;
-        g.lineWidth = 1.5;
+        g.lineWidth = 1.6;
         g.beginPath(); g.moveTo(cx - half, y); g.lineTo(cx + half, y); g.stroke();
-        g.fillStyle = color;
-        // Alternate sides so close marks do not overlap.
+        g.fillStyle = labelColor;
         const right = spec.marks.indexOf(m) % 2 === 0;
         g.textAlign = right ? 'left' : 'right';
         g.fillText(`${m.distanceYd}`, right ? cx + half + 5 : cx - half - 5, y);
@@ -1400,78 +1566,305 @@ export class LiveRangeController {
     };
 
     if (spec.kind === 'ffp_cross') {
+      // 1-6x24 Variable Optic (Direct View Optic style):
+      // Illuminated red horseshoe-dot center + FFP subtension stadia + zero-scheme drop marks
       const reach = px(spec.hashEveryMoa * spec.hashCount);
-      const gap = Math.max(5, px(1.0));
-      g.strokeStyle = 'rgba(10, 12, 16, 0.92)';
-      g.lineWidth = Math.max(1, px(0.12));
+      const hsR = Math.max(6, px(spec.horseshoeRadiusMoa));
+      const outerGap = Math.max(hsR * 1.32, px(6.2));
+
+      // Etched windage & upper stadia hashes
+      g.strokeStyle = 'rgba(12, 15, 22, 0.92)';
+      g.lineWidth = Math.max(1.1, px(0.14));
       g.beginPath();
-      g.moveTo(cx - reach, cy); g.lineTo(cx - gap, cy);
-      g.moveTo(cx + gap, cy); g.lineTo(cx + reach, cy);
-      g.moveTo(cx, cy - reach); g.lineTo(cx, cy - gap);
-      g.moveTo(cx, cy + gap); g.lineTo(cx, cy + reach);
-      for (let i = 1; i <= spec.hashCount; i++) {
+      g.moveTo(cx - reach, cy); g.lineTo(cx - outerGap, cy);
+      g.moveTo(cx + outerGap, cy); g.lineTo(cx + reach, cy);
+      g.moveTo(cx, cy - reach); g.lineTo(cx, cy - outerGap);
+      for (let i = 3; i <= spec.hashCount; i++) {
         const d = px(spec.hashEveryMoa * i);
-        const t = Math.max(3, px(i % 5 === 0 ? 0.9 : 0.5));
+        const t = Math.max(2.5, px(i % 5 === 0 ? 0.85 : 0.45));
         g.moveTo(cx - d, cy - t); g.lineTo(cx - d, cy + t);
         g.moveTo(cx + d, cy - t); g.lineTo(cx + d, cy + t);
-        g.moveTo(cx - t, cy - d); g.lineTo(cx + t, cy - d);
-        g.moveTo(cx - t, cy + d); g.lineTo(cx + t, cy + d);
+      }
+      // Lower vertical BDC stadia spine below open horseshoe gap
+      const lowStart = cy + outerGap * 0.95;
+      g.moveTo(cx, lowStart); g.lineTo(cx, cy + reach * 1.15);
+      g.stroke();
+
+      // Heavy outer 3 / 6 / 9 o'clock FFP guide bars (fast CQB eye centering at 1x!)
+      const rClip = Math.min(w * 0.48, h * 0.455);
+      g.lineWidth = Math.max(3.2, px(0.68));
+      g.beginPath();
+      g.moveTo(cx - rClip, cy); g.lineTo(cx - reach, cy);
+      g.moveTo(cx + reach, cy); g.lineTo(cx + rClip, cy);
+      g.moveTo(cx, cy + reach * 1.15); g.lineTo(cx, cy + rClip);
+      g.stroke();
+
+      // Daylight-bright illuminated red horseshoe (open at 6 o'clock for BDC view) + center dot
+      g.save();
+      g.lineCap = 'butt';
+      // Etched dark backing arc so horseshoe reads crisply even over white steel or bright sky
+      g.strokeStyle = 'rgba(8, 10, 16, 0.80)';
+      g.lineWidth = Math.max(3.6, px(0.92));
+      g.beginPath();
+      g.arc(cx, cy, hsR, Math.PI * 0.76, Math.PI * 0.24, false);
+      g.stroke();
+
+      g.shadowColor = 'rgba(239, 68, 68, 0.85)';
+      g.shadowBlur = 7;
+      g.strokeStyle = '#ff2a1f';
+      g.lineWidth = Math.max(2.2, px(0.62));
+      g.beginPath();
+      g.arc(cx, cy, hsR, Math.PI * 0.76, Math.PI * 0.24, false);
+      g.stroke();
+
+      g.fillStyle = '#ff2a1f';
+      const dotR = Math.max(1.8, px(spec.dotMoa / 2));
+      g.beginPath(); g.arc(cx, cy, dotR, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff1f2';
+      g.beginPath(); g.arc(cx, cy, dotR * 0.42, 0, Math.PI * 2); g.fill();
+      g.restore();
+
+      // Drop marks following active zero scheme + wind hold dots
+      drawZeroHoldMarks('#dc2626', '#fca5a5');
+    } else if (spec.kind === 'chevron') {
+      // 4x32 Chevron Optic (M150 / TA31RCO style):
+      // Red fiber-optic chevron: tip = 100 m aim point, crotch = 200 m, base = 300 m (exact 5.53 MOA wide),
+      // etched vertical BDC post + 400, 500, 600 m shoulder-width stadia + horizontal mil scale.
+      const hw = px(spec.chevronHalfWidthMoa); // 2.765 MOA half-width = 5.53 MOA full base!
+      const chH = px(spec.chevronHeightMoa || 4.8);
+      const crotchY = cy + Math.max(4, chH * 0.44); // 200 m aim point
+      const baseY = cy + Math.max(8, chH);          // 300 m aim point
+      const legThick = Math.max(2.2, px(spec.strokeMoa || 0.52));
+
+      // Horizontal etched mil-ranging scale on left & right wings
+      g.strokeStyle = 'rgba(12, 15, 22, 0.86)';
+      g.lineWidth = 1.25;
+      const milMoa = 3.438;
+      g.beginPath();
+      g.moveTo(cx - px(milMoa * 7), cy); g.lineTo(cx - px(milMoa * 1.8), cy);
+      g.moveTo(cx + px(milMoa * 1.8), cy); g.lineTo(cx + px(milMoa * 7), cy);
+      for (let m = 2; m <= 6; m++) {
+        const dx = px(m * milMoa);
+        const th = m === 5 ? 6 : 3.5;
+        g.moveTo(cx - dx, cy - th); g.lineTo(cx - dx, cy + th);
+        g.moveTo(cx + dx, cy - th); g.lineTo(cx + dx, cy + th);
       }
       g.stroke();
-      // Heavy outer posts lead the eye to center.
-      g.lineWidth = Math.max(3, px(0.6));
+
+      // Etched black vertical BDC post from 300 m base down through 400, 500, 600 m stadia
+      const stadia = spec.bdcStadia || [];
+      const maxDropMoa = stadia.length ? stadia[stadia.length - 1].belowTipMoa + 4 : 25;
+      g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      g.lineWidth = 3.0;
+      g.beginPath(); g.moveTo(cx, crotchY + 2); g.lineTo(cx, cy + px(maxDropMoa)); g.stroke();
+
+      g.strokeStyle = 'rgba(10, 12, 18, 0.95)';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(cx, crotchY + 2); g.lineTo(cx, cy + px(maxDropMoa)); g.stroke();
+
+      // 400, 500, 600 m BDC horizontal shoulder-width stadia bars (19" man-size width at range)
+      g.font = '800 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.textBaseline = 'middle';
+      for (let i = 0; i < stadia.length; i++) {
+        const st = stadia[i];
+        const sy = cy + px(st.belowTipMoa);
+        const shw = Math.max(4, px(st.widthMoa / 2));
+        g.strokeStyle = 'rgba(10, 12, 18, 0.95)';
+        g.lineWidth = 1.65;
+        g.beginPath(); g.moveTo(cx - shw, sy); g.lineTo(cx + shw, sy); g.stroke();
+
+        const numTxt = String(Math.round(st.meters / 100)); // '4', '5', '6'
+        const onRight = i % 2 === 0;
+        g.fillStyle = 'rgba(15, 18, 26, 0.96)';
+        g.textAlign = onRight ? 'left' : 'right';
+        g.fillText(numTxt, onRight ? cx + shw + 4 : cx - shw - 4, sy);
+      }
+
+      // Active 300-lane hold tick from current zero scheme (sits right near chevron base!)
+      const m300 = spec.marks.find((m) => m.distanceYd === 300);
+      if (m300) {
+        const y3 = cy + px(m300.belowAimMoa);
+        g.strokeStyle = 'rgba(239, 68, 68, 0.85)';
+        g.lineWidth = 1.4;
+        g.beginPath(); g.moveTo(cx - hw, y3); g.lineTo(cx + hw, y3); g.stroke();
+        g.fillStyle = '#fca5a5';
+        g.font = '700 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+        g.textAlign = 'right';
+        g.fillText('3', cx - hw - 5, y3);
+      }
+
+      // Daylight fiber-optic RED CHEVRON polygon (exact apex at cx,cy = 100 m POA!)
+      g.save();
+      g.shadowColor = 'rgba(255, 36, 24, 0.88)';
+      g.shadowBlur = 8;
+      g.fillStyle = '#ff261a';
       g.beginPath();
-      g.moveTo(0, cy); g.lineTo(cx - reach, cy);
-      g.moveTo(cx + reach, cy); g.lineTo(w, cy);
-      g.moveTo(cx, cy + reach); g.lineTo(cx, h);
-      g.stroke();
-      g.fillStyle = '#ef4444';
-      g.beginPath(); g.arc(cx, cy, Math.max(1.6, px(spec.dotMoa / 2)), 0, Math.PI * 2); g.fill();
-      drawMarks('#b91c1c');
-    } else if (spec.kind === 'chevron') {
-      const hw = px(spec.chevronHalfWidthMoa);
-      g.strokeStyle = '#22c55e';
-      g.shadowColor = 'rgba(34, 197, 94, 0.7)';
-      g.shadowBlur = 5;
-      g.lineWidth = Math.max(2, px(spec.strokeMoa));
-      g.lineJoin = 'miter';
-      g.beginPath();
-      g.moveTo(cx - hw, cy + hw); g.lineTo(cx, cy); g.lineTo(cx + hw, cy + hw);
-      g.stroke();
+      g.moveTo(cx, cy); // Exact 100 m tip!
+      g.lineTo(cx + hw, baseY);
+      g.lineTo(cx + Math.max(1.5, hw - legThick), baseY);
+      g.lineTo(cx, crotchY); // 200 m inner crotch!
+      g.lineTo(cx - Math.max(1.5, hw - legThick), baseY);
+      g.lineTo(cx - hw, baseY);
+      g.closePath();
+      g.fill();
+
+      // Bright fiber-optic core highlight inside the chevron
       g.shadowBlur = 0;
-      // Thin stadia line under the chevron carries the hold marks.
-      const lowest = Math.max(hw * 1.3, ...spec.marks.map((m) => px(m.belowAimMoa) + 8));
-      g.strokeStyle = 'rgba(10, 12, 16, 0.9)';
-      g.lineWidth = 1.2;
-      g.beginPath(); g.moveTo(cx, cy + hw * 1.15); g.lineTo(cx, cy + lowest + hw); g.stroke();
-      drawMarks('#15803d');
+      g.strokeStyle = '#ff8a7a';
+      g.lineWidth = 1.0;
+      g.beginPath();
+      g.moveTo(cx - hw * 0.72, baseY - 1.5);
+      g.lineTo(cx, cy + 1.6);
+      g.lineTo(cx + hw * 0.72, baseY - 1.5);
+      g.stroke();
+      g.restore();
     } else if (spec.kind === 'dot') {
-      const win = Math.min(h * 0.44, px(spec.windowRadiusMoa));
-      g.strokeStyle = 'rgba(8, 10, 14, 0.92)';
-      g.lineWidth = Math.max(10, h * 0.022);
-      g.beginPath(); g.arc(cx, cy, win, 0, Math.PI * 2); g.stroke();
-      const r = Math.max(2.2, px(spec.dotMoa / 2));
-      g.shadowColor = 'rgba(239, 68, 68, 0.95)';
-      g.shadowBlur = 10;
-      g.fillStyle = '#ff3b30';
-      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
-      g.shadowBlur = 0;
-    } else {
-      // Iron sights: rear aperture ghost ring, front post with protective ears. Top of post = aim point.
-      const ring = Math.min(h * 0.40, px(spec.apertureRadiusMoa));
-      g.strokeStyle = 'rgba(6, 8, 12, 0.30)';
-      g.lineWidth = Math.max(18, h * 0.035);
-      g.beginPath(); g.arc(cx, cy, ring, 0, Math.PI * 2); g.stroke();
-      const pw = Math.max(7, px(spec.postWidthMoa));
-      g.fillStyle = 'rgba(8, 10, 14, 0.96)';
-      g.fillRect(cx - pw / 2, cy, pw, ring * 0.92);
-      const earX = pw * 3.2;
-      g.lineWidth = Math.max(4, pw * 0.55);
-      g.strokeStyle = 'rgba(8, 10, 14, 0.9)';
+      // 1x Close Combat Red Dot (M68 style):
+      // 2 MOA dot seen through an enclosed tube with thin housing ring, turret caps,
+      // lower-1/3 mount visible at the bottom, and slight bluish-teal lens tint.
+      const win = Math.min(w * 0.36, h * 0.36, px(spec.windowRadiusMoa));
+      const wall = Math.max(14, Math.min(28, px(spec.housingWallMoa || 24)));
+
+      // Lower-1/3 riser & rail clamp mount below the tube body
+      const mntTop = cy + win + wall * 0.65;
+      const mntBot = Math.min(h * 0.90, mntTop + h * 0.14);
+      const mntW = win * 0.56;
+      g.fillStyle = 'rgba(12, 16, 24, 0.94)';
       g.beginPath();
-      g.moveTo(cx - earX, cy + ring * 0.92); g.quadraticCurveTo(cx - earX * 1.25, cy + ring * 0.2, cx - earX * 0.8, cy - pw * 1.2);
-      g.moveTo(cx + earX, cy + ring * 0.92); g.quadraticCurveTo(cx + earX * 1.25, cy + ring * 0.2, cx + earX * 0.8, cy - pw * 1.2);
+      g.moveTo(cx - mntW * 0.78, mntTop - 6);
+      g.lineTo(cx + mntW * 0.78, mntTop - 6);
+      g.lineTo(cx + mntW, mntBot);
+      g.lineTo(cx - mntW, mntBot);
+      g.closePath();
+      g.fill();
+      // Skeletonized riser window cutout & cross-bolt torque knob
+      g.fillStyle = 'rgba(3, 6, 12, 0.55)';
+      g.fillRect(cx - mntW * 0.42, mntTop + 8, mntW * 0.84, Math.max(8, (mntBot - mntTop) * 0.42));
+      g.fillStyle = 'rgba(30, 41, 59, 0.95)';
+      g.fillRect(cx - mntW * 1.18, mntBot - 22, mntW * 0.22, 16);
+
+      // Slight dichroic bluish-emerald lens tint inside glass
+      g.save();
+      g.beginPath(); g.arc(cx, cy, win, 0, Math.PI * 2); g.clip();
+      const tintGrad = g.createRadialGradient(cx - win * 0.25, cy - win * 0.25, win * 0.1, cx, cy, win);
+      tintGrad.addColorStop(0, 'rgba(20, 68, 78, 0.07)');
+      tintGrad.addColorStop(1, 'rgba(12, 42, 52, 0.14)');
+      g.fillStyle = tintGrad;
+      g.fillRect(cx - win, cy - win, win * 2, win * 2);
+      // Faint curved anti-reflective glass glint
+      g.strokeStyle = 'rgba(186, 230, 253, 0.12)';
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(cx, cy, win * 0.88, -Math.PI * 0.78, -Math.PI * 0.36); g.stroke();
+      g.restore();
+
+      // Turret caps & battery housing ears on the M68-style tube exterior
+      const outerR = win + wall;
+      g.fillStyle = 'rgba(14, 18, 26, 0.95)';
+      // 12 o'clock elevation cap
+      g.fillRect(cx - wall * 0.85, cy - outerR - wall * 0.55, wall * 1.7, wall * 0.7);
+      // 3 o'clock windage cap + 2 o'clock AA battery tube bulge
+      g.fillRect(cx + outerR - 3, cy - wall * 0.85, wall * 0.65, wall * 1.7);
+      g.beginPath();
+      g.arc(cx + outerR * 0.74, cy - outerR * 0.62, wall * 1.05, 0, Math.PI * 2);
+      g.fill();
+
+      // Enclosed cylindrical aluminum tube wall (thin dark ring in shooter's both-eyes-open view)
+      const tubeGrad = g.createRadialGradient(cx, cy, win - 1, cx, cy, outerR);
+      tubeGrad.addColorStop(0, 'rgba(6, 9, 14, 0.96)');
+      tubeGrad.addColorStop(0.35, 'rgba(15, 20, 29, 0.95)');
+      tubeGrad.addColorStop(0.88, 'rgba(24, 32, 45, 0.93)');
+      tubeGrad.addColorStop(1, 'rgba(8, 11, 17, 0.85)');
+      g.fillStyle = tubeGrad;
+      g.beginPath();
+      g.arc(cx, cy, outerR, 0, Math.PI * 2, false);
+      g.arc(cx, cy, win, 0, Math.PI * 2, true);
+      g.fill('evenodd');
+
+      // Crisp 2.0 MOA LED Red Dot + optical bloom
+      const r = Math.max(2.0, px(spec.dotMoa / 2));
+      const bloom = g.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 4.2);
+      bloom.addColorStop(0, 'rgba(255, 48, 36, 0.55)');
+      bloom.addColorStop(0.45, 'rgba(239, 68, 68, 0.18)');
+      bloom.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      g.fillStyle = bloom;
+      g.beginPath(); g.arc(cx, cy, r * 4.2, 0, Math.PI * 2); g.fill();
+
+      g.fillStyle = '#ff281e';
+      g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#fff1f2';
+      g.beginPath(); g.arc(cx, cy, Math.max(0.9, r * 0.45), 0, Math.PI * 2); g.fill();
+    } else {
+      // Iron Sights:
+      // Soft blurred rear ghost-ring aperture + protective rear ears close to the eye,
+      // and a razor-sharp ~7 MOA Parkerized front post with two protective A2 wings.
+      const ring = Math.min(w * 0.38, h * 0.34, px(spec.apertureRadiusMoa));
+
+      // 1. Soft out-of-focus rear sight ghost ring & rear protective ears
+      g.save();
+      try { g.filter = 'blur(8px)'; } catch (_) {}
+      const ghostOuter = ring * 1.36;
+      const ghostGrad = g.createRadialGradient(cx, cy, ring * 0.72, cx, cy, ghostOuter);
+      ghostGrad.addColorStop(0, 'rgba(8, 10, 15, 0)');
+      ghostGrad.addColorStop(0.42, 'rgba(8, 10, 15, 0.62)');
+      ghostGrad.addColorStop(0.72, 'rgba(10, 13, 20, 0.74)');
+      ghostGrad.addColorStop(1, 'rgba(8, 10, 15, 0)');
+      g.fillStyle = ghostGrad;
+      g.beginPath();
+      g.arc(cx, cy, ghostOuter, 0, Math.PI * 2, false);
+      g.arc(cx, cy, ring * 0.70, 0, Math.PI * 2, true);
+      g.fill('evenodd');
+
+      // Soft blurred rear sight protective side ears & base close to shooter's eye
+      g.fillStyle = 'rgba(8, 11, 17, 0.52)';
+      g.fillRect(cx - ring * 1.48, cy - ring * 0.35, ring * 0.24, ring * 1.55);
+      g.fillRect(cx + ring * 1.24, cy - ring * 0.35, ring * 0.24, ring * 1.55);
+      g.fillRect(cx - ring * 1.48, cy + ring * 0.96, ring * 2.96, h - (cy + ring * 0.96));
+      try { g.filter = 'none'; } catch (_) {}
+      g.restore();
+
+      // 2. Razor-sharp front sight post (~7 MOA wide; flat top center = exact point of aim!)
+      const pw = Math.max(6.5, px(spec.postWidthMoa));
+      const postBotY = cy + ring * 0.88;
+      const postGrad = g.createLinearGradient(cx - pw / 2, cy, cx + pw / 2, cy);
+      postGrad.addColorStop(0, '#090c12');
+      postGrad.addColorStop(0.28, '#161d29');
+      postGrad.addColorStop(0.75, '#0b0f17');
+      postGrad.addColorStop(1, '#06080d');
+      g.fillStyle = postGrad;
+      // Square flat-topped A2 post + stepped detent flange base
+      g.beginPath();
+      g.moveTo(cx - pw / 2, cy);
+      g.lineTo(cx + pw / 2, cy);
+      g.lineTo(cx + pw / 2, cy + ring * 0.56);
+      g.lineTo(cx + pw * 0.82, cy + ring * 0.62);
+      g.lineTo(cx + pw * 0.82, postBotY);
+      g.lineTo(cx - pw * 0.82, postBotY);
+      g.lineTo(cx - pw * 0.82, cy + ring * 0.62);
+      g.lineTo(cx - pw / 2, cy + ring * 0.56);
+      g.closePath();
+      g.fill();
+
+      // Crisp 1 px top-edge metallic sight-blade glint so post top is unmistakable
+      g.strokeStyle = 'rgba(148, 163, 184, 0.48)';
+      g.lineWidth = 1.0;
+      g.beginPath(); g.moveTo(cx - pw / 2 + 0.5, cy + 0.5); g.lineTo(cx + pw / 2 - 0.5, cy + 0.5); g.stroke();
+
+      // 3. Sharp protective front sight wings flanking the post + FSB bridge
+      const earX = pw * 3.15;
+      const wingThick = Math.max(4.5, pw * 0.62);
+      g.lineWidth = wingThick;
+      g.lineCap = 'round';
+      g.strokeStyle = '#0c1018';
+      g.beginPath();
+      g.moveTo(cx - earX * 0.92, postBotY);
+      g.quadraticCurveTo(cx - earX * 1.24, cy + ring * 0.24, cx - earX * 0.80, cy - pw * 0.65);
+      g.moveTo(cx + earX * 0.92, postBotY);
+      g.quadraticCurveTo(cx + earX * 1.24, cy + ring * 0.24, cx + earX * 0.80, cy - pw * 0.65);
       g.stroke();
+
+      // FSB shelf connecting wings at base
+      g.fillStyle = '#0a0e15';
+      g.fillRect(cx - earX * 1.06, postBotY - wingThick * 0.5, earX * 2.12, ring * 0.28);
     }
   }
 
@@ -1726,6 +2119,18 @@ export class LiveRangeController {
 
     const totalYawRad = this.userYawRad + this.recoilYawRad + sway.swayXMoa * MOA_TO_RAD;
     const totalPitchRad = this.userPitchRad + this.recoilPitchRad + sway.swayYMoa * MOA_TO_RAD;
+
+    // P3: Dynamic off-axis eye-box & scope shadow driven by angular aim velocity and recoil impulse
+    const dYawRate = THREE.MathUtils.clamp((totalYawRad - (this._prevTotalYaw || totalYawRad)) / Math.max(0.008, sdt), -1.8, 1.8);
+    const dPitchRate = THREE.MathUtils.clamp((totalPitchRad - (this._prevTotalPitch || totalPitchRad)) / Math.max(0.008, sdt), -1.8, 1.8);
+    this._prevTotalYaw = totalYawRad;
+    this._prevTotalPitch = totalPitchRad;
+    const targetShX = THREE.MathUtils.clamp(dYawRate * 0.42, -0.55, 0.55);
+    const targetShY = THREE.MathUtils.clamp(-dPitchRate * 0.42, -0.55, 0.55);
+    const shBlend = Math.min(1.0, sdt * 11.0);
+    this._eyeShadowX = (this._eyeShadowX || 0) + (targetShX - (this._eyeShadowX || 0)) * shBlend;
+    this._eyeShadowY = (this._eyeShadowY || 0) + (targetShY - (this._eyeShadowY || 0)) * shBlend;
+    this._eyeShadowTight = Math.min(0.85, this.recoilBackZ * 4.5 + Math.hypot(this._eyeShadowX, this._eyeShadowY) * 0.65);
 
     this._tmpEye.set(0, sightY, boltFaceZ + eyeOffsetZ - this.recoilBackZ);
     // Rotate rifle around eyepiece pivot so bore & reticle align 100% with camera ray!
