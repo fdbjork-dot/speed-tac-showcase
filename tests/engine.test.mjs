@@ -554,3 +554,23 @@ test('range: a supported position is steadier than standing', () => {
   const b = E.computeSwayAndBreathMoa(1, s, { ...rest, stanceMult: E.ZERO.supported_sway_mult }).baseAmpMoa;
   assert.ok(b < a * 0.3);
 });
+
+test('trajectory: the round starts below the sights, crosses the line of sight, then falls', () => {
+  const s = stats(base);
+  const t = E.trajectoryPath({ stats: s, distanceYd: 300 });
+  assert.ok(t.sightHeightIn > 1.5 && t.sightHeightIn < 3.5, `sight height ${t.sightHeightIn}`);
+  assert.ok(t.samples[0].heightIn < 0, 'muzzle is below the line of sight');
+  assert.equal(t.crossingsYd.length, 2, `50/200 crosses twice, got ${t.crossingsYd}`);
+  assert.ok(Math.abs(t.crossingsYd[0] - 50) < 3, `near crossing ${t.crossingsYd[0]}`);
+  assert.ok(t.apex.heightIn > 0 && t.apex.distanceYd > 60 && t.apex.distanceYd < 180);
+  assert.ok(t.atTarget.heightIn < -4 && t.atTarget.holdMoa > 0, 'low at 300, so hold up');
+  for (let i = 1; i < t.samples.length; i++) assert.ok(t.samples[i].tofSec > t.samples[i - 1].tofSec);
+  // The path agrees with what resolveShot uses at the lane distances.
+  for (const d of [25, 100, 300]) {
+    const at = E.trajectoryPath({ stats: s, distanceYd: d }).atTarget.heightIn;
+    assert.ok(Math.abs(at - E.evaluateExternalBallistics(d, s.muzzleVelocityFps).dropInches) < 0.02);
+  }
+  // A zero error tilts the whole path: 2 MOA up is about 6.3 in higher at 300 yd.
+  const up = E.trajectoryPath({ stats: s, distanceYd: 300, zeroShift: { x: 0, y: 2 } });
+  assert.ok(Math.abs((up.atTarget.heightIn - t.atTarget.heightIn) - 6.28) < 0.05);
+});

@@ -137,3 +137,49 @@ export function scoreZero(zero) {
   const boresightPenalty = zero.boresighted ? 0 : 10;
   return Math.round(clamp(100 - roundsPenalty - errorPenalty - boresightPenalty, 0, 100));
 }
+
+// "Ride the bullet": the round's height relative to the line of sight, sampled from the
+// muzzle to the target, for the zero in use. Teaches why a round starts below the sights,
+// crosses the line of sight twice, and why holds change with distance.
+// zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for the table's 50/200 alignment.
+export function trajectoryPath({ stats, distanceYd, zeroShift = null, stepYd = 5 }) {
+  const mv = stats.muzzleVelFps;
+  const maxYd = clamp(distanceYd, 10, 300);
+  const shiftY = zeroShift ? zeroShift.y : 0;
+  const p25 = evaluateExternalBallistics(25, mv), p50 = evaluateExternalBallistics(50, mv);
+  const heightAt = (d) => {
+    let inches, tofSec;
+    if (d >= 25) { const b = evaluateExternalBallistics(d, mv); inches = b.dropInches; tofSec = b.tofSec; }
+    else {          // inside the table: the path is close to a straight line from the muzzle
+      inches = p25.dropInches + (p50.dropInches - p25.dropInches) * ((d - 25) / 25);
+      tofSec = p25.tofSec * (d / 25);
+    }
+    return { inches: inches + shiftY * 1.047 * (d / 100), tofSec };
+  };
+  const points = [];
+  for (let d = 0; d < maxYd; d += stepYd) points.push(d);
+  points.push(maxYd);
+  const samples = points.map((d) => {
+    const h = heightAt(d);
+    return { distanceYd: d, heightIn: Number(h.inches.toFixed(2)), tofSec: Number(h.tofSec.toFixed(4)) };
+  });
+  const crossings = [];
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1], b = samples[i];
+    if ((a.heightIn < 0 && b.heightIn >= 0) || (a.heightIn > 0 && b.heightIn <= 0)) {
+      const f = a.heightIn / (a.heightIn - b.heightIn);
+      crossings.push(Number((a.distanceYd + f * (b.distanceYd - a.distanceYd)).toFixed(1)));
+    }
+  }
+  const apex = samples.reduce((m, s) => (s.heightIn > m.heightIn ? s : m), samples[0]);
+  const end = samples[samples.length - 1];
+  return {
+    label: 'MODELED',
+    samples,                                   // heightIn: + above the line of sight, - below
+    sightHeightIn: Number((-samples[0].heightIn).toFixed(2)),
+    crossingsYd: crossings,                    // where point of aim = point of impact
+    apex: { distanceYd: apex.distanceYd, heightIn: apex.heightIn },
+    atTarget: { distanceYd: end.distanceYd, heightIn: end.heightIn, tofSec: end.tofSec,
+                holdMoa: Number((-end.heightIn / (1.047 * end.distanceYd / 100)).toFixed(2)) },
+  };
+}
