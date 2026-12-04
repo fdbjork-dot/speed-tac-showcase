@@ -1328,10 +1328,15 @@ export class ARLiveCycle3D {
           } else if (node.name.includes('SculptedCutawayBarrel')) {
             this.receiverShellMeshes.push(node);
             this.originalShellMats.set(node, node.material);
+            if (!this._sculptedBarrelProfileMeshes) this._sculptedBarrelProfileMeshes = [];
+            this._sculptedBarrelProfileMeshes.push(node);
           }
         });
         procBarrelGroup.visible = false;
         upperGroup.add(sb);
+        if (this._activeBenchBuild && this._activeBenchParts) {
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts);
+        }
       },
       undefined,
       () => { /* keep procedural fallback */ }
@@ -1716,6 +1721,9 @@ export class ARLiveCycle3D {
     tGeo.rotateY(Math.PI * 0.5);
     tGeo.translate(-0.06, 0, 0);
     const procTriggerVis = new THREE.Mesh(tGeo, fcgGoldPin);
+    this.trigMilspecGroup = new THREE.Group();
+    this.trigMilspecGroup.name = 'Trig_MilSpecGroup';
+    this.trigMilspecGroup.add(procTriggerVis);
 
     const dShape = new THREE.Shape();
     dShape.moveTo(-0.16, 0.03);
@@ -1731,7 +1739,7 @@ export class ARLiveCycle3D {
     const procDiscVis = new THREE.Mesh(dGeo, fcgRedSear);
     this.disconnectorHook = new THREE.Group();
     this.disconnectorHook.add(procDiscVis);
-    this.triggerPivot.add(procTriggerVis, this.disconnectorHook);
+    this.triggerPivot.add(this.trigMilspecGroup, this.disconnectorHook);
     this.fcgGroup.add(this.triggerPivot);
 
     this.triggerPinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.52, 20), fcgGoldPin);
@@ -1815,7 +1823,7 @@ export class ARLiveCycle3D {
         }
         if (triggerMeshes.length > 0) {
           procTriggerVis.visible = false;
-          for (const m of triggerMeshes) this.triggerPivot.add(m);
+          for (const m of triggerMeshes) this.trigMilspecGroup.add(m);
         }
         if (discMeshes.length > 0) {
           procDiscVis.visible = false;
@@ -2881,6 +2889,144 @@ export class ARLiveCycle3D {
     }, 512, 256);
     magwellFrontEtch.position.set(0.0, -0.50, -0.34);
     this.scopeAndHandguardGroup.add(magwellFrontEtch);
+
+    // 3) Build Bench Swappable 3D Assemblies (Iron Sights, Red Dot, 4x Prism, Triggers, LW Carrier Flutes, Heavy Barrel Flutes)
+    this.opticIronsGroup = new THREE.Group();
+    this.opticIronsGroup.name = 'AR15_Optic_IronSights';
+    this.opticIronsGroup.visible = false;
+    this.scopeAndHandguardGroup.add(this.opticIronsGroup);
+    this.cadParts.set('AR15_Optic_IronSights', this.opticIronsGroup);
+
+    this.opticRedDotGroup = new THREE.Group();
+    this.opticRedDotGroup.name = 'AR15_Optic_RedDot';
+    this.opticRedDotGroup.visible = false;
+    this.scopeAndHandguardGroup.add(this.opticRedDotGroup);
+    this.cadParts.set('AR15_Optic_RedDot', this.opticRedDotGroup);
+
+    this.opticPrismGroup = new THREE.Group();
+    this.opticPrismGroup.name = 'AR15_Optic_Prism4x';
+    this.opticPrismGroup.visible = false;
+    this.scopeAndHandguardGroup.add(this.opticPrismGroup);
+    this.cadParts.set('AR15_Optic_Prism4x', this.opticPrismGroup);
+
+    this.trigEnhancedGroup = new THREE.Group();
+    this.trigEnhancedGroup.name = 'Trig_EnhancedGroup';
+    this.trigEnhancedGroup.visible = false;
+    if (this.triggerPivot) this.triggerPivot.add(this.trigEnhancedGroup);
+
+    this.trigTwoStageGroup = new THREE.Group();
+    this.trigTwoStageGroup.name = 'Trig_TwoStageGroup';
+    this.trigTwoStageGroup.visible = false;
+    if (this.triggerPivot) this.triggerPivot.add(this.trigTwoStageGroup);
+
+    this.trigCassetteBladeGroup = new THREE.Group();
+    this.trigCassetteBladeGroup.name = 'Trig_CassetteBladeGroup';
+    this.trigCassetteBladeGroup.visible = false;
+    if (this.triggerPivot) this.triggerPivot.add(this.trigCassetteBladeGroup);
+
+    this.trigCassetteHousingGroup = new THREE.Group();
+    this.trigCassetteHousingGroup.name = 'AR15_FCGAssembly_CassetteHousing';
+    this.trigCassetteHousingGroup.visible = false;
+    this.scopeAndHandguardGroup.add(this.trigCassetteHousingGroup);
+
+    this.carrierLwFlutesGroup = new THREE.Group();
+    this.carrierLwFlutesGroup.name = 'SM_M4_Bolt_Carrier_LWFlutes';
+    this.carrierLwFlutesGroup.visible = false;
+    if (this.carrierPivot) this.carrierPivot.add(this.carrierLwFlutesGroup);
+
+    this.barrelHeavyFlutesGroup = new THREE.Group();
+    this.barrelHeavyFlutesGroup.name = 'SculptedCutawayBarrel_HeavyFlutes';
+    this.barrelHeavyFlutesGroup.visible = false;
+    this.scopeAndHandguardGroup.add(this.barrelHeavyFlutesGroup);
+
+    // Crisp 2-MOA Glowing Red Dot Emitter Plane inside Micro Red Dot bore!
+    const rdCan = document.createElement('canvas');
+    rdCan.width = 512; rdCan.height = 512;
+    const rdg = rdCan.getContext('2d');
+    rdg.clearRect(0, 0, 512, 512);
+    const rdGrad = rdg.createRadialGradient(256, 256, 2, 256, 256, 26);
+    rdGrad.addColorStop(0.0, 'rgba(255, 250, 240, 1.0)');
+    rdGrad.addColorStop(0.28, 'rgba(239, 68, 68, 0.96)');
+    rdGrad.addColorStop(1.0, 'rgba(239, 68, 68, 0.0)');
+    rdg.fillStyle = rdGrad;
+    rdg.beginPath(); rdg.arc(256, 256, 28, 0, Math.PI * 2); rdg.fill();
+    const rdTex = new THREE.CanvasTexture(rdCan);
+    rdTex.colorSpace = THREE.SRGBColorSpace;
+    this.redDotReticleMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.168, 32),
+      new THREE.MeshBasicMaterial({ map: rdTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.redDotReticleMesh.position.set(0, 0.96, -1.65);
+    this.redDotReticleMesh.rotation.y = Math.PI;
+    this.opticRedDotGroup.add(this.redDotReticleMesh);
+
+    // Etched 4x32 Combat Prism ACSS Chevron + 100/200/300 yd BDC Reticle Plane!
+    const prCan = document.createElement('canvas');
+    prCan.width = 512; prCan.height = 512;
+    const prg = prCan.getContext('2d');
+    prg.clearRect(0, 0, 512, 512);
+    prg.strokeStyle = 'rgba(15, 23, 42, 0.90)';
+    prg.lineWidth = 14;
+    prg.beginPath(); prg.arc(256, 256, 242, 0, Math.PI * 2); prg.stroke();
+    // Fiber-illuminated green center chevron!
+    prg.strokeStyle = '#22c55e';
+    prg.shadowColor = '#22c55e';
+    prg.shadowBlur = 10;
+    prg.lineWidth = 7;
+    prg.beginPath();
+    prg.moveTo(234, 276); prg.lineTo(256, 252); prg.lineTo(278, 276);
+    prg.stroke();
+    prg.shadowBlur = 0;
+    // BDC vertical post + 200 & 300 yd stadia bars
+    prg.strokeStyle = 'rgba(226, 232, 240, 0.88)';
+    prg.lineWidth = 3;
+    prg.beginPath();
+    prg.moveTo(256, 276); prg.lineTo(256, 420);
+    prg.moveTo(240, 312); prg.lineTo(272, 312); // 200 yd
+    prg.moveTo(232, 356); prg.lineTo(280, 356); // 300 yd
+    prg.stroke();
+    prg.fillStyle = '#4ade80';
+    prg.font = '800 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+    prg.fillText('3', 286, 361);
+    const prTex = new THREE.CanvasTexture(prCan);
+    prTex.colorSpace = THREE.SRGBColorSpace;
+    this.prismReticleMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.160, 32),
+      new THREE.MeshBasicMaterial({ map: prTex, transparent: true, depthWrite: false, side: THREE.DoubleSide })
+    );
+    this.prismReticleMesh.position.set(0, 0.96, -2.35);
+    this.prismReticleMesh.rotation.y = Math.PI;
+    this.opticPrismGroup.add(this.prismReticleMesh);
+
+    new GLTFLoader().load(
+      './assets/models/ar15_bench_parts_kit.glb?v=20261203r',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const list = [];
+        gltf.scene.traverse((n) => {
+          if (n.isMesh) list.push(n);
+        });
+        for (const m of list) {
+          m.castShadow = true;
+          m.receiveShadow = true;
+          const nm = m.name || '';
+          if (nm.startsWith('Optic_BUIS_')) this.opticIronsGroup.add(m);
+          else if (nm.startsWith('Optic_RedDot_')) this.opticRedDotGroup.add(m);
+          else if (nm.startsWith('Optic_Prism4x_')) this.opticPrismGroup.add(m);
+          else if (nm.startsWith('Trig_Enhanced_')) this.trigEnhancedGroup.add(m);
+          else if (nm.startsWith('Trig_TwoStage_')) this.trigTwoStageGroup.add(m);
+          else if (nm === 'Trig_Cassette_Blade') this.trigCassetteBladeGroup.add(m);
+          else if (nm.startsWith('Trig_Cassette_')) this.trigCassetteHousingGroup.add(m);
+          else if (nm.startsWith('BCG_LW_')) this.carrierLwFlutesGroup.add(m);
+          else if (nm.startsWith('Barrel_HeavyFlute_')) this.barrelHeavyFlutesGroup.add(m);
+        }
+        if (this._activeBenchBuild && this._activeBenchParts) {
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts);
+        }
+      },
+      undefined,
+      () => { /* optional bench parts kit */ }
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -3051,18 +3197,31 @@ export class ARLiveCycle3D {
   }
 
   setFinish(finishId) {
-    const f = String(finishId || '').toLowerCase() === 'st2' ? 'st2' : 'st3';
-    this.finish = f;
-    // ST2 = H&M Blacknitride+ (deep velvet obsidian-gunmetal nitride with dimensional rim highlights)
-    // ST3 = Coating Technologies NP3 (satin electroless nickel-PTFE silver-platinum — 0.78 metalness models sub-micron PTFE matrix so flanks gleam silver from every angle!)
-    const cfg = f === 'st2'
-      ? { color: 0x202734, roughness: 0.32, metalness: 0.85, env: 1.75, etchInt: 0.46 }
-      : { color: 0xc5d0de, roughness: 0.36, metalness: 0.78, env: 1.48, etchInt: 0.34 };
+    const raw = String(finishId || '').toLowerCase();
+    let f = 'np3';
+    if (raw === 'st2' || raw === 'nitride') f = 'nitride';
+    else if (raw === 'phosphate') f = 'phosphate';
+    else if (raw === 'dlc') f = 'dlc';
+    else f = 'np3';
+
+    // Preserve legacy telemetry compatibility ('st2' / 'st3') alongside full 4-finish Bench IDs
+    this.finish = f === 'nitride' ? 'st2' : (f === 'np3' ? 'st3' : f);
+    this.benchFinishId = f;
+
+    const FINISH_CFGS = {
+      phosphate: { color: 0x3b424c, roughness: 0.68, metalness: 0.58, clearcoat: 0.02, env: 0.92, etchInt: 0.42 },
+      nitride:   { color: 0x202734, roughness: 0.32, metalness: 0.85, clearcoat: 0.16, env: 1.75, etchInt: 0.46 },
+      np3:       { color: 0xc5d0de, roughness: 0.35, metalness: 0.79, clearcoat: 0.20, env: 1.52, etchInt: 0.34 },
+      dlc:       { color: 0x0f141e, roughness: 0.12, metalness: 0.94, clearcoat: 0.72, env: 2.35, etchInt: 0.54 },
+    };
+    const cfg = FINISH_CFGS[f] || FINISH_CFGS.np3;
+
     for (const mat of this.carrierFinishMats) {
       if (!mat) continue;
       if (mat.color) mat.color.setHex(cfg.color);
       mat.roughness = cfg.roughness;
       mat.metalness = cfg.metalness;
+      if ('clearcoat' in mat) mat.clearcoat = cfg.clearcoat;
       mat.envMapIntensity = cfg.env;
       mat.needsUpdate = true;
     }
@@ -3070,6 +3229,64 @@ export class ARLiveCycle3D {
       this.carrierEtchMat.emissiveIntensity = cfg.etchInt;
     }
     return this.finish;
+  }
+
+  applyBenchBuild(build, parts) {
+    if (!build || !parts) return;
+    this._activeBenchBuild = build;
+    this._activeBenchParts = parts;
+
+    // 1. Carrier geometry (Flat vs Speed-Tac Dual-Relief + Lightweight skeleton flutes + Patent plaque)
+    const cVis = parts.carrier?.visual || {};
+    this.setVariant(cVis.variant === 'flat' ? 'flat' : 'speedtac');
+    if (this.carrierLwFlutesGroup) {
+      this.carrierLwFlutesGroup.visible = Boolean(cVis.lightweightCuts);
+    }
+    const isSpeedTac = build.carrier === 'carrier_speedtac';
+    if (this.etchPlaneRight) this.etchPlaneRight.visible = isSpeedTac;
+    if (this.etchPlaneLeft) this.etchPlaneLeft.visible = isSpeedTac;
+
+    // 2. Carrier surface finish (Phosphate, Nitride/ST2, NP3/ST3, DLC)
+    this.setFinish(build.carrierFinish || 'np3');
+
+    // 3. Trigger group (Mil-Spec, Enhanced Flat, Two-Stage Match, Drop-In CNC Cassette)
+    const tStyle = parts.trigger?.visual?.style || 'milspec';
+    if (this.trigMilspecGroup) this.trigMilspecGroup.visible = (tStyle === 'milspec');
+    if (this.trigEnhancedGroup) this.trigEnhancedGroup.visible = (tStyle === 'enhanced');
+    if (this.trigTwoStageGroup) this.trigTwoStageGroup.visible = (tStyle === 'twostage');
+    if (this.trigCassetteBladeGroup) this.trigCassetteBladeGroup.visible = (tStyle === 'cassette');
+    if (this.trigCassetteHousingGroup) this.trigCassetteHousingGroup.visible = (tStyle === 'cassette');
+
+    // 4. Optic group (Iron Sights, 1x Red Dot, Fixed 4x Prism, 1-8x24 LPVO)
+    const oKind = parts.optic?.visual?.opticKind || 'lpvo';
+    this.equippedOpticKind = oKind;
+    if (this.opticIronsGroup) this.opticIronsGroup.visible = (oKind === 'irons');
+    if (this.opticRedDotGroup) this.opticRedDotGroup.visible = (oKind === 'reddot');
+    if (this.opticPrismGroup) this.opticPrismGroup.visible = (oKind === 'prism4x');
+    if (this.scopeOpticGroup) this.scopeOpticGroup.visible = (oKind === 'lpvo');
+
+    // 5. Barrel profile (Light 0.78x, Standard 1.00x, Heavy 1.28x + flutes) & Lining finish (Chrome, Nitride, 416R Stainless)
+    const rScale = parts.barrel?.visual?.radiusScale ?? 1.0;
+    const lining = parts.lining;
+    if (this._sculptedBarrelProfileMeshes) {
+      for (const bm of this._sculptedBarrelProfileMeshes) {
+        bm.scale.set(rScale, rScale, 1.0);
+        if (lining && bm.material && bm.material === this.originalShellMats.get(bm)) {
+          bm.material.color.setHex(lining.pbrHex);
+          bm.material.roughness = lining.rough;
+          bm.material.metalness = lining.metal;
+          bm.material.needsUpdate = true;
+        }
+      }
+    }
+    if (this.barrelHeavyFlutesGroup) {
+      this.barrelHeavyFlutesGroup.visible = Boolean(parts.barrel?.visual?.heavyFlutes);
+    }
+
+    // 6. Magazine selection
+    if (parts.mag?.arMagId) {
+      this.setMagazine(parts.mag.arMagId);
+    }
   }
 
   setManualMagPush(u01) {
