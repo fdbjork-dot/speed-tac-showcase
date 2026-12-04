@@ -11,6 +11,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { createEngravedCartridgeAssets } from './giant_magazine.js';
+import { evaluateBuildStats, referenceCycle, CYCLE, CARRIER_FINISHES } from './engine/index.js';
 
 export const CYCLE_NAMES = [
   'Feeding',
@@ -333,6 +334,16 @@ export class ARLiveCycle3D {
     this.boltFaceZ = this.centerZ + 1.45; // 7.65m when centerZ = 6.2
     this.magZ = this.centerZ + 0.38;      // 6.58m (round spans 6.07..7.09)
     this.maxStroke = 1.68;                // bolt face rear = 5.97m (clears 6.07 case head)
+    this._carbineGasPortOffsetZ = 2.30;   // 7.4 in forward of bolt face
+    this._midGasPortOffsetZ = 2.92;       // 9.4 in forward of bolt face (9.4 / 7.4 * 2.30)
+    this._activeBenchStats = evaluateBuildStats();
+    this._shoeCurvedMeshes = [];
+    this._shoeFlatMeshes = [];
+    this._foldedBuisMeshes = [];
+    this._staticBarrelGasMeshes = [];
+    this._cycleTwinSlidingPucks = [];
+    this._legacyHammerMeshes = [];
+    this._legacyTriggerMeshes = [];
 
     this.carrierPivot = null;
     this.boltSpinPivot = null;
@@ -1325,6 +1336,9 @@ export class ARLiveCycle3D {
               transparent: true,
               opacity: 0.68,
             });
+            this._staticBarrelGasMeshes.push(node);
+          } else if (node.name.includes('GasBlock')) {
+            this._staticBarrelGasMeshes.push(node);
           } else if (node.name.includes('SculptedCutawayBarrel')) {
             this.receiverShellMeshes.push(node);
             this.originalShellMats.set(node, node.material);
@@ -1332,10 +1346,13 @@ export class ARLiveCycle3D {
             this._sculptedBarrelProfileMeshes.push(node);
           }
         });
+        if (this._cycleTwinKitLoaded) {
+          for (const gm of this._staticBarrelGasMeshes) gm.visible = false;
+        }
         procBarrelGroup.visible = false;
         upperGroup.add(sb);
         if (this._activeBenchBuild && this._activeBenchParts) {
-          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts);
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats);
         }
       },
       undefined,
@@ -1474,7 +1491,31 @@ export class ARLiveCycle3D {
     this._h2SlideVel = 0.0;
     this._prevRearDisp = 0.0;
 
-    this.bufferWeightMesh.add(bufFrontCollar, bufBackShell, bufGlassSleeve, bufBumper, this.h2WeightStack);
+    this._procBufferFallbackGroup = new THREE.Group();
+    this._procBufferFallbackGroup.name = 'AR15_ProceduralBufferFallback';
+    this._procBufferFallbackGroup.add(bufFrontCollar, bufBackShell, bufGlassSleeve, bufBumper, this.h2WeightStack);
+    this.bufferWeightMesh.add(this._procBufferFallbackGroup);
+
+    // Sculpted Cycle-Twin Buffers (A5: Carbine, H1, H2, H3 — origin at buffer front face z = +0.18 in bufferWeightMesh!)
+    this._bufferFaceLocalZ = 0.18;
+    this.bufferCarbineGroup = new THREE.Group();
+    this.bufferCarbineGroup.name = 'bufferCarbineGroup';
+    this.bufferCarbineGroup.position.z = this._bufferFaceLocalZ;
+    this.bufferCarbineGroup.visible = false;
+    this.bufferH1Group = new THREE.Group();
+    this.bufferH1Group.name = 'bufferH1Group';
+    this.bufferH1Group.position.z = this._bufferFaceLocalZ;
+    this.bufferH1Group.visible = false;
+    this.bufferH2Group = new THREE.Group();
+    this.bufferH2Group.name = 'bufferH2Group';
+    this.bufferH2Group.position.z = this._bufferFaceLocalZ;
+    this.bufferH2Group.visible = true;
+    this.bufferH3Group = new THREE.Group();
+    this.bufferH3Group.name = 'bufferH3Group';
+    this.bufferH3Group.position.z = this._bufferFaceLocalZ;
+    this.bufferH3Group.visible = false;
+    this.bufferWeightMesh.add(this.bufferCarbineGroup, this.bufferH1Group, this.bufferH2Group, this.bufferH3Group);
+
     this._bufWeightBatteryZ = this.boltFaceZ - 3.52;
     this.bufferWeightMesh.position.set(0, this.boreY, this._bufWeightBatteryZ);
     bufGroup.add(this.bufferWeightMesh);
@@ -1782,6 +1823,9 @@ export class ARLiveCycle3D {
     this.selectorDrum.add(procSelVis);
     this.fcgGroup.add(this.selectorDrum);
 
+    this._legacyHammerMeshes.push(procHammerVis);
+    this._legacyTriggerMeshes.push(procTriggerVis);
+
     // Load Blender 5.3 Sculpted Cutaway Lower Receiver + Horological FCG (Hammer, Trigger, Disconnector, Selector)!
     new GLTFLoader().load(
       './assets/models/ar15_sculpted_lower_fcg.glb?v=20261203f',
@@ -1819,11 +1863,19 @@ export class ARLiveCycle3D {
         }
         if (hammerMeshes.length > 0) {
           procHammerVis.visible = false;
-          for (const m of hammerMeshes) this.hammerPivot.add(m);
+          for (const m of hammerMeshes) {
+            if (this._benchFcgLoaded) m.visible = false;
+            this._legacyHammerMeshes.push(m);
+            this.hammerPivot.add(m);
+          }
         }
         if (triggerMeshes.length > 0) {
           procTriggerVis.visible = false;
-          for (const m of triggerMeshes) this.trigMilspecGroup.add(m);
+          for (const m of triggerMeshes) {
+            if (this._benchFcgLoaded) m.visible = false;
+            this._legacyTriggerMeshes.push(m);
+            this.trigMilspecGroup.add(m);
+          }
         }
         if (discMeshes.length > 0) {
           procDiscVis.visible = false;
@@ -2656,6 +2708,10 @@ export class ARLiveCycle3D {
           const nm = m.name || '';
           if (nm.startsWith('Handguard_')) {
             this.handguardGroup.add(m);
+            if (nm.startsWith('Handguard_FoldedBUIS')) {
+              this._foldedBuisMeshes.push(m);
+              if (this.equippedOpticKind === 'irons') m.visible = false;
+            }
             this.receiverShellMeshes.push(m);
             this.originalShellMats.set(m, m.material);
           } else {
@@ -2998,34 +3054,182 @@ export class ARLiveCycle3D {
     this.prismReticleMesh.rotation.y = Math.PI;
     this.opticPrismGroup.add(this.prismReticleMesh);
 
+    // Gas Block & Gas Tube Swappable Cycle-Twin Assemblies (A6 & A7)
+    this.gasBlockRootGroup = new THREE.Group();
+    this.gasBlockRootGroup.name = 'AR15_CycleTwin_GasBlockRoot';
+    this.gasBlockRootGroup.position.set(0, this.boreY, this.boltFaceZ + this._carbineGasPortOffsetZ);
+    this.group.add(this.gasBlockRootGroup);
+
+    this.gasBlockStandardGroup = new THREE.Group();
+    this.gasBlockStandardGroup.name = 'gasBlockStandardGroup';
+    this.gasBlockAdjustableGroup = new THREE.Group();
+    this.gasBlockAdjustableGroup.name = 'gasBlockAdjustableGroup';
+    this.gasBlockAdjustableGroup.visible = false;
+    this.gasBlockRootGroup.add(this.gasBlockStandardGroup, this.gasBlockAdjustableGroup);
+
+    this.gasTubeRootGroup = new THREE.Group();
+    this.gasTubeRootGroup.name = 'AR15_CycleTwin_GasTubeRoot';
+    this.gasTubeRootGroup.position.set(0, this.boreY + 0.24, this.boltFaceZ - 0.65);
+    this.group.add(this.gasTubeRootGroup);
+
+    this.gasTubeCarbineGroup = new THREE.Group();
+    this.gasTubeCarbineGroup.name = 'gasTubeCarbineGroup';
+    this.gasTubeMidGroup = new THREE.Group();
+    this.gasTubeMidGroup.name = 'gasTubeMidGroup';
+    this.gasTubeMidGroup.visible = false;
+    this.gasTubeRootGroup.add(this.gasTubeCarbineGroup, this.gasTubeMidGroup);
+
+    // Per-Trigger Sculpted Hammer Groups inside hammerPivot (A1)
+    this.hammerVariantGroups = {
+      milspec: new THREE.Group(),
+      enhanced: new THREE.Group(),
+      twostage: new THREE.Group(),
+      cassette: new THREE.Group(),
+    };
+    this.hammerVariantGroups.enhanced.visible = false;
+    this.hammerVariantGroups.twostage.visible = false;
+    this.hammerVariantGroups.cassette.visible = false;
+    if (this.hammerPivot) {
+      this.hammerPivot.add(
+        this.hammerVariantGroups.milspec,
+        this.hammerVariantGroups.enhanced,
+        this.hammerVariantGroups.twostage,
+        this.hammerVariantGroups.cassette
+      );
+    }
+
+    // Load Sculpted Bench Parts Kit v2 (A1-A4: Real 4-Trigger FCG + Flat/Curved Shoes, Enclosed Micro Red Dot, Front+Rear BUIS, 4x Prism)
     new GLTFLoader().load(
-      './assets/models/ar15_bench_parts_kit.glb?v=20261203r',
+      './assets/models/ar15_bench_parts_kit.glb?v=20261204b',
       (gltf) => {
         if (!gltf?.scene) return;
-        const list = [];
-        gltf.scene.traverse((n) => {
-          if (n.isMesh) list.push(n);
+        const root = gltf.scene;
+        root.traverse((n) => {
+          if (!n.isMesh) return;
+          const nm = n.name || '';
+          const isGlass = nm.includes('LensGlass') || nm.includes('ObjectiveGlass') || nm.includes('OcularGlass') || nm.includes('ClearCanopy');
+          n.castShadow = !isGlass;
+          n.receiveShadow = !nm.startsWith('Trig_') && !nm.startsWith('Hammer_') && !isGlass;
+          if (isGlass && n.material) {
+            n.material.transparent = true;
+            n.material.depthWrite = false;
+          }
+          if (nm.includes('_shoeCurved')) this._shoeCurvedMeshes.push(n);
+          else if (nm.includes('_shoeFlat')) this._shoeFlatMeshes.push(n);
         });
-        for (const m of list) {
-          m.castShadow = true;
-          m.receiveShadow = true;
-          const nm = m.name || '';
-          if (nm.startsWith('Optic_BUIS_')) this.opticIronsGroup.add(m);
-          else if (nm.startsWith('Optic_RedDot_')) this.opticRedDotGroup.add(m);
-          else if (nm.startsWith('Optic_Prism4x_')) this.opticPrismGroup.add(m);
-          else if (nm.startsWith('Trig_Enhanced_')) this.trigEnhancedGroup.add(m);
-          else if (nm.startsWith('Trig_TwoStage_')) this.trigTwoStageGroup.add(m);
-          else if (nm === 'Trig_Cassette_Blade') this.trigCassetteBladeGroup.add(m);
-          else if (nm.startsWith('Trig_Cassette_')) this.trigCassetteHousingGroup.add(m);
-          else if (nm.startsWith('BCG_LW_')) this.carrierLwFlutesGroup.add(m);
-          else if (nm.startsWith('Barrel_HeavyFlute_')) this.barrelHeavyFlutesGroup.add(m);
+
+        const attachNamed = (srcName, targetGrp) => {
+          const node = root.getObjectByName(srcName);
+          if (node && targetGrp) targetGrp.add(node);
+          return Boolean(node);
+        };
+
+        attachNamed('opticIronsGroup', this.opticIronsGroup);
+        attachNamed('opticRedDotGroup', this.opticRedDotGroup);
+        attachNamed('opticPrismGroup', this.opticPrismGroup);
+        const hasMilTrig = attachNamed('trigMilspecGroup', this.trigMilspecGroup);
+        attachNamed('trigEnhancedGroup', this.trigEnhancedGroup);
+        attachNamed('trigTwoStageGroup', this.trigTwoStageGroup);
+        attachNamed('trigCassetteBladeGroup', this.trigCassetteBladeGroup);
+        attachNamed('trigCassetteHousingGroup', this.trigCassetteHousingGroup);
+        attachNamed('carrierLwFlutesGroup', this.carrierLwFlutesGroup);
+        attachNamed('barrelHeavyFlutesGroup', this.barrelHeavyFlutesGroup);
+
+        const hamRoot = root.getObjectByName('fcgHammerVariantsGroup');
+        if (hamRoot) {
+          const hamChildren = [...hamRoot.children];
+          for (const hc of hamChildren) {
+            const hnm = hc.name || '';
+            if (hnm.startsWith('Hammer_Milspec')) this.hammerVariantGroups.milspec.add(hc);
+            else if (hnm.startsWith('Hammer_Enhanced')) this.hammerVariantGroups.enhanced.add(hc);
+            else if (hnm.startsWith('Hammer_TwoStage')) this.hammerVariantGroups.twostage.add(hc);
+            else if (hnm.startsWith('Hammer_Cassette')) this.hammerVariantGroups.cassette.add(hc);
+          }
         }
-        if (this._activeBenchBuild && this._activeBenchParts) {
-          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts);
+
+        if (hasMilTrig) {
+          this._benchFcgLoaded = true;
+          for (const lm of this._legacyTriggerMeshes) lm.visible = false;
+          for (const hm of this._legacyHammerMeshes) hm.visible = false;
+        }
+
+        // Apply default curved shoe visibility immediately even before bench interaction
+        const initFlat = this._activeBenchBuild?.triggerShoe === 'flat';
+        for (const m of this._shoeCurvedMeshes) m.visible = !initFlat;
+        for (const m of this._shoeFlatMeshes) m.visible = initFlat;
+
+        if (this._activeBenchBuild) {
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats);
         }
       },
       undefined,
       () => { /* optional bench parts kit */ }
+    );
+
+    // Load Sculpted Cycle-Twin Kit (A5-A7: Carbine/H1/H2/H3 Cutaway Buffers, Standard/Adjustable Gas Blocks, Carbine/Mid Gas Tubes)
+    new GLTFLoader().load(
+      './assets/models/ar15_cycle_twin_kit.glb?v=20261204b',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const root = gltf.scene;
+        const tubeGlassMat = new THREE.MeshPhysicalMaterial({
+          color: 0xdbeafe,
+          metalness: 0.68,
+          roughness: 0.16,
+          transparent: true,
+          opacity: 0.68,
+        });
+        root.traverse((n) => {
+          if (n.isMesh) {
+            n.castShadow = true;
+            n.receiveShadow = true;
+            if ((n.name || '').startsWith('GasTube_')) {
+              n.material = tubeGlassMat;
+            }
+          }
+          if ((n.name || '').includes('_WeightPuck_')) {
+            n.userData.baseZ = n.position.z;
+            const match = (n.name || '').match(/_WeightPuck_(\d+)/);
+            n.userData.puckIdx = match ? Number(match[1]) : 0;
+            this._cycleTwinSlidingPucks.push(n);
+          }
+        });
+
+        const attachCycleGroup = (srcName, targetGrp) => {
+          const node = root.getObjectByName(srcName);
+          if (node && targetGrp) {
+            node.position.set(0, 0, 0);
+            targetGrp.add(node);
+            return true;
+          }
+          return false;
+        };
+
+        const loadedBuf = attachCycleGroup('bufferCarbineGroup', this.bufferCarbineGroup)
+          && attachCycleGroup('bufferH1Group', this.bufferH1Group)
+          && attachCycleGroup('bufferH2Group', this.bufferH2Group)
+          && attachCycleGroup('bufferH3Group', this.bufferH3Group);
+
+        if (loadedBuf && this._procBufferFallbackGroup) {
+          this._procBufferFallbackGroup.visible = false;
+        }
+
+        const loadedGas = attachCycleGroup('gasBlockStandardGroup', this.gasBlockStandardGroup)
+          && attachCycleGroup('gasBlockAdjustableGroup', this.gasBlockAdjustableGroup)
+          && attachCycleGroup('gasTubeCarbineGroup', this.gasTubeCarbineGroup)
+          && attachCycleGroup('gasTubeMidGroup', this.gasTubeMidGroup);
+
+        if (loadedGas) {
+          this._cycleTwinKitLoaded = true;
+          for (const gm of this._staticBarrelGasMeshes) gm.visible = false;
+        }
+
+        if (this._activeBenchBuild) {
+          this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats);
+        }
+      },
+      undefined,
+      () => { /* optional cycle-twin kit */ }
     );
   }
 
@@ -3208,13 +3412,7 @@ export class ARLiveCycle3D {
     this.finish = f === 'nitride' ? 'st2' : (f === 'np3' ? 'st3' : f);
     this.benchFinishId = f;
 
-    const FINISH_CFGS = {
-      phosphate: { color: 0x3b424c, roughness: 0.68, metalness: 0.58, clearcoat: 0.02, env: 0.92, etchInt: 0.42 },
-      nitride:   { color: 0x202734, roughness: 0.32, metalness: 0.85, clearcoat: 0.16, env: 1.75, etchInt: 0.46 },
-      np3:       { color: 0xc5d0de, roughness: 0.35, metalness: 0.79, clearcoat: 0.20, env: 1.52, etchInt: 0.34 },
-      dlc:       { color: 0x0f141e, roughness: 0.12, metalness: 0.94, clearcoat: 0.72, env: 2.35, etchInt: 0.54 },
-    };
-    const cfg = FINISH_CFGS[f] || FINISH_CFGS.np3;
+    const cfg = CARRIER_FINISHES[f]?.pbr || CARRIER_FINISHES.np3.pbr;
 
     for (const mat of this.carrierFinishMats) {
       if (!mat) continue;
@@ -3231,43 +3429,63 @@ export class ARLiveCycle3D {
     return this.finish;
   }
 
-  applyBenchBuild(build, parts) {
-    if (!build || !parts) return;
-    this._activeBenchBuild = build;
-    this._activeBenchParts = parts;
+  applyBenchBuild(build, parts = null, stats = null) {
+    if (!build) return;
+    const fullStats = stats || evaluateBuildStats(build);
+    const resolvedParts = parts || fullStats.parts;
+    if (!resolvedParts) return;
+
+    this._activeBenchBuild = fullStats.build || build;
+    this._activeBenchParts = resolvedParts;
+    this._activeBenchStats = fullStats;
+    const b = this._activeBenchBuild;
 
     // 1. Carrier geometry (Flat vs Speed-Tac Dual-Relief + Lightweight skeleton flutes + Patent plaque)
-    const cVis = parts.carrier?.visual || {};
+    const cVis = resolvedParts.carrier?.visual || {};
     this.setVariant(cVis.variant === 'flat' ? 'flat' : 'speedtac');
     if (this.carrierLwFlutesGroup) {
       this.carrierLwFlutesGroup.visible = Boolean(cVis.lightweightCuts);
     }
-    const isSpeedTac = build.carrier === 'carrier_speedtac';
+    const isSpeedTac = b.carrier === 'carrier_speedtac';
     if (this.etchPlaneRight) this.etchPlaneRight.visible = isSpeedTac;
     if (this.etchPlaneLeft) this.etchPlaneLeft.visible = isSpeedTac;
 
-    // 2. Carrier surface finish (Phosphate, Nitride/ST2, NP3/ST3, DLC)
-    this.setFinish(build.carrierFinish || 'np3');
+    // 2. Carrier surface finish (Phosphate, Nitride/ST2, NP3/ST3, DLC — PBR read directly from engine catalog!)
+    this.setFinish(b.carrierFinish || 'np3');
 
-    // 3. Trigger group (Mil-Spec, Enhanced Flat, Two-Stage Match, Drop-In CNC Cassette)
-    const tStyle = parts.trigger?.visual?.style || 'milspec';
+    // 3. Trigger group + Hammer variant + Curved vs Flat Shoe (A1)
+    const tStyle = resolvedParts.trigger?.visual?.style || 'milspec';
     if (this.trigMilspecGroup) this.trigMilspecGroup.visible = (tStyle === 'milspec');
     if (this.trigEnhancedGroup) this.trigEnhancedGroup.visible = (tStyle === 'enhanced');
     if (this.trigTwoStageGroup) this.trigTwoStageGroup.visible = (tStyle === 'twostage');
     if (this.trigCassetteBladeGroup) this.trigCassetteBladeGroup.visible = (tStyle === 'cassette');
     if (this.trigCassetteHousingGroup) this.trigCassetteHousingGroup.visible = (tStyle === 'cassette');
 
-    // 4. Optic group (Iron Sights, 1x Red Dot, Fixed 4x Prism, 1-8x24 LPVO)
-    const oKind = parts.optic?.visual?.opticKind || 'lpvo';
+    if (this.hammerVariantGroups && this._benchFcgLoaded) {
+      this.hammerVariantGroups.milspec.visible = (tStyle === 'milspec');
+      this.hammerVariantGroups.enhanced.visible = (tStyle === 'enhanced');
+      this.hammerVariantGroups.twostage.visible = (tStyle === 'twostage');
+      this.hammerVariantGroups.cassette.visible = (tStyle === 'cassette');
+    }
+
+    const useFlatShoe = b.triggerShoe === 'flat';
+    for (const m of this._shoeCurvedMeshes) m.visible = !useFlatShoe;
+    for (const m of this._shoeFlatMeshes) m.visible = useFlatShoe;
+
+    // 4. Optic group (Iron Sights, 1x Enclosed Red Dot, Fixed 4x Prism, 1-8x24 LPVO) (A2-A4)
+    const oKind = resolvedParts.optic?.visual?.opticKind || 'lpvo';
     this.equippedOpticKind = oKind;
     if (this.opticIronsGroup) this.opticIronsGroup.visible = (oKind === 'irons');
     if (this.opticRedDotGroup) this.opticRedDotGroup.visible = (oKind === 'reddot');
     if (this.opticPrismGroup) this.opticPrismGroup.visible = (oKind === 'prism4x');
     if (this.scopeOpticGroup) this.scopeOpticGroup.visible = (oKind === 'lpvo');
+    for (const fb of this._foldedBuisMeshes) {
+      fb.visible = (oKind !== 'irons');
+    }
 
-    // 5. Barrel profile (Light 0.78x, Standard 1.00x, Heavy 1.28x + flutes) & Lining finish (Chrome, Nitride, 416R Stainless)
-    const rScale = parts.barrel?.visual?.radiusScale ?? 1.0;
-    const lining = parts.lining;
+    // 5. Barrel profile & Lining finish
+    const rScale = resolvedParts.barrel?.visual?.radiusScale ?? 1.0;
+    const lining = resolvedParts.lining;
     if (this._sculptedBarrelProfileMeshes) {
       for (const bm of this._sculptedBarrelProfileMeshes) {
         bm.scale.set(rScale, rScale, 1.0);
@@ -3280,13 +3498,33 @@ export class ARLiveCycle3D {
       }
     }
     if (this.barrelHeavyFlutesGroup) {
-      this.barrelHeavyFlutesGroup.visible = Boolean(parts.barrel?.visual?.heavyFlutes);
+      this.barrelHeavyFlutesGroup.visible = Boolean(resolvedParts.barrel?.visual?.heavyFlutes);
     }
 
     // 6. Magazine selection
-    if (parts.mag?.arMagId) {
-      this.setMagazine(parts.mag.arMagId);
+    if (resolvedParts.mag?.arMagId) {
+      this.setMagazine(resolvedParts.mag.arMagId);
     }
+
+    // 7. Cycle-Twin Buffer (Carbine, H1, H2, H3), Gas System (Carbine vs Mid) & Adjustable Gas Block (A5-A7, B5)
+    const bufId = b.buffer || 'buffer_h2';
+    if (this.bufferCarbineGroup) this.bufferCarbineGroup.visible = (bufId === 'buffer_carbine');
+    if (this.bufferH1Group) this.bufferH1Group.visible = (bufId === 'buffer_h1');
+    if (this.bufferH2Group) this.bufferH2Group.visible = (bufId === 'buffer_h2');
+    if (this.bufferH3Group) this.bufferH3Group.visible = (bufId === 'buffer_h3');
+
+    const isMidGas = b.gasSystem === 'gas_mid';
+    const gasOffset = isMidGas ? this._midGasPortOffsetZ : this._carbineGasPortOffsetZ;
+    this.gasPortZ = this.boltFaceZ + gasOffset;
+    if (this.gasBlockRootGroup) {
+      this.gasBlockRootGroup.position.set(0, this.boreY, this.gasPortZ);
+    }
+    const usesAdjGas = Boolean(fullStats.cycle?.usesAdjustableBlock);
+    if (this.gasBlockStandardGroup) this.gasBlockStandardGroup.visible = !usesAdjGas;
+    if (this.gasBlockAdjustableGroup) this.gasBlockAdjustableGroup.visible = usesAdjGas;
+
+    if (this.gasTubeCarbineGroup) this.gasTubeCarbineGroup.visible = !isMidGas;
+    if (this.gasTubeMidGroup) this.gasTubeMidGroup.visible = isMidGas;
   }
 
   setManualMagPush(u01) {
@@ -3941,6 +4179,15 @@ export class ARLiveCycle3D {
     // Apply BCG, Bolt 22.5 deg Rotation, Firing Pin, Extractor, Ejector & Buffer!
     // -------------------------------------------------------------------------
     const base = this.carrierPivot.userData.basePos;
+    // Cycle-Twin Engine Telemetry (B1 & B2: strokeFracMax, bufferImpactMps, ejectionClock, launchVelocityMps, shortStroke)
+    const cyc = this._activeBenchStats?.cycle || null;
+    const refCyc = referenceCycle();
+    const shortStroke = Boolean(cyc?.shortStroke);
+    const strokeCap = cyc?.display?.strokeFracMax ?? 1.0;
+    const effStrokeFrac = Math.min(kin.strokeFrac, strokeCap);
+    const pNorm = ((activeCycleFrac % 1) + 1) % 1;
+    const isLiveCycle = !forceClosedBolt && !cncCutting;
+
     if (partsTransferActive) {
       this._cycleName = 'Parts Transfer';
       const exp = this._manualExplodeProgress !== null
@@ -3995,7 +4242,7 @@ export class ARLiveCycle3D {
         this.carrierPivot.position.set(
           base.x,
           base.y + bindFlash * 0.016 * Math.sin(elapsed * 52),
-          base.z - kin.strokeFrac * this.maxStroke
+          base.z - effStrokeFrac * this.maxStroke
         );
         this.carrierPivot.rotation.set(0, 0, 0);
         if (this.etchPlaneRight) this.etchPlaneRight.rotation.z = 0;
@@ -4004,12 +4251,25 @@ export class ARLiveCycle3D {
       this.boltSpinPivot.rotation.z = kin.boltSpin * 0.3927; // 22.5 deg radial lug lockup!
     }
 
+    // B2: Visible Receiver Buffer-Impact Micro-Shake scaled by stats.cycle.bufferImpactMps!
+    const impactMps = cyc?.bufferImpactMps ?? refCyc.vImpact;
+    const impactRatio = shortStroke ? 0.0 : (impactMps / Math.max(0.1, refCyc.vImpact));
+    if (isLiveCycle && !partsTransferActive && !inShowcase && impactRatio > 0.01 && pNorm >= 0.73 && pNorm <= 0.89) {
+      const impU = (pNorm - 0.73) / 0.16;
+      const impWave = Math.exp(-impU * 4.2) * Math.sin(impU * Math.PI * 3.0);
+      this.group.position.set(0, impWave * 0.0085 * impactRatio, -Math.abs(impWave) * 0.024 * impactRatio);
+      this.group.rotation.x = -impWave * 0.0040 * impactRatio;
+    } else {
+      this.group.position.set(0, 0, 0);
+      this.group.rotation.x = 0;
+    }
+
     if (this.extractorPivot) {
       this.extractorPivot.rotation.y = Math.sin(kin.boltSpin * Math.PI) * 0.09;
     }
     if (this.ejectorMesh) {
       if (this.ejectorMesh.userData.baseZ === undefined) this.ejectorMesh.userData.baseZ = this.ejectorMesh.position.z;
-      this.ejectorMesh.position.z = this.ejectorMesh.userData.baseZ - (kin.strokeFrac < 0.2 ? 0.12 * (1 - kin.strokeFrac * 5) : 0);
+      this.ejectorMesh.position.z = this.ejectorMesh.userData.baseZ - (effStrokeFrac < 0.2 ? 0.12 * (1 - effStrokeFrac * 5) : 0);
     }
     if (this.firingPinMesh && !partsTransferActive) {
       if (this.firingPinMesh.userData.baseZ === undefined) this.firingPinMesh.userData.baseZ = this.firingPinMesh.position.z;
@@ -4021,30 +4281,33 @@ export class ARLiveCycle3D {
       });
     }
 
-    // Buffer Weight, Sliding H2 Dead-Blow Tungsten/Steel Weights & 11-Coil Buffer Spring!
-    const rearDisp = kin.strokeFrac * this.maxStroke;
+    // Buffer Weight, Sliding Dead-Blow Tungsten/Steel Weights (Carbine/H1/H2/H3) & 11-Coil Buffer Spring!
+    const rearDisp = effStrokeFrac * this.maxStroke;
     if (this.bufferWeightMesh) {
       this.bufferWeightMesh.position.z = this._bufWeightBatteryZ - rearDisp;
-      // Deterministic + inertial sliding of the 3 internal H2 dead-blow weights (+0.048m forward at battery slam, -0.048m at rear impact!)
-      if (this.h2SlidingWeights && this.h2SlidingWeights.length > 0) {
-        const pCyc = ((activeCycleFrac % 1) + 1) % 1;
-        // Phase-lagged dead-blow trajectory: lags forward (+Z) during initial rearward unlock, slams aft (-Z) at full stroke,
-        // lags aft during return, then SLAMS FORWARD (+Z) right after bolt lockup (p=0.34..0.44) to cancel bolt bounce!
-        let targetSlide = 0.0;
-        if (pCyc >= 0.50 && pCyc < 0.76) targetSlide = +0.044;        // Carrier accelerating rearward -> weights lag forward
-        else if (pCyc >= 0.76 && pCyc < 0.94) targetSlide = -0.046;   // Rear buffer bumper impact -> weights slam back
-        else if (pCyc >= 0.94 || pCyc < 0.30) targetSlide = -0.038;   // Carrier accelerating forward -> weights trail behind
-        else targetSlide = +0.046 * Math.exp(-Math.max(0, pCyc - 0.32) * 8.0); // Dead-blow anti-bounce forward slam at battery!
+      const pCyc = pNorm;
+      let targetSlide = 0.0;
+      if (pCyc >= 0.50 && pCyc < 0.76) targetSlide = +0.044;
+      else if (pCyc >= 0.76 && pCyc < 0.94) targetSlide = shortStroke ? +0.012 : (-0.046 * Math.min(1.4, Math.max(0.4, impactRatio)));
+      else if (pCyc >= 0.94 || pCyc < 0.30) targetSlide = -0.038;
+      else targetSlide = +0.046 * Math.exp(-Math.max(0, pCyc - 0.32) * 8.0);
 
-        if (this._manualExactFrac !== null || this._manualCycleIdx !== null || this.cyclePaused) {
-          this._h2SlideOffset = targetSlide;
-        } else {
-          this._h2SlideOffset += (targetSlide - this._h2SlideOffset) * Math.min(1.0, sdt * 20.0);
-        }
+      if (this._manualExactFrac !== null || this._manualCycleIdx !== null || this.cyclePaused) {
+        this._h2SlideOffset = targetSlide;
+      } else {
+        this._h2SlideOffset += (targetSlide - this._h2SlideOffset) * Math.min(1.0, sdt * 20.0);
+      }
+      if (this.h2SlidingWeights && this.h2SlidingWeights.length > 0) {
         this.h2SlidingWeights.forEach((pw, wi) => {
           const stagger = 1.0 - wi * 0.14;
           pw.position.z = pw.userData.baseZ + this._h2SlideOffset * stagger;
         });
+      }
+      if (this._cycleTwinSlidingPucks && this._cycleTwinSlidingPucks.length > 0) {
+        for (const puck of this._cycleTwinSlidingPucks) {
+          const stagger = 1.0 - (puck.userData.puckIdx || 0) * 0.14;
+          puck.position.z = puck.userData.baseZ + this._h2SlideOffset * stagger;
+        }
       }
     }
     if (this.bufferSpringMesh) {
@@ -4052,22 +4315,20 @@ export class ARLiveCycle3D {
       this.bufferSpringMesh.scale.set(1, 1, compressedLen / this._bufSpringLenBattery);
     }
 
-    // Subtle LPVO Optic Recoil Micro-Impulse at Ignition
+    // Subtle Optic Recoil Micro-Impulse at Ignition
     if (this.scopeOpticGroup) {
       this.scopeOpticGroup.position.z = -kin.fireFlash * 0.018;
       this.scopeOpticGroup.rotation.x = -kin.fireFlash * 0.0045;
     }
 
-    // FCG Hammer, Curved Trigger Bow & Disconnector Hook Kinematics
+    // FCG Hammer, Trigger Shoe & Disconnector Hook Kinematics
     if (this.hammerPivot) this.hammerPivot.rotation.x = -kin.hammerCock * 1.15;
     if (this.triggerPivot) this.triggerPivot.rotation.x = kin.triggerPull * 0.22;
     if (this.disconnectorHook) this.disconnectorHook.rotation.x = -kin.hammerCock * 0.16;
 
     // -------------------------------------------------------------------------
-    // Ballistic Feed, Chambering, Live Projectile Separation, Gas Pulse & Right-Hand Ejection!
+    // Ballistic Feed, Chambering, Live Projectile Separation, Gas Pulse & Ejection Clock!
     // -------------------------------------------------------------------------
-    const pNorm = ((activeCycleFrac % 1) + 1) % 1;
-    const isLiveCycle = !forceClosedBolt && !cncCutting;
     this._activeCycleFrac = pNorm;
     this._lastKin = kin;
 
@@ -4096,7 +4357,7 @@ export class ARLiveCycle3D {
       this.spentChamberCaseMesh.visible = showSpentCase;
       if (showSpentCase) {
         // Pulls straight rearward with the bolt face during Unlocking & Extracting!
-        const caseZ = (this.boltFaceZ + 0.52) - kin.strokeFrac * this.maxStroke;
+        const caseZ = (this.boltFaceZ + 0.52) - effStrokeFrac * this.maxStroke;
         this.spentChamberCaseMesh.position.set(0, this.boreY, caseZ);
       }
     }
@@ -4199,17 +4460,37 @@ export class ARLiveCycle3D {
       }
     }
 
-    // Spent Brass Ejection — arcs cleanly out RIGHT-HAND (-X) ejection port off swept brass deflector!
+    // B1: Spent Brass Ejection — thrown along stats.cycle.ejectionClock (1.0..5.0 decimal hours, 12:00 = +Z muzzle, 3:00 = -X right)
+    // with speed scaled by stats.cycle.launchVelocityMps; shortStroke dribbles weakly out at 5:00!
     if (this.ejectedBrassMesh) {
       this.ejectedBrassMesh.visible = kin.ejectVis && isLiveCycle;
       if (this.ejectedBrassMesh.visible) {
         const eu = kin.ejectU;
-        this.ejectedBrassMesh.position.set(
-          -0.32 - eu * 1.55,
-          this.boreY + 0.14 + Math.sin(Math.min(1, eu) * Math.PI) * 0.58 - eu * eu * 0.68,
-          this.boltFaceZ - 0.55 - eu * 0.85
-        );
-        this.ejectedBrassMesh.rotation.set(eu * 12.0, -eu * 8.5, -eu * 15.0);
+        const clockHours = shortStroke ? 5.0 : (cyc?.ejectionClock ?? CYCLE.clock_at_ref);
+        const theta = (clockHours / 12.0) * Math.PI * 2.0;
+        const dirX = -Math.sin(theta);
+        const dirZ = Math.cos(theta);
+        const vScale = (cyc?.launchVelocityMps ?? refCyc.v0) / Math.max(0.1, refCyc.v0);
+
+        if (shortStroke) {
+          // Weak dribble over ejection port lip at 5:00
+          const dribDist = 0.42;
+          this.ejectedBrassMesh.position.set(
+            -0.28 + dirX * eu * dribDist,
+            this.boreY + 0.08 + Math.sin(Math.min(1, eu) * Math.PI) * 0.11 - eu * eu * 1.18,
+            (this.boltFaceZ - 0.55) + dirZ * eu * dribDist
+          );
+          this.ejectedBrassMesh.rotation.set(eu * 3.8, -eu * 2.4, -eu * 4.6);
+        } else {
+          const horizRange = 1.72 * vScale;
+          const loftArc = 0.58 * Math.min(1.4, Math.max(0.6, vScale));
+          this.ejectedBrassMesh.position.set(
+            -0.30 + dirX * eu * horizRange,
+            this.boreY + 0.14 + Math.sin(Math.min(1, eu) * Math.PI) * loftArc - eu * eu * 0.68,
+            (this.boltFaceZ - 0.55) + dirZ * eu * horizRange
+          );
+          this.ejectedBrassMesh.rotation.set(eu * 12.0 * vScale, -eu * 8.5 * vScale, -eu * 15.0 * vScale);
+        }
       }
     }
 
