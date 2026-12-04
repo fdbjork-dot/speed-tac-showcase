@@ -31,8 +31,12 @@ import {
   reticleSpec,
   trajectoryPath,
   ZERO,
+  STEEL_RUN,
+  scoreSteelRun,
 } from './engine/index.js';
 import { ZeroRangeUI } from './range/zero_range_ui.js';
+
+const STEEL_BEST_KEY = 'speedtac.steelRunBest.v1';
 
 const MOA_TO_RAD = (Math.PI / 180) / 60; // 0.0002908882 rad per MOA
 const RAD_TO_MOA = 1.0 / MOA_TO_RAD;
@@ -82,8 +86,11 @@ export class LiveRangeController {
     this.onZoomChange = onZoomChange;
 
     this.active = false;
+    this.rangeMode = 'steel_run'; // 'steel_run' (P6 Shoot default: 60s) | 'group_5' (5-shot precision string)
     this.targetShotsPerString = RANGE.shots_per_string;
     this.selectedLaneIdx = 1; // Default 100 YD center gong!
+    this.magRoundsLeft = 30;
+    this._steelRunFinished = false;
 
     // Aim & Recoil state (radians: yawLeft > 0 = left/+X, pitchUp > 0 = up/+Y)
     this.userYawRad = 0.0;
@@ -466,10 +473,14 @@ export class LiveRangeController {
       #range-results-modal.hidden { display: none !important; }
       .rr-card {
         width: min(680px, 96vw);
+        max-height: calc(100dvh - 20px);
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        box-sizing: border-box;
         background: rgba(11, 16, 26, 0.97);
         border: 1px solid rgba(244, 196, 90, 0.55);
         border-radius: 16px;
-        padding: 20px 22px;
+        padding: 18px 20px;
         color: #f8fafc;
         box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
         font-family: var(--sans, -apple-system, sans-serif);
@@ -478,15 +489,21 @@ export class LiveRangeController {
         display: flex;
         align-items: flex-start;
         justify-content: space-between;
-        gap: 12px;
-        padding-bottom: 12px;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding-bottom: 10px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.10);
       }
       .rr-kpis {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 10px;
-        margin-top: 14px;
+        margin-top: 12px;
+      }
+      @media (max-width: 680px) {
+        #range-results-modal { padding: 10px; }
+        .rr-card { padding: 13px 14px; }
+        .rr-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
       }
       .rr-kpi {
         background: rgba(17, 24, 39, 0.9);
@@ -718,15 +735,17 @@ export class LiveRangeController {
           <button class="lr-lane-btn" data-lr-lane="0" id="lr-lane-0">25m</button>
           <button class="lr-lane-btn active" data-lr-lane="1" id="lr-lane-1">100m</button>
           <button class="lr-lane-btn" data-lr-lane="2" id="lr-lane-2">300m</button>
-          <button class="lr-lane-btn" id="lr-btn-zero" title="Boresight, group and zero at 25 meters">Zero 25m</button>
+          <button class="lr-lane-btn" id="lr-btn-zero" title="Train: 25m Boresight &amp; Zero + Qualification Preview">🎖️ Train / Zero</button>
         </div>
         <div class="lr-strip-stats">
-          <span class="lr-metric">Shots <b id="lr-lbl-shots">0/5</b></span>
-          <span class="lr-metric">Time <b id="lr-lbl-timer">0.00s</b></span>
+          <span class="lr-metric"><span id="lr-lbl-shots-prefix">Score</span> <b id="lr-lbl-shots" style="color:#fef08a;">0</b></span>
+          <span class="lr-metric">Time <b id="lr-lbl-timer">60.0s</b></span>
           <span class="lr-metric">Last <b id="lr-lbl-last" style="color:#4ade80;">—</b></span>
+          <span class="lr-metric lr-hide-xs">Mag <b id="lr-lbl-mag">30/30</b></span>
           <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24 4.0x</b></span>
           <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
-          <button class="lr-act-btn" id="lr-btn-shades" title="Cycle ballistic eye-pro: Clear, Smoke (cuts glare), Amber (target contrast)">🕶️ Eye-Pro: Clear</button>
+          <button class="lr-act-btn active" id="lr-btn-mode" title="Switch between 60-Second Steel Run and 5-Shot Group">⚡ Steel 60s</button>
+          <button class="lr-act-btn" id="lr-btn-shades" title="Cycle ballistic eye-pro: Clear, Smoke (cuts glare), Amber (target contrast)">🕶️ Clear</button>
           <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false">Details &#9662;</button>
           <button class="lr-act-btn" id="lr-btn-doors" style="border-color:#f4c45a;color:#fef08a;">&times; Doors</button>
         </div>
@@ -850,6 +869,17 @@ export class LiveRangeController {
       btn.addEventListener('click', () => this.selectTargetLane(Number(btn.dataset.lrLane)));
     });
     this.hudEl.querySelector('#lr-btn-zero')?.addEventListener('click', () => this.zeroUI.open());
+    this.hudEl.querySelector('#lr-btn-mode')?.addEventListener('click', () => {
+      if (this.zeroUI?.active) this.zeroUI.leave();
+      this.rangeMode = this.rangeMode === 'steel_run' ? 'group_5' : 'steel_run';
+      this.startNewString();
+      this._showShotBanner(
+        this.rangeMode === 'steel_run'
+          ? '⚡ STEEL RUN: 60 SECONDS · 25m=100 · 100m=250 · 300m=500 · STREAK UP TO 3x!'
+          : '🎯 5-SHOT GROUP MODE: MEASURE MECHANICAL & SHOOTER DISPERSION',
+        true
+      );
+    });
 
     const fireBtn = this.hudEl.querySelector('#lr-btn-fire');
     fireBtn?.addEventListener('pointerdown', (e) => {
@@ -1097,6 +1127,8 @@ export class LiveRangeController {
     this._rng = createSeededRng(hashBuildSeed(build, 'range_v1'));
     this.shots = [];
     this._aimMovedInString = false;
+    this._steelRunFinished = false;
+    this.magRoundsLeft = stats.parts.mag.capacity || 30;
     this.stringStartTime = this.rangeElapsed;
     this.lastShotTime = null;
     this.zoomPenaltyAccumSec = 0.0;
@@ -1213,6 +1245,18 @@ export class LiveRangeController {
   performTacticalReload() {
     if (!this.active) return;
     const { stats } = this.getBuildAndStats();
+    const wasBoltLockedOpen = this.magRoundsLeft <= 0;
+    this.magRoundsLeft = stats.parts.mag.capacity || 30;
+
+    if (wasBoltLockedOpen) {
+      // Empty magazine reload on an open bolt: any in-spec mag seats, costs a standard bolt-release beat (0.85s)
+      this.reloadPenaltyAccumSec += 0.85;
+      this._showShotBanner(`BOLT-RELEASE RELOAD · ${this.magRoundsLeft} RDS LOADED (+0.85s)`, true);
+      this.audio?.playMagSeatClick?.();
+      this._syncHudLabels();
+      return;
+    }
+
     const reload = resolveTacReload(stats);
     this.didTacReload = true;
     this.tacReloadLatched = reload.latched;
@@ -1225,6 +1269,33 @@ export class LiveRangeController {
       this.audio?.playFlatStackBind?.();
     }
     this._syncHudLabels();
+  }
+
+  _isSteelRunActive() {
+    return !this.zeroUI?.active && this.rangeMode === 'steel_run';
+  }
+
+  _steelRunRemainingSec() {
+    if (!this._aimMovedInString && this.shots.length === 0) return STEEL_RUN.duration_sec;
+    const elapsed = Math.max(0, this.rangeElapsed - this.stringStartTime) + this.reloadPenaltyAccumSec + this.zoomPenaltyAccumSec;
+    return Math.max(0, STEEL_RUN.duration_sec - elapsed);
+  }
+
+  _playSteelRunBuzzer() {
+    try {
+      const ctx = this.audio?.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.setValueAtTime(495, now + 0.18);
+      gain.gain.setValueAtTime(0.20, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now); osc.stop(now + 0.44);
+    } catch (_) {}
   }
 
   _playOutdoorGunshot(recoilIdx = 1.0) {
@@ -1376,7 +1447,17 @@ export class LiveRangeController {
 
   fireShot() {
     if (!this.active || this._cardOpen()) return;
+    if (this._isSteelRunActive() && this._steelRunFinished) return;
     const { stats } = this.getBuildAndStats();
+
+    if (this._isSteelRunActive() && this.magRoundsLeft <= 0) {
+      this._playTriggerResetClick();
+      this._showShotBanner('MAGAZINE EMPTY (BOLT LOCKED) — TAP 🔋 RELOAD!', false);
+      return;
+    }
+    if (this._isSteelRunActive()) {
+      this.magRoundsLeft = Math.max(0, this.magRoundsLeft - 1);
+    }
 
     // 1. Trigger outdoor gunshot crack, mechanical pulse & corner-of-eye brass along ejectionClock!
     this._playOutdoorGunshot(stats.recoilIndex);
@@ -1492,6 +1573,20 @@ export class LiveRangeController {
 
     this.shots.push({ ...shot, splitSec });
 
+    if (this._isSteelRunActive() && hit) {
+      const sr = scoreSteelRun({
+        shots: this.shots,
+        zoomPenaltySec: this.zoomPenaltyAccumSec,
+        reloadPenaltySec: this.reloadPenaltyAccumSec,
+      });
+      const lastEv = sr.events[sr.events.length - 1];
+      if (lastEv) {
+        const trTxt = lastEv.isTransition ? ' · TRANSITION!' : '';
+        const stTxt = lastEv.streak >= 2 ? ` · 🔥 ${lastEv.streak}x (${lastEv.mult}×)` : '';
+        this._showShotBanner(`HIT ${bestNode.def.distanceYd}m! +${lastEv.pts} PTS${stTxt}${trTxt}`, true);
+      }
+    }
+
     // Record shot parameters for P5 "Follow the round" ("Ride the Bullet") slow-mo replay!
     this._lastShotReplay = {
       stats,
@@ -1512,9 +1607,9 @@ export class LiveRangeController {
 
     this._syncHudLabels();
 
-    if (this.shots.length >= this.targetShotsPerString) {
+    if (!this._isSteelRunActive() && this.shots.length >= this.targetShotsPerString) {
       setTimeout(() => {
-        if (this.active && this.shots.length >= this.targetShotsPerString) {
+        if (this.active && !this._isSteelRunActive() && this.shots.length >= this.targetShotsPerString) {
           if (this.zeroUI.active) this.zeroUI.showGroupCard();
           else this.showResultsCard();
         }
@@ -1551,26 +1646,73 @@ export class LiveRangeController {
       vig.style.opacity = stats.activeMag > 1.05 ? '0' : '1';
     }
 
-    const shotsEl = this.hudEl.querySelector('#lr-lbl-shots');
-    if (shotsEl) shotsEl.textContent = `${grp.shots}/${this.targetShotsPerString}`;
-
-    const timerEl = this.hudEl.querySelector('#lr-lbl-timer');
-    if (timerEl) {
-      const liveTime = grp.shots > 0
-        ? grp.totalTimeSec
-        : (this._aimMovedInString ? Math.max(0, this.rangeElapsed - this.stringStartTime) : 0);
-      timerEl.textContent = `${liveTime.toFixed(2)}s`;
+    const modeBtn = this.hudEl.querySelector('#lr-btn-mode');
+    if (modeBtn) {
+      const isSteel = this._isSteelRunActive();
+      modeBtn.textContent = isSteel ? '⚡ Steel 60s' : (this.zeroUI?.active ? '🎖️ Zero 25m' : '🎯 5-Shot');
+      modeBtn.classList.toggle('active', isSteel);
     }
 
+    const magEl = this.hudEl.querySelector('#lr-lbl-mag');
+    if (magEl) {
+      const cap = stats.parts.mag.capacity || 30;
+      magEl.textContent = `${this.magRoundsLeft}/${cap}`;
+      magEl.style.color = this.magRoundsLeft <= 5 ? '#f87171' : '#e2e8f0';
+    }
+
+    const shotsPrefixEl = this.hudEl.querySelector('#lr-lbl-shots-prefix');
+    const shotsEl = this.hudEl.querySelector('#lr-lbl-shots');
+    const timerEl = this.hudEl.querySelector('#lr-lbl-timer');
     const lastEl = this.hudEl.querySelector('#lr-lbl-last');
-    if (lastEl) {
-      if (this.shots.length === 0) {
-        lastEl.textContent = '—';
-        lastEl.style.color = '#94a3b8';
-      } else {
-        const ls = this.shots[this.shots.length - 1];
-        lastEl.textContent = ls.hit ? `HIT ${ls.missInches.toFixed(1)}"` : `MISS ${ls.missInches.toFixed(1)}"`;
-        lastEl.style.color = ls.hit ? '#4ade80' : '#f87171';
+
+    if (this._isSteelRunActive()) {
+      const sr = scoreSteelRun({
+        shots: this.shots,
+        zoomPenaltySec: this.zoomPenaltyAccumSec,
+        reloadPenaltySec: this.reloadPenaltyAccumSec,
+      });
+      if (shotsPrefixEl) shotsPrefixEl.textContent = 'Score';
+      if (shotsEl) {
+        shotsEl.textContent = sr.score.toLocaleString();
+        shotsEl.style.color = '#fef08a';
+      }
+      if (timerEl) {
+        const rem = this._steelRunRemainingSec();
+        timerEl.textContent = `${rem.toFixed(1)}s`;
+        timerEl.style.color = rem <= 10 ? '#f87171' : (rem <= 20 ? '#fbbf24' : '#f8fafc');
+      }
+      if (lastEl) {
+        if (this.shots.length === 0) {
+          lastEl.textContent = '1.0×';
+          lastEl.style.color = '#94a3b8';
+        } else {
+          const ev = sr.events[sr.events.length - 1];
+          lastEl.textContent = ev?.hit ? `🔥${ev.streak}x +${ev.pts}` : 'MISS 0×';
+          lastEl.style.color = ev?.hit ? '#4ade80' : '#f87171';
+        }
+      }
+    } else {
+      if (shotsPrefixEl) shotsPrefixEl.textContent = 'Shots';
+      if (shotsEl) {
+        shotsEl.textContent = `${grp.shots}/${this.targetShotsPerString}`;
+        shotsEl.style.color = '#f8fafc';
+      }
+      if (timerEl) {
+        const liveTime = grp.shots > 0
+          ? grp.totalTimeSec
+          : (this._aimMovedInString ? Math.max(0, this.rangeElapsed - this.stringStartTime) : 0);
+        timerEl.textContent = `${liveTime.toFixed(2)}s`;
+        timerEl.style.color = '#f8fafc';
+      }
+      if (lastEl) {
+        if (this.shots.length === 0) {
+          lastEl.textContent = '—';
+          lastEl.style.color = '#94a3b8';
+        } else {
+          const ls = this.shots[this.shots.length - 1];
+          lastEl.textContent = ls.hit ? `HIT ${ls.missInches.toFixed(1)}"` : `MISS ${ls.missInches.toFixed(1)}"`;
+          lastEl.style.color = ls.hit ? '#4ade80' : '#f87171';
+        }
       }
     }
 
@@ -2154,6 +2296,111 @@ export class LiveRangeController {
       ? `<span class="cred-badge verified">★ VERIFIED SLOT • PAT. 11,204,208 B1</span>`
       : `<span class="cred-badge modeled">MODELED TELEMETRY</span>`;
 
+    if (this._isSteelRunActive()) {
+      const sr = scoreSteelRun({
+        shots: this.shots,
+        zoomPenaltySec: this.zoomPenaltyAccumSec,
+        reloadPenaltySec: this.reloadPenaltyAccumSec,
+      });
+      let prevBest = { score: 0, bestStreak: 0, hits: 0, shots: 0 };
+      try {
+        prevBest = JSON.parse(localStorage.getItem(STEEL_BEST_KEY) || 'null') || prevBest;
+      } catch (_) {}
+      const isNewBest = sr.score > 0 && sr.score > (prevBest.score || 0);
+      const bestEver = isNewBest
+        ? {
+            score: sr.score,
+            bestStreak: sr.bestStreak,
+            hits: sr.summary.hits,
+            shots: sr.summary.shots,
+            buildLine: `${stats.parts.carrier.shortName} · ${stats.parts.optic.shortName}`,
+          }
+        : prevBest;
+      if (isNewBest) {
+        try { localStorage.setItem(STEEL_BEST_KEY, JSON.stringify(bestEver)); } catch (_) {}
+      }
+      const zeroUsedTxt = this.zeroUI.statusText(stats);
+      const buildLine1 = `${stats.parts.carrier.shortName} · ${stats.parts.trigger.shortName} · ${stats.parts.optic.shortName}`;
+      const buildLine2 = `${stats.parts.barrel.shortName} · ${stats.parts.buffer.shortName} Buffer · ${stats.parts.gasSystem.shortName} · ${stats.parts.mag.shortName}`;
+
+      this.resultsModalEl.innerHTML = `
+        <div class="rr-card" role="dialog" aria-label="Steel Run 60-Second Scorecard" style="border-color:rgba(244,196,90,0.65);box-shadow:0 28px 70px rgba(0,0,0,0.9);">
+          <div class="rr-hdr">
+            <div>
+              <div style="font-family:var(--mono);font-size:10.5px;color:#f4c45a;font-weight:800;letter-spacing:0.06em;">
+                ⚡ STEEL RUN (60 SECONDS) · ARIZONA RANGE SCORECARD · ${isNewBest ? '<span style="color:#4ade80;">🏆 NEW PERSONAL BEST!</span>' : 'MODELED'}
+              </div>
+              <h3 style="font-size:20px;font-weight:900;margin-top:3px;color:#fef08a;">
+                ${sr.score.toLocaleString()} PTS <span style="font-size:13px;color:#94a3b8;font-weight:700;">· Best Ever: ${(bestEver.score || 0).toLocaleString()} pts</span>
+              </h3>
+              <div style="font-size:11.5px;color:#cbd5e1;margin-top:3px;">
+                <b>Rifle Build:</b> ${buildLine1}<br>
+                <span style="color:#94a3b8;">${buildLine2} · <b>Zero Used:</b> ${zeroUsedTxt}</span>
+              </div>
+            </div>
+            ${verBadge}
+          </div>
+
+          <div class="rr-kpis">
+            <div class="rr-kpi" style="border-color:rgba(244,196,90,0.38);">
+              <div class="rr-kpi-lbl"><span>Score</span><span class="cred-badge modeled">MODELED</span></div>
+              <div class="rr-kpi-val" style="color:#fef08a;">${sr.score.toLocaleString()}</div>
+              <div class="rr-kpi-sub">Best Ever: ${(bestEver.score || 0).toLocaleString()}</div>
+            </div>
+            <div class="rr-kpi">
+              <div class="rr-kpi-lbl"><span>Hits</span><span class="cred-badge modeled">MODELED</span></div>
+              <div class="rr-kpi-val" style="color:#4ade80;">${sr.summary.hits} / ${sr.summary.shots}</div>
+              <div class="rr-kpi-sub">25m:${sr.byLane.yd25.hits} · 100m:${sr.byLane.yd100.hits} · 300m:${sr.byLane.yd300.hits}</div>
+            </div>
+            <div class="rr-kpi">
+              <div class="rr-kpi-lbl"><span>Best Streak</span><span class="cred-badge modeled">MODELED</span></div>
+              <div class="rr-kpi-val" style="color:#fb923c;">🔥 ${sr.bestStreak}x</div>
+              <div class="rr-kpi-sub">${sr.transitions} lane transitions</div>
+            </div>
+            <div class="rr-kpi">
+              <div class="rr-kpi-lbl"><span>Avg Split</span><span class="cred-badge modeled">MODELED</span></div>
+              <div class="rr-kpi-val" style="color:#38d6f5;">${sr.summary.shots > 0 ? `${sr.summary.avgSplitSec}s` : '—'}</div>
+              <div class="rr-kpi-sub">Zero: ${zeroUsedTxt}</div>
+            </div>
+          </div>
+
+          <div class="rr-deltas-box">
+            <div style="font-family:var(--mono);font-size:10px;font-weight:800;color:#7dd3fc;margin-bottom:4px;">
+              BUILD &amp; RUN TELEMETRY (SCREENSHOT OR SAVE SCORECARD):
+            </div>
+            ${deltaLines.slice(0, 4).map((ln) => `<div class="rr-delta-item">${ln}</div>`).join('')}
+            <div style="font-family:var(--mono);font-size:9.5px;color:#64748b;margin-top:5px;">
+              U.S. Pat. 11,204,208 B1 · Stripped carrier only · Fit depends on your magazine.
+            </div>
+          </div>
+
+          <div class="rr-actions">
+            <button class="lr-act-btn" id="rr-btn-save-png" style="border-color:#4ade80;color:#86efac;">📸 Save Scorecard PNG</button>
+            <button class="lr-act-btn" id="rr-btn-follow-round" style="border-color:#f4c45a;color:#fef08a;">🎥 Follow Round</button>
+            <button class="lr-act-btn active" id="rr-btn-reshoot">⚡ Run Again (60s)</button>
+            <button class="bb-cta-range" id="rr-btn-swap-bench">🔧 Swap Parts</button>
+          </div>
+        </div>
+      `;
+
+      this.resultsModalEl.classList.remove('hidden');
+      this.resultsModalEl.querySelector('#rr-btn-save-png')?.addEventListener('click', () => {
+        this._downloadScorecardPng({ sr, bestScore: bestEver.score || 0, buildLine1, buildLine2, zeroUsedTxt, isNewBest });
+      });
+      this.resultsModalEl.querySelector('#rr-btn-follow-round')?.addEventListener('click', () => {
+        this.resultsModalEl.classList.add('hidden');
+        this.startBulletReplay();
+      });
+      this.resultsModalEl.querySelector('#rr-btn-reshoot')?.addEventListener('click', () => {
+        this.startNewString();
+      });
+      this.resultsModalEl.querySelector('#rr-btn-swap-bench')?.addEventListener('click', () => {
+        this.exit();
+        this.onReturnToBench?.();
+      });
+      return;
+    }
+
     this.resultsModalEl.innerHTML = `
       <div class="rr-card" role="dialog" aria-label="Shooting Range String Results">
         <div class="rr-hdr">
@@ -2222,6 +2469,75 @@ export class LiveRangeController {
       this.exit();
       this.onReturnToBench?.();
     });
+  }
+
+  _downloadScorecardPng({ sr, bestScore, buildLine1, buildLine2, zeroUsedTxt, isNewBest }) {
+    const c = document.createElement('canvas');
+    c.width = 1080;
+    c.height = 1080;
+    const g = c.getContext('2d');
+    const bg = g.createLinearGradient(0, 0, 0, 1080);
+    bg.addColorStop(0, '#090e1a');
+    bg.addColorStop(1, '#12192b');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, 1080, 1080);
+
+    g.strokeStyle = '#f4c45a';
+    g.lineWidth = 4;
+    g.strokeRect(32, 32, 1016, 1016);
+
+    g.fillStyle = '#f4c45a';
+    g.font = '800 24px ui-monospace, Menlo, monospace';
+    g.fillText('SPEED-TAC · 60-SECOND STEEL RUN SCORECARD', 76, 98);
+
+    g.fillStyle = isNewBest ? '#4ade80' : '#94a3b8';
+    g.font = '800 22px ui-monospace, Menlo, monospace';
+    g.fillText(isNewBest ? 'NEW PERSONAL BEST!' : `PERSONAL BEST: ${bestScore.toLocaleString()} PTS`, 76, 138);
+
+    g.fillStyle = '#fef08a';
+    g.font = '900 132px system-ui, -apple-system, sans-serif';
+    g.fillText(`${sr.score.toLocaleString()}`, 76, 282);
+    g.fillStyle = '#cbd5e1';
+    g.font = '800 32px ui-monospace, Menlo, monospace';
+    g.fillText('POINTS (MODELED ARIZONA RANGE)', 76, 332);
+
+    const drawBox = (x, y, w, h, lbl, val, sub, col) => {
+      g.fillStyle = 'rgba(20, 29, 47, 0.95)';
+      g.strokeStyle = 'rgba(255,255,255,0.16)';
+      g.lineWidth = 2;
+      g.fillRect(x, y, w, h);
+      g.strokeRect(x, y, w, h);
+      g.fillStyle = '#94a3b8';
+      g.font = '800 20px ui-monospace, Menlo, monospace';
+      g.fillText(lbl, x + 24, y + 40);
+      g.fillStyle = col;
+      g.font = '900 52px ui-monospace, Menlo, monospace';
+      g.fillText(val, x + 24, y + 106);
+      g.fillStyle = '#cbd5e1';
+      g.font = '600 20px system-ui, sans-serif';
+      g.fillText(sub, x + 24, y + 144);
+    };
+    drawBox(76, 380, 448, 172, 'HITS ON AR500 STEEL', `${sr.summary.hits} / ${sr.summary.shots}`, `25m:${sr.byLane.yd25.hits} · 100m:${sr.byLane.yd100.hits} · 300m:${sr.byLane.yd300.hits}`, '#4ade80');
+    drawBox(556, 380, 448, 172, 'BEST STREAK', `${sr.bestStreak}x STREAK`, `${sr.transitions} distance transitions`, '#fb923c');
+    drawBox(76, 578, 448, 172, 'AVERAGE SPLIT', sr.summary.shots > 0 ? `${sr.summary.avgSplitSec}s` : '—', `${sr.summary.hitPct}% hit rate`, '#38d6f5');
+    drawBox(556, 578, 448, 172, 'ZERO USED', zeroUsedTxt, 'Public marksmanship standard', '#fef08a');
+
+    g.fillStyle = '#f8fafc';
+    g.font = '800 28px system-ui, sans-serif';
+    g.fillText(`Rifle: ${buildLine1}`, 76, 826);
+    g.fillStyle = '#94a3b8';
+    g.font = '600 23px system-ui, sans-serif';
+    g.fillText(buildLine2, 76, 866);
+
+    g.fillStyle = '#64748b';
+    g.font = '700 19px ui-monospace, Menlo, monospace';
+    g.fillText('Speed-Tac Dual-Relief Bolt Carrier · U.S. Pat. 11,204,208 B1', 76, 968);
+    g.fillText('Stripped carrier only · Fit depends on your magazine.', 76, 1002);
+
+    const a = document.createElement('a');
+    a.download = `speedtac-steel-run-${sr.score}.png`;
+    a.href = c.toDataURL('image/png');
+    a.click();
   }
 
   // ===========================================================================
@@ -2598,9 +2914,21 @@ export class LiveRangeController {
       if (this.exhaustedTimer > 0) this.exhaustedTimer = Math.max(0, this.exhaustedTimer - sdt);
     }
 
-    // Keep first-shot timer parked at 0.00s until the shooter actually moves aim or fires!
+    // Keep first-shot / Steel Run timer parked until the shooter actually moves aim or fires!
     if (!this._aimMovedInString && this.shots.length === 0) {
       this.stringStartTime = this.rangeElapsed;
+    } else if (this._isSteelRunActive()) {
+      const rem = this._steelRunRemainingSec();
+      const timerEl = this.hudEl?.querySelector('#lr-lbl-timer');
+      if (timerEl) {
+        timerEl.textContent = `${rem.toFixed(1)}s`;
+        timerEl.style.color = rem <= 10 ? '#f87171' : (rem <= 20 ? '#fbbf24' : '#f8fafc');
+      }
+      if (rem <= 0 && !this._steelRunFinished) {
+        this._steelRunFinished = true;
+        this._playSteelRunBuzzer();
+        this.showResultsCard();
+      }
     } else if (this.shots.length === 0) {
       const timerEl = this.hudEl?.querySelector('#lr-lbl-timer');
       if (timerEl) timerEl.textContent = `${Math.max(0, this.rangeElapsed - this.stringStartTime).toFixed(2)}s`;

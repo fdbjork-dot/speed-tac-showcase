@@ -677,3 +677,16 @@ export const ZERO_SCHEMES = {
   combat_50_200:   { id: 'combat_50_200',   name: '50/200 Zero',          shortName: '50/200', poa_poi_yd: 50 },
 };
 export const DEFAULT_ZERO_SCHEME = 'combat_50_200';
+
+// =============================================================================
+// STEEL RUN (60-second multi-distance steel challenge — Shoot door default)
+// =============================================================================
+export const STEEL_RUN = {
+  label: 'MODELED',
+  duration_sec: 60,
+  lane_points: { yd25: 100, yd100: 250, yd300: 500 },
+  transition_bonus_pts: 75,   // bonus for hitting a different distance than the previous hit
+  streak_step_mult: 0.25,     // +0.25x per consecutive hit (1.00x -> 3.00x cap)
+  max_mult: 3.0,
+  center_hit_bonus_pts: 25,   // dead-center ring bonus (radialMissMoa <= 0.45 * plateRadiusMoa)
+};

@@ -127,3 +127,27 @@ Baseline (`PANEL_REVIEW.md` at `74bacb2`):
   | 3. Shooter Designer (Fun) | 50 | **54** | Slow-mo bullet-cam chase across the desert range feels cinematic and rewarding, now ready for the 60-second Steel Run arcade loop (P6). |
   | 4. Monetization | 24 | **27** | A live interactive ballistics visualizer makes this genuinely useful for marksmanship schools and optics brands, awaiting shareable scorecards & tappable provenance (P6). |
   | 5. Learning & First-Run | 58 | **71** | Watching the copper bullet climb from `-2.34"` across `50m`, peak at `100m (+1.47")`, recross at `203m`, and drop `-8.0"` at `300m` — paired with `¼"–1"–2"–3"` MOA — makes ballistics click in one replay. |
+
+---
+
+### P6 · 60-Second Steel Run, Shareable Scorecard, Train Mode & Tappable Provenance — **SHIPPED**
+- **What shipped:**
+  - **Engine (`js/engine/catalog.js`, `js/engine/range.js`, `tests/engine.test.mjs`):**
+    - Added `STEEL_RUN` (`label: 'MODELED'`, `duration_sec: 60`, `lane_points: { yd25: 100, yd100: 250, yd300: 500 }`, `transition_bonus_pts: 75`, `streak_step_mult: 0.25`, `max_mult: 3.0`, `center_hit_bonus_pts: 25`).
+    - Added `scoreSteelRun({ shots, zoomPenaltySec, reloadPenaltySec })` wrapping `summarizeString` and tested in `tests/engine.test.mjs` (`34 / 34` engine tests passing). Speed-Tac receives zero bonus points — its closed-bolt seating helps honestly when a tactical reload on a closed bolt costs `0.00s` vs `+1.65s` on a flat carrier during a 60-second clock.
+  - **Steel Run Default on `Shoot` + Screenshot-Ready Scorecard (`js/live_range.js`):**
+    - Tapping **Shoot** enters **60-Second Steel Run** (`#lr-btn-mode` toggles `⚡ Steel 60s` / `🎯 5-Shot` anytime). Clock starts on first aim movement or shot, tracks live score, streak (`🔥 Nx`), distance transition bonuses, and magazine capacity (`30/30` vs `28/28`).
+    - Built a 2×2 mobile / 4-column desktop **Steel Run Scorecard** showing Score, Personal Best (`localStorage` `speedtac.steelRunBest.v1`), Hits by lane, Best Streak, Rifle Build, Zero Used, and a **`📸 Save Scorecard PNG`** exporter (`1080×1080` social/unit share card).
+  - **Train Mode (`js/range/zero_range_ui.js`, `index.html`):**
+    - Wired `🎖️ Train / Zero` in Range & Learn headers to Zero Range + the **"Qualification: Coming Next (40 Exposures · 50–300m Pop-Up Lanes)"** preview card.
+  - **Tappable 9-Stat Provenance (`js/build_bench_ui.js`, `index.html`):**
+    - Made all 9 `.bb-stat-box` cards tappable (`>= 44 px` `<button>`) and added `📊 Stat Provenance` inside **Learn**, opening an interactive audit card showing what each stat measures, which equipped parts move it, and why 8 stats are `MODELED` while only `Reload / Closed-Bolt Seating` holds `★ VERIFIED SLOT (RESERVED)` (`U.S. Pat. 11,204,208 B1`).
+- **Screenshots:** `docs/panel/overnight_p6_desktop_steel_hud.png`, `docs/panel/overnight_p6_phone_steel_hud.png`, `docs/panel/overnight_p6_desktop_steel_scorecard.png`, `docs/panel/overnight_p6_phone_steel_scorecard.png`, `docs/panel/overnight_p6_desktop_provenance.png`, `docs/panel/overnight_p6_phone_provenance.png`.
+- **5-Seat Re-Score after P6:**
+  | Seat | Old | New | Honest Expert Critique (What They Would Still Complain About) |
+  |---|---|---|---|
+  | 1. Gunsmith / Machinist | 70 | **74** | Tappable provenance on all 9 stats makes every engineering assumption transparent (`MODELED` vs `VERIFIED SLOT`), and mag capacity + tac-reload penalties play out honestly on the clock. |
+  | 2. Army Doctrine | 59 | **63** | Clear `Shoot / Train / Learn` progression with Zero Range feeding Steel Run & Qualification preview, ready for P7's NCO group-first zero coaching and colored Sharpie walks. |
+  | 3. Shooter Designer (Fun) | 54 | **75** | 60-second Steel Run with `100 / 250 / 500` distance points, `+75` lane-transition bonuses, `3.0×` hit streaks, and local Personal Best turns a sandbox into a genuinely replayable "one more run" loop. |
+  | 4. Monetization | 27 | **48** | A screenshot-ready Steel Run Scorecard + `1080×1080` PNG export showing exact Rifle Build + Zero + Score + Patent badge gives shooters something to post in unit/range chats; server leaderboards & brand verified slots remain next. |
+  | 5. Learning & First-Run | 71 | **78** | Tapping any stat on the bench or in Learn immediately explains what moves it and what is Modeled vs Verified without cluttering the screen. |

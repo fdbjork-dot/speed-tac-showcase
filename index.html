@@ -1056,7 +1056,7 @@
         <span class="door-title">&#127919; Shoot</span>
         <span class="door-last-tag hidden" data-door-last="shoot">LAST USED</span>
       </span>
-      <span class="door-sub">Step straight onto the range with your rifle.</span>
+      <span class="door-sub">60-second Steel Run at 25, 100 and 300m, plus 25m Zero.</span>
     </button>
     <button id="btn-cin-bench" class="door-card door-build" data-door="build">
       <span class="door-hdr">
@@ -1082,8 +1082,10 @@
     </div>
     <div class="cin-actions">
       <button id="btn-doors-home" class="cin-pill gold" title="Return to Shoot / Build / Learn Doors">&#9776; Doors</button>
-      <button id="btn-hdr-scopecam" class="cin-pill gold" title="Shoot Your Rifle Build on the Range">&#127919; Shoot</button>
+      <button id="btn-hdr-scopecam" class="cin-pill gold" title="60-Second Steel Run on the Arizona Range">&#9889; Shoot (Steel Run)</button>
+      <button id="btn-hdr-train" class="cin-pill gold" title="Train: 25m Boresight &amp; Zero + Qualification Preview">&#127894; Train (Zero)</button>
       <button id="btn-hdr-bench" class="cin-pill gold" title="Swap Parts on the Build Bench">&#128295; Build</button>
+      <button id="btn-learn-stats" class="cin-pill cyan" title="Tap Every Stat to See Formula Inputs &amp; MODELED vs VERIFIED Provenance">&#128202; Stat Provenance</button>
       <button id="btn-learn-optics" class="cin-pill cyan" title="Issued-Style Optic Archetypes, Angular Specs &amp; Marksmanship Trade-Offs">&#128065; Optics Guide</button>
       <button id="btn-cin-marvel" class="cin-pill cyan" title="Heat/Force/Gas Vision, 68ms Scrubbable Graph, 3D Slicer &amp; Blueprint Mode!">&#128300; Physics &amp; Blueprint</button>
       <button id="btn-cin-scroll" class="cin-pill gold" title="Scroll Through All 5 Interactive 3D Chapters">&#128220; Scroll Cinema</button>
@@ -4579,6 +4581,16 @@
       document.getElementById('btn-cin-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
       document.getElementById('btn-hdr-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
       document.getElementById('btn-top-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
+      document.getElementById('btn-hdr-train')?.addEventListener('click', () => {
+        enterDoor('shoot');
+        window.setTimeout(() => liveRange?.zeroUI?.open(), 120);
+      });
+      document.getElementById('btn-learn-stats')?.addEventListener('click', () => {
+        buildBench?.showStatProvenanceModal('reload');
+      });
+      document.getElementById('telemetry-panel')?.addEventListener('click', () => {
+        buildBench?.showStatProvenanceModal('reload');
+      });
       document.getElementById('btn-cin-marvel')?.addEventListener('click', () => toggleMarvelDeck());
       document.getElementById('btn-top-marvel')?.addEventListener('click', () => toggleMarvelDeck());
       document.getElementById('btn-learn-optics')?.addEventListener('click', () => {

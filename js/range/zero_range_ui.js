@@ -219,6 +219,15 @@ export class ZeroRangeUI {
               ${current.factory ? '' : `<div class="zr-note">Current: ${this.statusText(stats)}. Starting again replaces it.</div>`}
             </div>
           </div>
+          <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(15,23,42,0.88);border:1px dashed rgba(56,214,245,0.42);">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="zr-eyebrow" style="color:#38d6f5;">🎖️ QUALIFICATION: COMING NEXT</span>
+              <span style="font-family:var(--mono,monospace);font-size:10px;color:#94a3b8;">40 EXPOSURES · 4×10 MAGAZINES · 50–300m POP-UP LANES</span>
+            </div>
+            <div class="zr-note" style="margin-top:4px;">
+              Zero your optic here first. Timed pop-up silhouette exposures across prone unsupported, prone supported, kneeling, and standing supported (23 Marksman / 30 Sharpshooter / 36 Expert public standard) plug straight into your saved zero next.
+            </div>
+          </div>
           <div style="display:flex;justify-content:flex-end;margin-top:12px;"><button class="zr-btn" data-zr-cancel>Cancel</button></div>
         </div>`;
       this.modal.querySelectorAll('[data-zr-scheme]').forEach((b) => b.addEventListener('click', () => { scheme = b.dataset.zrScheme; draw(); }));

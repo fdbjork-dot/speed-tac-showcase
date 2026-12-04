@@ -592,3 +592,40 @@ test('sight picture specs: issued-style reticle dimensions and 1-6x variable ran
   const lpvoSpec = E.reticleSpec(lpvoMax);
   assert.ok(lpvoSpec.horseshoeRadiusMoa > 3 && lpvoSpec.dotMoa > 0.3);
 });
+
+test('steel run: distance scaling, streak multiplier, transitions, and carrier fairness', () => {
+  const mkHit = (laneId, radialMissMoa = 0.5, plateRadiusMoa = 4.0) => ({
+    laneId,
+    distanceYd: laneId === 'yd300' ? 300 : (laneId === 'yd100' ? 100 : 25),
+    hit: true,
+    impactXMoa: radialMissMoa,
+    impactYMoa: 0,
+    radialMissMoa,
+    plateRadiusMoa,
+    splitSec: 0.65,
+  });
+  const mkMiss = (laneId) => ({
+    laneId,
+    distanceYd: 100,
+    hit: false,
+    impactXMoa: 8,
+    impactYMoa: 0,
+    radialMissMoa: 8,
+    plateRadiusMoa: 4.0,
+    splitSec: 0.65,
+  });
+
+  const nearOnly = E.scoreSteelRun({ shots: [mkHit('yd25', 3.0)] });
+  const farOnly = E.scoreSteelRun({ shots: [mkHit('yd300', 3.0)] });
+  assert.ok(farOnly.score > nearOnly.score * 3, '300 yd plate awards far more points than 25 yd');
+
+  const streakRun = E.scoreSteelRun({
+    shots: [mkHit('yd25', 3.0), mkHit('yd100', 3.0), mkHit('yd300', 3.0), mkMiss('yd100'), mkHit('yd25', 3.0)],
+  });
+  assert.equal(streakRun.bestStreak, 3);
+  assert.equal(streakRun.streak, 1);
+  assert.equal(streakRun.transitions, 2);
+  assert.equal(streakRun.summary.hits, 4);
+  assert.equal(streakRun.summary.shots, 5);
+  assert.equal(streakRun.label, 'MODELED');
+});

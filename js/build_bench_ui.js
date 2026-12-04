@@ -431,9 +431,20 @@ export class BuildBenchController {
       }
       .bb-stat-box {
         background: rgba(13, 19, 30, 0.88);
-        border: 1px solid rgba(255, 255, 255, 0.09);
+        border: 1px solid rgba(255, 255, 255, 0.13);
         border-radius: 7px;
         padding: 5px 7px;
+        min-height: 44px;
+        text-align: left;
+        cursor: pointer;
+        color: inherit;
+        font-family: inherit;
+        transition: border-color 0.15s ease, transform 0.12s ease;
+      }
+      .bb-stat-box:hover, .bb-stat-box:focus-visible {
+        border-color: #38d6f5;
+        transform: translateY(-1px);
+        outline: none;
       }
       .bb-stat-top {
         display: flex;
@@ -693,25 +704,25 @@ export class BuildBenchController {
       : `${st.cycle.cyclicRpm} RPM · ${st.cycle.ejectionClockText}`;
     const cycPct = st.cycle.shortStroke ? 8 : Math.max(10, Math.round(100 - Math.abs(st.cycle.ejectionClock - 3.75) * 34));
     const statItems = [
-      { lbl: 'Weight', val: `${st.weightLb} lb`, title: `${st.weightOz} oz`, pct: st.planeScores.handling, badge: 'MODELED' },
-      { lbl: 'Balance', val: `${st.balanceIn}" fwd`, pct: st.planeScores.handling, badge: 'MODELED' },
-      { lbl: 'Recoil', val: `${st.recoilIndex}x · ${st.splitTimeSec.toFixed(2)}s`, pct: st.planeScores.recoil, badge: 'MODELED' },
-      { lbl: 'Reliability', val: `${st.mrbs.toLocaleString()} MRBS`, pct: st.planeScores.reliability, badge: L.reliability },
-      { lbl: 'Durability', val: `${(st.serviceLifeRds / 1000).toFixed(1)}k rds`, pct: st.planeScores.durability, badge: 'MODELED' },
-      { lbl: 'Trigger', val: `${st.pullWeightLb} lb · ±${st.triggerDisturbanceMoa}'`, pct: st.planeScores.trigger, badge: 'MODELED' },
-      { lbl: 'Precision', val: `${st.coldMoa} MOA · ${st.hitProb300Pct}%`, pct: st.planeScores.accuracy300, badge: 'MODELED' },
-      { lbl: 'Reload', val: seatVal, pct: st.seating.latched ? 100 : st.seating.stopPct * 0.6, badge: L.seating, badgeTxt: 'SLOT' },
-      { lbl: 'Cycle', val: cycVal, pct: cycPct, badge: L.cycle },
+      { id: 'weight', lbl: 'Weight', val: `${st.weightLb} lb`, title: `${st.weightOz} oz`, pct: st.planeScores.handling, badge: 'MODELED' },
+      { id: 'balance', lbl: 'Balance', val: `${st.balanceIn}" fwd`, pct: st.planeScores.handling, badge: 'MODELED' },
+      { id: 'recoil', lbl: 'Recoil', val: `${st.recoilIndex}x · ${st.splitTimeSec.toFixed(2)}s`, pct: st.planeScores.recoil, badge: 'MODELED' },
+      { id: 'reliability', lbl: 'Reliability', val: `${st.mrbs.toLocaleString()} MRBS`, pct: st.planeScores.reliability, badge: L.reliability },
+      { id: 'durability', lbl: 'Durability', val: `${(st.serviceLifeRds / 1000).toFixed(1)}k rds`, pct: st.planeScores.durability, badge: 'MODELED' },
+      { id: 'trigger', lbl: 'Trigger', val: `${st.pullWeightLb} lb · ±${st.triggerDisturbanceMoa}'`, pct: st.planeScores.trigger, badge: 'MODELED' },
+      { id: 'precision', lbl: 'Precision', val: `${st.coldMoa} MOA · ${st.hitProb300Pct}%`, pct: st.planeScores.accuracy300, badge: 'MODELED' },
+      { id: 'reload', lbl: 'Reload', val: seatVal, pct: st.seating.latched ? 100 : st.seating.stopPct * 0.6, badge: L.seating, badgeTxt: 'SLOT' },
+      { id: 'cycle', lbl: 'Cycle', val: cycVal, pct: cycPct, badge: L.cycle },
     ];
     const statsHtml = statItems.map((si) => `
-      <div class="bb-stat-box">
+      <button type="button" class="bb-stat-box" data-bb-stat="${si.id}" title="Tap to see what ${si.lbl} measures and whether it is MODELED or VERIFIED">
         <div class="bb-stat-top">
-          <span>${si.lbl}</span>
+          <span>${si.lbl} <span style="opacity:0.65;">ⓘ</span></span>
           ${this._badgeHtml(si.badge, si.badgeTxt || '')}
         </div>
-        <div class="bb-stat-val" title="${si.val}">${si.val}</div>
+        <div class="bb-stat-val">${si.val}</div>
         <div class="bb-bar-bg"><div class="bb-bar-fill" style="width:${si.pct}%;"></div></div>
-      </div>
+      </button>
     `).join('');
 
     this.rootEl.innerHTML = `
@@ -857,5 +868,143 @@ export class BuildBenchController {
     this.rootEl.querySelector('#bb-btn-close')?.addEventListener('click', () => {
       this.close();
     });
+
+    this.rootEl.querySelectorAll('[data-bb-stat]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.showStatProvenanceModal(btn.dataset.bbStat);
+      });
+    });
+  }
+
+  showStatProvenanceModal(initialStatId = 'reload') {
+    const st = this.stats;
+    const p = st.parts;
+    let curId = initialStatId || 'reload';
+
+    const specs = {
+      weight: {
+        name: 'Total Rifle Weight',
+        val: `${st.weightLb} lb (${st.weightOz} oz)`,
+        badge: 'MODELED',
+        what: 'Loaded rifle weight including receiver base, barrel contour, optic + mount, carrier, buffer, and loaded magazine.',
+        drivers: `${p.barrel.shortName} (${p.barrel.weight} oz) · ${p.optic.shortName} (${p.optic.weight} oz) · ${p.carrier.shortName} (${p.carrier.weight} oz) · ${p.buffer.shortName} (${p.buffer.weight_oz} oz) · ${p.mag.shortName} (${p.mag.weight} oz)`,
+        provenance: 'MODELED from published component weights. Speed-Tac and a standard M16-cut carrier share identical modeled mass (11.5 oz) until physical production lot weigh-ins are logged.',
+      },
+      balance: {
+        name: 'Center of Gravity (Forward of Grip)',
+        val: `${st.balanceIn}" forward`,
+        badge: 'MODELED',
+        what: 'Moment-arm balance point ahead of the pistol grip. Nose-heavy barrels steady the sight picture briefly on rest, but tire your support arm faster in long offhand strings.',
+        drivers: `${p.barrel.shortName} (@ +${p.barrel.position}") · ${p.optic.shortName} (@ +${p.optic.position}") · ${p.buffer.shortName} (@ -6.5")`,
+        provenance: 'MODELED via 1D torque balance across every mounted component.',
+      },
+      recoil: {
+        name: 'Felt Recoil & Split Floor',
+        val: `${st.recoilIndex}x recoil · ${st.splitTimeSec.toFixed(2)}s split floor`,
+        badge: 'MODELED',
+        what: 'Muzzle rise impulse and minimum recovery time between aimed shots, driven by reciprocating mass, gas drive, buffer impact energy, and trigger reset.',
+        drivers: `${p.carrier.shortName} · ${p.buffer.shortName} · ${p.gasSystem.shortName} · Buffer hit ${st.cycle.bufferImpactJ} J · ${p.trigger.shortName}`,
+        provenance: 'MODELED by the internal cycle twin (js/engine/cycle.js). Speed-Tac gets zero recoil advantage over a standard carrier.',
+      },
+      reliability: {
+        name: 'Mean Rounds Between Stoppages (MRBS)',
+        val: `${st.mrbs.toLocaleString()} MRBS`,
+        badge: st.labels.reliability,
+        what: 'Expected rounds before a feed, extraction, or cycle stoppage under normal fouling, penalized if reciprocating velocity falls near the short-stroke margin.',
+        drivers: `${p.carrier.shortName} (${p.finish.shortName}) · ${p.mag.shortName} · ${p.barrel.shortName} · ${p.gasSystem.shortName}`,
+        provenance: 'MODELED from component stoppage rates and cycle-margin physics. Triggers and optics do not move mechanical reliability unless specified.',
+      },
+      durability: {
+        name: 'Estimated Service Life',
+        val: `${st.serviceLifeRds.toLocaleString()} rounds`,
+        badge: 'MODELED',
+        what: 'System service life limited by the fastest-wearing subsystem (throat erosion, carrier finish wear, extractor/lug stress, or magazine feed lips).',
+        drivers: `${p.barrel.shortName} (${p.lining.name}) · ${p.carrier.shortName} (${p.finish.shortName}) · ${p.mag.shortName}`,
+        provenance: 'MODELED engineering wear curve. Marked MODELED until instrumented endurance firing logs replace it.',
+      },
+      trigger: {
+        name: 'Trigger Pull & Break Disturbance',
+        val: `${st.pullWeightLb} lb · ±${st.triggerDisturbanceMoa} MOA`,
+        badge: 'MODELED',
+        what: 'How much angular sight disturbance the sear break introduces right as the hammer falls, scaled by pull weight, two-stage take-up, and curved vs flat shoe leverage.',
+        drivers: `${p.trigger.name} (${p.shoe.name} shoe)`,
+        provenance: 'MODELED from pull weight and sear geometry. Directly nudges every shot on the Live Range.',
+      },
+      precision: {
+        name: 'Cold Mechanical Dispersion & 300m Hit %',
+        val: `${st.coldMoa} MOA · ${st.hitProb300Pct}% @ 300m`,
+        badge: 'MODELED',
+        what: '5-shot extreme spread from a cold barrel plus modeled hit probability on the 300-meter silhouette given your optic magnification, trigger break, and barrel harmonics.',
+        drivers: `${p.barrel.shortName} (${p.lining.name}, h=${st.heatProfile.toFixed(2)}) · ${p.optic.shortName} (${st.activeMag.toFixed(1)}x)`,
+        provenance: 'MODELED via Gaussian dispersion + G1 5.56 external ballistics.',
+      },
+      reload: {
+        name: 'Closed-Bolt Magazine Seating',
+        val: st.seating.latched ? `Seats ${st.seating.roundsSeated}/${st.seating.roundsSeated} cleanly` : `Stalls at ${st.seating.stopPct}% (+1.65s retry)`,
+        badge: st.labels.seating,
+        what: 'Whether a fully loaded magazine compresses its top round far enough past the bolt carrier underside on a closed bolt for the magazine catch to click home.',
+        drivers: `${p.carrier.name} (interference ${Math.round(p.carrier.seating_interference * 100)}%) + ${p.mag.name} (${p.mag.capacity} rds)`,
+        provenance: st.labels.seating === 'VERIFIED_RESERVED'
+          ? '★ VERIFIED SLOT (RESERVED): U.S. Pat. 11,204,208 B1 Dual-Relief underside geometry by Carl Williams. Reserved for physical force-gauge & CAD telemetry. Stripped carrier only — fit depends on your magazine. Speed-Tac receives ZERO advantage on any other stat.'
+          : 'MODELED closed-bolt spring stack interference.',
+      },
+      cycle: {
+        name: 'Internal Cycle Twin & Ejection Clock',
+        val: st.cycle.shortStroke ? 'SHORT STROKE' : `${st.cycle.cyclicRpm} RPM · Brass @ ${st.cycle.ejectionClockText}`,
+        badge: st.labels.cycle,
+        what: '68 ms gas-port blowdown, bolt unlock residual pressure, carrier launch speed, buffer impact velocity, cyclic rate, and brass ejection clock direction.',
+        drivers: `${p.gasSystem.shortName} · ${p.carrier.shortName} · ${p.buffer.shortName} · Unlock ${st.cycle.unlockMs} ms (${st.cycle.residualPsi} psi)`,
+        provenance: 'MODELED physics twin (js/engine/cycle.js) driving both the 3D cutaway rifle and range brass ejection.',
+      },
+    };
+
+    document.getElementById('stat-provenance-modal')?.remove();
+    const modal = document.createElement('div');
+    modal.id = 'stat-provenance-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:64;background:rgba(4,7,14,0.84);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:12px;';
+    for (const ev of ['pointerdown', 'pointerup', 'click']) modal.addEventListener(ev, (e) => e.stopPropagation());
+    document.body.appendChild(modal);
+
+    const draw = () => {
+      const sp = specs[curId] || specs.reload;
+      const pills = Object.entries(specs).map(([k, v]) => {
+        const isVer = v.badge === 'VERIFIED_RESERVED' || v.badge === 'VERIFIED';
+        const act = k === curId;
+        return `<button type="button" data-prov-pick="${k}" style="min-height:44px;padding:6px 11px;border-radius:9px;border:1px solid ${act ? (isVer ? '#f4c45a' : '#38d6f5') : 'rgba(255,255,255,0.16)'};background:${act ? 'rgba(56,214,245,0.16)' : 'rgba(15,23,42,0.88)'};color:${isVer ? '#fef08a' : '#f8fafc'};font-weight:800;font-size:11.5px;cursor:pointer;">${isVer ? '★ ' : ''}${k.charAt(0).toUpperCase() + k.slice(1)}</button>`;
+      }).join('');
+
+      modal.innerHTML = `
+        <div style="width:min(740px,96vw);max-height:90dvh;overflow-y:auto;background:rgba(9,13,22,0.98);border:1px solid rgba(56,214,245,0.48);border-radius:16px;padding:16px 18px;color:#f8fafc;box-shadow:0 24px 64px rgba(0,0,0,0.9);font-family:var(--sans,system-ui);box-sizing:border-box;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+            <div>
+              <div style="font-family:var(--mono,monospace);font-size:10px;font-weight:800;color:#38d6f5;letter-spacing:0.08em;">9-STAT ENGINE PROVENANCE · HONEST MATH AUDIT</div>
+              <div style="font-size:18px;font-weight:900;margin-top:2px;">Tap Any Stat to Inspect Formula Drivers &amp; Source</div>
+            </div>
+            <button id="prov-btn-close" style="min-height:44px;min-width:44px;padding:6px 12px;border-radius:9px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;font-weight:800;cursor:pointer;">&times; Close</button>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;">${pills}</div>
+
+          <div style="margin-top:12px;background:rgba(15,23,42,0.92);border:1px solid ${sp.badge === 'VERIFIED_RESERVED' ? '#f4c45a' : 'rgba(148,163,184,0.32)'};border-radius:12px;padding:14px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="font-size:16px;font-weight:900;color:#f8fafc;">${sp.name}</div>
+              ${this._badgeHtml(sp.badge, sp.badge === 'VERIFIED_RESERVED' ? 'VERIFIED SLOT' : '')}
+            </div>
+            <div style="font-family:var(--mono,monospace);font-size:20px;font-weight:900;color:#fef08a;margin-top:6px;">${sp.val}</div>
+            <div style="font-size:12.5px;color:#e2e8f0;line-height:1.48;margin-top:8px;"><b>What it is:</b> ${sp.what}</div>
+            <div style="font-size:12px;color:#7dd3fc;line-height:1.45;margin-top:8px;font-family:var(--mono,monospace);"><b>Equipped inputs:</b> ${sp.drivers}</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.48;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);"><b>Provenance (${sp.badge === 'VERIFIED_RESERVED' ? 'VERIFIED SLOT' : 'MODELED'}):</b> ${sp.provenance}</div>
+          </div>
+        </div>
+      `;
+      modal.querySelector('#prov-btn-close')?.addEventListener('click', () => modal.remove());
+      modal.querySelectorAll('[data-prov-pick]').forEach((b) => {
+        b.addEventListener('click', () => {
+          curId = b.dataset.provPick;
+          draw();
+        });
+      });
+    };
+    draw();
   }
 }

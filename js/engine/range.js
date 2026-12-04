@@ -1,6 +1,6 @@
 // Speed-Tac Simulation Engine — range model: sway, breath, heat, ballistics, shots, strings.
 // Pure functions. The Live Range controller owns the camera, DOM and audio and calls these.
-import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES } from './catalog.js';
+import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES, STEEL_RUN } from './catalog.js';
 import { clamp, smoothstep, lerp, sampleGaussianPair } from './util.js';
 
 export const MOA_PER_INCH_AT_100YD = 1 / 1.047;
@@ -198,6 +198,66 @@ export function summarizeString({ shots, zoomPenaltySec = 0, reloadPenaltySec = 
     totalTimeSec: Number((rawSum + zoomPenaltySec + reloadPenaltySec).toFixed(2)),
     distanceYd,
     mixedDistance,
+  };
+}
+
+// 60-second Steel Run scorer: wraps summarizeString and scales points with distance,
+// target transitions, center-ring accuracy, and consecutive hit streak.
+export function scoreSteelRun({ shots, zoomPenaltySec = 0, reloadPenaltySec = 0 }) {
+  const summary = summarizeString({ shots, zoomPenaltySec, reloadPenaltySec });
+  let score = 0;
+  let streak = 0;
+  let bestStreak = 0;
+  let transitions = 0;
+  let prevHitLaneId = null;
+  const byLane = {
+    yd25: { shots: 0, hits: 0 },
+    yd100: { shots: 0, hits: 0 },
+    yd300: { shots: 0, hits: 0 },
+  };
+  const events = [];
+
+  for (const s of shots) {
+    if (byLane[s.laneId]) {
+      byLane[s.laneId].shots += 1;
+      if (s.hit) byLane[s.laneId].hits += 1;
+    }
+    if (s.hit) {
+      streak += 1;
+      if (streak > bestStreak) bestStreak = streak;
+      const mult = Math.min(STEEL_RUN.max_mult, 1 + (streak - 1) * STEEL_RUN.streak_step_mult);
+      const basePts = STEEL_RUN.lane_points[s.laneId] ?? 100;
+      const isTransition = Boolean(prevHitLaneId && prevHitLaneId !== s.laneId);
+      if (isTransition) transitions += 1;
+      const transPts = isTransition ? STEEL_RUN.transition_bonus_pts : 0;
+      const centerPts = (s.plateRadiusMoa > 0 && s.radialMissMoa <= s.plateRadiusMoa * 0.45)
+        ? STEEL_RUN.center_hit_bonus_pts
+        : 0;
+      const pts = Math.round((basePts + transPts + centerPts) * mult);
+      score += pts;
+      prevHitLaneId = s.laneId;
+      events.push({ hit: true, laneId: s.laneId, pts, mult: Number(mult.toFixed(2)), streak, isTransition });
+    } else {
+      streak = 0;
+      prevHitLaneId = null;
+      events.push({ hit: false, laneId: s.laneId, pts: 0, mult: 1.0, streak: 0, isTransition: false });
+    }
+  }
+
+  const nextMultiplier = streak > 0
+    ? Number(Math.min(STEEL_RUN.max_mult, 1 + streak * STEEL_RUN.streak_step_mult).toFixed(2))
+    : 1.0;
+
+  return {
+    label: STEEL_RUN.label,
+    score,
+    streak,
+    bestStreak,
+    nextMultiplier,
+    transitions,
+    byLane,
+    summary,
+    events,
   };
 }
 
