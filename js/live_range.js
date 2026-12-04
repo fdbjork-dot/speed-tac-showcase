@@ -69,13 +69,14 @@ function makeRangeSignSprite(title, sub, borderHex = '#f4c45a') {
 }
 
 export class LiveRangeController {
-  constructor({ scene, camera, world, audio = null, getBuildAndStats, onReturnToBench = null, onZoomChange = null }) {
+  constructor({ scene, camera, world, audio = null, getBuildAndStats, onReturnToBench = null, onReturnToDoors = null, onZoomChange = null }) {
     this.scene = scene;
     this.camera = camera;
     this.world = world;
     this.audio = audio;
     this.getBuildAndStats = getBuildAndStats;
     this.onReturnToBench = onReturnToBench;
+    this.onReturnToDoors = onReturnToDoors;
     this.onZoomChange = onZoomChange;
 
     this.active = false;
@@ -659,7 +660,7 @@ export class LiveRangeController {
           <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">LPVO 4.0x</b></span>
           <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
           <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false">Details &#9662;</button>
-          <button class="lr-act-btn" id="lr-btn-bench" style="border-color:#f4c45a;color:#fef08a;">&times; Exit</button>
+          <button class="lr-act-btn" id="lr-btn-doors" style="border-color:#f4c45a;color:#fef08a;">&times; Doors</button>
         </div>
       </div>
 
@@ -680,6 +681,7 @@ export class LiveRangeController {
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button class="lr-act-btn active" id="lr-btn-toggle-heat" style="flex:1;font-size:10.5px;">Heat Bar: ON</button>
+          <button class="lr-act-btn" id="lr-btn-bench" style="flex:1;font-size:10.5px;">🔧 Bench</button>
         </div>
         <div id="lr-help-copy" style="font-family:var(--mono);font-size:10px;color:#94a3b8;line-height:1.4;">
           Drag view to aim · Hold Steady, then press FIRE · Use reticle marks for distance
@@ -850,6 +852,11 @@ export class LiveRangeController {
     this.hudEl.querySelector('#lr-btn-bench')?.addEventListener('click', () => {
       this.exit();
       this.onReturnToBench?.();
+    });
+    this.hudEl.querySelector('#lr-btn-doors')?.addEventListener('click', () => {
+      this.exit();
+      if (this.onReturnToDoors) this.onReturnToDoors();
+      else this.onReturnToBench?.();
     });
   }
 

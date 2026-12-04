@@ -65,6 +65,7 @@ async def t_zero(pg, dev, log):
         if not await step(pg, dev, '[data-zr-act="apply"]', log): return False
     return False
 async def t_what_is_speedtac(pg, dev, log):
+    if not await step(pg, dev, '#btn-door-learn', log): return False
     if not await step(pg, dev, '#btn-cin-flat', log): return False
     a = await pg.evaluate("document.body.innerText.includes('BLOCKED')")
     if not await step(pg, dev, '#btn-cin-speedtac', log): return False

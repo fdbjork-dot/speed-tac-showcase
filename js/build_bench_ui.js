@@ -22,11 +22,12 @@ import {
 } from './engine/index.js';
 
 export class BuildBenchController {
-  constructor({ onBuildChange = null, onLaunchRange = null, onFocusSlotCamera = null, onTriggerMagTest = null } = {}) {
+  constructor({ onBuildChange = null, onLaunchRange = null, onFocusSlotCamera = null, onTriggerMagTest = null, onReturnToDoors = null } = {}) {
     this.onBuildChange = onBuildChange;
     this.onLaunchRange = onLaunchRange;
     this.onFocusSlotCamera = onFocusSlotCamera;
     this.onTriggerMagTest = onTriggerMagTest;
+    this.onReturnToDoors = onReturnToDoors;
 
     this.build = normalizeBuild({ ...DEFAULT_BUILD });
     this.previousBuild = normalizeBuild({ ...DEFAULT_BUILD });
@@ -327,14 +328,53 @@ export class BuildBenchController {
       @media (max-width: 1020px) {
         .bb-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
+      /* P2: Closed-Bolt 30-Round Test First Card inside Build Bench */
+      .bb-closedbolt-card {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, rgba(244, 196, 90, 0.12), rgba(15, 23, 42, 0.90));
+        border: 1px solid rgba(244, 196, 90, 0.44);
+      }
+      .bb-cb-left, .bb-cb-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .bb-cb-status {
+        font-family: var(--mono, monospace);
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 8px;
+        border-radius: 999px;
+      }
+      .bb-cb-status.ok { background: rgba(74, 222, 128, 0.18); border: 1px solid rgba(74, 222, 128, 0.5); color: #86efac; }
+      .bb-cb-status.blocked { background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.55); color: #fca5a5; }
+
       @media (max-width: 820px), (pointer: coarse) {
         #build-bench-dock {
           bottom: 6px;
           width: calc(100vw - 12px);
-          max-height: 60dvh;
+          max-height: 70dvh;
           padding: 7px 9px 9px;
           border-radius: 14px;
         }
+        .bb-closedbolt-card {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          scrollbar-width: none;
+          padding: 4px 7px;
+          margin-top: 4px;
+        }
+        .bb-closedbolt-card::-webkit-scrollbar { display: none; }
+        .bb-cb-left, .bb-cb-right { flex-wrap: nowrap; flex-shrink: 0; }
+        .bb-cb-disc { display: none !important; }
         .bb-top-bar {
           gap: 5px;
           padding-bottom: 5px;
@@ -684,8 +724,24 @@ export class BuildBenchController {
           ${this.lastSwapGoalDeltaText ? `<span class="bb-delta-strip">Δ ${this.lastSwapGoalDeltaText}</span>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+          <button class="bb-prop-btn" id="bb-btn-doors" title="Return to Three Doors Home">☰ Doors</button>
           <button class="bb-cta-range" id="bb-btn-shoot-range" title="Test this exact rifle build at 25, 100 &amp; 300m!">🎯 Shoot<span class="bb-kbd-hint"> on Live Range [O]</span></button>
           <button class="bb-prop-btn" id="bb-btn-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">× Close</button>
+        </div>
+      </div>
+
+      <div class="bb-closedbolt-card" id="bb-closed-bolt-card" aria-label="Closed-Bolt 30-Round Magazine Seating Test">
+        <div class="bb-cb-left">
+          <span class="bb-eyebrow" style="margin:0;">CLOSED-BOLT 30-RD TEST:</span>
+          <span class="bb-cb-status ${st.seating.latched ? 'ok' : 'blocked'}">
+            ${st.seating.latched ? `CLICK! SEATS ${st.seating.roundsSeated}/${st.seating.roundsSeated}` : `BLOCKED AT ${st.seating.stopPct}%`}
+          </span>
+          <span class="bb-cb-disc" style="font-family:var(--mono);font-size:9.5px;color:#94a3b8;">Stripped carrier only · Fit depends on your magazine.</span>
+        </div>
+        <div class="bb-cb-right">
+          <button class="bb-prop-btn ${b.carrier === 'carrier_standard' ? 'active' : ''}" id="bb-cb-flat">1 · Flat Carrier</button>
+          <button class="bb-prop-btn ${b.carrier === 'carrier_speedtac' ? 'active' : ''}" id="bb-cb-speedtac">2 · Speed-Tac</button>
+          <button class="bb-prop-btn active" id="bb-cb-push">👉 Test 30-Rd Push</button>
         </div>
       </div>
 
@@ -774,6 +830,22 @@ export class BuildBenchController {
 
     this.rootEl.querySelector('#bb-btn-magtest')?.addEventListener('click', () => {
       if (this.onTriggerMagTest) this.onTriggerMagTest(this.build, this.stats);
+    });
+
+    this.rootEl.querySelector('#bb-cb-flat')?.addEventListener('click', () => {
+      this.setBuildPatch({ carrier: 'carrier_standard', magazine: 'mag_pmag_30' });
+      if (this.onTriggerMagTest) this.onTriggerMagTest(this.build, this.stats);
+    });
+    this.rootEl.querySelector('#bb-cb-speedtac')?.addEventListener('click', () => {
+      this.setBuildPatch({ carrier: 'carrier_speedtac', magazine: 'mag_pmag_30' });
+      if (this.onTriggerMagTest) this.onTriggerMagTest(this.build, this.stats);
+    });
+    this.rootEl.querySelector('#bb-cb-push')?.addEventListener('click', () => {
+      if (this.onTriggerMagTest) this.onTriggerMagTest(this.build, this.stats);
+    });
+    this.rootEl.querySelector('#bb-btn-doors')?.addEventListener('click', () => {
+      if (this.onReturnToDoors) this.onReturnToDoors();
+      else this.close();
     });
 
     this.rootEl.querySelector('#bb-btn-shoot-range')?.addEventListener('click', () => {

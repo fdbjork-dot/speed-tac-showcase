@@ -627,18 +627,159 @@
       .cin-brand-sub { display: none; }
     }
 
-    /* Step 1 Pixar / Apple "Cinema-First" Clean Spotlight Landing Mode */
+    /* Step 1 Pixar / Apple "Cinema-First" Clean Spotlight Landing Mode + P2 Three Doors */
     body.cinema-first #hud-top,
     body.cinema-first #hud-bottom,
     body.cinema-first #lore-toast {
       display: none !important;
     }
     body:not(.cinema-first) #cinema-header,
-    body:not(.cinema-first) #cinema-try-card {
+    body:not(.cinema-first) #cinema-try-card,
+    body:not(.cinema-first) #three-doors-bar,
+    body:not(.cinema-first) #doors-brand-badge {
       display: none !important;
     }
     body.cinema-first.submode-active #cinema-try-card {
       display: none !important;
+    }
+
+    /* P2: Three Doors Front Screen (Shoot · Build · Learn) */
+    body.doors-front #cinema-header,
+    body.doors-front #cinema-try-card {
+      display: none !important;
+    }
+    body:not(.doors-front) #three-doors-bar,
+    body:not(.doors-front) #doors-brand-badge {
+      display: none !important;
+    }
+    body.range-mode-active #three-doors-bar,
+    body.range-mode-active #doors-brand-badge {
+      display: none !important;
+    }
+    #doors-brand-badge {
+      position: fixed;
+      top: 16px;
+      left: 18px;
+      z-index: 32;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(8, 11, 18, 0.84);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(217, 164, 65, 0.42);
+      border-radius: 999px;
+      padding: 8px 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    }
+    #doors-brand-badge .cin-brand-sub {
+      display: inline !important;
+      font-size: 10px;
+    }
+    #three-doors-bar {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      z-index: 33;
+      width: min(980px, calc(100vw - 28px));
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      pointer-events: auto;
+    }
+    .door-card {
+      min-height: 88px;
+      padding: 15px 18px;
+      border-radius: 16px;
+      background: rgba(9, 13, 22, 0.90);
+      backdrop-filter: blur(18px);
+      border: 1.5px solid rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.78);
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      font-family: var(--sans);
+    }
+    .door-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--amber-bright);
+    }
+    .door-card.door-shoot {
+      background: linear-gradient(150deg, rgba(244, 196, 90, 0.24), rgba(10, 14, 24, 0.92));
+      border-color: rgba(244, 196, 90, 0.72);
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.78), 0 0 26px rgba(244, 196, 90, 0.16);
+    }
+    .door-card.door-build {
+      background: linear-gradient(150deg, rgba(56, 214, 245, 0.18), rgba(10, 14, 24, 0.92));
+      border-color: rgba(56, 214, 245, 0.55);
+    }
+    .door-card.door-learn {
+      background: linear-gradient(150deg, rgba(74, 222, 128, 0.15), rgba(10, 14, 24, 0.92));
+      border-color: rgba(74, 222, 128, 0.48);
+    }
+    .door-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .door-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+    .door-sub {
+      font-size: 12.5px;
+      color: #cbd5e1;
+      line-height: 1.35;
+      font-weight: 500;
+    }
+    .door-last-tag {
+      font-family: var(--mono);
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: rgba(244, 196, 90, 0.24);
+      border: 1px solid rgba(244, 196, 90, 0.65);
+      color: #fef08a;
+    }
+    .door-last-tag.hidden { display: none !important; }
+    @media (max-width: 820px) {
+      #doors-brand-badge {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        justify-content: space-between;
+        padding: 7px 12px;
+      }
+      #doors-brand-badge .cin-brand-sub {
+        font-size: 9px;
+      }
+      #three-doors-bar {
+        left: 10px;
+        right: 10px;
+        bottom: 12px;
+        transform: none;
+        width: auto;
+        grid-template-columns: 1fr;
+        gap: 9px;
+      }
+      .door-card {
+        min-height: 74px;
+        padding: 12px 15px;
+      }
+      .door-title { font-size: 17px; }
+      .door-sub { font-size: 12px; }
+      body.door-build-active #cinema-header { display: none !important; }
     }
     /* Seamless Embedded Stage Mode when hosted inside speed-tac-website-and-agency-showcase.html */
     body.embedded-stage #cinema-header {
@@ -903,6 +1044,36 @@
     </div>
   </div>
 
+  <!-- P2: Three Doors Front Screen (Shoot · Build · Learn) -->
+  <div id="doors-brand-badge" aria-label="Speed-Tac Patent Disclosure">
+    <img src="./assets/speedtac-wordmark-cream.png" alt="Speed-Tac" class="cin-logo" />
+    <span class="cin-brand-sub">U.S. Pat. 11,204,208 B1 &bull; Stripped carrier only &bull; Fit depends on your magazine.</span>
+  </div>
+
+  <nav id="three-doors-bar" aria-label="Choose Your Mode">
+    <button id="btn-cin-scopecam" class="door-card door-shoot" data-door="shoot">
+      <span class="door-hdr">
+        <span class="door-title">&#127919; Shoot</span>
+        <span class="door-last-tag hidden" data-door-last="shoot">LAST USED</span>
+      </span>
+      <span class="door-sub">Step straight onto the range with your rifle.</span>
+    </button>
+    <button id="btn-cin-bench" class="door-card door-build" data-door="build">
+      <span class="door-hdr">
+        <span class="door-title">&#128295; Build</span>
+        <span class="door-last-tag hidden" data-door-last="build">LAST USED</span>
+      </span>
+      <span class="door-sub">Swap parts and tune live stats on the bench.</span>
+    </button>
+    <button id="btn-door-learn" class="door-card door-learn" data-door="learn">
+      <span class="door-hdr">
+        <span class="door-title">&#128300; Learn</span>
+        <span class="door-last-tag hidden" data-door-last="learn">LAST USED</span>
+      </span>
+      <span class="door-sub">Closed-bolt test, physics twin, blueprint, cinema and film.</span>
+    </button>
+  </nav>
+
   <!-- Step 1 Clean "Cinema-First" Spotlight Header & Single Tactile Action Card -->
   <header id="cinema-header">
     <div class="cin-brand">
@@ -910,13 +1081,14 @@
       <span class="cin-brand-sub">U.S. Pat. 11,204,208 B1 &bull; Dual-Relief Bolt Carrier</span>
     </div>
     <div class="cin-actions">
-      <button id="btn-cin-scroll" class="cin-pill gold" title="Scroll With Your Wheel Through All 5 Interactive 3D Chapters (K)">&#128220; Scroll Cinema</button>
+      <button id="btn-doors-home" class="cin-pill gold" title="Return to Shoot / Build / Learn Doors">&#9776; Doors</button>
+      <button id="btn-hdr-scopecam" class="cin-pill gold" title="Shoot Your Rifle Build on the Range">&#127919; Shoot</button>
+      <button id="btn-hdr-bench" class="cin-pill gold" title="Swap Parts on the Build Bench">&#128295; Build</button>
+      <button id="btn-cin-marvel" class="cin-pill cyan" title="Heat/Force/Gas Vision, 68ms Scrubbable Graph, 3D Slicer &amp; Blueprint Mode!">&#128300; Physics &amp; Blueprint</button>
+      <button id="btn-cin-scroll" class="cin-pill gold" title="Scroll Through All 5 Interactive 3D Chapters">&#128220; Scroll Cinema</button>
       <button id="btn-cin-story" class="cin-pill" title="Watch the 42-Second Synced Radio Film">&#9654; 42s Radio Film</button>
-      <button id="btn-cin-joyride" class="cin-pill cyan" title="Fly ST-208 Inside the Cycling Rifle with Foreman Tony &amp; Carl Williams! (J)">&#128640; ST-208 Joyride</button>
-      <button id="btn-cin-bench" class="cin-pill gold" title="Swap Carriers, Finishes, Triggers, Optics, Barrels &amp; Mags with Live Goal Scores!">&#128295; Build Bench</button>
-      <button id="btn-cin-scopecam" class="cin-pill gold" title="Shoot Your Rifle Build at 25, 100 &amp; 300 Yards with Breathing Sway &amp; Shot Timer! (O)">&#127919; Live Range</button>
-      <button id="btn-cin-marvel" class="cin-pill cyan" title="Heat/Force/Gas Vision, 68ms Scrubbable Graph, 3D Slicer &amp; Blueprint Mode! (H)">&#128300; Physics &amp; Blueprint</button>
-      <button id="btn-cin-fly" class="cin-pill" title="Fly Freely Around the Room with WASD / Arrows">&#128377; Fly Around</button>
+      <button id="btn-cin-joyride" class="cin-pill cyan" title="Fly ST-208 Inside the Cycling Rifle with Foreman Tony &amp; Carl Williams!">&#128640; ST-208 Joyride</button>
+      <button id="btn-cin-fly" class="cin-pill" title="Fly Freely Around the Room">&#128377; Fly Around</button>
       <button id="btn-cin-specs" class="cin-pill" title="Compare ST2 Blacknitride vs ST3 NP3+ &amp; What's in the Box">ST2 / ST3 &amp; Box</button>
       <button id="btn-cin-open-lab" class="cin-pill" title="Expand All 20 Engineering Controls &amp; 11 Camera Stations">&#9881; Full 3D Lab</button>
     </div>
@@ -2075,21 +2247,84 @@
     let specsDrawerOpen = false;
     let proLabExpanded = false;
     let _liftedPart = { obj: null, preLiftPos: new THREE.Vector3(), hasPreLift: false, anim: 0.0, slot: null };
+    const LAST_DOOR_KEY = 'speedtac.lastDoor.v1';
+    const RECENT_DOOR_KEY = 'speedtac.recentDoor.v1';
+    let activeDoor = 'home'; // 'home' | 'shoot' | 'build' | 'learn'
     let cinemaFirstMode = !(AUDIT_MODE || SCALE_CINEMA_MODE || PARAMS.get('prolab') === '1');
     if (cinemaFirstMode) {
-      document.body.classList.add('cinema-first');
+      document.body.classList.add('cinema-first', 'doors-front');
     }
     if (window.self !== window.top) {
       document.body.classList.add('embedded-stage');
+    }
+
+    function syncDoorLastUsedTags() {
+      let recent = null;
+      try { recent = localStorage.getItem(RECENT_DOOR_KEY) || localStorage.getItem(LAST_DOOR_KEY); } catch (_) {}
+      document.querySelectorAll('[data-door-last]').forEach((el) => {
+        el.classList.toggle('hidden', el.dataset.doorLast !== recent);
+      });
+    }
+
+    function enterDoor(doorName, { persist = true } = {}) {
+      ensureAudioInit();
+      const d = ['shoot', 'build', 'learn', 'home'].includes(doorName) ? doorName : 'home';
+      activeDoor = d;
+      if (persist) {
+        try {
+          localStorage.setItem(LAST_DOOR_KEY, d);
+          if (d !== 'home') localStorage.setItem(RECENT_DOOR_KEY, d);
+        } catch (_) {}
+      }
+      syncDoorLastUsedTags();
+
+      if (d === 'home') {
+        cinemaFirstMode = true;
+        document.body.classList.add('cinema-first', 'doors-front');
+        document.body.classList.remove('door-learn-active', 'door-build-active');
+        if (liveRange?.active) liveRange.exit();
+        if (buildBench?.isOpen) buildBench.close();
+        if (marvelDeckOpen) marvelDeckOpen = false;
+        if (storyDirector?.active) toggleStoryMode(false);
+        if (joyride?.active) joyride.exit();
+        if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+        syncMarvelUi();
+        syncCinemaSpotlightUi();
+        syncTelemetryHud();
+        return;
+      }
+
+      document.body.classList.remove('doors-front');
+      document.body.classList.toggle('door-learn-active', d === 'learn');
+      document.body.classList.toggle('door-build-active', d === 'build');
+
+      if (d === 'shoot') {
+        toggleScopeCamView(true);
+      } else if (d === 'build') {
+        cinemaFirstMode = true;
+        document.body.classList.add('cinema-first');
+        toggleBuildBench(true);
+      } else if (d === 'learn') {
+        cinemaFirstMode = true;
+        document.body.classList.add('cinema-first');
+        if (liveRange?.active) liveRange.exit();
+        if (buildBench?.isOpen) buildBench.close();
+        if (marvelDeckOpen) marvelDeckOpen = false;
+        syncMarvelUi();
+        syncCinemaSpotlightUi();
+        syncTelemetryHud();
+      }
     }
 
     function setCinemaFirstMode(enabled) {
       cinemaFirstMode = Boolean(enabled);
       document.body.classList.toggle('cinema-first', cinemaFirstMode);
       if (!cinemaFirstMode) {
+        document.body.classList.remove('doors-front');
         world.arCycle3D?.setManualMagPush?.(null);
         buildBench?.open();
       } else {
+        document.body.classList.add('doors-front');
         buildBench?.close();
       }
       syncCinemaSpotlightUi();
@@ -4335,10 +4570,14 @@
         toggleJoyride();
         syncCinemaSpotlightUi();
       });
-      document.getElementById('btn-cin-bench')?.addEventListener('click', () => toggleBuildBench());
-      document.getElementById('btn-top-bench')?.addEventListener('click', () => toggleBuildBench());
-      document.getElementById('btn-cin-scopecam')?.addEventListener('click', () => toggleScopeCamView());
-      document.getElementById('btn-top-scopecam')?.addEventListener('click', () => toggleScopeCamView());
+      document.getElementById('btn-doors-home')?.addEventListener('click', () => enterDoor('home'));
+      document.getElementById('btn-door-learn')?.addEventListener('click', () => enterDoor('learn'));
+      document.getElementById('btn-cin-bench')?.addEventListener('click', () => enterDoor('build'));
+      document.getElementById('btn-hdr-bench')?.addEventListener('click', () => enterDoor('build'));
+      document.getElementById('btn-top-bench')?.addEventListener('click', () => enterDoor('build'));
+      document.getElementById('btn-cin-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
+      document.getElementById('btn-hdr-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
+      document.getElementById('btn-top-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
       document.getElementById('btn-cin-marvel')?.addEventListener('click', () => toggleMarvelDeck());
       document.getElementById('btn-top-marvel')?.addEventListener('click', () => toggleMarvelDeck());
 
@@ -5041,6 +5280,7 @@
           const fc = BENCH_SLOT_CAMERAS.magazine;
           glideCameraTo(fc.pos, fc.look, fc.fov, 0.45);
         },
+        onReturnToDoors: () => enterDoor('home'),
       });
 
       liveRange = new LiveRangeController({
@@ -5050,8 +5290,10 @@
         audio,
         getBuildAndStats: () => ({ build: buildBench.build, stats: buildBench.stats }),
         onReturnToBench: () => {
-          toggleScopeCamView(false);
-          toggleBuildBench(true);
+          enterDoor('build');
+        },
+        onReturnToDoors: () => {
+          enterDoor('home');
         },
         onZoomChange: (nextMag) => {
           buildBench.setBuildPatch({ lpvoZoom: nextMag }, { recordPrev: false });
@@ -5059,6 +5301,14 @@
       });
 
       bindHudControls();
+      syncDoorLastUsedTags();
+      if (cinemaFirstMode && !AUDIT_MODE && !SCALE_CINEMA_MODE && PARAMS.get('doors') !== '1') {
+        let savedDoor = null;
+        try { savedDoor = localStorage.getItem(LAST_DOOR_KEY); } catch (_) {}
+        if (savedDoor === 'shoot' || savedDoor === 'build' || savedDoor === 'learn') {
+          enterDoor(savedDoor, { persist: false });
+        }
+      }
       setBcgVariant('speedtac', false);
       setMagazine('pmag_30', false);
       setArMode('cycle');
