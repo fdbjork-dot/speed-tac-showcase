@@ -805,3 +805,25 @@ export const MOTION_AIM = {
   max_moa: 600,
   muscle_sway_share: 0.3,         // with motion aim on, the player's real hand supplies most of the wobble
 };
+
+// =============================================================================
+// SHOT TAPE (the after-shot review: where the sights were before, during and after the break).
+// The same picture the best electronic trainers draw from a sensor on the barrel. Here the
+// engine already knows every part of it, so no hardware is needed. MODELED.
+// =============================================================================
+export const TAPE = {
+  label: 'MODELED',
+  window_s: 3.0,                  // how much sight movement the UI keeps
+  hold_from_s: 1.0,               // the hold is judged over the last second before the press
+  press_s: 0.2,                   // the press is the last 0.2 s (about one human reaction time)
+  follow_s: 0.5,                  // follow-through is judged for this long after the break
+  // [as good as it gets, poor]. These are scaled to this engine's wobble model (prone supported
+  // scores near 100, standing unsupported near 55). The modeled wobble is smaller than a real rifle's.
+  hold_radius_moa: [0.06, 0.6],   // how big the wobble area is over the last second
+  hold_speed_moa_s: [0.3, 3.0],   // how fast the sights are moving
+  aim_off_ring_share: [0.25, 1.2],// how far the middle of the hold sits from the target center, in target radii
+  press_shift_moa: [0.3, 3.0],    // how far the press moved the muzzle off the hold
+  follow_shift_moa: [0.3, 3.0],   // how far the sights wandered right after the shot
+  weights: { hold: 0.30, aim: 0.15, press: 0.30, breath: 0.10, follow: 0.15 },
+  weak_below: 70,
+};

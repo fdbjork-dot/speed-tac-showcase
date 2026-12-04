@@ -12,4 +12,5 @@ export * from './shooter.js';
 export * from './coach.js';
 export * from './qual.js';
 export * from './press.js';
-export const ENGINE_VERSION = '2.2.0';
+export * from './tape.js';
+export const ENGINE_VERSION = '2.4.0';

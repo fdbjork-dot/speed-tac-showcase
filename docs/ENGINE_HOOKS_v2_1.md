@@ -100,3 +100,22 @@ With `breathPhase` the sights no longer jump when the hold starts. They stay whe
 `evaluateFollowThrough(secondsHeldAfterBreak)`: keep the trigger held to the rear for `PRESS.follow_through_s` after the shot. Coming off early costs press score and makes the sights bounce harder.
 
 A working reference for all of this is `tools/trigger_lab/index.html` (serve the repo and open `/tools/trigger_lab/` after changing its import to `../../js/engine/index.js`).
+
+# Engine 2.4: the shot tape (after-shot review)
+
+The best electronic trainers in the world (the Olympic-level aim-trace systems, the rail-mounted phone sensors, the Army's indoor simulator) all sell the same thing: a picture of where the sights were before, during and after the shot, and a score. They need a sensor on a real weapon or a room full of projectors. The engine already knows all of it, so the app can show it on a phone with nothing attached.
+
+```js
+// every frame, keep the last TAPE.window_s seconds of sight position WITHOUT the recoil kick:
+buf.push({ t, x: aimXMoa + swayXMoa, y: aimYMoa + swayYMoa });
+// TAPE.follow_s after the shot breaks:
+const tape = analyzeTape({ samples, breakT, releaseT, pressPushMoa: { x: shot.parts.pressX, y: shot.parts.pressY }, inPause, ringMoa });
+// tape.total (0-100), tape.parts { hold, aim, press, breath, follow }, tape.call, tape.line,
+// tape.trace [{ x, y, phase: 'hold' | 'press' | 'follow' }], tape.holdRadiusMoa, tape.timeOnTargetPct, tape.brokeInsideHold
+const session = sessionTape(tapes);   // averages, weakest part, trend, one line
+```
+
+- Draw `tape.trace` magnified in its own window: blue hold, yellow press, red after the shot, a white ring where it broke. Keep it up until the next press starts.
+- When the shooter is holding over or under for distance, subtract the correct hold from `y` before calling `analyzeTape` so a correct hold scores as on target.
+- Show `tape.total` as the shot score and the five parts as small bars. `tape.line` is the coaching line.
+- Working reference: `tools/trigger_lab/index.html` (`reviewShot`).

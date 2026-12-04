@@ -827,3 +827,42 @@ test('follow-through: holding the trigger back is rewarded, coming off early is 
   assert.ok(!early.ok && early.recoveryMult > 1.4 && early.qualityPenalty >= 15);
   assert.ok(E.evaluateFollowThrough(0.2).recoveryMult < early.recoveryMult);
 });
+
+// ---------------------------------------------------------------- shot tape
+const tape = ({ wobble = 0.03, off = { x: 0, y: 0 }, drift = 0 } = {}) =>
+  Array.from({ length: 100 }, (_, i) => { const t = -1.1 + i * 0.017;
+    return { t, x: off.x + wobble * Math.sin(t * 9) + drift * t, y: off.y + wobble * Math.cos(t * 7) }; });
+
+test('shot tape: scores the hold, the aim, the press, the breath and the follow-through', () => {
+  const good = E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 });
+  assert.ok(good.ok && good.total >= 90 && good.call === 'good', `clean shot ${good.total} ${good.call}`);
+  assert.ok(good.brokeInsideHold && good.timeOnTargetPct === 100);
+  assert.deepEqual([...new Set(good.trace.map((p) => p.phase))], ['hold', 'press', 'follow']);
+  const shaky = E.analyzeTape({ samples: tape({ wobble: 1.2 }), breakT: 0, ringMoa: 4 });
+  assert.equal(shaky.call, 'hold'); assert.ok(shaky.total < good.total - 15);
+  const parked = E.analyzeTape({ samples: tape({ off: { x: 4.5, y: 1 } }), breakT: 0, ringMoa: 4 });
+  assert.equal(parked.call, 'aim'); assert.ok(parked.parts.hold >= 85, 'steady, just in the wrong place');
+  const yanked = E.analyzeTape({ samples: tape(), breakT: 0, pressPushMoa: { x: -2.6, y: -1.2 }, ringMoa: 4 });
+  assert.equal(yanked.call, 'press'); assert.equal(yanked.brokeInsideHold, false);
+  const atBreak = yanked.trace.filter((p) => p.phase === 'press').pop(), before = yanked.trace.filter((p) => p.phase === 'hold').pop();
+  assert.ok(Math.hypot(atBreak.x - before.x, atBreak.y - before.y) > 2, 'the press shows in the trace');
+  assert.equal(E.analyzeTape({ samples: tape(), breakT: 0, inPause: false, ringMoa: 4 }).call, 'breath');
+  assert.equal(E.analyzeTape({ samples: tape(), breakT: 0, releaseT: 0.05, ringMoa: 4 }).call, 'follow');
+  assert.equal(E.analyzeTape({ samples: [], breakT: 0 }).ok, false);
+  // The steadier the position, the better the hold reads, with nobody touching the rifle.
+  const st = stats(base), holdFor = (position) => { let a = 0, n = 0;
+    for (let t0 = 3; t0 < 40; t0 += 1.7) { const smp = []; for (let t = t0 - 1.1; t < t0 + 0.6; t += 1 / 60) { const w = E.computeSwayAndBreathMoa(t, st, { ...restBreath, breathPhase: 0.8, position }); smp.push({ t, x: w.swayXMoa, y: w.swayYMoa }); }
+      a += E.analyzeTape({ samples: smp, breakT: t0, ringMoa: 4 }).parts.hold; n++; } return a / n; };
+  const ladder = ['standing_unsupported', 'standing_supported', 'kneeling_supported', 'prone_unsupported', 'prone_supported'].map(holdFor);
+  for (let i = 1; i < ladder.length; i++) assert.ok(ladder[i] > ladder[i - 1], `hold ladder ${ladder.map((v) => v.toFixed(0))}`);
+  assert.ok(ladder[4] >= 92 && ladder[0] <= 70, `prone supported ${ladder[4].toFixed(0)}, standing ${ladder[0].toFixed(0)}`);
+});
+
+test('shot tape: a string of shots names the weak spot and the trend', () => {
+  const mk = (push) => E.analyzeTape({ samples: tape(), breakT: 0, pressPushMoa: { x: push, y: 0 }, ringMoa: 4 });
+  const fading = E.sessionTape([0.2, 0.3, 0.6, 2.4, 2.8, 3.0].map(mk));
+  assert.equal(fading.weakest, 'press'); assert.equal(fading.trend, 'slipping'); assert.match(fading.line, /trigger press/);
+  const better = E.sessionTape([3.0, 2.6, 2.2, 0.5, 0.3, 0.2].map(mk));
+  assert.equal(better.trend, 'improving'); assert.ok(better.best >= 90);
+  assert.equal(E.sessionTape([]).shots, 0);
+});
