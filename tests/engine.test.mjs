@@ -749,3 +749,26 @@ test('explainShot: names the real cause of a miss', () => {
   const pr = E.explainShot(E.resolveShot({ stats: mil, lane: { id: 'small', distanceYd: 300, plateRadiusIn: 3 }, aimOffsetXMoa: 0, aimOffsetYMoa: hold, barrelHeat: 0, rng: quiet, press: pushed }), pushed);
   assert.equal(pr.cause, 'press'); assert.match(pr.line, /press/);
 });
+
+test('breath: holding keeps the sights where the lungs are; the natural pause is the steady place', () => {
+  const s = stats(base);
+  const at = (o) => E.computeSwayAndBreathMoa(2.0, s, { ...restBreath, ...o });
+  // Old callers (no breathPhase) are untouched: holding still removes the breath travel.
+  assert.equal(at({ holding: true, holdElapsed: 1 }).breathYMoa, 0);
+  const pause = 0.8, fullLungs = E.RANGE.breath_active_share / 2;
+  const free = at({ breathPhase: fullLungs }), held = at({ breathPhase: fullLungs, holding: true, holdElapsed: 1 });
+  assert.ok(Math.abs(free.breathYMoa - held.breathYMoa) < 1e-9 && held.breathYMoa > 1.5, 'no jump when the hold starts');
+  const heldAtPause = at({ breathPhase: pause, holding: true, holdElapsed: 1 });
+  assert.ok(Math.abs(heldAtPause.breathYMoa) < 0.15, 'at the pause the sights sit on the natural point of aim');
+  assert.ok(heldAtPause.baseAmpMoa < held.baseAmpMoa * 0.7, 'and the hold is steadier there than on full lungs');
+  assert.equal(E.breathPhaseStep(0.3, 1, true), 0.3);
+  assert.ok(E.breathPhaseStep(0.3, 1, false) > 0.3);
+  assert.ok(E.breathState(pause).inPause && !E.breathState(fullLungs).inPause && E.breathState(fullLungs).lungFill > 0.95);
+});
+
+test('follow-through: holding the trigger back is rewarded, coming off early is not', () => {
+  const good = E.evaluateFollowThrough(0.6), early = E.evaluateFollowThrough(0.05);
+  assert.ok(good.ok && good.recoveryMult === 1 && good.qualityPenalty === 0);
+  assert.ok(!early.ok && early.recoveryMult > 1.4 && early.qualityPenalty >= 15);
+  assert.ok(E.evaluateFollowThrough(0.2).recoveryMult < early.recoveryMult);
+});

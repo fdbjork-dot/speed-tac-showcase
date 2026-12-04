@@ -13,61 +13,74 @@
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
-header{display:flex;gap:8px;align-items:center;padding:10px 16px 8px;flex-wrap:wrap}
-h1{font:700 20px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;margin:0 auto 0 0}
-h1 small{font:500 12px var(--body);color:var(--dim);letter-spacing:0;text-transform:none;margin-left:6px}
+header{display:flex;gap:6px;align-items:center;padding:8px 16px 6px;flex-wrap:wrap}
+h1{font:700 19px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;margin:0 auto 0 0}
 .chips{display:flex;gap:6px}
-.chip{font:600 15px var(--display);letter-spacing:.04em;min-width:48px;min-height:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
+.chip{font:600 15px var(--display);letter-spacing:.04em;min-width:46px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
 .chip[aria-pressed="true"]{color:var(--bg);background:var(--amber);border-color:var(--amber)}
-.row{display:flex;gap:8px;padding:0 16px 8px}
-select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--body);padding:0 8px}
-#view{flex:1;min-height:150px;position:relative;margin:0 16px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#20261c}
+#snd[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
+.row{display:flex;gap:6px;padding:0 16px 6px}
+select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--body);padding:0 6px}
+#explain{margin:0 16px 6px;font-size:13px;line-height:1.3;color:var(--dim);min-height:34px}
+#explain b{color:var(--ink);font-weight:600}
+#view{flex:1;min-height:140px;position:relative;margin:0 16px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#20261c}
 #scope{position:absolute;inset:0;width:100%;height:100%;display:block}
-#tally{position:absolute;left:10px;top:8px;font:600 14px var(--display);letter-spacing:.05em;color:var(--steel);font-variant-numeric:tabular-nums;pointer-events:none}
-#hint{position:absolute;right:10px;top:8px;font:500 12px var(--body);color:var(--dim);pointer-events:none}
-#coach{margin:8px 16px 0;padding:10px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--line);min-height:62px}
-#coach b{display:block;font:600 19px/1.15 var(--display);letter-spacing:.02em}
-#coach span{display:block;font-size:13px;color:var(--dim);margin-top:3px}
+#tally{position:absolute;left:10px;top:8px;font:600 14px var(--display);letter-spacing:.05em;color:var(--steel);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 2px #000}
+#hint{position:absolute;right:10px;bottom:8px;font:500 12px var(--body);color:var(--steel);pointer-events:none;text-shadow:0 1px 2px #000}
+#coach{margin:6px 16px 0;padding:8px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--line);min-height:58px}
+#coach b{display:block;font:600 18px/1.15 var(--display);letter-spacing:.02em}
+#coach span{display:block;font-size:13px;color:var(--dim);margin-top:2px}
 #coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--bad)}#coach.mid{border-left-color:var(--amber)}
-#meters{display:flex;gap:8px;margin:8px 16px 0;align-items:stretch}
-.m{flex:1;background:var(--panel);border-radius:8px;padding:6px 8px}
-.m i{display:block;font:500 11px var(--body);color:var(--dim);font-style:normal}
-.m b{font:700 20px/1.1 var(--display);font-variant-numeric:tabular-nums}
-#trace{display:block;width:100%;height:26px}
-#hands{display:flex;gap:12px;padding:10px 16px 14px;align-items:stretch;height:250px}
-#breath{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 18px var(--display);letter-spacing:.05em;text-transform:uppercase;position:relative;overflow:hidden}
-#breath em{position:absolute;left:0;bottom:0;height:6px;background:var(--steel);width:100%;font-style:normal}
-#breath.on{border-color:var(--steel)}#breath.gasp{border-color:var(--bad);color:var(--bad)}
+#zbtns{display:none;gap:8px;margin-top:8px}
+#zbtns button{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:#262b20;color:var(--ink);font:600 15px var(--display);letter-spacing:.04em}
+#zbtns button.rec{border-color:var(--amber);color:var(--amber)}
+#meters{display:flex;gap:6px;margin:6px 16px 0}
+.m{flex:1;background:var(--panel);border-radius:8px;padding:5px 8px;min-width:0}
+.m i{display:block;font:500 11px var(--body);color:var(--dim);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m b{font:700 19px/1.1 var(--display);font-variant-numeric:tabular-nums}
+#trace{display:block;width:100%;height:24px}
+#hands{display:flex;gap:10px;padding:8px 16px 12px;align-items:stretch;height:236px}
+#breath{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 17px var(--display);letter-spacing:.05em;text-transform:uppercase;position:relative;overflow:hidden;padding-left:44px}
 #breath small{display:block;font:400 12px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;margin-top:4px}
+#lungs{position:absolute;left:12px;top:14px;bottom:14px;width:22px;border-radius:11px;background:#262b20;overflow:hidden}
+#lung{position:absolute;left:0;right:0;bottom:0;background:var(--steel);height:0}
+#breath.pause{border-color:var(--good)}#breath.pause #lungs{outline:2px solid var(--good)}
+#breath.on{background:#232a26}#breath.gasp{border-color:var(--bad);color:var(--bad)}
 #trig{width:118px;border-radius:14px;border:1px solid var(--line);background:var(--panel);position:relative;touch-action:none}
 #trig::before{content:"TRIGGER";position:absolute;top:8px;left:0;right:0;text-align:center;font:600 13px var(--display);letter-spacing:.12em;color:var(--dim)}
 #rail{position:absolute;left:50%;top:34px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
 #wall{position:absolute;left:50%;width:34px;height:3px;margin-left:-17px;background:var(--amber);display:none}
 #knob{position:absolute;left:50%;top:34px;width:76px;height:56px;margin:-10px 0 0 -38px;border-radius:12px;background:linear-gradient(#d8dde3,#8e969e);box-shadow:0 3px 0 #50575e;display:grid;place-items:center;color:#2a2f33;font:700 13px var(--display);letter-spacing:.08em}
 #trig.live #knob{background:linear-gradient(#f6c46f,#d98f1e);box-shadow:0 2px 0 #7a4f0c}
+#trig.hold #knob{background:linear-gradient(#a9e3b1,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
+#hx{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
 </style>
 </head>
 <body>
 <div id="app">
   <header>
-    <h1>Trigger Lab <small>modeled, not measured</small></h1>
+    <h1>Trigger Lab</h1>
     <div class="chips" id="lanes">
-      <button class="chip" data-lane="yd25" aria-pressed="true">25</button>
+      <button class="chip" data-lane="zero" aria-pressed="true">ZERO</button>
+      <button class="chip" data-lane="yd25" aria-pressed="false">25</button>
       <button class="chip" data-lane="yd100" aria-pressed="false">100</button>
       <button class="chip" data-lane="yd300" aria-pressed="false">300</button>
     </div>
+    <button class="chip" id="snd" aria-pressed="false">Sound</button>
   </header>
   <div class="row">
     <select id="selTrig" aria-label="Trigger"></select>
     <select id="selPos" aria-label="Position"></select>
     <select id="selBreath" aria-label="Breathing pattern"></select>
   </div>
+  <div id="explain"></div>
   <div id="view">
     <canvas id="scope"></canvas>
-    <div id="tally">0 / 0</div>
+    <div id="tally"></div>
     <div id="hint">drag here to aim</div>
   </div>
-  <div id="coach"><b>Slide the trigger down. Slow and straight.</b><span>The shot breaks somewhere near the bottom. You will not see exactly where.</span></div>
+  <div id="coach"><b>Breathe out. In the pause, slide the trigger down and hold it.</b><span>Slow and straight. The shot breaks near the bottom, and you will not see exactly where.</span>
+    <div id="zbtns"><button id="zAdjust">Make the adjustment</button><button id="zLeave">Leave the sights</button></div></div>
   <div id="meters">
     <div class="m"><i>Press time</i><b id="mTime">0.00 s</b></div>
     <div class="m"><i>Evenness</i><b id="mEven">0</b></div>
@@ -75,41 +88,64 @@ select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var
     <div class="m" style="flex:1.5"><i>Press speed (flat is good)</i><canvas id="trace" aria-label="Speed of your last press"></canvas></div>
   </div>
   <div id="hands">
-    <button id="breath">Hold breath<small>press and hold</small><em id="lung"></em></button>
+    <button id="breath"><div id="lungs"><div id="lung"></div></div><span id="bLabel">Breathing in</span><small id="bSub">press and hold to stop your breath</small></button>
     <div id="trig" role="slider" aria-label="Trigger slide"><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div></div>
   </div>
+  <label for="hx" id="hxl" aria-hidden="true"><input type="checkbox" id="hx" switch tabindex="-1"></label>
 </div>
 <script type="module">
 import * as E from './engine/index.js';
 const $ = (id) => document.getElementById(id);
 const scope = $('scope'), ctx = scope.getContext('2d'), view = $('view');
-const S = { lane: 'yd25', trigger: 'trig_milspec', position: 'standing_supported', breathPattern: 'vertical',
-  aim: { x: 0, y: 0 }, kick: 0, t: 0, holes: [], shots: 0, hits: 0,
+const S = { lane: 'zero', trigger: 'trig_milspec', position: 'prone_supported', breathPattern: 'vertical',
+  aim: { x: 0, y: 0 }, kick: 0, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
   breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
-  press: null, track: null, mustLift: false, rng: E.createSeededRng((Date.now() & 0xffffff) | 1) };
+  track: null, mustLift: false, ft: null, zero: null, group: [], groupNo: 1, pending: null,
+  rng: E.createSeededRng((Date.now() & 0xffffff) | 1) };
 let stats, lane, ppm = 4;
+const isZero = () => S.lane === 'zero';
 
-// ---- selectors
+// ---- what things mean
+const POS_TXT = {
+  prone_supported: 'Lying down with the rifle resting on a sandbag or the magazine. The steadiest way to shoot. Zero from here.',
+  prone_unsupported: 'Lying down, holding the rifle up on your elbows. Steady, but your arms do the work.',
+  kneeling_supported: 'On a knee, rifle resting against a barricade. About twice the wobble of prone supported.',
+  standing_supported: 'On your feet, rifle resting against a barricade. Fast to get into, noticeably less steady.',
+  standing_unsupported: 'On your feet with nothing to lean on. The hardest way to shoot. A 300 yd hit from here is rare.' };
+const BREATH_TXT = {
+  vertical: 'Your sights rise and fall with each breath.',
+  diagonal: 'Your sights travel on a slant with each breath.',
+  figure8: 'Your sights trace a figure 8 with each breath.' };
+const LANE_TXT = {
+  zero: '25 m zero sheet. Each square is 1 MOA. Fire 5, read the group, then decide: adjust the sights, or leave them and fix your shooting.',
+  yd25: '25 yd steel. Big and close. The round lands a little low this close, so use the small hold mark.',
+  yd100: '100 yd steel. The round is slightly high here. Hold dead center.',
+  yd300: '300 yd steel. The round has dropped about 7 in. Put the hold mark on the plate, not the dot.' };
+const explain = (title, text) => { $('explain').innerHTML = `<b>${title}.</b> ${text}`; };
+
 const fill = (sel, items, cur) => { sel.innerHTML = items.map(([v, n]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`).join(''); };
-fill($('selTrig'), E.PARTS_LIST.filter((p) => p.slot === 'trigger').map((p) => [p.id, p.shortName]), S.trigger);
+const TRIGS = E.PARTS_LIST.filter((p) => p.slot === 'trigger');
+fill($('selTrig'), TRIGS.map((p) => [p.id, p.shortName]), S.trigger);
 fill($('selPos'), Object.values(E.SHOOTER.positions).map((p) => [p.id, p.name]), S.position);
 fill($('selBreath'), Object.values(E.SHOOTER.breath_patterns).map((p) => [p.id, 'Breath: ' + p.name]), S.breathPattern);
-$('selTrig').onchange = (e) => { S.trigger = e.target.value; rebuild(); };
-$('selPos').onchange = (e) => { S.position = e.target.value; };
-$('selBreath').onchange = (e) => { S.breathPattern = e.target.value; };
+$('selTrig').onchange = (e) => { S.trigger = e.target.value; rebuild(); const p = TRIGS.find((t) => t.id === S.trigger);
+  explain(p.shortName, `${p.pull_weight} lb pull${p.stages === 2 ? ', two stages: slide to the gold line, pause, then press through' : ''}. A heavier trigger is a longer slide and punishes a bad press more.`); };
+$('selPos').onchange = (e) => { S.position = e.target.value; explain(E.SHOOTER.positions[S.position].name, POS_TXT[S.position]); };
+$('selBreath').onchange = (e) => { S.breathPattern = e.target.value; explain('Breathing', BREATH_TXT[S.breathPattern] + ' Pick the one that looks like yours.'); };
 $('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (!b) return;
-  S.lane = b.dataset.lane; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); rebuild(); };
+  S.lane = b.dataset.lane; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); rebuild(); explain(b.textContent === 'ZERO' ? 'Zero' : b.textContent + ' yd', LANE_TXT[S.lane]); };
 
 function rebuild() {
   stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger });
-  lane = E.getLane(S.lane);
-  S.holes = []; S.shots = 0; S.hits = 0; S.aim = { x: 0, y: 0 }; $('tally').textContent = '0 / 0';
-  newTrack(); resize();
+  lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : E.getLane(S.lane);
+  S.holes = []; S.shots = 0; S.hits = 0; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
+  S.zero = E.applyBoresight(E.unzeroedState(stats, 'combat_50_200', 'lab' + Math.floor(S.rng() * 1e6)));
+  $('zbtns').style.display = 'none'; tally(); newTrack(); resize();
 }
+function tally() { $('tally').textContent = isZero() ? `GROUP ${S.groupNo} · ROUND ${S.group.length} / 5 · ${S.zero.roundsFired} of 25 USED` : `${S.hits} HITS / ${S.shots}`; }
 function newTrack() {
   S.track = E.triggerTrack(stats, S.rng);
-  const len = S.track.lengthPx;
-  $('rail').style.height = len + 'px';
+  const len = S.track.lengthPx; $('rail').style.height = len + 'px';
   const w = $('wall'); w.style.display = S.track.wallAt ? 'block' : 'none';
   if (S.track.wallAt) w.style.top = (34 + S.track.wallAt * len + 46) + 'px';
   setKnob(0, 0);
@@ -117,119 +153,191 @@ function newTrack() {
 function setKnob(y, xPx) { $('knob').style.transform = `translate(${xPx}px, ${y * S.track.lengthPx}px)`; }
 function resize() {
   const r = view.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
-  scope.width = Math.round(r.width * d); scope.height = Math.round(r.height * d);
-  ctx.setTransform(d, 0, 0, d, 0, 0);
-  ppm = Math.min(r.width, r.height) / 2 / (E.plateRadiusMoa(lane) * 3.1);
+  scope.width = Math.round(r.width * d); scope.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+  ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
+                 : Math.min(r.width, r.height) / 2 / (E.plateRadiusMoa(lane) * 3.1);
 }
 addEventListener('resize', resize);
 
-// ---- aim: drag anywhere on the sight picture (relative, never jumps to the finger)
+// ---- aim: drag on the sight picture (relative, never jumps to the finger)
 let aimPtr = null, aimLast = null;
 view.addEventListener('pointerdown', (e) => { aimPtr = e.pointerId; aimLast = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); $('hint').style.display = 'none'; });
 view.addEventListener('pointermove', (e) => { if (e.pointerId !== aimPtr) return;
-  S.aim.x -= (e.clientX - aimLast[0]) / ppm * 0.6; S.aim.y -= (e.clientY - aimLast[1]) / ppm * 0.6; aimLast = [e.clientX, e.clientY]; });
+  S.aim.x -= (e.clientX - aimLast[0]) / ppm * 0.45; S.aim.y -= (e.clientY - aimLast[1]) / ppm * 0.45; aimLast = [e.clientX, e.clientY]; });
 const aimEnd = (e) => { if (e.pointerId === aimPtr) aimPtr = null; };
 view.addEventListener('pointerup', aimEnd); view.addEventListener('pointercancel', aimEnd);
 
-// ---- breath
+// ---- breath: press and hold stops the breath where it is
 const bBtn = $('breath');
-bBtn.addEventListener('pointerdown', (e) => { S.breath.holding = true; bBtn.setPointerCapture(e.pointerId); unlockAudio(); });
+bBtn.addEventListener('pointerdown', (e) => { S.breath.holding = true; bBtn.setPointerCapture(e.pointerId); });
 const bEnd = () => { S.breath.holding = false; };
 bBtn.addEventListener('pointerup', bEnd); bBtn.addEventListener('pointercancel', bEnd);
 
 // ---- trigger slide
 const trig = $('trig');
-let tp = null;   // { id, x0, y0, x, y, t0, samples }
-trig.addEventListener('pointerdown', (e) => { if (S.mustLift) return; unlockAudio();
-  tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [] };
+let tp = null;
+trig.addEventListener('pointerdown', (e) => { if (S.mustLift || S.pending) return;
+  tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false };
   trig.setPointerCapture(e.pointerId); trig.classList.add('live'); });
 trig.addEventListener('pointermove', (e) => { if (tp && e.pointerId === tp.id) { tp.x = e.clientX; tp.y = e.clientY; tp.moved = true; } });
-const tEnd = (e) => { if (tp && e.pointerId === tp.id) { tp = null; } S.mustLift = false; trig.classList.remove('live'); setKnob(0, 0); };
+const tEnd = (e) => {
+  if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
+  if (tp && e.pointerId === tp.id) tp = null;
+  S.mustLift = false; trig.classList.remove('live', 'hold'); $('knob').textContent = 'PRESS'; setKnob(0, 0); };
 trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd);
 function pressProgress() {
   const len = S.track.lengthPx, raw = Math.max(0, (tp.y - tp.y0) / len), wall = S.track.wallAt, stop = 0.16;
   let y = raw;
-  if (wall != null) y = raw < wall ? raw : raw < wall + stop ? wall : raw - stop;   // the second-stage wall takes extra push
+  if (wall != null) { y = raw < wall ? raw : raw < wall + stop ? wall : raw - stop; if (raw >= wall && !tp.walled) { tp.walled = true; tick(900, 0.05); buzz(8); } }
   return { y: Math.min(1, y), x: -(tp.x - tp.x0) / len, xPx: Math.max(-24, Math.min(24, tp.x - tp.x0)) };
 }
 
-// ---- sound (after a touch) and buzz where the phone allows it
+// ---- sound and buzz. Sound needs one tap on the Sound button. iPhones only buzz through a system switch trick.
 let ac = null;
-function unlockAudio() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (_) {} }
-function bang(hit) { if (!ac) return; try {
-  const n = ac.sampleRate * 0.25, buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 5);
-  const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.7; src.connect(g).connect(ac.destination); src.start();
-  if (hit) { const o = ac.createOscillator(), og = ac.createGain(), at = ac.currentTime + Math.max(0.05, shotTof);
-    o.frequency.value = lane.distanceYd > 200 ? 1250 : 1750; og.gain.setValueAtTime(0.0001, at); og.gain.exponentialRampToValueAtTime(0.25, at + 0.01); og.gain.exponentialRampToValueAtTime(0.0001, at + 0.7);
-    o.connect(og).connect(ac.destination); o.start(at); o.stop(at + 0.75); }
+$('snd').addEventListener('click', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); tick(660, 0.12); $('snd').setAttribute('aria-pressed', 'true'); } catch (_) {} });
+function tick(freq, dur) { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); } catch (_) {} }
+function bang(hit, delay) { if (!ac) return; try {
+  const t = ac.currentTime, n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
+  const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.9; src.connect(g).connect(ac.destination); src.start(t);
+  const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
+  og.gain.setValueAtTime(0.9, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(og).connect(ac.destination); o.start(t); o.stop(t + 0.32);
+  if (hit) { const at = t + delay, p = ac.createOscillator(), pg = ac.createGain(), p2 = ac.createOscillator();
+    p.frequency.value = lane.distanceYd > 200 ? 1180 : 1720; p2.frequency.value = p.frequency.value * 2.76;
+    pg.gain.setValueAtTime(0.0001, at); pg.gain.exponentialRampToValueAtTime(0.3, at + 0.008); pg.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+    p.connect(pg); p2.connect(pg); pg.connect(ac.destination); p.start(at); p2.start(at); p.stop(at + 0.95); p2.stop(at + 0.95); }
 } catch (_) {} }
-let shotTof = 0.1;
+function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('hxl').click(); } catch (_) {} }
 
 // ---- the shot
 function sightOffset() {
-  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, position: S.position, shooter: { breathPattern: S.breathPattern } });
+  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, position: S.position, shooter: { breathPattern: S.breathPattern } });
   return { x: S.aim.x + sw.swayXMoa, y: S.aim.y + sw.swayYMoa + S.kick };
 }
+let lastPress = null;
 function fire(samples) {
-  const press = E.evaluatePress(samples, S.track), at = sightOffset();
-  const shot = E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: 0, rng: S.rng, press });
+  const press = E.evaluatePress(samples, S.track), at = sightOffset(), bs = E.breathState(S.phase);
+  const zeroShift = isZero() ? E.zeroShiftMoa(S.zero, stats) : null;
+  const shot = E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: 0, rng: S.rng, press, zeroShift });
   const why = E.explainShot(shot, press);
-  shotTof = shot.tofSec + lane.distanceYd * 3 / 1125;
-  S.shots++; if (shot.hit) S.hits++;
-  S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
-  S.kick = 6 + stats.recoilIndex * 4; S.mustLift = true; tp = null; trig.classList.remove('live');
-  $('tally').textContent = `${S.hits} / ${S.shots}`;
+  lastPress = press;
+  S.kick = 5 + stats.recoilIndex * 4; S.mustLift = true; S.ft = { t0: performance.now(), done: false };
+  trig.classList.remove('live'); trig.classList.add('hold'); $('knob').textContent = 'HOLD'; tp = null;
   $('mTime').textContent = press.durationS.toFixed(2) + ' s'; $('mEven').textContent = Math.round(press.evenness * 100); $('mQual').textContent = press.quality;
-  const c = $('coach'); c.className = shot.hit ? (press.quality >= 80 ? 'good' : 'mid') : 'bad';
-  c.innerHTML = `<b>${press.line}</b><span>${shot.hit ? `Hit, ${shot.missInches.toFixed(1)} in from center.` : why.line}</span>`;
-  drawTrace(samples); bang(shot.hit);
-  try { navigator.vibrate && navigator.vibrate(shot.hit ? [25, 40, 15] : 35); } catch (_) {}
-  newTrack();
+  drawTrace(samples); buzz(40);
+  const breathNote = bs.inPause ? '' : (S.breath.holding ? ' You held on full lungs: let it out first.' : ' That broke mid-breath: wait for the pause.');
+  const c = $('coach');
+  if (isZero()) {
+    S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
+    S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
+    bang(false, 0); c.className = press.quality >= 80 && bs.inPause ? 'good' : 'mid'; setCoach(press.line, `Round ${S.group.length} of 5.${breathNote}`);
+    if (S.group.length >= 5) readGroup();
+  } else {
+    S.shots++; if (shot.hit) S.hits++;
+    S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
+    bang(shot.hit, shot.tofSec + lane.distanceYd * 3 / 1125);
+    c.className = shot.hit ? (press.quality >= 80 ? 'good' : 'mid') : 'bad';
+    setCoach(press.line, (shot.hit ? `Hit, ${shot.missInches.toFixed(1)} in from center.` : why.line) + breathNote);
+  }
+  tally(); newTrack();
 }
+function setCoach(head, sub) { const c = $('coach'); c.querySelector('b').textContent = head; c.querySelector('span').textContent = sub; }
+function finishFollowThrough(held) {
+  S.ft.done = true; const f = E.evaluateFollowThrough(held);
+  if (!f.ok) { S.kick *= f.recoveryMult; $('mQual').textContent = Math.max(0, lastPress.quality - f.qualityPenalty);
+    if (!S.pending) { const c = $('coach'); c.className = 'mid'; c.querySelector('b').textContent = f.line; } }
+  else tick(520, 0.05);
+}
+
+// ---- zero: read the group like a coach, then the shooter decides
+function readGroup() {
+  const a = E.analyzeZeroGroup(S.group, S.zero, stats), c = E.coachGroup(a, S.group);
+  S.pending = { a, c };
+  $('coach').className = c.call === 'zeroed' ? 'good' : c.call === 'adjust_sights' ? 'mid' : 'bad';
+  const size = a.readable ? ` Group ${a.groupMoa} MOA, center ${Math.abs(a.offXMoa)} MOA ${a.offXMoa > 0 ? 'left' : 'right'} and ${Math.abs(a.offYMoa)} MOA ${a.offYMoa > 0 ? 'high' : 'low'}.` : '';
+  setCoach(c.line, c.detail + size);
+  $('zbtns').style.display = 'flex';
+  $('zAdjust').classList.toggle('rec', c.touchSights); $('zLeave').classList.toggle('rec', !c.touchSights && c.call !== 'zeroed');
+  $('zAdjust').textContent = a.readable ? `Adjust: ${Math.abs(a.recommend.clicksX)} ${a.recommend.clicksX >= 0 ? 'L' : 'R'}, ${Math.abs(a.recommend.clicksY)} ${a.recommend.clicksY >= 0 ? 'up' : 'down'}` : 'Adjust';
+  $('zLeave').textContent = c.call === 'zeroed' ? 'Shoot another group' : 'Leave the sights';
+}
+function nextGroup(adjust) {
+  const { a, c } = S.pending; S.pending = null; $('zbtns').style.display = 'none';
+  if (adjust && a.readable) S.zero = E.applyClicks(S.zero, a.recommend.clicksX, a.recommend.clicksY);
+  S.group = []; S.groupNo++; S.aim = { x: 0, y: 0 }; $('coach').className = '';
+  setCoach(adjust ? (c.touchSights ? 'Sights moved. Fire 5 to confirm.' : 'You moved the sights on a loose group. Watch where this one goes.')
+                  : 'Sights left alone. Same aim point, 5 more.', 'Breathe out. In the pause, slide and hold.');
+  tally();
+}
+$('zAdjust').onclick = () => nextGroup(true); $('zLeave').onclick = () => nextGroup(false);
+
 function drawTrace(samples) {
   const cv = $('trace'), r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
   cv.width = r.width * d; cv.height = r.height * d; const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
   const sp = [], T = samples[samples.length - 1].t, at = (t) => { let i = 1; while (i < samples.length - 1 && samples[i].t < t) i++; const a = samples[i - 1], b = samples[i]; return a.y + (b.y - a.y) * Math.min(1, Math.max(0, (t - a.t) / Math.max(1e-4, b.t - a.t))); };
   for (let k = 0; k < 20; k++) sp.push((at((k + 1) * T / 20) - at(k * T / 20)) / (T / 20));
   const mx = Math.max(0.5, ...sp); g.strokeStyle = '#f0a93b'; g.lineWidth = 2; g.beginPath();
-  sp.forEach((v, i) => { const x = 4 + i / Math.max(1, sp.length - 1) * (r.width - 8), y = r.height - 5 - Math.max(0, v) / mx * (r.height - 10); i ? g.lineTo(x, y) : g.moveTo(x, y); });
-  g.stroke();
+  sp.forEach((v, i) => { const x = 2 + i / (sp.length - 1) * (r.width - 4), y = r.height - 3 - Math.max(0, v) / mx * (r.height - 6); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
 }
 
 // ---- frame
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; S.t += dt;
-  const b = S.breath;
-  if (b.holding && b.exhausted <= 0.01) { b.holdElapsed += dt; if (b.holdElapsed > E.RANGE.breath_hold_steady_s + 2.6) { b.exhausted = 2.2; b.holdElapsed = 0; } }
+  const b = S.breath, canHold = b.holding && b.exhausted <= 0.01;
+  if (canHold) { b.holdElapsed += dt; if (b.holdElapsed > E.RANGE.breath_hold_steady_s + 2.6) { b.exhausted = 2.2; b.holdElapsed = 0; } }
   else { b.holdElapsed = 0; if (b.exhausted > 0) b.exhausted = Math.max(0, b.exhausted - dt); }
+  S.phase = E.breathPhaseStep(S.phase, dt * (b.exhausted > 0.01 ? 1.8 : 1), canHold);
+  const bs = E.breathState(S.phase);
   S.kick *= Math.pow(0.004, dt);
-  bBtn.classList.toggle('on', b.holding && b.exhausted <= 0.01); bBtn.classList.toggle('gasp', b.exhausted > 0.01);
-  $('lung').style.width = (b.exhausted > 0.01 ? 0 : Math.max(0, 100 - b.holdElapsed / (E.RANGE.breath_hold_steady_s + 2.6) * 100)) + '%';
+  bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
+  $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
+  $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause ? 'Holding at the pause' : 'Holding, lungs full') : bs.inPause ? 'Pause: press now' : bs.inhaling ? 'Breathing in' : 'Breathing out';
+  $('bSub').textContent = canHold ? `steady for ${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s more` : 'press and hold to stop your breath';
   if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } setKnob(p.y, p.xPx);
     if (p.y >= S.track.breakAt) fire(tp.samples); }
+  if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); $('knob').textContent = 'RESET'; }
   draw(); requestAnimationFrame(frame);
 }
 function draw() {
-  const w = scope.clientWidth, h = scope.clientHeight, cx = w / 2, cy = h / 2, R = E.plateRadiusMoa(lane) * ppm;
+  const w = scope.clientWidth, h = scope.clientHeight, cx = w / 2, cy = h / 2;
   ctx.clearRect(0, 0, w, h);
-  const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#39443a'); sky.addColorStop(0.55, '#4b4a37'); sky.addColorStop(0.56, '#3a3526'); sky.addColorStop(1, '#262318');
-  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#5b5a52'; ctx.fillRect(cx - 2, cy, 4, h);                                  // stand
-  ctx.fillStyle = '#e7e4d6'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill();          // plate, drawn at its scored size
-  ctx.strokeStyle = '#b9b5a2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, 6.283); ctx.stroke();
-  for (const o of S.holes) { ctx.fillStyle = o.hit ? '#3b3f44' : '#ef6a5b'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(2.5, 0.35 * ppm), 0, 6.283); ctx.fill(); }
+  if (isZero()) {
+    const hw = E.ZERO.paper_half_width_moa * ppm, hh = E.ZERO.paper_half_height_moa * ppm, mark = E.zeroTargetMarkMoa(S.zero, stats);
+    ctx.fillStyle = '#3a3526'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#f1eee2'; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
+    ctx.save(); ctx.beginPath(); ctx.rect(cx - hw, cy - hh, hw * 2, hh * 2); ctx.clip();
+    for (let i = -20; i <= 20; i++) { ctx.strokeStyle = i % 5 === 0 ? '#9c9a8c' : '#d2cfbf'; ctx.lineWidth = i === 0 ? 1.4 : 0.7;
+      ctx.beginPath(); ctx.moveTo(cx + i * ppm, cy - hh); ctx.lineTo(cx + i * ppm, cy + hh); ctx.moveTo(cx - hw, cy + i * ppm); ctx.lineTo(cx + hw, cy + i * ppm); ctx.stroke(); }
+    ctx.fillStyle = '#17181a'; ctx.beginPath(); ctx.moveTo(cx - 2 * ppm, cy + 2.2 * ppm); ctx.lineTo(cx - 2 * ppm, cy - 0.6 * ppm); ctx.lineTo(cx - 0.8 * ppm, cy - 1.2 * ppm); ctx.lineTo(cx - 0.8 * ppm, cy - 2.2 * ppm);
+    ctx.lineTo(cx + 0.8 * ppm, cy - 2.2 * ppm); ctx.lineTo(cx + 0.8 * ppm, cy - 1.2 * ppm); ctx.lineTo(cx + 2 * ppm, cy - 0.6 * ppm); ctx.lineTo(cx + 2 * ppm, cy + 2.2 * ppm); ctx.closePath(); ctx.fill();
+    const mx = cx - mark.x * ppm, my = cy - mark.y * ppm;
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#1f8a4c'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.inner_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = '#b5651d'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.outer_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.restore();
+    for (const o of S.holes) { const cur = o.g === S.groupNo; ctx.fillStyle = cur ? '#101113' : 'rgba(40,60,120,.45)'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill(); }
+    if (S.pending && S.pending.a.readable) { const a = S.pending.a, gx = cx - a.centerXMoa * ppm, gy = cy - a.centerYMoa * ppm;
+      ctx.strokeStyle = '#d23a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx - 5, gy - 5); ctx.lineTo(gx + 5, gy + 5); ctx.moveTo(gx + 5, gy - 5); ctx.lineTo(gx - 5, gy + 5); ctx.stroke(); }
+  } else {
+    const R = E.plateRadiusMoa(lane) * ppm;
+    const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#39443a'); sky.addColorStop(0.55, '#4b4a37'); sky.addColorStop(0.56, '#3a3526'); sky.addColorStop(1, '#262318');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#5b5a52'; ctx.fillRect(cx - 2, cy, 4, h);
+    ctx.fillStyle = '#e7e4d6'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = '#b9b5a2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, 6.283); ctx.stroke();
+    for (const o of S.holes) { ctx.fillStyle = o.hit ? '#3b3f44' : '#ef6a5b'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(2.5, 0.35 * ppm), 0, 6.283); ctx.fill(); }
+  }
   const s = sightOffset(), rx = cx - s.x * ppm, ry = cy - s.y * ppm;
   ctx.strokeStyle = '#e23b2e'; ctx.fillStyle = '#e23b2e'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(rx, ry, Math.max(2, 1 * ppm), 0, 6.283); ctx.fill();                  // 2 MOA dot
+  ctx.beginPath(); ctx.arc(rx, ry, Math.max(2, 1 * ppm), 0, 6.283); ctx.fill();
   const g = Math.max(14, 6 * ppm), L = Math.max(60, w * 0.3);
   ctx.beginPath(); ctx.moveTo(rx - L, ry); ctx.lineTo(rx - g, ry); ctx.moveTo(rx + g, ry); ctx.lineTo(rx + L, ry); ctx.moveTo(rx, ry - L); ctx.lineTo(rx, ry - g); ctx.moveTo(rx, ry + g); ctx.lineTo(rx, ry + L); ctx.stroke();
-  const hold = E.holdMarksMoa(stats).find((m) => m.laneId === lane.id);
-  if (hold && hold.belowAimMoa > 0.6) { const hy = ry + hold.belowAimMoa * ppm; ctx.beginPath(); ctx.moveTo(rx - 9, hy); ctx.lineTo(rx + 9, hy); ctx.stroke();
-    ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.fillText(lane.distanceYd + ' hold', rx + 13, hy + 4); }
+  if (!isZero()) { const hold = E.holdMarksMoa(stats).find((m) => m.laneId === lane.id);
+    if (hold && hold.belowAimMoa > 0.6) { const hy = ry + hold.belowAimMoa * ppm; ctx.beginPath(); ctx.moveTo(rx - 9, hy); ctx.lineTo(rx + 9, hy); ctx.stroke();
+      ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.fillText(lane.distanceYd + ' hold', rx + 13, hy + 4); } }
 }
-rebuild(); requestAnimationFrame(frame);
+rebuild(); explain('Zero', LANE_TXT.zero); requestAnimationFrame(frame);
 </script>
 </body>
 </html>

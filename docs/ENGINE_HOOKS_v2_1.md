@@ -84,3 +84,19 @@ const why = explainShot(shot, press);   // { cause: 'hit'|'press'|'zero'|'hold'|
 ```
 
 Show `why.line` after every miss. It is built from the shot's own parts, so it is never a guess.
+
+## Breath you can hold where it is (engine 2.3)
+
+```js
+phase = breathPhaseStep(phase, dt, holding);      // the caller owns the breath clock; it stops during a hold
+computeSwayAndBreathMoa(t, stats, { ...breathInfo, breathPhase: phase });
+breathState(phase);                               // { lungFill, inPause, inhaling } for a lung meter
+```
+
+With `breathPhase` the sights no longer jump when the hold starts. They stay where the lungs are, so the right technique is the real one: breathe out, stop at the natural pause, press. Holding on full lungs is less steady and off your natural point of aim.
+
+## Follow-through
+
+`evaluateFollowThrough(secondsHeldAfterBreak)`: keep the trigger held to the rear for `PRESS.follow_through_s` after the shot. Coming off early costs press score and makes the sights bounce harder.
+
+A working reference for all of this is `tools/trigger_lab/index.html` (serve the repo and open `/tools/trigger_lab/` after changing its import to `../../js/engine/index.js`).

@@ -35,21 +35,28 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   // Optional shooter profile (hand, breathing pattern, kit, nerves) and position. Absent = old behavior.
   const mods = shooterSwayMods(breathInfo.shooter, breathInfo.position);
 
+  // breathPhase (0..1, optional): the caller owns the breath clock and stops it while the shooter
+  // holds. The sights then stay where the lungs are, so holding at the natural pause (after the
+  // exhale) is steady and on your natural point of aim, and holding on full lungs is neither.
+  const phased = breathInfo.breathPhase != null;
+  const waveAt = (c) => (c < RANGE.breath_active_share
+    ? Math.sin((c / RANGE.breath_active_share) * Math.PI)
+    : 0.04 * Math.sin(((c - RANGE.breath_active_share) / (1 - RANGE.breath_active_share)) * Math.PI));
   if (breathInfo.holding && breathInfo.exhausted <= 0.01) {
+    const fill = phased ? Math.max(0, waveAt(breathInfo.breathPhase)) : 0;
+    const reduction = RANGE.breath_hold_reduction * (1 - RANGE.breath_full_lung_penalty * fill);
     if (breathInfo.holdElapsed <= RANGE.breath_hold_steady_s) {
-      kBreath = 1.0 - RANGE.breath_hold_reduction * smoothstep(0.0, 0.25, breathInfo.holdElapsed);
+      kBreath = 1.0 - reduction * smoothstep(0.0, 0.25, breathInfo.holdElapsed);
     } else {
       const over = breathInfo.holdElapsed - RANGE.breath_hold_steady_s;
-      kBreath = (1.0 - RANGE.breath_hold_reduction) + over * 0.85;
+      kBreath = (1.0 - reduction) + over * 0.85;
       shakeMoa = Math.min(4.8, over * 1.65);
     }
+    if (phased) { cyc = breathInfo.breathPhase; breathVerticalMoa = waveAt(cyc) * RANGE.breath_drift_moa; }
   } else {
     // Natural respiratory cycle with a quiet pause at the bottom of the exhale.
-    cyc = (tSec % RANGE.breath_cycle_s) / RANGE.breath_cycle_s;
-    const respWave = cyc < 0.64
-      ? Math.sin((cyc / 0.64) * Math.PI)
-      : 0.04 * Math.sin(((cyc - 0.64) / 0.36) * Math.PI);
-    breathVerticalMoa = respWave * RANGE.breath_drift_moa;
+    cyc = phased ? breathInfo.breathPhase : (tSec % RANGE.breath_cycle_s) / RANGE.breath_cycle_s;
+    breathVerticalMoa = waveAt(cyc) * RANGE.breath_drift_moa;
     if (breathInfo.exhausted > 0.01) {
       kBreath = 1.35 + breathInfo.exhausted * 0.45;
       shakeMoa = breathInfo.exhausted * 1.15;
@@ -73,6 +80,16 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
     shakeMoa * Math.cos(tSec * 27.5);
 
   return { swayXMoa: swayX, swayYMoa: swayY, kBreath, shakeMoa, baseAmpMoa, breathXMoa: breath.x, breathYMoa: breath.y };
+}
+
+// The breath clock for callers that pass breathPhase. It stops while the shooter holds.
+export function breathPhaseStep(phase, dtSec, holding) {
+  return holding ? phase : (phase + dtSec / RANGE.breath_cycle_s) % 1;
+}
+// What the lungs are doing at a phase: fill 0..1 and whether this is the natural pause.
+export function breathState(phase) {
+  const a = RANGE.breath_active_share;
+  return { lungFill: phase < a ? Math.sin((phase / a) * Math.PI) : 0, inPause: phase >= a, inhaling: phase < a / 2, pauseStartsAt: a };
 }
 
 // Barrel heat: H decays with time, each shot adds heat, a hot barrel spreads shots wider.

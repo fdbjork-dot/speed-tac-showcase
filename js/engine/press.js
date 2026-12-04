@@ -68,6 +68,20 @@ export function evaluatePress(samples, track) {
   return out;
 }
 
+// Follow-through: the trigger stays held to the rear after the shot breaks. Coming off it early
+// does not move a round that has already left, but it is the habit that goes with flinching, and
+// it makes the sights bounce harder so the next shot is slower.
+export function evaluateFollowThrough(heldAfterS) {
+  const held = Math.max(0, heldAfterS || 0), ok = held >= PRESS.follow_through_s;
+  const short = clamp(1 - held / PRESS.follow_through_s, 0, 1);
+  return {
+    label: PRESS.label, ok, heldS: Number(held.toFixed(2)),
+    recoveryMult: ok ? 1 : Number(lerp(1, PRESS.early_release_recovery_mult, short).toFixed(2)),
+    qualityPenalty: Math.round(20 * short),
+    line: ok ? 'Good follow-through. Now let it reset.' : 'You came off the trigger early. Hold it back until the sights settle.',
+  };
+}
+
 // --- Motion aim: the phone is the rifle. Feed device tilt, get where the sights point (MOA). ---
 // state: null on the first call. sample: { xDeg, yDeg } tilt already mapped by the UI so that
 // +xDeg = muzzle toward the shooter's left and +yDeg = muzzle up (the UI handles portrait/landscape).

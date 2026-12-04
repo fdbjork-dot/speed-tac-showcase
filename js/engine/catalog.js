@@ -592,6 +592,8 @@ export const RANGE = {
   heat_tau_s: 14.0,
   sway_base_moa: 1.55,
   breath_cycle_s: 4.6,
+  breath_active_share: 0.64,     // inhale and exhale; the rest of the cycle is the natural pause
+  breath_full_lung_penalty: 0.6, // holding on full lungs steadies the sights this much less than holding at the pause
   breath_drift_moa: 2.35,
   breath_hold_steady_s: 3.0,
   breath_hold_reduction: 0.62,
@@ -747,6 +749,8 @@ export const PRESS = {
   good_press_s: 0.60,
   clean_cv: 0.20, rough_cv: 1.10, // speed evenness: at or below clean is perfect, at rough is a jerk
   clean_mult: 0.25, rough_mult: 2.5,    // multiplier on the trigger's disturbance (an average press is about 1)
+  follow_through_s: 0.4,          // keep the trigger held to the rear this long after the break
+  early_release_recovery_mult: 1.6,
   full_drift: 0.22,               // sideways thumb drift (in track lengths) that pushes the shot all the way
 };
 export const MOTION_AIM = {
