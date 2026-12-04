@@ -36,11 +36,17 @@ export function evaluatePress(samples, track) {
   const judged = evenSeg.length >= 3 ? evenSeg : used;
   const driftSeg = used.filter((s) => s.y >= track.breakAt - PRESS.judge_from);
   const dseg = driftSeg.length >= 2 ? driftSeg : used;
+  // Speed in fixed time slices, so uneven touch-event timing does not read as a jerky press.
   const speeds = [];
-  for (let i = 1; i < judged.length; i++) {
-    const dt = Math.max(1e-4, judged[i].t - judged[i - 1].t);
-    speeds.push((judged[i].y - judged[i - 1].y) / dt);
-  }
+  const tA = judged[0].t, tZ = judged[judged.length - 1].t;
+  const slice = Math.max(PRESS.slice_s, (tZ - tA) / 24);
+  const yAt = (t) => {
+    let i = 1; while (i < judged.length - 1 && judged[i].t < t) i++;
+    const a = judged[i - 1], b = judged[i], span = Math.max(1e-4, b.t - a.t);
+    return a.y + (b.y - a.y) * clamp((t - a.t) / span, 0, 1);
+  };
+  for (let t = tA; t + slice <= tZ + 1e-6; t += slice) speeds.push((yAt(t + slice) - yAt(t)) / slice);
+  if (speeds.length < 2) speeds.push((judged[judged.length - 1].y - judged[0].y) / Math.max(1e-4, tZ - tA));
   const mean = speeds.reduce((a, v) => a + v, 0) / Math.max(1, speeds.length);
   const sd = Math.sqrt(speeds.reduce((a, v) => a + (v - mean) ** 2, 0) / Math.max(1, speeds.length));
   const cv = mean > 1e-6 ? sd / mean : 3;

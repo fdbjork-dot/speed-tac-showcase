@@ -742,6 +742,7 @@ export const PRESS = {
   break_at: 0.82, break_jitter: 0.06,   // where along the track the shot breaks; never shown exactly
   wall_at: 0.50,                  // two-stage triggers stop here before the break
   judge_from: 0.45,               // share of the track before the break that is judged ("through the wall")
+  slice_s: 0.05,                  // press speed is measured in slices this long
   min_press_s: 0.22,              // faster than this from first touch to break is a slap
   good_press_s: 0.60,
   clean_cv: 0.20, rough_cv: 1.10, // speed evenness: at or below clean is perfect, at rough is a jerk
