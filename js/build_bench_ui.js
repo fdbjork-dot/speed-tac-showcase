@@ -96,8 +96,8 @@ export class BuildBenchController {
         border: 1px solid rgba(255, 255, 255, 0.14);
         color: #cbd5e1;
         border-radius: 999px;
-        padding: 4px 10px;
-        font-size: 11px;
+        padding: 3px 8px;
+        font-size: 10.5px;
         font-weight: 700;
         cursor: pointer;
         transition: all 0.15s ease;

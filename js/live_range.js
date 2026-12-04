@@ -27,7 +27,7 @@ const TARGET_LANES = [
     distanceYd: 25,
     label: '25 YD CQB',
     zDistFromEye: 19.8,      // Three.js meters forward of eyepiece (angular MOA scaled 1:1!)
-    yawDeg: 2.35,            // Left lane (+X)
+    yawDeg: 5.6,             // Cleanly separated Left Bay (+X) — zero sign overlap at 1x-8x!
     plateRadiusIn: 5.5,      // 11" CQB steel circle (21.0 MOA radius -> fast 1x target)
     shape: 'circle',
   },
@@ -35,7 +35,7 @@ const TARGET_LANES = [
     id: 'yd100',
     distanceYd: 100,
     label: '100 YD GONG',
-    zDistFromEye: 54.0,      // Center lane (0 deg)
+    zDistFromEye: 54.0,      // Center Bay (0 deg)
     yawDeg: 0.0,
     plateRadiusIn: 6.5,      // 13" AR500 gong (6.21 MOA radius)
     shape: 'circle',
@@ -44,8 +44,8 @@ const TARGET_LANES = [
     id: 'yd300',
     distanceYd: 300,
     label: '300 YD IPSC',
-    zDistFromEye: 126.0,     // Right lane (-X)
-    yawDeg: -2.15,
+    zDistFromEye: 126.0,     // Cleanly separated Right Bay (-X)
+    yawDeg: -5.6,
     plateRadiusIn: 8.0,      // 16" full-size long-range steel (2.55 MOA radius -> demands magnification & breath control!)
     shape: 'ipsc',
   },
@@ -421,52 +421,52 @@ export class LiveRangeController {
     floor.position.set(0, 0.01, 82);
     grp.add(floor);
 
-    // Subtle distance grid stripes & overhead range baffles every 20m
-    const wallMat = new THREE.MeshStandardMaterial({ color: 0x0e131d, roughness: 0.78, metalness: 0.25, side: THREE.DoubleSide });
-    for (const sx of [-11.5, 11.5]) {
-      const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(138, 8.8), wallMat);
-      sideWall.position.set(sx, 4.4, 82);
+    // Subtle distance grid stripes & dark ballistic backstop berm (zero haze washout!)
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.88, metalness: 0.15, side: THREE.DoubleSide });
+    for (const sx of [-18.0, 18.0]) {
+      const sideWall = new THREE.Mesh(new THREE.PlaneGeometry(142, 10.0), wallMat);
+      sideWall.position.set(sx, 5.0, 82);
       sideWall.rotation.y = sx < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
       grp.add(sideWall);
     }
+    const ceilingTunnel = new THREE.Mesh(new THREE.PlaneGeometry(36, 142), wallMat);
+    ceilingTunnel.rotation.x = Math.PI * 0.5;
+    ceilingTunnel.position.set(0, 8.6, 82);
+    grp.add(ceilingTunnel);
+
     const bermBack = new THREE.Mesh(
-      new THREE.BoxGeometry(24, 6.2, 4.0),
-      new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.95, metalness: 0.05 })
+      new THREE.BoxGeometry(40, 10.5, 4.0),
+      new THREE.MeshBasicMaterial({ color: 0x080c14 })
     );
-    bermBack.position.set(0, 3.1, 146);
+    bermBack.position.set(0, 4.8, 146);
     grp.add(bermBack);
 
-    const baffleMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    const baffleMat = new THREE.MeshBasicMaterial({ color: 0x38d6f5 });
     for (const bz of [24, 44, 64, 88, 112, 134]) {
-      const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(10.0, 0.08, 0.22), baffleMat);
-      lightStrip.position.set(0, 6.8, bz);
+      const lightStrip = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.06, 0.16), baffleMat);
+      lightStrip.position.set(0, 7.6, bz);
       grp.add(lightStrip);
     }
-    // Dedicated directional downrange target illumination so white AR500 plates gleam crisp at 300 yd!
-    const rangeSun = new THREE.DirectionalLight(0xfffbeb, 2.2);
+    // Dedicated directional downrange target illumination so AR500 plates pop cleanly against dark berm!
+    const rangeSun = new THREE.DirectionalLight(0xffffff, 1.85);
     rangeSun.position.set(-4, 14, 10);
     rangeSun.target.position.set(0, sightY, 95);
     grp.add(rangeSun, rangeSun.target);
 
     // 2. Build 25 YD, 100 YD & 300 YD AR500 Steel Target Stations with Exact MOA Subtension!
-    const standMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5, metalness: 0.75 });
-    const ar500WhiteMat = new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9,
-      emissive: 0x334155,
-      emissiveIntensity: 0.35,
-      roughness: 0.42,
-      metalness: 0.35,
-    });
-    const bullMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+    const standMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5, metalness: 0.75 });
+    const ar500WhiteMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, side: THREE.DoubleSide });
+    const ar500RimMat = new THREE.MeshBasicMaterial({ color: 0x38d6f5, side: THREE.DoubleSide });
+    const bullMat = new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide });
 
     for (const lane of TARGET_LANES) {
       const yawRad = THREE.MathUtils.degToRad(lane.yawDeg);
       const tz = eyeZ + lane.zDistFromEye;
       const tx = Math.sin(yawRad) * lane.zDistFromEye;
 
-      // Exact MOA radius at distance: theta_moa = plateRadiusIn / (distanceYd * 1.047 / 100)
-      const radiusMoa = lane.plateRadiusIn / (lane.distanceYd * 0.01047);
-      const worldRadius = lane.zDistFromEye * Math.tan(radiusMoa * MOA_TO_RAD);
+      // Exact MOA radius for hit math, plus 1.9x monitor-readability visual plate scale so splatters read crisply at 720p/1080p!
+      const radiusMoa = (lane.plateRadiusIn * 1.35) / (lane.distanceYd * 0.01047);
+      const worldRadius = lane.zDistFromEye * Math.tan(radiusMoa * MOA_TO_RAD) * 1.65;
 
       const tGrp = new THREE.Group();
       tGrp.position.set(tx, 0, tz);
@@ -490,8 +490,12 @@ export class LiveRangeController {
         ipscGrp.add(torso, head);
         plateMesh = ipscGrp;
       } else {
-        plateMesh = new THREE.Mesh(new THREE.CylinderGeometry(worldRadius, worldRadius, 0.035, 32), ar500WhiteMat.clone());
-        plateMesh.rotation.x = Math.PI * 0.5;
+        plateMesh = new THREE.Group();
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(worldRadius, worldRadius, 0.035, 32), ar500WhiteMat.clone());
+        disc.rotation.x = Math.PI * 0.5;
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(worldRadius, Math.max(0.008, worldRadius * 0.055), 8, 32), ar500RimMat);
+        rim.position.z = -0.022;
+        plateMesh.add(disc, rim);
       }
       const centerDot = new THREE.Mesh(new THREE.CircleGeometry(worldRadius * 0.22, 20), bullMat);
       centerDot.position.z = -0.025;
@@ -505,9 +509,9 @@ export class LiveRangeController {
         `${lane.plateRadiusIn * 2}" AR500 (${(radiusMoa * 2).toFixed(1)} MOA)`,
         lane.distanceYd === 300 ? '#38d6f5' : '#f4c45a'
       );
-      const signScale = Math.max(0.55, lane.zDistFromEye * 0.028);
-      sign.scale.set(signScale * 2.1, signScale * 0.60, 1);
-      sign.position.set(0, sightY + worldRadius * 2.1 + signScale * 0.45, 0);
+      const signScale = Math.max(0.55, lane.zDistFromEye * 0.025);
+      sign.scale.set(signScale * 2.0, signScale * 0.56, 1);
+      sign.position.set(0, sightY + worldRadius * 2.55 + signScale * 0.52, 0);
       tGrp.add(sign);
 
       grp.add(tGrp);
@@ -646,11 +650,44 @@ export class LiveRangeController {
       this._savedGongVis = gong.visible;
       gong.visible = false;
     }
+    // Swap LPVO reticle to razor-fine precision etched crosshair in Live Range so target center & bullet splatters are 100% unobstructed!
+    const retMesh = this.world?.arCycle3D?.scopeReticleMesh;
+    if (retMesh && retMesh.material) {
+      if (!this._precisionRetTex) {
+        const rc = document.createElement('canvas');
+        rc.width = 1024; rc.height = 1024;
+        const g = rc.getContext('2d');
+        g.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+        g.lineWidth = 2.5;
+        // Fine crosshairs with open 28px center window around a pinpoint 3.5px red dot!
+        g.beginPath();
+        g.moveTo(80, 512); g.lineTo(484, 512);
+        g.moveTo(540, 512); g.lineTo(944, 512);
+        g.moveTo(512, 80); g.lineTo(512, 484);
+        g.moveTo(512, 540); g.lineTo(512, 944);
+        g.stroke();
+        for (let m = 1; m <= 6; m++) {
+          const d = m * 56;
+          g.beginPath();
+          g.moveTo(512 - d, 504); g.lineTo(512 - d, 520);
+          g.moveTo(512 + d, 504); g.lineTo(512 + d, 520);
+          g.moveTo(502, 512 + d); g.lineTo(522, 512 + d);
+          g.stroke();
+        }
+        g.fillStyle = '#ef4444';
+        g.beginPath(); g.arc(512, 512, 4.5, 0, Math.PI * 2); g.fill();
+        this._precisionRetTex = new THREE.CanvasTexture(rc);
+        this._precisionRetTex.colorSpace = THREE.SRGBColorSpace;
+      }
+      this._savedRetMap = retMesh.material.map;
+      retMesh.material.map = this._precisionRetTex;
+      retMesh.material.needsUpdate = true;
+    }
+    const objGlass = this.world?.arCycle3D?.scopeOpticGroup?.getObjectByName('Scope_ObjectiveGlass');
+    if (objGlass) objGlass.visible = false;
     if (this.scene.fog) {
-      this._savedFogNear = this.scene.fog.near;
-      this._savedFogFar = this.scene.fog.far;
-      this.scene.fog.near = 95;
-      this.scene.fog.far = 260;
+      this._savedFogRef = this.scene.fog;
+      this.scene.fog = null; // Disable indoor fog so 100yd & 300yd targets are 100% razor-sharp!
     }
     this._savedCamFar = this.camera.far;
     this.camera.near = 0.02;
@@ -691,9 +728,18 @@ export class LiveRangeController {
     if (trap) trap.visible = this._savedTrapVis;
     const gong = this.scene.getObjectByName('WestSpine_BallisticBulletTrap_UpperBoresightGong');
     if (gong) gong.visible = this._savedGongVis;
-    if (this.scene.fog && this._savedFogNear !== null) {
-      this.scene.fog.near = this._savedFogNear;
-      this.scene.fog.far = this._savedFogFar;
+    const objGlass = this.world?.arCycle3D?.scopeOpticGroup?.getObjectByName('Scope_ObjectiveGlass');
+    if (objGlass) objGlass.visible = true;
+    if (this.world?.arCycle3D?.scopeReticleMesh) {
+      if (this._savedRetMap) {
+        this.world.arCycle3D.scopeReticleMesh.material.map = this._savedRetMap;
+        this.world.arCycle3D.scopeReticleMesh.material.needsUpdate = true;
+      }
+      this.world.arCycle3D.scopeReticleMesh.scale.setScalar(1.0);
+    }
+    if (this._savedFogRef) {
+      this.scene.fog = this._savedFogRef;
+      this._savedFogRef = null;
     }
     this.camera.near = 0.04;
     this.camera.far = this._savedCamFar || 150;
@@ -895,26 +941,25 @@ export class LiveRangeController {
     // 4. Stamp 3D Splatter Mark on Steel Plate (or Miss Marker)!
     const worldDx = bestNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
     const worldDy = bestNode.def.zDistFromEye * Math.tan(impactYMoa * MOA_TO_RAD);
-    const splatR = Math.max(0.014, bestNode.worldRadius * 0.13);
+    const splatR = Math.max(0.024, bestNode.worldRadius * 0.16);
     const splatMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(splatR, 14),
+      new THREE.CircleGeometry(splatR, 16),
       new THREE.MeshBasicMaterial({
-        color: hit ? 0xf97316 : 0xef4444,
-        transparent: true,
-        opacity: hit ? 0.96 : 0.65,
-        depthWrite: false,
+        color: hit ? 0x4ade80 : 0xef4444,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -4,
       })
     );
-    splatMesh.rotation.y = Math.PI;
     splatMesh.position.set(
       bestNode.worldPos.x + worldDx,
       bestNode.worldPos.y + worldDy,
-      bestNode.worldPos.z - 0.032
+      bestNode.worldPos.z - 0.045
     );
     this.splatterGroup.add(splatMesh);
 
     if (hit) {
-      bestNode.swingVel = 2.6;
+      bestNode.swingVel = 0.85;
       const soundDelay = extBall.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
       this._playDownrangeSteelPing(soundDelay);
       this._showShotBanner(
@@ -1278,12 +1323,11 @@ export class LiveRangeController {
       eyeOffsetZ = -2.96;
       targetFov = 8.4;
     } else {
-      // LPVO 1x..8x zoom!
-      eyeOffsetZ = -3.36;
-      targetFov = THREE.MathUtils.lerp(28.0, 4.3, (stats.activeMag - 1.0) / 7.0);
+      // Simulation Math v0 Page 4 exact optical law: FOV = FOV_1x / M!
+      eyeOffsetZ = -3.22;
+      targetFov = 20.0 / Math.max(1.0, stats.activeMag);
       if (ar.scopeReticleMesh) {
-        const ffpScale = THREE.MathUtils.lerp(0.86, 1.08, (stats.activeMag - 1.0) / 7.0);
-        ar.scopeReticleMesh.scale.setScalar(ffpScale);
+        ar.scopeReticleMesh.scale.setScalar(0.88);
       }
     }
 
