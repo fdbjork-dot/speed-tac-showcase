@@ -1225,42 +1225,84 @@ export class Bay02World {
     grp.name = 'DesertRange_Environment';
     grp.visible = false;
 
-    // 1. Golden-Hour Sonoran Desert Sky Vault (zero fog, warm low-sun glow)
-    const skyC = document.createElement('canvas');
-    skyC.width = 1024;
-    skyC.height = 512;
-    const sg = skyC.getContext('2d');
-    const skyGrad = sg.createLinearGradient(0, 0, 0, 512);
-    skyGrad.addColorStop(0.00, '#09244f');
-    skyGrad.addColorStop(0.26, '#1c5699');
-    skyGrad.addColorStop(0.43, '#4986c4');
-    skyGrad.addColorStop(0.495, '#d99e62');
-    skyGrad.addColorStop(0.54, '#c78c55');
-    skyGrad.addColorStop(1.00, '#8d6c49');
-    sg.fillStyle = skyGrad;
-    sg.fillRect(0, 0, 1024, 512);
-    // Soft golden sun corona above south-west mountain ridge
-    const sunG = sg.createRadialGradient(340, 224, 6, 340, 224, 150);
-    sunG.addColorStop(0, 'rgba(255, 250, 230, 0.92)');
-    sunG.addColorStop(0.25, 'rgba(253, 224, 165, 0.45)');
-    sunG.addColorStop(1, 'rgba(253, 224, 165, 0)');
-    sg.fillStyle = sunG;
-    sg.fillRect(160, 60, 360, 320);
+    // Deterministic fast hash for rich procedural PBR textures
+    const hash2 = (x, y) => {
+      const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
 
-    // Subtle high desert cirrus wisps
-    sg.fillStyle = 'rgba(255, 248, 238, 0.16)';
-    for (let i = 0; i < 18; i++) {
-      const cx = (i * 173) % 980;
-      const cy = 115 + (i % 5) * 22;
+    // Reusable soft radial ground contact-shadow texture (eliminates "floating CG object" look!)
+    const aoC = document.createElement('canvas');
+    aoC.width = 128; aoC.height = 128;
+    const aog = aoC.getContext('2d');
+    const aoGrad = aog.createRadialGradient(64, 64, 6, 64, 64, 62);
+    aoGrad.addColorStop(0.0, 'rgba(18, 12, 6, 0.58)');
+    aoGrad.addColorStop(0.55, 'rgba(28, 19, 10, 0.28)');
+    aoGrad.addColorStop(1.0, 'rgba(28, 19, 10, 0.0)');
+    aog.fillStyle = aoGrad;
+    aog.fillRect(0, 0, 128, 128);
+    const aoShadowTex = new THREE.CanvasTexture(aoC);
+    const makeGroundShadow = (w, d, opacity = 0.65) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(w, d),
+        new THREE.MeshBasicMaterial({ map: aoShadowTex, transparent: true, opacity, depthWrite: false, fog: false })
+      );
+      m.rotation.x = -Math.PI * 0.5;
+      m.position.y = 0.012;
+      return m;
+    };
+
+    // 1. Photorealistic Sonoran Desert Sky Vault (2048x1024 multi-layer atmospheric scattering + lit clouds)
+    const skyC = document.createElement('canvas');
+    skyC.width = 2048;
+    skyC.height = 1024;
+    const sg = skyC.getContext('2d');
+    const skyGrad = sg.createLinearGradient(0, 0, 0, 1024);
+    skyGrad.addColorStop(0.00, '#0b2248');
+    skyGrad.addColorStop(0.18, '#174680');
+    skyGrad.addColorStop(0.34, '#3672ad');
+    skyGrad.addColorStop(0.45, '#7ba8cc');
+    skyGrad.addColorStop(0.492, '#dfbe99');
+    skyGrad.addColorStop(0.515, '#cfa378');
+    skyGrad.addColorStop(0.58, '#a67f58');
+    skyGrad.addColorStop(1.00, '#785a3c');
+    sg.fillStyle = skyGrad;
+    sg.fillRect(0, 0, 2048, 1024);
+
+    // Warm golden-hour solar aureole in southwest sky
+    const sunG = sg.createRadialGradient(660, 442, 8, 660, 442, 360);
+    sunG.addColorStop(0.00, 'rgba(255, 252, 240, 0.96)');
+    sunG.addColorStop(0.12, 'rgba(255, 236, 192, 0.65)');
+    sunG.addColorStop(0.42, 'rgba(246, 200, 140, 0.24)');
+    sunG.addColorStop(1.00, 'rgba(246, 200, 140, 0)');
+    sg.fillStyle = sunG;
+    sg.fillRect(240, 80, 840, 520);
+
+    // Sunlit high-altitude Sonoran altocumulus & wind-sheared cirrus streaks
+    for (let i = 0; i < 68; i++) {
+      const cx = (hash2(i, 1.3) * 1980) + 30;
+      const cy = 210 + hash2(i, 4.7) * 235;
+      const rx = 55 + hash2(i, 8.2) * 145;
+      const ry = 5 + hash2(i, 2.9) * 14;
+      // Warm sunlit cloud top
+      const cg = sg.createRadialGradient(cx, cy - ry * 0.3, 2, cx, cy, rx);
+      cg.addColorStop(0, `rgba(255, 247, 234, ${(0.14 + hash2(i, 6.1) * 0.16).toFixed(3)})`);
+      cg.addColorStop(0.55, `rgba(235, 214, 194, ${(0.07 + hash2(i, 9.4) * 0.08).toFixed(3)})`);
+      cg.addColorStop(1, 'rgba(220, 198, 178, 0)');
+      sg.save();
+      sg.translate(cx, cy);
+      sg.scale(1.0, ry / rx);
       sg.beginPath();
-      sg.ellipse(cx, cy, 48 + (i % 4) * 24, 4.5, 0, 0, Math.PI * 2);
-      sg.fill();
+      sg.arc(0, 0, rx, 0, Math.PI * 2);
+      sg.restore();
+      sg.fillStyle = cg;
+      sg.fillRect(cx - rx, cy - ry * 2, rx * 2, ry * 4);
     }
 
     const skyTex = new THREE.CanvasTexture(skyC);
     skyTex.colorSpace = THREE.SRGBColorSpace;
     const skyVault = new THREE.Mesh(
-      new THREE.SphereGeometry(238, 36, 20),
+      new THREE.SphereGeometry(242, 48, 28),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false })
     );
     skyVault.name = 'DesertRange_SkyVault';
@@ -1268,154 +1310,434 @@ export class Bay02World {
     skyVault.renderOrder = -2;
     grp.add(skyVault);
 
-    // 2. Decomposed-Granite / Sandy Gravel Range Floor + Mowed Firing Lane Strips
+    // 2. High-Detail Decomposed-Granite / Caliche Range Floor (1024x1024 Albedo + Bump Map)
     const gndC = document.createElement('canvas');
-    gndC.width = 512;
-    gndC.height = 512;
+    gndC.width = 1024; gndC.height = 1024;
     const gg = gndC.getContext('2d');
-    gg.fillStyle = '#bd9b74';
-    gg.fillRect(0, 0, 512, 512);
-    // Subtle mowed olive-tan range grass bands
-    gg.fillStyle = 'rgba(116, 125, 78, 0.20)';
-    gg.fillRect(96, 0, 128, 512);
-    gg.fillRect(288, 0, 128, 512);
-    for (let i = 0; i < 3600; i++) {
-      const x = ((Math.sin(i * 17.23) * 43758.5) % 1 + 1) % 1 * 512;
-      const y = ((Math.sin(i * 83.11) * 19341.2) % 1 + 1) % 1 * 512;
-      gg.fillStyle = i % 3 === 0 ? 'rgba(92, 71, 48, 0.28)' : 'rgba(232, 211, 181, 0.24)';
-      gg.fillRect(x, y, 2, 2);
+    const gndBC = document.createElement('canvas');
+    gndBC.width = 512; gndBC.height = 512;
+    const gbg = gndBC.getContext('2d');
+
+    gg.fillStyle = '#b6946e';
+    gg.fillRect(0, 0, 1024, 1024);
+    gbg.fillStyle = '#808080';
+    gbg.fillRect(0, 0, 512, 512);
+
+    // Natural blotchy caliche mineral patches & compacted range-road tracks
+    for (let i = 0; i < 240; i++) {
+      const px = hash2(i, 11.1) * 1024;
+      const py = hash2(i, 23.7) * 1024;
+      const pr = 28 + hash2(i, 31.4) * 95;
+      const pg = gg.createRadialGradient(px, py, 2, px, py, pr);
+      const warm = i % 3 === 0 ? 'rgba(148, 108, 70, 0.20)' : (i % 3 === 1 ? 'rgba(208, 184, 148, 0.18)' : 'rgba(118, 116, 76, 0.14)');
+      pg.addColorStop(0, warm);
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      gg.fillStyle = pg;
+      gg.fillRect(px - pr, py - pr, pr * 2, pr * 2);
     }
+    // Subtle vehicle/range-cart tire ruts running downrange
+    gg.fillStyle = 'rgba(92, 68, 45, 0.14)';
+    gg.fillRect(436, 0, 22, 1024);
+    gg.fillRect(566, 0, 22, 1024);
+
+    // Dense crushed-granite pebbles, quartz grit & bump relief
+    for (let i = 0; i < 18000; i++) {
+      const x = hash2(i, 1.7) * 1024;
+      const y = hash2(i, 5.3) * 1024;
+      const sz = 1 + (i % 3);
+      const r = hash2(i, 9.1);
+      gg.fillStyle = r < 0.34 ? 'rgba(84, 62, 41, 0.38)' : (r < 0.72 ? 'rgba(226, 206, 176, 0.34)' : 'rgba(142, 98, 66, 0.28)');
+      gg.fillRect(x, y, sz, sz);
+      if (i < 9000) {
+        gbg.fillStyle = r < 0.5 ? 'rgba(42,42,42,0.55)' : 'rgba(225,225,225,0.55)';
+        gbg.fillRect(x * 0.5, y * 0.5, Math.max(1, sz * 0.7), Math.max(1, sz * 0.7));
+      }
+    }
+
     const gndTex = new THREE.CanvasTexture(gndC);
     gndTex.colorSpace = THREE.SRGBColorSpace;
     gndTex.wrapS = THREE.RepeatWrapping;
     gndTex.wrapT = THREE.RepeatWrapping;
-    gndTex.repeat.set(22, 22);
+    gndTex.repeat.set(20, 20);
+    gndTex.anisotropy = 8;
+
+    const gndBump = new THREE.CanvasTexture(gndBC);
+    gndBump.wrapS = THREE.RepeatWrapping;
+    gndBump.wrapT = THREE.RepeatWrapping;
+    gndBump.repeat.set(20, 20);
 
     const desertGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(310, 240),
-      new THREE.MeshStandardMaterial({ map: gndTex, roughness: 0.92, metalness: 0.04, fog: false })
+      new THREE.PlaneGeometry(320, 250),
+      new THREE.MeshStandardMaterial({
+        map: gndTex,
+        bumpMap: gndBump,
+        bumpScale: 0.09,
+        roughness: 0.94,
+        metalness: 0.02,
+        fog: false,
+      })
     );
     desertGround.name = 'DesertRange_Ground';
     desertGround.rotation.x = -Math.PI * 0.5;
     desertGround.position.set(0, -0.02, 134);
     grp.add(desertGround);
 
-    // Firing-line gravel/grass transition pad & neighboring Lane Number Boards (LANE 03 · 04 · 05)
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0x6f7d4c, roughness: 0.95, metalness: 0.02, fog: false });
-    const firingGrass = new THREE.Mesh(new THREE.PlaneGeometry(38, 12), grassMat);
-    firingGrass.name = 'DesertRange_FiringGrass';
-    firingGrass.rotation.x = -Math.PI * 0.5;
-    firingGrass.position.set(0, 0.005, 19.5);
-    grp.add(firingGrass);
+    // Brushed Concrete Firing-Line Pad + Red Safety Stripe + Scattered Spent .223 Brass + Ammo Cans
+    const padC = document.createElement('canvas');
+    padC.width = 1024; padC.height = 512;
+    const pcg = padC.getContext('2d');
+    pcg.fillStyle = '#9a958b';
+    pcg.fillRect(0, 0, 1024, 512);
+    for (let i = 0; i < 9000; i++) {
+      const x = hash2(i, 3.1) * 1024, y = hash2(i, 7.9) * 512;
+      pcg.fillStyle = i % 2 === 0 ? 'rgba(62,58,52,0.22)' : 'rgba(218,213,202,0.20)';
+      pcg.fillRect(x, y, 2, 2);
+    }
+    // Concrete expansion joints
+    pcg.strokeStyle = 'rgba(42, 38, 34, 0.55)';
+    pcg.lineWidth = 3;
+    for (let x = 128; x < 1024; x += 128) { pcg.beginPath(); pcg.moveTo(x, 0); pcg.lineTo(x, 512); pcg.stroke(); }
+    pcg.beginPath(); pcg.moveTo(0, 256); pcg.lineTo(1024, 256); pcg.stroke();
+    // Weathered painted red FIRING LINE safety stripe along downrange edge
+    pcg.fillStyle = 'rgba(185, 38, 32, 0.82)';
+    pcg.fillRect(0, 452, 1024, 24);
+    pcg.fillStyle = 'rgba(234, 179, 8, 0.78)';
+    pcg.fillRect(0, 442, 1024, 6);
+    const padTex = new THREE.CanvasTexture(padC);
+    padTex.colorSpace = THREE.SRGBColorSpace;
+    padTex.wrapS = THREE.RepeatWrapping;
+    padTex.wrapT = THREE.ClampToEdgeWrapping;
+    padTex.repeat.set(4, 1);
+
+    const firingPad = new THREE.Mesh(
+      new THREE.PlaneGeometry(42, 7.5),
+      new THREE.MeshStandardMaterial({ map: padTex, bumpMap: gndBump, bumpScale: 0.03, roughness: 0.88, metalness: 0.04, fog: false })
+    );
+    firingPad.name = 'DesertRange_FiringGrass';
+    firingPad.rotation.x = -Math.PI * 0.5;
+    firingPad.position.set(0, 0.008, 15.6);
+    grp.add(firingPad);
+
+    // Firing-line steel M2A1 5.56mm ammo cans, wooden range crate & glinting spent brass casings
+    const odCanMat = new THREE.MeshStandardMaterial({ color: 0x3b492e, roughness: 0.52, metalness: 0.42, fog: false });
+    const crateWoodMat = new THREE.MeshStandardMaterial({ color: 0x7c5e3c, roughness: 0.86, metalness: 0.04, fog: false });
+    const spentBrassMat = new THREE.MeshStandardMaterial({ color: 0xd4a12a, roughness: 0.28, metalness: 0.86, fog: false });
+    const linePropsGrp = new THREE.Group();
+    linePropsGrp.name = 'DesertRange_FiringLineProps';
+    for (const [cx, cz, ry] of [[2.15, 16.8, 0.24], [2.48, 16.6, -0.12], [-2.75, 17.1, 0.42]]) {
+      const can = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.18, 0.28), odCanMat);
+      can.position.set(cx, 0.09, cz);
+      can.rotation.y = ry;
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.032, 0.292), odCanMat);
+      lid.position.y = 0.082;
+      can.add(lid);
+      const shd = makeGroundShadow(0.42, 0.52, 0.55);
+      shd.position.set(cx, 0.012, cz);
+      linePropsGrp.add(can, shd);
+    }
+    const ammoCrate = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.42), crateWoodMat);
+    ammoCrate.position.set(3.25, 0.14, 17.2);
+    ammoCrate.rotation.y = -0.28;
+    const crateShd = makeGroundShadow(0.95, 0.68, 0.6);
+    crateShd.position.set(3.25, 0.012, 17.2);
+    linePropsGrp.add(ammoCrate, crateShd);
+
+    const caseGeo = new THREE.CylinderGeometry(0.006, 0.0065, 0.045, 6);
+    caseGeo.rotateZ(Math.PI * 0.5);
+    for (let i = 0; i < 34; i++) {
+      const bc = new THREE.Mesh(caseGeo, spentBrassMat);
+      bc.position.set(0.55 + hash2(i, 14.2) * 3.2, 0.014, 13.8 + hash2(i, 19.8) * 4.4);
+      bc.rotation.y = hash2(i, 27.3) * Math.PI * 2;
+      linePropsGrp.add(bc);
+    }
+    grp.add(linePropsGrp);
 
     const makeLaneBoard = (numTxt, xPos) => {
       const bc = document.createElement('canvas');
       bc.width = 256; bc.height = 128;
       const bg = bc.getContext('2d');
-      bg.fillStyle = '#f8fafc';
+      bg.fillStyle = '#e8e4da';
       bg.fillRect(0, 0, 256, 128);
+      // Sun-weathered grime & bolt heads
+      for (let i = 0; i < 450; i++) {
+        bg.fillStyle = 'rgba(92,78,60,0.12)';
+        bg.fillRect(hash2(i, 2.1) * 256, hash2(i, 8.4) * 128, 3, 2);
+      }
       bg.strokeStyle = '#1e293b';
-      bg.lineWidth = 10;
+      bg.lineWidth = 8;
       bg.strokeRect(5, 5, 246, 118);
       bg.fillStyle = '#0f172a';
-      bg.font = '900 30px ui-monospace, Menlo, monospace';
+      bg.font = '900 26px ui-monospace, Menlo, monospace';
       bg.textAlign = 'center';
-      bg.fillText('FIRING LINE', 128, 44);
-      bg.fillStyle = numTxt === 'LANE 04' ? '#b45309' : '#1e293b';
-      bg.font = '900 50px ui-monospace, Menlo, monospace';
-      bg.fillText(numTxt, 128, 98);
+      bg.fillText('FIRING POINT', 128, 42);
+      bg.fillStyle = numTxt === 'LANE 04' ? '#991b1b' : '#1e293b';
+      bg.font = '900 48px ui-monospace, Menlo, monospace';
+      bg.fillText(numTxt, 128, 96);
       const bTex = new THREE.CanvasTexture(bc);
       bTex.colorSpace = THREE.SRGBColorSpace;
       const bGrp = new THREE.Group();
       bGrp.name = `DesertRange_LaneBoard_${numTxt.replace(/\s+/g, '')}`;
       const signMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.95, 0.48, 0.05),
-        new THREE.MeshBasicMaterial({ map: bTex, fog: false })
+        new THREE.BoxGeometry(0.92, 0.46, 0.045),
+        new THREE.MeshStandardMaterial({ map: bTex, roughness: 0.72, metalness: 0.08, fog: false })
       );
-      signMesh.position.y = 0.86;
-      const postMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.88, fog: false });
+      signMesh.position.y = 0.84;
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x4b3826, roughness: 0.90, fog: false });
       for (const lx of [-0.34, 0.34]) {
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.90, 0.06), postMat);
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.90, 0.065), postMat);
         p.position.set(lx, 0.45, 0.03);
         bGrp.add(p);
       }
-      bGrp.add(signMesh);
+      bGrp.add(signMesh, makeGroundShadow(1.2, 0.55, 0.55));
       bGrp.position.set(xPos, 0, 18.2);
       return bGrp;
     };
     grp.add(makeLaneBoard('LANE 03', 5.2), makeLaneBoard('LANE 04', -2.3), makeLaneBoard('LANE 05', -8.0));
 
-    // 3. Layered Sonoran Desert Mountain Ridges (Mesa & Canyon Silhouettes)
-    const buildMountainRidge = (name, zPos, spanX, maxH, hexCol, seedOff) => {
-      const segs = 72;
-      const geo = new THREE.PlaneGeometry(spanX, maxH, segs, 1);
+    // 3. Stratified Sonoran / Sedona Sandstone & Basalt Mountain Ridges with Aerial Perspective
+    const makeRockRidgeMaterial = (baseRgb, hazeRgb, hazeAmt, seed) => {
+      const rc = document.createElement('canvas');
+      rc.width = 1024; rc.height = 512;
+      const rg = rc.getContext('2d');
+      const rbc = document.createElement('canvas');
+      rbc.width = 512; rbc.height = 256;
+      const rbg = rbc.getContext('2d');
+      rbg.fillStyle = '#808080';
+      rbg.fillRect(0, 0, 512, 256);
+
+      // Vertical gradient from sunlit cliff top to dusty valley talus skirt at bottom
+      for (let y = 0; y < 512; y++) {
+        const v = y / 512;
+        // Geological horizontal sandstone/limestone strata bands
+        const strata = Math.sin(y * 0.19 + seed) * 14 + Math.sin(y * 0.53 + seed * 2.1) * 8 + (hash2(y, seed) - 0.5) * 12;
+        const baseMix = Math.pow(v, 1.65) * 0.48; // valley dust blend near base
+        let r = baseRgb[0] + strata + (186 - baseRgb[0]) * baseMix;
+        let g = baseRgb[1] + strata * 0.78 + (150 - baseRgb[1]) * baseMix;
+        let b = baseRgb[2] + strata * 0.62 + (112 - baseRgb[2]) * baseMix;
+        // Aerial perspective atmospheric scatter
+        r = r * (1 - hazeAmt) + hazeRgb[0] * hazeAmt;
+        g = g * (1 - hazeAmt) + hazeRgb[1] * hazeAmt;
+        b = b * (1 - hazeAmt) + hazeRgb[2] * hazeAmt;
+        rg.fillStyle = `rgb(${Math.round(Math.max(0, Math.min(255, r)))},${Math.round(Math.max(0, Math.min(255, g)))},${Math.round(Math.max(0, Math.min(255, b)))})`;
+        rg.fillRect(0, y, 1024, 1);
+      }
+      // Vertical canyon erosion couloirs, dark desert varnish & sunlit talus chutes
+      for (let i = 0; i < 620; i++) {
+        const x = hash2(i, seed + 3.3) * 1024;
+        const y0 = hash2(i, seed + 7.1) * 420;
+        const h = 35 + hash2(i, seed + 9.8) * 140;
+        const w = 2 + hash2(i, seed + 12.4) * 9;
+        rg.fillStyle = i % 3 === 0 ? `rgba(38, 34, 44, ${(0.18 * (1 - hazeAmt * 0.5)).toFixed(3)})` : `rgba(232, 198, 158, ${(0.14 * (1 - hazeAmt * 0.4)).toFixed(3)})`;
+        rg.beginPath();
+        rg.moveTo(x, y0);
+        rg.lineTo(x - w * 1.8, y0 + h);
+        rg.lineTo(x + w * 1.8, y0 + h);
+        rg.closePath();
+        rg.fill();
+
+        rbg.fillStyle = i % 2 === 0 ? 'rgba(35,35,35,0.45)' : 'rgba(225,225,225,0.45)';
+        rbg.fillRect(x * 0.5, y0 * 0.5, Math.max(1, w * 0.6), h * 0.45);
+      }
+
+      const tex = new THREE.CanvasTexture(rc);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      const bTex = new THREE.CanvasTexture(rbc);
+      bTex.wrapS = THREE.RepeatWrapping;
+      bTex.repeat.set(3, 1);
+      return new THREE.MeshStandardMaterial({
+        map: tex,
+        bumpMap: bTex,
+        bumpScale: 0.65,
+        roughness: 0.95,
+        metalness: 0.02,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
+    };
+
+    const buildMountainRidge = (name, zPos, spanX, maxH, mat, seedOff) => {
+      const segsX = 160;
+      const segsY = 14;
+      const geo = new THREE.PlaneGeometry(spanX, maxH, segsX, segsY);
       const pos = geo.attributes.position;
-      for (let i = 0; i <= segs; i++) {
-        const u = (i / segs) - 0.5;
-        const edgeFade = Math.max(0.15, 1.0 - Math.pow(Math.abs(u * 1.85), 2.4));
-        const mesa = Math.min(0.82, Math.abs(Math.sin(i * 0.21 + seedOff)) * 0.65 + Math.abs(Math.cos(i * 0.09 + seedOff * 1.7)) * 0.52);
-        const crag = 0.14 * Math.sin(i * 0.77 + seedOff);
-        const hFrac = Math.max(0.12, (mesa + crag) * edgeFade);
-        // Top row of PlaneGeometry is vertex indices 0..segs
-        pos.setY(i, maxH * hFrac - maxH * 0.5);
-        pos.setZ(i, Math.sin(i * 0.35 + seedOff) * 4.5);
-        // Bottom row stays anchored below ground
-        pos.setY(i + segs + 1, -maxH * 0.5 - 1.5);
+      const crestH = new Float32Array(segsX + 1);
+      for (let ix = 0; ix <= segsX; ix++) {
+        const u = (ix / segsX) - 0.5;
+        const edgeFade = Math.max(0.16, 1.0 - Math.pow(Math.abs(u * 1.82), 2.5));
+        // Flat-topped Arizona buttes/mesas mixed with eroded desert peaks
+        const rawMesa = Math.abs(Math.sin(ix * 0.075 + seedOff)) * 0.62 + Math.abs(Math.cos(ix * 0.038 + seedOff * 1.7)) * 0.48;
+        const plateau = Math.min(0.76, rawMesa); // flattens top into realistic mesa tablelands!
+        const crags = 0.075 * Math.sin(ix * 0.34 + seedOff) + 0.035 * Math.cos(ix * 0.89 + seedOff * 2.3);
+        crestH[ix] = Math.max(0.10, (plateau + crags) * edgeFade) * maxH;
+      }
+      for (let iy = 0; iy <= segsY; iy++) {
+        const vFrac = 1.0 - (iy / segsY); // 1.0 at crest -> 0.0 at valley floor
+        for (let ix = 0; ix <= segsX; ix++) {
+          const idx = iy * (segsX + 1) + ix;
+          const hHere = crestH[ix] * vFrac - maxH * 0.5 - (1.0 - vFrac) * 0.8;
+          // Talus apron flares forward toward the shooter near the base + canyon gullies carve inward
+          const gullyZ = Math.sin(ix * 0.24 + iy * 0.35 + seedOff) * 3.8 * (1.0 - vFrac * 0.4)
+            + Math.pow(1.0 - vFrac, 1.8) * 9.5;
+          pos.setY(idx, hHere);
+          pos.setZ(idx, gullyZ);
+        }
       }
       geo.computeVertexNormals();
-      const mesh = new THREE.Mesh(
-        geo,
-        new THREE.MeshStandardMaterial({ color: hexCol, roughness: 0.94, metalness: 0.03, side: THREE.DoubleSide, fog: false })
-      );
+      const mesh = new THREE.Mesh(geo, mat);
       mesh.name = name;
       mesh.position.set(0, maxH * 0.5, zPos);
       return mesh;
     };
-    grp.add(buildMountainRidge('DesertRange_MountainsFar', 202, 340, 32, 0x4f3e52, 1.4));
-    grp.add(buildMountainRidge('DesertRange_MountainsNear', 172, 290, 17, 0x734931, 3.8));
 
-    // 4. Sculpted Flat-Crested Bulldozer Earthen Impact Berms (positioned behind 25m, 100m, and 300m without blocking any sightline!)
-    const bermSoilMat = new THREE.MeshStandardMaterial({ map: gndTex, color: 0x826040, roughness: 0.96, metalness: 0.02, fog: false });
-    const timberMat = new THREE.MeshStandardMaterial({ color: 0x423020, roughness: 0.92, fog: false });
-    const addBerm = (name, x, z, width, height, depth) => {
+    grp.add(
+      buildMountainRidge('DesertRange_MountainsFar',  214, 380, 34, makeRockRidgeMaterial([104, 88, 108], [188, 168, 156], 0.54, 1.4), 1.4),
+      buildMountainRidge('DesertRange_MountainsMid',  190, 340, 22, makeRockRidgeMaterial([138, 94, 72],  [192, 162, 136], 0.32, 2.7), 2.7),
+      buildMountainRidge('DesertRange_MountainsNear', 168, 300, 13, makeRockRidgeMaterial([152, 106, 74], [186, 152, 118], 0.14, 4.1), 4.1)
+    );
+
+    // 4. Photorealistic Bulldozed Earthen Impact Berms + Stacked Creosote Railroad-Tie Pit Walls
+    const bermC = document.createElement('canvas');
+    bermC.width = 512; bermC.height = 512;
+    const bmg = bermC.getContext('2d');
+    const bermBC = document.createElement('canvas');
+    bermBC.width = 512; bermBC.height = 512;
+    const bmbg = bermBC.getContext('2d');
+    bmg.fillStyle = '#8b6846';
+    bmg.fillRect(0, 0, 512, 512);
+    bmbg.fillStyle = '#808080';
+    bmbg.fillRect(0, 0, 512, 512);
+    // Horizontal bulldozer grader striations & vertical rain-wash rills
+    for (let y = 0; y < 512; y += 3) {
+      const s = (hash2(y, 4.4) - 0.5) * 24;
+      bmg.fillStyle = s > 0 ? `rgba(214,182,142,${(s / 130).toFixed(3)})` : `rgba(54,38,22,${(-s / 110).toFixed(3)})`;
+      bmg.fillRect(0, y, 512, 2);
+      bmbg.fillStyle = s > 0 ? 'rgba(210,210,210,0.35)' : 'rgba(50,50,50,0.35)';
+      bmbg.fillRect(0, y, 512, 2);
+    }
+    for (let x = 0; x < 512; x += 6) {
+      if (hash2(x, 9.2) > 0.55) {
+        bmg.fillStyle = 'rgba(52, 36, 22, 0.16)';
+        bmg.fillRect(x, 80, 2, 432);
+        bmbg.fillStyle = 'rgba(35, 35, 35, 0.42)';
+        bmbg.fillRect(x, 80, 2, 432);
+      }
+    }
+    for (let i = 0; i < 6500; i++) {
+      const x = hash2(i, 6.2) * 512, y = hash2(i, 12.9) * 512;
+      bmg.fillStyle = i % 2 === 0 ? 'rgba(58,42,26,0.34)' : 'rgba(216,188,150,0.28)';
+      bmg.fillRect(x, y, 2, 2);
+    }
+    const bermTex = new THREE.CanvasTexture(bermC);
+    bermTex.colorSpace = THREE.SRGBColorSpace;
+    bermTex.wrapS = THREE.RepeatWrapping;
+    bermTex.wrapT = THREE.RepeatWrapping;
+    const bermBump = new THREE.CanvasTexture(bermBC);
+    bermBump.wrapS = THREE.RepeatWrapping;
+    bermBump.wrapT = THREE.RepeatWrapping;
+
+    const timberMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, bumpMap: bermBump, bumpScale: 0.05, roughness: 0.93, fog: false });
+    const iBeamMat = new THREE.MeshStandardMaterial({ color: 0x4a3b31, roughness: 0.62, metalness: 0.68, fog: false });
+    const impactSandMat = new THREE.MeshStandardMaterial({ map: gndTex, color: 0xcbb089, roughness: 0.96, fog: false });
+
+    const addBerm = (name, x, z, width, height, depth, impactOffsetX = 0) => {
       const bGrp = new THREE.Group();
       bGrp.name = name;
-      // Extrude a trapezoidal cross-section along X so the berm has a flat bulldozer crest & natural 2:1 sloped faces
-      const sh = new THREE.Shape();
-      sh.moveTo(-depth * 0.5, 0);
-      sh.lineTo(-depth * 0.18, height);
-      sh.lineTo(depth * 0.18, height);
-      sh.lineTo(depth * 0.5, 0);
-      sh.closePath();
-      const bodyGeo = new THREE.ExtrudeGeometry(sh, {
-        depth: Math.max(1.2, width - depth * 0.5),
-        bevelEnabled: true,
-        bevelThickness: depth * 0.25,
-        bevelSize: height * 0.18,
-        bevelSegments: 2,
+      // Subdivided sloped trapezoidal earthen mound with proper world-scaled UVs!
+      const segW = Math.max(12, Math.round(width * 1.5));
+      const segZ = 10;
+      const mGeo = new THREE.PlaneGeometry(width, depth, segW, segZ);
+      mGeo.rotateX(-Math.PI * 0.5);
+      const mp = mGeo.attributes.position;
+      const muv = mGeo.attributes.uv;
+      for (let i = 0; i < mp.count; i++) {
+        const vx = mp.getX(i);
+        const vz = mp.getZ(i);
+        const nx = Math.abs(vx) / (width * 0.5);
+        const nz = Math.abs(vz) / (depth * 0.5);
+        // Flat bulldozer top crest tapering cleanly down natural 2.2:1 front/back & end slopes
+        const profZ = THREE.MathUtils.clamp((1.0 - nz) / 0.78, 0, 1);
+        const profX = THREE.MathUtils.clamp((1.0 - nx) / Math.min(0.55, (depth * 0.95) / width), 0, 1);
+        const smooth = Math.sin(Math.min(profZ, profX) * Math.PI * 0.5);
+        const micro = (hash2(Math.round(vx * 3), Math.round(vz * 3)) - 0.5) * 0.14 * smooth;
+        const hy = Math.max(0, smooth * height + micro);
+        mp.setY(i, hy);
+        // Arc-length UV along slope (vz + hy) eliminates vertical UV stripe stretching on steep berm faces!
+        muv.setXY(i, vx * 0.34, (vz + hy * 0.95) * 0.34);
+      }
+      mGeo.computeVertexNormals();
+      const bMat = new THREE.MeshStandardMaterial({
+        map: bermTex,
+        bumpMap: bermBump,
+        bumpScale: 0.14,
+        roughness: 0.96,
+        metalness: 0.02,
+        fog: false,
       });
-      // ExtrudeGeometry extrudes along +Z; rotate -90 deg around Y so extrusion runs along X and shape X becomes Z!
-      bodyGeo.center();
-      bodyGeo.rotateY(Math.PI * 0.5);
-      const mound = new THREE.Mesh(bodyGeo, bermSoilMat);
-      mound.position.set(0, height * 0.5, 0);
+      const mound = new THREE.Mesh(mGeo, bMat);
       bGrp.add(mound);
-      const tieWall = new THREE.Mesh(new THREE.BoxGeometry(width * 0.86, 0.38, 0.24), timberMat);
-      tieWall.position.set(0, 0.19, -depth * 0.46);
-      bGrp.add(tieWall);
+
+      // Stacked creosote railroad-tie retaining wall + steel H-piles clearly exposed along front toe of berm
+      const wallW = width * 0.84;
+      const wallZ = -depth * 0.51;
+      for (let row = 0; row < 4; row++) {
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(wallW, 0.16, 0.22), timberMat);
+        tie.position.set(0, 0.09 + row * 0.165, wallZ + row * 0.035);
+        bGrp.add(tie);
+      }
+      const postSpacing = Math.max(1.8, Math.min(3.2, wallW / 4));
+      for (let px = -wallW * 0.46; px <= wallW * 0.46 + 0.05; px += postSpacing) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.82, 0.14), iBeamMat);
+        post.position.set(px, 0.41, wallZ - 0.07);
+        bGrp.add(post);
+      }
+
+      // Lighter churned-sand bullet-impact pocket on the front face right behind the target!
+      const pocket = new THREE.Mesh(new THREE.CircleGeometry(Math.min(2.0, width * 0.22), 16), impactSandMat);
+      pocket.scale.set(1.3, 0.72, 1);
+      pocket.position.set(impactOffsetX, height * 0.50, -depth * 0.29);
+      pocket.rotation.x = -0.42;
+      bGrp.add(pocket);
+
+      const shd = makeGroundShadow(width * 1.15, depth * 1.25, 0.70);
+      bGrp.add(shd);
+
       bGrp.position.set(x, 0, z);
       grp.add(bGrp);
     };
-    // 25m low impact berm behind x=+1.93 (kept >= +1.3 so 100m @ x=0 & 300m @ x=-12.3 are 100% unobstructed)
-    addBerm('DesertRange_Berm25', 2.8, 28.4, 3.0, 3.55, 2.8);
-    // 100m impact berm behind x=0 (kept >= -1.6 so 300m ray at x=-5.8 is 100% unobstructed)
-    addBerm('DesertRange_Berm100', 0.8, 63.8, 4.6, 3.85, 3.6);
-    // Main 300m full-width backstop berm (4.25m crest backs the 3.36m target while leaving mountains & sky visible above!)
-    addBerm('DesertRange_Berm300', -4.0, 141.0, 84.0, 4.25, 8.0);
+    addBerm('DesertRange_Berm25', 3.4, 29.0, 5.2, 3.45, 4.4, -1.3);
+    addBerm('DesertRange_Berm100', 1.8, 64.5, 7.2, 3.80, 5.4, -1.8);
+    addBerm('DesertRange_Berm300', -4.0, 141.0, 88.0, 4.25, 8.8, -8.2);
 
-    // 5. Sonoran Saguaro Cacti & Creosote Scrub on Outer Flanks
-    const cactusMat = new THREE.MeshStandardMaterial({ color: 0x4d6b45, roughness: 0.85, fog: false });
-    const scrubMat = new THREE.MeshStandardMaterial({ color: 0x6b7448, roughness: 0.94, fog: false });
+    // 5. Ribbed Sonoran Saguaro Cacti (Curved Tube Arms!) & Multi-Cluster Desert Creosote Scrub
+    const cacBC = document.createElement('canvas');
+    cacBC.width = 128; cacBC.height = 128;
+    const cbg = cacBC.getContext('2d');
+    for (let x = 0; x < 128; x++) {
+      const rib = Math.floor(128 + 105 * Math.sin((x / 128) * Math.PI * 22));
+      cbg.fillStyle = `rgb(${rib},${rib},${rib})`;
+      cbg.fillRect(x, 0, 1, 128);
+    }
+    const cacBump = new THREE.CanvasTexture(cacBC);
+    cacBump.wrapS = THREE.RepeatWrapping;
+    const cactusMat = new THREE.MeshStandardMaterial({
+      color: 0x455f3b,
+      bumpMap: cacBump,
+      bumpScale: 0.06,
+      roughness: 0.82,
+      metalness: 0.02,
+      fog: false,
+    });
+    const scrubMat = new THREE.MeshStandardMaterial({
+      color: 0x5f683f,
+      bumpMap: gndBump,
+      bumpScale: 0.08,
+      roughness: 0.95,
+      fog: false,
+    });
+    const dryGrassMat = new THREE.MeshStandardMaterial({ color: 0xa8925e, roughness: 0.96, fog: false });
+
     const saguaroCoords = [
       [-15.5, 42], [15.8, 46], [-21.0, 68], [19.5, 74], [-25.5, 96], [23.0, 104],
       [-29.0, 122], [26.5, 128], [-34.0, 152], [31.0, 156],
@@ -1423,37 +1745,51 @@ export class Bay02World {
     saguaroCoords.forEach(([sx, sz], idx) => {
       const cGrp = new THREE.Group();
       cGrp.name = `DesertRange_Saguaro_${idx + 1}`;
-      const h = 3.2 + (idx % 3) * 0.75;
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.23, h, 8), cactusMat);
+      const h = 3.4 + (idx % 3) * 0.85;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, h, 16), cactusMat);
       trunk.position.y = h * 0.5;
-      cGrp.add(trunk);
-      const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, h * 0.42, 7), cactusMat);
-      armL.position.set(-0.42, h * 0.58, 0);
-      const elbowL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.24, 0.24), cactusMat);
-      elbowL.position.set(-0.22, h * 0.38, 0);
-      cGrp.add(armL, elbowL);
-      if (idx % 2 === 0) {
-        const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, h * 0.36, 7), cactusMat);
-        armR.position.set(0.40, h * 0.66, 0);
-        const elbowR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.22), cactusMat);
-        elbowR.position.set(0.20, h * 0.49, 0);
-        cGrp.add(armR, elbowR);
-      }
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 8), cactusMat);
+      dome.position.y = h;
+      cGrp.add(trunk, dome, makeGroundShadow(1.5, 1.5, 0.58));
+
+      const addCurvedArm = (dir, yStart, reach, rise) => {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(dir * 0.14, yStart, 0),
+          new THREE.Vector3(dir * reach * 0.82, yStart + 0.04, 0),
+          new THREE.Vector3(dir * reach, yStart + 0.36, 0),
+          new THREE.Vector3(dir * reach * 0.96, yStart + rise, 0),
+        ]);
+        const arm = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.135, 12, false), cactusMat);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), cactusMat);
+        cap.position.set(dir * reach * 0.96, yStart + rise, 0);
+        cGrp.add(arm, cap);
+      };
+      addCurvedArm(-1, h * 0.44, 0.56, h * 0.36);
+      if (idx % 2 === 0) addCurvedArm(1, h * 0.54, 0.50, h * 0.30);
+      cGrp.rotation.y = (idx * 0.85) % (Math.PI * 2);
       cGrp.position.set(sx, 0, sz);
       grp.add(cGrp);
     });
-    for (let i = 0; i < 16; i++) {
+
+    for (let i = 0; i < 28; i++) {
       const side = i % 2 === 0 ? 1 : -1;
-      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + (i % 3) * 0.22, 0), scrubMat);
-      bush.name = `DesertRange_Scrub_${i + 1}`;
-      bush.scale.set(1.3, 0.65, 1.2);
-      bush.position.set(side * (12.5 + (i % 5) * 4.2), 0.28, 30 + i * 7.2);
-      grp.add(bush);
+      const bGrp = new THREE.Group();
+      bGrp.name = `DesertRange_Scrub_${i + 1}`;
+      const matHere = i % 3 === 0 ? dryGrassMat : scrubMat;
+      for (let k = 0; k < 4; k++) {
+        const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32 + hash2(i, k) * 0.24, 1), matHere);
+        lobe.scale.set(1.35, 0.58, 1.25);
+        lobe.position.set((hash2(k, i) - 0.5) * 0.55, 0.18 + hash2(i, k + 3) * 0.08, (hash2(k + 7, i) - 0.5) * 0.55);
+        bGrp.add(lobe);
+      }
+      bGrp.add(makeGroundShadow(1.4, 1.4, 0.48));
+      bGrp.position.set(side * (10.5 + (i % 6) * 4.4), 0, 24 + i * 4.8);
+      grp.add(bGrp);
     }
 
-    // 6. Animated Red/Orange Range Wind Flags on Galvanized Poles
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.4, metalness: 0.75, fog: false });
-    const flagCols = [0xef4444, 0xf97316, 0xef4444];
+    // 6. Animated Weathered Nylon Range Wind Flags on Galvanized Steel Poles
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.78, fog: false });
+    const flagCols = [0xc82828, 0xd95f18, 0xc82828];
     const flagSpecs = [
       { x: 5.4, z: 25.2, h: 4.5 },
       { x: 4.5, z: 59.5, h: 5.0 },
@@ -1462,17 +1798,15 @@ export class Bay02World {
     flagSpecs.forEach((fs, idx) => {
       const fGrp = new THREE.Group();
       fGrp.name = `DesertRange_WindFlag_${idx + 1}`;
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, fs.h, 8), poleMat);
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.055, fs.h, 10), poleMat);
       pole.position.y = fs.h * 0.5;
-      fGrp.add(pole);
-      const clothGeo = new THREE.PlaneGeometry(1.45, 0.52, 10, 2);
-      // Shift vertices so left edge (x = 0) attaches directly to the flagpole
+      fGrp.add(pole, makeGroundShadow(0.75, 0.75, 0.45));
+      const clothGeo = new THREE.PlaneGeometry(1.45, 0.50, 12, 3);
       clothGeo.translate(0.725, 0, 0);
       const clothMat = new THREE.MeshStandardMaterial({
         color: flagCols[idx],
-        emissive: flagCols[idx],
-        emissiveIntensity: 0.22,
-        roughness: 0.72,
+        roughness: 0.82,
+        metalness: 0.02,
         side: THREE.DoubleSide,
         fog: false,
       });
@@ -1484,14 +1818,14 @@ export class Bay02World {
       this._windFlags.push({ mesh: cloth, geo: clothGeo, baseX: Array.from(clothGeo.attributes.position.array), phase: idx * 1.7 });
     });
 
-    // 7. Peaceful Golden-Hour Daylight Target Illumination (zero fog!)
-    this.desertSun = new THREE.DirectionalLight(0xfff4de, 0.0);
+    // 7. Crisp Golden-Hour Raking Sunlight + Desert Bounce Fill (makes bump maps & rock strata pop!)
+    this.desertSun = new THREE.DirectionalLight(0xfff0d4, 0.0);
     this.desertSun.name = 'DesertRange_SunLight';
-    this.desertSun.position.set(-28, 36, 24);
-    this.desertSun.target.position.set(0, 3.0, 85);
+    this.desertSun.position.set(-38, 29, 18);
+    this.desertSun.target.position.set(0, 2.5, 85);
     grp.add(this.desertSun, this.desertSun.target);
 
-    this.desertHemi = new THREE.HemisphereLight(0x9ad0ff, 0xc7a379, 0.0);
+    this.desertHemi = new THREE.HemisphereLight(0x8ec5fc, 0xb88b5e, 0.0);
     this.desertHemi.name = 'DesertRange_SkyFill';
     grp.add(this.desertHemi);
 
