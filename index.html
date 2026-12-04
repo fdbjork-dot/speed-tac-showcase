@@ -880,7 +880,8 @@
       <button id="btn-cin-scroll" class="cin-pill gold" title="Scroll With Your Wheel Through All 5 Interactive 3D Chapters (K)">&#128220; Scroll Cinema</button>
       <button id="btn-cin-story" class="cin-pill" title="Watch the 42-Second Synced Radio Film">&#9654; 42s Radio Film</button>
       <button id="btn-cin-joyride" class="cin-pill cyan" title="Fly ST-208 Inside the Cycling Rifle with Foreman Tony &amp; Carl Williams! (J)">&#128640; ST-208 Joyride</button>
-      <button id="btn-cin-scopecam" class="cin-pill gold" title="Look Straight Through the 1-8x24 FFP LPVO Scope &amp; Illuminated BDC Reticle! (O)">&#127919; Scope Cam</button>
+      <button id="btn-cin-bench" class="cin-pill gold" title="Swap Carriers, Finishes, Triggers, Optics, Barrels &amp; Mags with Live Goal Scores!">&#128295; Build Bench</button>
+      <button id="btn-cin-scopecam" class="cin-pill gold" title="Shoot Your Rifle Build at 25, 100 &amp; 300 Yards with Breathing Sway &amp; Shot Timer! (O)">&#127919; Live Range</button>
       <button id="btn-cin-marvel" class="cin-pill cyan" title="Heat/Force/Gas Vision, 68ms Scrubbable Graph, 3D Slicer &amp; Blueprint Mode! (H)">&#128300; Physics &amp; Blueprint</button>
       <button id="btn-cin-fly" class="cin-pill" title="Fly Freely Around the Room with WASD / Arrows">&#128377; Fly Around</button>
       <button id="btn-cin-specs" class="cin-pill" title="Compare ST2 Blacknitride vs ST3 NP3+ &amp; What's in the Box">ST2 / ST3 &amp; Box</button>
@@ -973,8 +974,11 @@
       <button id="btn-joyride-top" class="hud-btn cta-joyride" title="Fly ST-208 Inside the Live Cycling Rifle with Foreman Tony &amp; Carl Williams! (J)">
         <span class="kbd">J</span> &#128640; ST-208 Joyride
       </button>
-      <button id="btn-top-scopecam" class="hud-btn cta-amber" title="Look Through the 1-8x24 FFP LPVO Scope (O)">
-        <span class="kbd">O</span> &#127919; Scope Cam
+      <button id="btn-top-bench" class="hud-btn cta-amber" title="Open Swappable Parts Build Bench &amp; 0-100 Goal Scorer">
+        &#128295; Build Bench
+      </button>
+      <button id="btn-top-scopecam" class="hud-btn cta-amber" title="Shoot Your Build on the 25/100/300-Yd Live Range (O)">
+        <span class="kbd">O</span> &#127919; Live Range
       </button>
       <button id="btn-top-marvel" class="hud-btn cta-joyride" title="Open Heat/Force/Gas Vision, 68ms Graph, 3D MRI Slicer &amp; Blueprint Deck (H)">
         <span class="kbd">H</span> &#128300; Physics Twin
@@ -1221,11 +1225,16 @@
   <div id="callout-layer" class="hidden">
     <div id="callout-pin" class="hidden"></div>
     <div id="callout-card" class="hidden" role="region" aria-label="Part Specification Callout">
-      <div id="callout-role">COMPONENT</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="callout-role">COMPONENT</div>
+        <span id="callout-cred-badge" class="cred-badge modeled">MODELED</span>
+      </div>
       <div id="callout-title">Part Name</div>
       <div id="callout-spec">Specification</div>
+      <div id="callout-stats-row" style="font-family:var(--mono);font-size:10.5px;color:#7dd3fc;margin:5px 0 4px;"></div>
       <div id="callout-legal">U.S. Pat. 11,204,208 B1 &bull; Fit depends on your magazine.</div>
       <div class="callout-actions">
+        <button class="pop-btn" id="btn-callout-swap" style="border-color:#f4c45a;color:#fef08a;font-weight:800;">&#128295; Swap on Bench</button>
         <button class="pop-btn" id="btn-callout-focus">Focus Camera</button>
         <button class="pop-btn" id="btn-callout-xray">Toggle X-Ray</button>
         <button class="pop-btn" id="btn-callout-close">Close</button>
@@ -1592,14 +1601,16 @@
     import { OutputPass } from './vendor/OutputPass.js';
     import { ShaderPass } from './vendor/ShaderPass.js';
 
-    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261203p';
-    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261203p';
-    import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261203p';
-    import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261203p';
-    import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261203p';
-    import { GuidedStoryDirector, STORY_DURATION } from './js/guided_story.js?v=20261203p';
-    import { IglooAtmosphereAndScroll } from './js/igloo_atmosphere.js?v=20261203p';
-    import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261203p';
+    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261203r';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261203r';
+    import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261203r';
+    import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261203r';
+    import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261203r';
+    import { GuidedStoryDirector, STORY_DURATION } from './js/guided_story.js?v=20261203r';
+    import { IglooAtmosphereAndScroll } from './js/igloo_atmosphere.js?v=20261203r';
+    import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261203r';
+    import { BuildBenchController } from './js/build_bench_ui.js?v=20261203r';
+    import { LiveRangeController } from './js/live_range.js?v=20261203r';
 
     const PARAMS = new URLSearchParams(window.location.search);
     const V9_AUDIT_MODE = PARAMS.has('v9audit');
@@ -2023,10 +2034,13 @@
     let storyDirector = null;
     let iglooAtmos = null;
     let marvel = null;
+    let buildBench = null;
+    let liveRange = null;
     let marvelDeckOpen = false;
     let presenterMode = false;
     let specsDrawerOpen = false;
     let proLabExpanded = false;
+    let _liftedPart = { obj: null, preLiftPos: new THREE.Vector3(), hasPreLift: false, anim: 0.0, slot: null };
     let cinemaFirstMode = !(AUDIT_MODE || SCALE_CINEMA_MODE || PARAMS.get('prolab') === '1');
     if (cinemaFirstMode) {
       document.body.classList.add('cinema-first');
@@ -2040,6 +2054,9 @@
       document.body.classList.toggle('cinema-first', cinemaFirstMode);
       if (!cinemaFirstMode) {
         world.arCycle3D?.setManualMagPush?.(null);
+        buildBench?.open();
+      } else {
+        buildBench?.close();
       }
       syncCinemaSpotlightUi();
       syncTelemetryHud();
@@ -2048,7 +2065,8 @@
     function syncCinemaSpotlightUi() {
       const subActive = Boolean(
         storyDirector?.active || joyride?.active || scaleDirector?.active ||
-        iglooAtmos?.scrollModeActive || marvel?.scopeCamActive || marvel?.blueprintActive
+        iglooAtmos?.scrollModeActive || marvel?.scopeCamActive || marvel?.blueprintActive ||
+        buildBench?.isOpen || liveRange?.active
       );
       document.body.classList.toggle('submode-active', subActive);
       const isFlat = uiState.variant === 'flat';
@@ -2689,12 +2707,29 @@
       lpvo_scope: {
         id: 'lpvo_scope',
         title: '1-8x24 FFP Tactical LPVO & Cantilever Mount',
-        role: 'WEST SPINE • FIRST-FOCAL-PLANE OPTIC [PRESS O]',
-        spec: 'Hollow 30mm nitrogen-purged 1-8x24 First-Focal-Plane optic in a burnt-bronze 7075 cantilever mount with illuminated BDC/MRAD reticle. Press [O] or click Scope Cam to look straight through the glass!',
-        legal: 'Simulated ballistic optic • Height-over-bore 2.6" mechanical offset.',
+        role: 'WEST SPINE • SWAPPABLE OPTIC SLOT [PRESS O]',
+        spec: 'Hollow 30mm nitrogen-purged 1-8x24 First-Focal-Plane optic in a burnt-bronze 7075 cantilever mount. Click [Swap on Bench] to test Iron Sights, Red Dot, or Fixed 4x Prism!',
+        legal: 'Modeled ballistic optic • Height-over-bore 2.6" mechanical offset.',
         focus: { pos: [-1.85, 3.42, 6.25], look: [0.00, 3.36, 5.95], fov: 38 },
-        matchNames: ['AR15_LPVO_ScopeAssembly'],
-        resolveObj: () => world.arCycle3D?.scopeOpticGroup || null,
+        matchNames: ['AR15_LPVO_ScopeAssembly', 'AR15_Optic_IronSights', 'AR15_Optic_RedDot', 'AR15_Optic_Prism4x'],
+        resolveObj: () => {
+          const ar = world.arCycle3D;
+          if (!ar) return null;
+          if (ar.opticIronsGroup?.visible) return ar.opticIronsGroup;
+          if (ar.opticRedDotGroup?.visible) return ar.opticRedDotGroup;
+          if (ar.opticPrismGroup?.visible) return ar.opticPrismGroup;
+          return ar.scopeOpticGroup || null;
+        },
+      },
+      sculpted_barrel: {
+        id: 'sculpted_barrel',
+        title: '5.56 NATO Rifled Cutaway Barrel Assembly',
+        role: 'WEST SPINE • SWAPPABLE BARREL SLOT',
+        spec: '1:7" right-hand 6-groove cutaway barrel with chamber & gas port. Swap between Light Pencil, Standard M4, and Heavy Fluted HBAR profiles on the Build Bench!',
+        legal: 'Modeled thermal & harmonic dispersion assembly.',
+        focus: { pos: [-2.15, 2.52, 9.65], look: [0.00, 2.40, 9.45], fov: 40 },
+        matchNames: ['Blender_SculptedChamberBarrel'],
+        resolveObj: () => world.arCycle3D?.group?.getObjectByName('Blender_SculptedChamberBarrel') || null,
       },
       mlok_handguard: {
         id: 'mlok_handguard',
@@ -2759,7 +2794,7 @@
       while (cur) {
         if (ar && Array.isArray(ar.swarfChips) && ar.swarfChips.includes(cur)) return true;
         if (ar && cur === ar.cutSparkPoints) return true;
-        if (cur.name && /^ObsidianHall_|^WestProvingPedestal|^SpeedTac_MicroProbeCraft|^SpeedTac_JoyrideHoloCheckpoints|^BCG_ExplodeDatumGuides|^WestSpine_BallisticBulletTrap|^Marvel_/.test(cur.name)) return true;
+        if (cur.name && /^ObsidianHall_|^WestProvingPedestal|^SpeedTac_MicroProbeCraft|^SpeedTac_JoyrideHoloCheckpoints|^BCG_ExplodeDatumGuides|^WestSpine_BallisticBulletTrap|^Marvel_|^LiveRange_/.test(cur.name)) return true;
         if (cur.name && /^Magazine_/.test(cur.name)) hasMagazineAncestor = true;
         cur = cur.parent;
       }
@@ -2871,19 +2906,96 @@
       return null;
     }
 
+    const CALLOUT_TO_BENCH_SLOT = {
+      bolt_carrier: 'carrier',
+      twin_relief_pockets: 'carrier',
+      flat_underside: 'carrier',
+      bolt: 'carrier',
+      cam_pin: 'carrier',
+      fcg_assembly: 'trigger',
+      lpvo_scope: 'optic',
+      barrel_extension: 'barrel',
+      sculpted_barrel: 'barrel',
+      mlok_handguard: 'barrel',
+      mag_usgi_28: 'magazine',
+      mag_usgi_30: 'magazine',
+      mag_pmag_30: 'magazine',
+      mag_lancer_30: 'magazine',
+    };
+
     function openPartCallout(partOrId) {
       const part = typeof partOrId === 'string' ? PART_CATALOG[partOrId] : partOrId;
       if (!part) return false;
       const anchorObj = part.resolveObj?.();
       if (!anchorObj) return false;
+      // Restore any previously lifted part first
+      if (_liftedPart.obj && _liftedPart.hasPreLift) {
+        _liftedPart.obj.position.copy(_liftedPart.preLiftPos);
+        _liftedPart.hasPreLift = false;
+      }
+      const mappedSlot = CALLOUT_TO_BENCH_SLOT[part.id] || null;
+      // Lift out rifle assemblies smoothly for inspection (skip East Spine cells)
+      const shouldLift = !part.id.startsWith('east_');
+      _liftedPart = {
+        obj: shouldLift ? anchorObj : null,
+        preLiftPos: new THREE.Vector3(),
+        hasPreLift: false,
+        anim: 0.0,
+        slot: mappedSlot,
+      };
+
       activeCallout = { part, anchorObj };
       applyPartHighlight(part, 'select');
       const roleEl = document.getElementById('callout-role');
       if (roleEl) roleEl.textContent = part.role;
+
+      // Dynamic Bench Part Title, Stats & Credibility Badge!
+      const st = buildBench?.stats;
+      let dynTitle = part.title;
+      let dynStats = '';
+      let isVerifiedGold = false;
+      if (st && mappedSlot) {
+        const pMap = {
+          carrier: st.parts.carrier,
+          trigger: st.parts.trigger,
+          optic: st.parts.optic,
+          barrel: st.parts.barrel,
+          magazine: st.parts.mag,
+        };
+        const eq = pMap[mappedSlot];
+        if (eq) {
+          dynTitle = eq.name;
+          isVerifiedGold = eq.label === 'VERIFIED_RESERVED' || eq.label === 'VERIFIED';
+          if (mappedSlot === 'carrier') {
+            dynStats = `Equipped: ${eq.weight} oz · Finish: ${st.parts.finish.shortName} · Seating Interf: ${Math.round(eq.seating_interference * 100)}%`;
+          } else if (mappedSlot === 'trigger') {
+            dynStats = `Equipped: ${eq.pull_weight} lb (${eq.stages}-Stage) · Break Nudge: ±${st.triggerDisturbanceMoa} MOA`;
+          } else if (mappedSlot === 'optic') {
+            dynStats = `Equipped: ${st.activeMag}x · ${eq.weight} oz · FOV ${st.activeFovDeg}°`;
+          } else if (mappedSlot === 'barrel') {
+            dynStats = `Equipped: ${eq.weight} oz · Cold ${st.coldMoa} MOA · Heat h=${eq.heat_profile.toFixed(2)}`;
+          } else if (mappedSlot === 'magazine') {
+            dynStats = `Equipped: ${eq.capacity} rds · ${eq.weight} oz · ${st.seating.statusText}`;
+          }
+        }
+      }
+
       const titleEl = document.getElementById('callout-title');
-      if (titleEl) titleEl.textContent = part.title;
+      if (titleEl) titleEl.textContent = dynTitle;
       const specEl = document.getElementById('callout-spec');
       if (specEl) specEl.textContent = part.spec;
+      const statsRowEl = document.getElementById('callout-stats-row');
+      if (statsRowEl) statsRowEl.textContent = dynStats;
+      const badgeEl = document.getElementById('callout-cred-badge');
+      if (badgeEl) {
+        badgeEl.className = `cred-badge ${isVerifiedGold ? 'verified' : 'modeled'}`;
+        badgeEl.textContent = isVerifiedGold ? '★ VERIFIED SLOT' : 'MODELED';
+      }
+      const swapBtn = document.getElementById('btn-callout-swap');
+      if (swapBtn) {
+        swapBtn.style.display = mappedSlot ? 'inline-flex' : 'none';
+        swapBtn.textContent = mappedSlot ? `🔧 Swap ${mappedSlot[0].toUpperCase() + mappedSlot.slice(1)}` : '🔧 Swap on Bench';
+      }
       const legalEl = document.getElementById('callout-legal');
       if (legalEl) legalEl.textContent = part.legal;
       const suppressed = isUiSuppressed(Boolean(scaleDirector?.active));
@@ -2897,6 +3009,10 @@
     }
 
     function closePartCallout() {
+      if (_liftedPart.obj && _liftedPart.hasPreLift) {
+        _liftedPart.obj.position.copy(_liftedPart.preLiftPos);
+      }
+      _liftedPart = { obj: null, preLiftPos: new THREE.Vector3(), hasPreLift: false, anim: 0.0, slot: null };
       activeCallout = null;
       clearHighlightBucket(selectHighlightedMeshes);
       document.getElementById('callout-layer')?.classList.add('hidden');
@@ -3195,9 +3311,31 @@
       isDragging = pointerDownOnCanvas;
     });
 
+    let _rangePtrInit = false;
+    let _rangeLastX = 0;
+    let _rangeLastY = 0;
+
     window.addEventListener('pointermove', (e) => {
       thermalState.idleSec = 0;
       iglooAtmos?.handlePointerMove(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
+      if (liveRange?.active) {
+        if (!_rangePtrInit) {
+          _rangeLastX = e.clientX;
+          _rangeLastY = e.clientY;
+          _rangePtrInit = true;
+        } else {
+          const rdx = e.clientX - _rangeLastX;
+          const rdy = e.clientY - _rangeLastY;
+          _rangeLastX = e.clientX;
+          _rangeLastY = e.clientY;
+          if (e.target === renderer.domElement || isDragging) {
+            liveRange.handlePointerAim(rdx, rdy);
+          }
+        }
+        viewportEl.style.cursor = 'crosshair';
+        return;
+      }
+      _rangePtrInit = false;
       if (isDragging) {
         if (!dragExceededThreshold && Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) >= 4) {
           dragExceededThreshold = true;
@@ -3255,6 +3393,10 @@
       pointerDownBtn = -1;
       dragExceededThreshold = false;
       if (wasCanvasClick) {
+        if (liveRange?.active) {
+          liveRange.fireShot();
+          return;
+        }
         const picked = pickPartAtClientPoint(e.clientX, e.clientY);
         if (picked) {
           openPartCallout(picked.part);
@@ -3267,6 +3409,11 @@
     viewportEl.addEventListener('wheel', (e) => {
       e.preventDefault();
       thermalState.idleSec = 0;
+      if (liveRange?.active) {
+        ensureAudioInit();
+        liveRange.handleWheelZoom(e.deltaY);
+        return;
+      }
       if (marvel && marvel.scopeCamActive) {
         ensureAudioInit();
         marvel.adjustScopeZoom(-e.deltaY * 0.006);
@@ -3332,10 +3479,16 @@
       const k = e.key.toLowerCase();
       keys.add(k);
 
+      if (e.key === 'Shift') {
+        liveRange?.setShiftBreathHold(true);
+      }
+
       if (e.key === 'Escape') {
         if (cutawayLab?.isOpen) cutawayLab.close();
         if (specsDrawerOpen) toggleSpecsDrawer(false);
         if (presenterMode) togglePresenterStage(false);
+        if (liveRange?.active) toggleScopeCamView(false);
+        if (buildBench?.isOpen) { buildBench.close(); syncCinemaSpotlightUi(); }
         if (marvel?.scopeCamActive) toggleScopeCamView(false);
         if (marvelDeckOpen) toggleMarvelDeck(false);
         if (iglooAtmos?.scrollModeActive) toggleScrollCinema(false);
@@ -3344,6 +3497,26 @@
         closeAllPopovers();
         closePartCallout();
         cancelGuidedMagTest(false);
+        return;
+      }
+      if (liveRange?.active) {
+        if (e.code === 'Space' || k === ' ') {
+          e.preventDefault();
+          liveRange.fireShot();
+          return;
+        }
+        if (['1', '2', '3'].includes(k)) {
+          liveRange.selectTargetLane(Number(k) - 1, true);
+          return;
+        }
+        if (k === 'r') {
+          liveRange.performTacticalReload();
+          return;
+        }
+        if (k === 'o') {
+          toggleScopeCamView(false);
+          return;
+        }
         return;
       }
       if (k === 'o') {
@@ -3435,6 +3608,9 @@
 
     window.addEventListener('keyup', (e) => {
       keys.delete(e.key.toLowerCase());
+      if (e.key === 'Shift') {
+        liveRange?.setShiftBreathHold(false);
+      }
     });
 
     window.addEventListener('resize', () => {
@@ -3657,25 +3833,53 @@
       syncCinemaSpotlightUi();
     }
 
+    function toggleBuildBench(forceState = null, slotId = null) {
+      ensureAudioInit();
+      if (!buildBench) return;
+      closePartCallout();
+      if (liveRange?.active) liveRange.exit();
+      if (marvel?.scopeCamActive) marvel.toggleScopeCam(false);
+      if (joyride?.active) joyride.exit();
+      exitShowcaseIfActive();
+      const want = forceState !== null ? Boolean(forceState) : !buildBench.isOpen;
+      if (want) {
+        buildBench.open(slotId);
+      } else {
+        buildBench.close();
+      }
+      document.getElementById('btn-cin-bench')?.classList.toggle('active', buildBench.isOpen);
+      document.getElementById('btn-top-bench')?.classList.toggle('active', buildBench.isOpen);
+      syncMarvelUi();
+      syncJoyrideUi();
+      syncCinemaSpotlightUi();
+      syncTelemetryHud();
+    }
+
     function toggleScopeCamView(forceState = null) {
       ensureAudioInit();
-      if (!marvel) return;
-      const want = forceState !== null ? Boolean(forceState) : !marvel.scopeCamActive;
+      if (!liveRange) return;
+      const want = forceState !== null ? Boolean(forceState) : !liveRange.active;
       if (want) {
+        closePartCallout();
+        clearAllPartHighlights();
         exitShowcaseIfActive();
+        if (buildBench?.isOpen) buildBench.close();
+        if (marvelDeckOpen) marvelDeckOpen = false;
+        if (marvel?.visionMode && marvel.visionMode !== 'pbr') marvel.setVisionMode('pbr');
+        if (marvel?.scopeCamActive) marvel.toggleScopeCam(false);
         if (joyride?.active) joyride.exit();
         if (iglooAtmos) iglooAtmos.scrollModeActive = false;
         camState.glide = null;
         camState.freeFly = false;
-        setBcgVariant('speedtac', false);
-        setCyclePhase(null);
-        setArMode('cycle');
-        world.arCycle3D?.setCyclePaused?.(false);
-        marvel.toggleScopeCam(true);
+        liveRange.enter();
       } else {
-        marvel.toggleScopeCam(false);
+        liveRange.exit();
         selectPreset(3, false);
       }
+      document.getElementById('btn-cin-scopecam')?.classList.toggle('active', Boolean(liveRange.active));
+      document.getElementById('btn-top-scopecam')?.classList.toggle('active', Boolean(liveRange.active));
+      document.getElementById('btn-cin-bench')?.classList.toggle('active', Boolean(buildBench?.isOpen));
+      document.getElementById('btn-top-bench')?.classList.toggle('active', Boolean(buildBench?.isOpen));
       syncMarvelUi();
       syncJoyrideUi();
       syncCinemaSpotlightUi();
@@ -4053,6 +4257,8 @@
         toggleJoyride();
         syncCinemaSpotlightUi();
       });
+      document.getElementById('btn-cin-bench')?.addEventListener('click', () => toggleBuildBench());
+      document.getElementById('btn-top-bench')?.addEventListener('click', () => toggleBuildBench());
       document.getElementById('btn-cin-scopecam')?.addEventListener('click', () => toggleScopeCamView());
       document.getElementById('btn-top-scopecam')?.addEventListener('click', () => toggleScopeCamView());
       document.getElementById('btn-cin-marvel')?.addEventListener('click', () => toggleMarvelDeck());
@@ -4487,7 +4693,12 @@
         });
       }
 
-      // F2 Callout actions
+      // F2 Callout actions + Swap on Bench jump!
+      document.getElementById('btn-callout-swap')?.addEventListener('click', () => {
+        const slot = _liftedPart.slot || 'carrier';
+        closePartCallout();
+        toggleBuildBench(true, slot);
+      });
       document.getElementById('btn-callout-focus').addEventListener('click', () => {
         if (!activeCallout?.part?.focus) return;
         const f = activeCallout.part.focus;
@@ -4717,10 +4928,64 @@
         onStateChange: () => syncMarvelUi(),
       });
 
+      const BENCH_SLOT_CAMERAS = {
+        carrier:  { pos: [-2.85, 2.72, 6.85], look: [0.0, 2.05, 6.45], fov: 42 },
+        trigger:  { pos: [-2.15, 2.25, 5.75], look: [0.0, 1.52, 5.45], fov: 38 },
+        optic:    { pos: [-2.65, 3.65, 6.85], look: [0.0, 2.92, 6.20], fov: 42 },
+        barrel:   { pos: [-3.10, 2.82, 9.55], look: [0.0, 2.15, 9.25], fov: 42 },
+        magazine: { pos: [-2.55, 2.28, 7.25], look: [0.0, 1.55, 6.58], fov: 40 },
+      };
+
+      buildBench = new BuildBenchController({
+        onBuildChange: (b, st) => {
+          ensureAudioInit();
+          world.arCycle3D?.applyBenchBuild?.(b, st.parts);
+          marvel?.syncBenchBuild?.(b, st);
+          uiState.variant = st.parts.carrier.visual?.variant || 'speedtac';
+          uiState.finish = b.carrierFinish === 'nitride' ? 'st2' : 'st3';
+          uiState.magId = st.parts.mag.arMagId || 'pmag_30';
+          audio?.playMagSeatClick?.();
+          syncCinemaSpotlightUi();
+          syncTelemetryHud();
+        },
+        onLaunchRange: () => {
+          toggleScopeCamView(true);
+        },
+        onFocusSlotCamera: (slotId) => {
+          const fc = BENCH_SLOT_CAMERAS[slotId];
+          if (fc && !liveRange?.active) {
+            glideCameraTo(fc.pos, fc.look, fc.fov, 0.48);
+          }
+        },
+        onTriggerMagTest: () => {
+          setArMode('mag_test');
+          world.arCycle3D?.restartMagTestCycle?.();
+          const fc = BENCH_SLOT_CAMERAS.magazine;
+          glideCameraTo(fc.pos, fc.look, fc.fov, 0.45);
+        },
+      });
+
+      liveRange = new LiveRangeController({
+        scene,
+        camera,
+        world,
+        audio,
+        getBuildAndStats: () => ({ build: buildBench.build, stats: buildBench.stats }),
+        onReturnToBench: () => {
+          toggleScopeCamView(false);
+          toggleBuildBench(true);
+        },
+        onZoomChange: (nextMag) => {
+          buildBench.setBuildPatch({ lpvoZoom: nextMag }, { recordPrev: false });
+        },
+      });
+
       bindHudControls();
       setBcgVariant('speedtac', false);
       setMagazine('pmag_30', false);
       setArMode('cycle');
+      world.arCycle3D?.applyBenchBuild?.(buildBench.build, buildBench.stats.parts);
+      marvel?.syncBenchBuild?.(buildBench.build, buildBench.stats);
       syncTelemetryHud();
 
       // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
@@ -4740,11 +5005,18 @@
 
       function frame(dt) {
         elapsed += dt;
+        // Restore any non-destructive Click-to-Lift offset before world kinematics run!
+        if (_liftedPart.obj && _liftedPart.hasPreLift) {
+          _liftedPart.obj.position.copy(_liftedPart.preLiftPos);
+          _liftedPart.hasPreLift = false;
+        }
+
         const storyActive = Boolean(storyDirector && storyDirector.update(dt));
         const showcaseActive = !storyActive && Boolean(scaleDirector && scaleDirector.update(dt));
         const joyrideActive = !storyActive && !showcaseActive && Boolean(joyride && joyride.update(dt, elapsed, keys));
         const scrollActive = !storyActive && !showcaseActive && !joyrideActive && Boolean(iglooAtmos?.scrollModeActive);
-        const scopeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && Boolean(marvel?.scopeCamActive);
+        const rangeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && Boolean(liveRange?.active);
+        const scopeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && !rangeActive && Boolean(marvel?.scopeCamActive);
         if (storyActive) {
           if (joyride?.active) syncJoyrideUi();
           iglooAtmos?.update(dt, elapsed, false);
@@ -4754,19 +5026,34 @@
         } else if (scrollActive) {
           iglooAtmos.update(dt, elapsed, false);
           if (window.self === window.top) syncScrollCinemaUi();
+        } else if (rangeActive) {
+          iglooAtmos?.update(dt, elapsed, false);
         } else if (scopeActive) {
           iglooAtmos?.update(dt, elapsed, false);
         } else if (!showcaseActive && !window.__auditCameraOverride) {
           updateCamera(dt);
-          iglooAtmos?.update(dt, elapsed, !camState.freeFly && !isDragging && !marvel?.blueprintActive && !AUDIT_MODE);
+          iglooAtmos?.update(dt, elapsed, !camState.freeFly && !isDragging && !marvel?.blueprintActive && !buildBench?.isOpen && !AUDIT_MODE);
         } else {
           iglooAtmos?.update(dt, elapsed, false);
         }
         const showcaseTime = scaleDirector ? scaleDirector.getShowcaseTime() : null;
         world.update(dt, elapsed, camera.position.y, null, camera.position, showcaseTime);
+        if (rangeActive) {
+          liveRange.update(dt);
+        }
         if (marvel) {
           marvel.update(dt, elapsed);
           if (marvelDeckOpen && marvel.oscVisible) syncMarvelUi();
+        }
+
+        // Apply smooth 3D Click-to-Lift offset for explorable parts inspection!
+        if (_liftedPart.obj && activeCallout && !rangeActive && !showcaseActive) {
+          _liftedPart.anim = Math.min(1.0, _liftedPart.anim + Math.min(0.05, dt || 0.016) * 5.5);
+          const ease = 1.0 - Math.pow(1.0 - _liftedPart.anim, 3);
+          _liftedPart.preLiftPos.copy(_liftedPart.obj.position);
+          _liftedPart.hasPreLift = true;
+          _liftedPart.obj.position.x -= ease * 0.24;
+          _liftedPart.obj.position.y += ease * 0.14;
         }
 
         const arTelNow = world.arCycle3D?.getTelemetry?.() || null;
@@ -4840,6 +5127,8 @@
         storyDirector,
         iglooAtmos,
         marvel,
+        buildBench,
+        liveRange,
         cutawayLab,
         audio,
         presets: CAMERA_PRESETS,

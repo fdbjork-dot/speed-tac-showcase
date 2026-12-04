@@ -105,9 +105,28 @@ export class EngineeringMarvelController {
     this._gasPistonCavityMesh = null;
     this._heatAccum = 0.28; // Persistent barrel/gas-tube warm operational baseline
 
-    // 2) 68.0 ms Scrubbable Ballistic Oscilloscope State
+    // 2) 68.0 ms Scrubbable Ballistic Oscilloscope State + Build-Reactive Physics Config
     this.oscVisible = false;
     this._oscDragging = false;
+    this._benchCycleCfg = {
+      massMult: 1.0,
+      gasTuned: true,
+      heatProfile: 1.0,
+      muzzleVelFps: 2970,
+      cycleMs: 68.0,
+      cyclicRpm: 882,
+      carrierLabel: 'Speed-Tac Dual-Relief',
+      barrelLabel: 'Standard Profile',
+    };
+    this._gradientUniforms = {
+      uMarvelMode: { value: 0.0 },
+      uBreechSpot: { value: new THREE.Vector3(0, this.ar?.boreY ?? 2.40, (this.ar?.boltFaceZ ?? 7.65) + 0.18) },
+      uLugPeak: { value: 0.0 },
+      uCamPeak: { value: 0.0 },
+      uHeatSoak: { value: 0.30 },
+      uHeatBloomZ: { value: 1.1 },
+      uMagBind: { value: 0.0 },
+    };
     this._precomputedCurves = this._buildBallisticReferenceCurves(240);
 
     // 3) 3-Axis GPU MRI Laser Slicer State
@@ -148,45 +167,83 @@ export class EngineeringMarvelController {
   }
 
   // ===========================================================================
-  // ANALYTICAL 68.0 ms INTERNAL BALLISTICS & KINEMATICS CURVES
+  // ANALYTICAL BUILD-REACTIVE INTERNAL BALLISTICS & KINEMATICS CURVES
+  // Swapping Carrier (Standard / Lightweight / Gas-Tuned) or Barrel (Light / Standard / Heavy)
+  // dynamically reshapes Chamber PSI decay, Gas Cavity spike, Unlock timing & Carrier Stroke!
   // ===========================================================================
+  syncBenchBuild(build, stats) {
+    if (!build || !stats) return;
+    const carrier = stats.parts.carrier;
+    const barrel = stats.parts.barrel;
+    const massMult = carrier.cycle_mass_mult || 1.0;
+    const untunedLw = Boolean(carrier.supports_gas_tune && !build.gasTuned);
+    const cycleMs = massMult < 0.85
+      ? (untunedLw ? 56.5 : 62.4)
+      : 68.0;
+    this._benchCycleCfg = {
+      massMult,
+      gasTuned: Boolean(build.gasTuned),
+      untunedLw,
+      heatProfile: barrel.heat_profile || 1.0,
+      muzzleVelFps: barrel.muzzle_vel_fps || 2970,
+      cycleMs: Number(cycleMs.toFixed(1)),
+      cyclicRpm: Math.round(60000 / cycleMs),
+      carrierLabel: carrier.shortName,
+      barrelLabel: barrel.shortName,
+    };
+    this._precomputedCurves = this._buildBallisticReferenceCurves(240);
+    this.onStateChange?.();
+  }
+
   evaluatePhysicsAt(frac01) {
     const p = ((frac01 % 1) + 1) % 1;
-    const tMs = p * 68.0; // ~882 RPM cyclic period = 68.0 ms
+    const cfg = this._benchCycleCfg || { massMult: 1.0, gasTuned: true, untunedLw: false, heatProfile: 1.0, muzzleVelFps: 2970, cycleMs: 68.0 };
+    const tMs = p * cfg.cycleMs;
+
+    // Barrel length/velocity changes bore dwell decay (Heavy 16" holds pressure longer; Light 14.5" decays faster)
+    const dwellDecay = cfg.muzzleVelFps > 3010 ? 19.2 : (cfg.muzzleVelFps < 2955 ? 24.5 : 22.0);
 
     // 1. Chamber Pressure (0 .. 55,000 PSI / 379.2 MPa): Ignites right at 4·FIRE (p=0.382, peaking at p=0.404!)
     let chamberPsi = 0;
-    if (p >= 0.382 && p <= 0.57) {
+    if (p >= 0.382 && p <= 0.60) {
       if (p < 0.404) {
         const u = (p - 0.382) / 0.022;
         chamberPsi = 55000 * (u * u * (3 - 2 * u));
       } else {
-        chamberPsi = 55000 * Math.exp(-(p - 0.404) * 22.0);
+        chamberPsi = 55000 * Math.exp(-(p - 0.404) * dwellDecay);
       }
     }
 
-    // 2. Coaxial Stoner Carrier Gas-Cavity Pressure (0 .. 2,850 PSI): Gas port tap at p=0.455, peaking at 5·UNLK (p=0.500)!
+    // 2. Coaxial Stoner Carrier Gas-Cavity Pressure: responds to Adjustable Gas Block & Barrel dwell!
+    const peakGasPsi = cfg.massMult < 0.85
+      ? (cfg.untunedLw ? 3420 : 2260)
+      : (cfg.muzzleVelFps > 3010 ? 3020 : 2850);
+    const unlockStartP = cfg.untunedLw ? 0.440 : 0.452;
+    const unlockPeakP = cfg.untunedLw ? 0.482 : 0.500;
     let gasCavityPsi = 0;
-    if (p >= 0.452 && p <= 0.62) {
-      if (p < 0.500) {
-        const u = (p - 0.452) / 0.048;
-        gasCavityPsi = 2850 * Math.sin(u * Math.PI * 0.5);
+    if (p >= unlockStartP && p <= 0.64) {
+      if (p < unlockPeakP) {
+        const u = (p - unlockStartP) / Math.max(0.01, unlockPeakP - unlockStartP);
+        gasCavityPsi = peakGasPsi * Math.sin(u * Math.PI * 0.5);
       } else {
-        gasCavityPsi = 2850 * Math.exp(-(p - 0.500) * 23.0);
+        gasCavityPsi = peakGasPsi * Math.exp(-(p - unlockPeakP) * (cfg.untunedLw ? 19.5 : 23.0));
       }
     }
 
-    // 3. Carrier Displacement (0 .. 95.2 mm) & Bolt Rotation (22.5 deg locked -> 0 deg unlocked)
+    // 3. Carrier Displacement (0 .. 95.2 mm) & Bolt Rotation (responds to carrier reciprocating mass!)
     const kin = this.ar ? this.ar._computeCycleKinematics(p) : { strokeFrac: 0, boltSpin: 0, fireFlash: 0 };
-    const carrierMm = kin.strokeFrac * 95.2;
+    const accelExp = cfg.massMult < 0.85 ? (cfg.untunedLw ? 0.72 : 0.84) : 1.0;
+    const shapedStroke = kin.strokeFrac > 0 ? Math.pow(kin.strokeFrac, accelExp) : 0;
+    const carrierMm = shapedStroke * 95.2;
     const boltLockDeg = (1.0 - kin.boltSpin) * 22.5;
 
     // 4. Buffer Spring Force (9.4 lbf preload at battery -> 18.6 lbf full compression)
-    const springLbf = 9.4 + kin.strokeFrac * 9.2;
+    const springLbf = 9.4 + shapedStroke * 9.2;
 
-    // 5. Cam-Pin Helical Track Contact Stress (peaks at p=0.50..0.58 unlocking under residual pressure)
-    const camStressNorm = (p >= 0.49 && p <= 0.60)
-      ? Math.sin(clamp01((p - 0.49) / 0.11) * Math.PI) * 0.92
+    // 5. Cam-Pin Helical Track Contact Stress (spikes higher on untuned early-unlocking Lightweight carrier!)
+    const camMult = cfg.untunedLw ? 1.18 : (cfg.massMult < 0.85 ? 0.86 : 0.92);
+    const camStressNorm = (p >= (unlockPeakP - 0.01) && p <= 0.60)
+      ? Math.min(1.0, Math.sin(clamp01((p - (unlockPeakP - 0.01)) / 0.11) * Math.PI) * camMult)
       : (p >= 0.28 && p <= 0.38 ? Math.sin(clamp01((p - 0.28) / 0.10) * Math.PI) * 0.48 : 0.08);
 
     // 6. 7-Lug Breech Von Mises Stress (peaks at 379 MPa under 55,000 PSI chamber thrust!)
@@ -202,7 +259,7 @@ export class EngineeringMarvelController {
       springLbf,
       camStressNorm,
       lugStressMpa,
-      strokeFrac: kin.strokeFrac,
+      strokeFrac: shapedStroke,
       boltSpin: kin.boltSpin,
     };
   }
@@ -219,8 +276,91 @@ export class EngineeringMarvelController {
   // 1. MULTIPHYSICS VISION LENS (FORCE/STRESS, GAS FLOW, FLIR HEAT)
   // ===========================================================================
   _initRoleMaterials() {
-    const mk = (hex, rough = 0.36, metal = 0.45, opac = 1.0) =>
-      new THREE.MeshStandardMaterial({
+    const uniformsRef = this._gradientUniforms;
+    const attachSpatialGradientShader = (mat, roleGain = 1.0) => {
+      mat.customProgramCacheKey = () => `marvel_spatial_grad_v1_${roleGain.toFixed(2)}`;
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uMarvelMode = uniformsRef.uMarvelMode;
+        shader.uniforms.uBreechSpot = uniformsRef.uBreechSpot;
+        shader.uniforms.uLugPeak = uniformsRef.uLugPeak;
+        shader.uniforms.uCamPeak = uniformsRef.uCamPeak;
+        shader.uniforms.uHeatSoak = uniformsRef.uHeatSoak;
+        shader.uniforms.uHeatBloomZ = uniformsRef.uHeatBloomZ;
+        shader.uniforms.uMagBind = uniformsRef.uMagBind;
+
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying vec3 vMarvelWPos;')
+          .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMarvelWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+            varying vec3 vMarvelWPos;
+            uniform float uMarvelMode;
+            uniform vec3 uBreechSpot;
+            uniform float uLugPeak;
+            uniform float uCamPeak;
+            uniform float uHeatSoak;
+            uniform float uHeatBloomZ;
+            uniform float uMagBind;
+
+            vec3 evalMarvelRamp(float u, float mode) {
+              float x = clamp(u, 0.0, 1.0);
+              if (mode < 1.5) {
+                // True spatial Stress gradient: Sapphire -> Cyan -> Emerald -> Amber -> Deep Crimson
+                vec3 c0 = vec3(0.015, 0.045, 0.26);
+                vec3 c1 = vec3(0.005, 0.46, 0.66);
+                vec3 c2 = vec3(0.02, 0.56, 0.12);
+                vec3 c3 = vec3(0.92, 0.34, 0.01);
+                vec3 c4 = vec3(0.76, 0.015, 0.02);
+                if (x < 0.25) return mix(c0, c1, x / 0.25);
+                if (x < 0.52) return mix(c1, c2, (x - 0.25) / 0.27);
+                if (x < 0.76) return mix(c2, c3, (x - 0.52) / 0.24);
+                return mix(c3, c4, (x - 0.76) / 0.24);
+              } else {
+                // True spatial FLIR Thermal bloom: Cool Steel -> Violet -> Crimson -> Orange -> Incandescent Yellow
+                vec3 t0 = vec3(0.012, 0.015, 0.045);
+                vec3 t1 = vec3(0.16, 0.025, 0.52);
+                vec3 t2 = vec3(0.74, 0.02, 0.03);
+                vec3 t3 = vec3(0.96, 0.22, 0.01);
+                vec3 t4 = vec3(1.0, 0.88, 0.26);
+                if (x < 0.28) return mix(t0, t1, x / 0.28);
+                if (x < 0.58) return mix(t1, t2, (x - 0.28) / 0.30);
+                if (x < 0.82) return mix(t2, t3, (x - 0.58) / 0.24);
+                return mix(t3, t4, (x - 0.82) / 0.18);
+              }
+            }`
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+            if (uMarvelMode > 0.5) {
+              if (uMarvelMode < 1.5) {
+                float dLug = length(vec2((vMarvelWPos.z - uBreechSpot.z) * 0.92, (vMarvelWPos.y - uBreechSpot.y) * 1.35));
+                float lugF = exp(-dLug * dLug * 1.95) * uLugPeak * ${roleGain.toFixed(2)};
+                float dCam = length(vec2((vMarvelWPos.z - (uBreechSpot.z - 0.68)) * 1.55, (vMarvelWPos.y - (uBreechSpot.y + 0.18)) * 2.1));
+                float camF = exp(-dCam * dCam * 3.1) * uCamPeak;
+                float dBind = length(vec2((vMarvelWPos.z - 6.58) * 1.8, (vMarvelWPos.y - 2.18) * 3.0));
+                float bindF = exp(-dBind * dBind * 3.2) * uMagBind;
+                float uS = clamp(max(max(lugF, camF), bindF) + 0.05, 0.0, 1.0);
+                diffuseColor.rgb = mix(diffuseColor.rgb, evalMarvelRamp(uS, 1.0), 0.78);
+              } else {
+                float dzFwd = max(0.0, vMarvelWPos.z - (uBreechSpot.z + 0.12));
+                float dzBack = max(0.0, (uBreechSpot.z + 0.12) - vMarvelWPos.z);
+                float chamberBloom = exp(-(dzFwd * dzFwd) / max(0.20, uHeatBloomZ * uHeatBloomZ)) * exp(-dzBack * 1.45);
+                float gasLine = exp(-pow((vMarvelWPos.y - (uBreechSpot.y + 0.24)) * 4.2, 2.0)) * step(6.8, vMarvelWPos.z) * step(vMarvelWPos.z, 10.3) * 0.55;
+                float uT = clamp(uHeatSoak * 0.48 + chamberBloom * (0.42 + uLugPeak * 0.68) + gasLine * uCamPeak, 0.04, 1.0);
+                diffuseColor.rgb = mix(diffuseColor.rgb, evalMarvelRamp(uT, 2.0), 0.82);
+              }
+            }`
+          );
+      };
+      return mat;
+    };
+
+    const mk = (hex, rough = 0.36, metal = 0.45, opac = 1.0, gradGain = 0.0) => {
+      const m = new THREE.MeshStandardMaterial({
         color: hex,
         roughness: rough,
         metalness: metal,
@@ -229,17 +369,19 @@ export class EngineeringMarvelController {
         depthWrite: opac >= 0.99,
         side: THREE.DoubleSide,
       });
+      return gradGain > 0 ? attachSpatialGradientShader(m, gradGain) : m;
+    };
 
     this._roleMaterials = {
-      lugs: mk(0x1d4ed8, 0.30, 0.55),
-      cam: mk(0x1d4ed8, 0.30, 0.55),
-      carrier: mk(0x1e3a8a, 0.34, 0.50),
-      underside: mk(0x1e3a8a, 0.32, 0.50),
-      gasSys: mk(0x0284c7, 0.28, 0.45),
-      barrel: mk(0x1e3a8a, 0.34, 0.52),
-      fcg: mk(0x2563eb, 0.34, 0.50),
-      spring: mk(0x0ea5e9, 0.30, 0.50),
-      brass: mk(0xf59e0b, 0.28, 0.45),
+      lugs: mk(0x1d4ed8, 0.30, 0.55, 1.0, 1.15),
+      cam: mk(0x1d4ed8, 0.30, 0.55, 1.0, 0.95),
+      carrier: mk(0x1e3a8a, 0.34, 0.50, 1.0, 0.72),
+      underside: mk(0x1e3a8a, 0.32, 0.50, 1.0, 0.65),
+      gasSys: mk(0x0284c7, 0.28, 0.45, 1.0, 0.88),
+      barrel: mk(0x1e3a8a, 0.34, 0.52, 1.0, 1.05),
+      fcg: mk(0x2563eb, 0.34, 0.50, 1.0, 0.0),
+      spring: mk(0x0ea5e9, 0.30, 0.50, 1.0, 0.0),
+      brass: mk(0xf59e0b, 0.28, 0.45, 1.0, 0.0),
       chassisSolid: new THREE.MeshStandardMaterial({
         color: 0x0f172a,
         roughness: 0.72,
@@ -253,7 +395,12 @@ export class EngineeringMarvelController {
   }
 
   _classifyMeshRole(mesh) {
-    if (this.ar && (mesh === this.ar.magCatchBar || mesh === this.ar.magCatchShortfallIndicator)) {
+    if (this.ar && (
+      mesh === this.ar.magCatchBar ||
+      mesh === this.ar.magCatchShortfallIndicator ||
+      mesh === this.ar.redDotReticleMesh ||
+      mesh === this.ar.prismReticleMesh
+    )) {
       return null;
     }
     let cur = mesh;
@@ -266,11 +413,11 @@ export class EngineeringMarvelController {
       if (nm === 'SM_M4_Bolt' || nm === 'AR15_BarrelExtension' || nm.includes('SculptedBarrelExt')) return 'lugs';
       if (nm === 'SM_M4_Bolt_Cam_Pin' || nm.includes('CamTrack')) return 'cam';
       if (nm === 'SM_M4_Bolt_Carrier_Key' || nm.startsWith('SM_BoltRing') || nm.includes('GasTube') || nm.includes('GasBlock')) return 'gasSys';
-      if (nm === 'SM_M4_Bolt_Carrier') return 'carrier';
+      if (nm === 'SM_M4_Bolt_Carrier' || nm.startsWith('BCG_LW_') || nm.includes('LWFlutes')) return 'carrier';
       if (nm === 'AR15_BufferSpring_11Coil' || nm === 'AR15_BufferWeight') return 'spring';
-      if (nm === 'AR15_FCGAssembly' || nm === 'SM_M4_Firing_Pin') return 'fcg';
-      if (nm.includes('SculptedCutawayBarrel') || nm.includes('SculptedChamber')) return 'barrel';
-      if (nm.includes('CutawayUpper') || nm.includes('CutawayLower') || nm.includes('Handguard') || nm.includes('LPVO')) return 'chassis';
+      if (nm.includes('FCGAssembly') || nm === 'SM_M4_Firing_Pin' || nm.startsWith('Trig_')) return 'fcg';
+      if (nm.includes('SculptedCutawayBarrel') || nm.includes('SculptedChamber') || nm.startsWith('Barrel_HeavyFlute')) return 'barrel';
+      if (nm.includes('CutawayUpper') || nm.includes('CutawayLower') || nm.includes('Handguard') || nm.includes('LPVO') || nm.includes('Optic_')) return 'chassis';
       cur = cur.parent;
     }
     if (this.ar) {
@@ -537,13 +684,17 @@ export class EngineeringMarvelController {
       ctx.fill();
     }
 
-    // Time Axis Ticks (0.0 ms -> 68.0 ms)
+    // Time Axis Ticks (adapts dynamically when Lightweight Carrier shortens cyclic period!)
+    const totMs = this._benchCycleCfg?.cycleMs || 68.0;
     ctx.fillStyle = '#94a3b8';
     ctx.textAlign = 'center';
-    for (let ms = 0; ms <= 68; ms += 17) {
-      const tx = padL + (ms / 68) * pw;
-      ctx.fillText(`${ms} ms`, tx, cssH - 8);
+    for (let k = 0; k <= 4; k++) {
+      const tx = padL + (k / 4) * pw;
+      ctx.fillText(`${((totMs * k) / 4).toFixed(totMs === 68 ? 0 : 1)} ms`, tx, cssH - 8);
     }
+    ctx.fillStyle = '#7dd3fc';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${this._benchCycleCfg?.cyclicRpm || 882} RPM • ${this._benchCycleCfg?.carrierLabel || 'Speed-Tac'}`, padL + pw - 2, padT + 11);
 
     ctx.restore();
   }
@@ -875,10 +1026,16 @@ export class EngineeringMarvelController {
       if (this.ar.muzzleFlashLight) this.ar.muzzleFlashLight.intensity = 0;
     }
 
-    // 1) Update Multiphysics Vision Colors (zero allocations!)
+    // 1) Update Multiphysics Vision Colors & Spatial GPU Gradient Uniforms (zero allocations!)
+    const gu = this._gradientUniforms;
+    gu.uBreechSpot.value.set(0, this.ar.boreY ?? 2.40, (this.ar.boltFaceZ ?? 7.65) + 0.18);
     if (this.visionMode === 'stress') {
+      gu.uMarvelMode.value = 1.0;
       const lugU = clamp01(phys.lugStressMpa / 379.0);
       const camU = clamp01(phys.camStressNorm);
+      gu.uLugPeak.value = lugU;
+      gu.uCamPeak.value = camU;
+      gu.uMagBind.value = isFlatMagBind ? 0.98 : 0.0;
       const sprU = clamp01((phys.springLbf - 9.0) / 10.0);
       const underU = isFlatMagBind ? 0.96 : (this.ar.mode === 'mag_test' ? 0.08 : 0.14);
       const bblU = clamp01((phys.chamberPsi / 55000) * 0.88);
@@ -899,10 +1056,18 @@ export class EngineeringMarvelController {
       applyStress(this._roleMaterials.fcg, fcgU);
       applyStress(this._roleMaterials.brass, isFlatMagBind ? 0.95 : clamp01(phys.chamberPsi / 45000));
     } else if (this.visionMode === 'thermal') {
-      // Barrel & gas tube retain warm operational heat soak, spiking on ignition; ejected brass carries heat out!
+      gu.uMarvelMode.value = 2.0;
+      // Barrel & gas tube retain warm operational heat soak, blooming axially down the barrel as timeline scrubs past 4·FIRE!
       const flashSpike = clamp01(phys.chamberPsi / 55000);
       const gasSpike = clamp01(phys.gasCavityPsi / 2850);
-      this._heatAccum = THREE.MathUtils.lerp(this._heatAccum, 0.36 + flashSpike * 0.55, Math.min(1, (dt || 0.016) * 3.0));
+      const postFireWave = phys.p >= 0.38 ? clamp01((phys.p - 0.38) / 0.52) : 0.0;
+      const hProf = this._benchCycleCfg?.heatProfile || 1.0;
+      this._heatAccum = THREE.MathUtils.lerp(this._heatAccum, (0.28 + flashSpike * 0.55) * Math.sqrt(hProf), Math.min(1, (dt || 0.016) * 3.0));
+      gu.uLugPeak.value = flashSpike;
+      gu.uCamPeak.value = gasSpike;
+      gu.uHeatSoak.value = clamp01(this._heatAccum);
+      // Axial heat bloom expands down the barrel from chamber (0.7m) out toward muzzle (2.8m) as timeline advances!
+      gu.uHeatBloomZ.value = (0.72 + postFireWave * 1.95) * (0.8 + 0.35 * hProf);
 
       const applyHeat = (mat, u) => {
         evalThermalColor(u, mat.color);
@@ -920,6 +1085,7 @@ export class EngineeringMarvelController {
       // Spent/ejected brass acts as Stoner's thermal heat sink (~78% Ironbow orange-yellow!)
       applyHeat(this._roleMaterials.brass, (phys.p >= 0.425 && phys.p <= 0.88) ? 0.84 : 0.16);
     } else if (this.visionMode === 'gas') {
+      gu.uMarvelMode.value = 0.0;
       const chNorm = clamp01(phys.chamberPsi / 55000);
       const gasNorm = clamp01(phys.gasCavityPsi / 2850);
       if (this._gasChamberMesh) {
