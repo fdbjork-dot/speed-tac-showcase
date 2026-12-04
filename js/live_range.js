@@ -14,9 +14,13 @@ import {
   GOAL_PROFILES,
   TARGET_LANES as ENGINE_LANES,
   RANGE,
+  SHOOTER,
+  PRESS,
   hashBuildSeed,
   createSeededRng,
   computeSwayAndBreathMoa,
+  breathPhaseStep,
+  breathState,
   decayBarrelHeat,
   addShotHeat,
   resolveShot,
@@ -30,6 +34,10 @@ import {
   pixelsPerMoa,
   reticleSpec,
   trajectoryPath,
+  triggerTrack,
+  evaluatePress,
+  evaluateFollowThrough,
+  explainShot,
   ZERO,
   STEEL_RUN,
   scoreSteelRun,
@@ -99,13 +107,17 @@ export class LiveRangeController {
     this.recoilYawRad = 0.0;
     this.recoilBackZ = 0.0;
 
-    // Breath & Fatigue state
+    // Breath & Fatigue state (synced with Engine 2.2 breathPhaseStep / breathState)
     this.rangeElapsed = 0.0;
+    this.breathPhase = 0.12;
     this.breathHolding = false;
     this.holdElapsed = 0.0;
-    this.lungStamina = 1.0; // 1.0 full -> 0.0 empty
+    this.lungStamina = 1.0;
     this.exhaustedTimer = 0.0;
     this.fatigueAccum = 0.0;
+    this.positionId = 'standing_unsupported';
+    this.shooterProfile = { hand: 'right', breathPattern: 'vertical', kit: 'slick', nerves: 0 };
+    this.fineRedDot = false;
 
     // Barrel Heat & String Shot Log
     this.barrelHeat = 0.0;
@@ -119,6 +131,18 @@ export class LiveRangeController {
     this.tacReloadLatched = true;
     this.lastCompletedResult = null; // Stored for build-vs-build delta card!
     this._rng = createSeededRng(12345);
+    this._trackRng = createSeededRng(54321);
+    this._lastUpdateWallMs = 0;
+
+    // Trigger Slide & Follow-Through state (Train modes: Zero 25m & 5-Shot Group)
+    this._trigTrack = null;
+    this._trigPtr = null;
+    this._trigKnob = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
+    this._followThrough = null;
+    this._followThroughPenaltyMult = 1.0;
+    this._lastPressResult = null;
+    this._lastShotWhy = null;
+    this._spaceSqueeze = null;
 
     // 3D Corridor & Targets
     this.corridorGroup = null;
@@ -234,39 +258,47 @@ export class LiveRangeController {
         background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(251, 191, 36, 0.08) 65%, rgba(217, 119, 6, 0.12) 100%);
       }
 
-      /* P1: Thin Non-Overlapping Top Strip (never wraps into a tall oval!) */
+      /* Single-Row Compact Top Bar (~48px tall on phone — never wraps into multiple rows!) */
       .lr-top-bar {
         position: absolute;
         top: 8px;
         left: 8px;
         right: 8px;
+        height: 48px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
-        flex-wrap: wrap;
-        background: rgba(8, 12, 20, 0.90);
-        border: 1px solid rgba(56, 214, 245, 0.36);
+        flex-wrap: nowrap;
+        background: rgba(8, 12, 20, 0.88);
+        border: 1px solid rgba(56, 214, 245, 0.34);
         border-radius: 12px;
-        padding: 5px 8px;
+        padding: 3px 6px;
         backdrop-filter: blur(12px);
         pointer-events: auto;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.50);
+        box-sizing: border-box;
       }
       .lr-strip-lanes, .lr-strip-stats {
         display: flex;
         align-items: center;
-        gap: 5px;
-        flex-wrap: wrap;
+        gap: 4px;
+        flex-wrap: nowrap;
+        min-width: 0;
+      }
+      .lr-strip-stats {
+        flex: 1 1 auto;
+        justify-content: flex-end;
       }
       .lr-lane-btn {
         background: rgba(255, 255, 255, 0.07);
         border: 1px solid rgba(255, 255, 255, 0.18);
         color: #cbd5e1;
         border-radius: 9px;
-        min-height: 44px;
-        min-width: 46px;
-        padding: 0 10px;
+        height: 42px;
+        min-height: 42px;
+        min-width: 44px;
+        padding: 0 9px;
         font-family: var(--mono, monospace);
         font-size: 11.5px;
         font-weight: 800;
@@ -274,11 +306,23 @@ export class LiveRangeController {
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        flex-shrink: 0;
       }
       .lr-lane-btn.active {
         background: rgba(244, 196, 90, 0.24);
         border-color: #f4c45a;
         color: #fef08a;
+      }
+      .lr-live-tally {
+        font-family: var(--mono, monospace);
+        font-size: 11.5px;
+        font-weight: 800;
+        color: #f8fafc;
+        padding: 0 6px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
       }
       .lr-metric {
         font-family: var(--mono, monospace);
@@ -289,51 +333,102 @@ export class LiveRangeController {
       }
       .lr-metric b { color: #f8fafc; }
 
-      /* Center Shot Hit/Miss Banner — tucked cleanly below top strip, well above plate! */
-      #lr-shot-banner {
+      /* Compact 1-Line Coach Strip right under single top bar (never covers the sight picture!) */
+      #lr-coach-strip {
         position: absolute;
-        top: 66px;
+        top: 62px;
         left: 50%;
         transform: translateX(-50%);
-        font-family: var(--mono, monospace);
-        font-size: 12px;
-        font-weight: 900;
-        letter-spacing: 0.03em;
-        padding: 5px 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        max-width: min(620px, calc(100vw - 20px));
+        padding: 5px 12px;
         border-radius: 999px;
-        background: rgba(9, 14, 24, 0.92);
-        border: 1px solid rgba(74, 222, 128, 0.6);
-        color: #4ade80;
-        opacity: 0;
+        background: rgba(9, 14, 24, 0.88);
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        color: #e2e8f0;
+        font-size: 12px;
+        line-height: 1.25;
+        backdrop-filter: blur(8px);
+        pointer-events: auto;
+        cursor: pointer;
+        transition: opacity 0.18s ease, border-color 0.18s ease;
+        z-index: 4;
+      }
+      #lr-coach-strip.good { border-color: rgba(74, 222, 128, 0.65); }
+      #lr-coach-strip.mid  { border-color: rgba(244, 196, 90, 0.65); }
+      #lr-coach-strip.miss { border-color: rgba(248, 113, 113, 0.68); }
+      #lr-shot-banner {
+        font-weight: 700;
         white-space: nowrap;
-        max-width: calc(100vw - 24px);
         overflow: hidden;
         text-overflow: ellipsis;
-        transition: opacity 0.16s ease;
-        pointer-events: none;
+        min-width: 0;
       }
-      #lr-shot-banner.show { opacity: 1; }
-      #lr-shot-banner.miss { border-color: rgba(248, 113, 113, 0.65); color: #f87171; }
+      #lr-shot-banner b { color: #fef08a; font-weight: 800; }
+      #lr-coach-strip.good #lr-shot-banner b { color: #86efac; }
+      #lr-coach-strip.miss #lr-shot-banner b { color: #fca5a5; }
+      #lr-press-pill {
+        display: none;
+        align-items: center;
+        gap: 5px;
+        font-family: var(--mono, monospace);
+        font-size: 10.5px;
+        font-weight: 800;
+        color: #f4c45a;
+        padding-left: 7px;
+        border-left: 1px solid rgba(255, 255, 255, 0.15);
+        flex-shrink: 0;
+      }
+      #lr-press-trace {
+        width: 42px;
+        height: 16px;
+        display: block;
+      }
 
-      /* Collapsible Details Popover (Closed by default so NOTHING ever covers the target!) */
+      /* Setup / Gear Sheet (#lr-details-drawer) */
       .lr-gauges {
         position: absolute;
-        right: 10px;
-        top: 64px;
+        right: 8px;
+        top: 62px;
         display: flex;
         flex-direction: column;
         gap: 9px;
-        background: rgba(9, 13, 22, 0.95);
-        border: 1px solid rgba(56, 214, 245, 0.35);
-        border-radius: 12px;
-        padding: 10px 12px;
-        width: min(230px, calc(100vw - 20px));
-        backdrop-filter: blur(12px);
+        background: rgba(9, 13, 22, 0.96);
+        border: 1px solid rgba(56, 214, 245, 0.38);
+        border-radius: 14px;
+        padding: 12px;
+        width: min(312px, calc(100vw - 16px));
+        max-height: calc(100dvh - 76px);
+        overflow-y: auto;
+        backdrop-filter: blur(14px);
         pointer-events: auto;
-        z-index: 5;
-        box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
+        z-index: 12;
+        box-shadow: 0 18px 44px rgba(0, 0, 0, 0.80);
+        box-sizing: border-box;
       }
       .lr-gauges.hidden { display: none !important; }
+      .lr-setup-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: #cbd5e1;
+      }
+      .lr-setup-select {
+        background: rgba(18, 26, 42, 0.95);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.20);
+        border-radius: 9px;
+        min-height: 42px;
+        padding: 0 10px;
+        font-size: 12px;
+        font-weight: 700;
+        flex: 1 1 auto;
+        max-width: 185px;
+      }
       .lr-gauge-lbl {
         display: flex;
         justify-content: space-between;
@@ -355,12 +450,12 @@ export class LiveRangeController {
         transition: width 0.08s linear;
       }
 
-      /* P1: Thumb-First Split Corner Controls (Left Thumb = Steady/Reload, Right Thumb = Zoom + Large 78px Fire!) */
+      /* Bottom Two-Thumb Controls: Left Thumb = Breath Pause Pad, Right Thumb = Fast FIRE or Slide-Down TRIGGER */
       .lr-bottom-bar {
         position: absolute;
         left: 10px;
         right: 10px;
-        bottom: 12px;
+        bottom: max(10px, env(safe-area-inset-bottom, 10px));
         display: flex;
         align-items: flex-end;
         justify-content: space-between;
@@ -369,45 +464,89 @@ export class LiveRangeController {
       }
       .lr-thumb-left, .lr-thumb-right {
         display: flex;
-        align-items: flex-end;
-        gap: 8px;
+        flex-direction: column;
+        gap: 7px;
         pointer-events: auto;
       }
-      .lr-thumb-right {
-        flex-direction: column;
-        align-items: flex-end;
-      }
+      .lr-thumb-left { align-items: flex-start; }
+      .lr-thumb-right { align-items: flex-end; }
+
       .lr-breath-pad {
-        width: 68px;
-        height: 68px;
-        min-width: 64px;
-        min-height: 64px;
-        border-radius: 50%;
-        background: rgba(12, 20, 34, 0.90);
-        border: 2px solid rgba(56, 214, 245, 0.55);
-        color: #e0f2fe;
-        font-size: 11px;
-        font-weight: 800;
+        position: relative;
+        width: 126px;
+        height: 76px;
+        min-width: 112px;
+        min-height: 68px;
+        border-radius: 16px;
+        background: rgba(10, 16, 28, 0.88);
+        border: 1.5px solid rgba(148, 163, 184, 0.34);
+        color: #e2e8f0;
+        padding: 8px 10px 8px 22px;
         cursor: pointer;
         display: flex;
         flex-direction: column;
-        align-items: center;
+        align-items: flex-start;
         justify-content: center;
         gap: 2px;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.60);
         user-select: none;
         -webkit-user-select: none;
+        touch-action: none;
+        text-align: left;
       }
+      .lr-lung-well {
+        position: absolute;
+        left: 8px;
+        top: 10px;
+        bottom: 10px;
+        width: 6px;
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.10);
+        overflow: hidden;
+      }
+      .lr-lung-fill {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 30%;
+        background: #94a3b8;
+        border-radius: 4px;
+      }
+      .lr-breath-pad.pause {
+        border-color: rgba(74, 222, 128, 0.72);
+        box-shadow: 0 0 18px rgba(74, 222, 128, 0.22);
+      }
+      .lr-breath-pad.pause .lr-lung-fill { background: #4ade80; }
       .lr-breath-pad.active {
-        background: rgba(56, 214, 245, 0.28);
+        background: rgba(16, 36, 48, 0.92);
         border-color: #38d6f5;
-        box-shadow: 0 0 20px rgba(56, 214, 245, 0.45);
+        box-shadow: 0 0 20px rgba(56, 214, 245, 0.35);
       }
+      .lr-breath-pad.active .lr-lung-fill { background: #38d6f5; }
+      .lr-breath-pad.gasp {
+        border-color: #ef4444;
+        color: #fecaca;
+      }
+      .lr-breath-pad.gasp .lr-lung-fill { background: #ef4444; }
+      #lr-breath-btn-txt {
+        font-size: 12px;
+        font-weight: 800;
+        line-height: 1.15;
+        color: #f8fafc;
+      }
+      #lr-breath-sub {
+        font-family: var(--mono, monospace);
+        font-size: 10px;
+        color: #94a3b8;
+      }
+
+      /* Mode 1 (Steel Run): Fast 82x82 circular FIRE button */
       .lr-fire-btn {
-        width: 80px;
-        height: 80px;
-        min-width: 72px;
-        min-height: 72px;
+        width: 84px;
+        height: 84px;
+        min-width: 76px;
+        min-height: 76px;
         border-radius: 50%;
         background: radial-gradient(circle at 38% 32%, #f87171, #dc2626 58%, #991b1b 100%);
         color: #fff;
@@ -424,20 +563,112 @@ export class LiveRangeController {
         box-shadow: 0 10px 28px rgba(220, 38, 38, 0.55);
         user-select: none;
         -webkit-user-select: none;
+        touch-action: none;
         transition: transform 0.06s ease;
       }
       .lr-fire-btn:active, .lr-fire-btn.pressed {
         transform: scale(0.93);
         background: radial-gradient(circle at 50% 50%, #ef4444, #7f1d1d);
       }
+
+      /* Mode 2 (Train: Zero 25m & 5-Shot Group): Slide-Down Trigger Squeeze Pad (Engine 2.2) */
+      .lr-trig-slide {
+        position: relative;
+        width: 104px;
+        height: 192px;
+        min-width: 96px;
+        min-height: 148px;
+        border-radius: 22px;
+        background: rgba(10, 15, 24, 0.90);
+        border: 1.5px solid rgba(244, 196, 90, 0.48);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
+        cursor: ns-resize;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: none;
+        overflow: hidden;
+      }
+      .lr-trig-slide.live { border-color: #f4c45a; }
+      .lr-trig-slide.hold { border-color: #4ade80; box-shadow: 0 0 22px rgba(74, 222, 128, 0.28); }
+      #lr-trig-rail {
+        position: absolute;
+        left: 50%;
+        top: 28px;
+        width: 4px;
+        height: 132px;
+        margin-left: -2px;
+        background: rgba(148, 163, 184, 0.26);
+        border-radius: 2px;
+        pointer-events: none;
+      }
+      #lr-trig-wall {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        height: 3px;
+        background: #f4c45a;
+        border-radius: 2px;
+        display: none;
+        pointer-events: none;
+        box-shadow: 0 0 8px rgba(244, 196, 90, 0.65);
+      }
+      #lr-trig-wall::after {
+        content: 'WALL';
+        position: absolute;
+        right: 0;
+        top: -13px;
+        font-family: var(--mono, monospace);
+        font-size: 8.5px;
+        font-weight: 800;
+        color: #f4c45a;
+        letter-spacing: 0.06em;
+      }
+      #lr-trig-knob {
+        position: absolute;
+        left: 10px;
+        right: 10px;
+        top: 12px;
+        height: 46px;
+        border-radius: 13px;
+        background: linear-gradient(180deg, #334155, #1e293b);
+        border: 1.5px solid rgba(248, 250, 252, 0.35);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: var(--mono, monospace);
+        font-size: 11px;
+        font-weight: 900;
+        letter-spacing: 0.06em;
+        color: #f8fafc;
+        pointer-events: none;
+        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+      }
+      .lr-trig-slide.hold #lr-trig-knob {
+        background: linear-gradient(180deg, #166534, #14532d);
+        border-color: #4ade80;
+        color: #dcfce7;
+      }
+      .lr-trig-cap {
+        position: absolute;
+        bottom: 6px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-family: var(--mono, monospace);
+        font-size: 9px;
+        font-weight: 700;
+        color: #94a3b8;
+        pointer-events: none;
+      }
+
       .lr-act-btn {
         background: rgba(12, 18, 30, 0.90);
         border: 1px solid rgba(255, 255, 255, 0.20);
         color: #e2e8f0;
         border-radius: 10px;
-        min-height: 44px;
-        min-width: 44px;
-        padding: 0 12px;
+        min-height: 42px;
+        min-width: 42px;
+        padding: 0 11px;
         font-size: 11.5px;
         font-weight: 800;
         cursor: pointer;
@@ -445,18 +676,26 @@ export class LiveRangeController {
         align-items: center;
         justify-content: center;
         gap: 4px;
+        flex-shrink: 0;
       }
       .lr-act-btn.active {
         border-color: #38d6f5;
         background: rgba(56, 214, 245, 0.20);
         color: #e0f2fe;
       }
-      @media (max-width: 680px) {
+      @media (max-width: 760px) {
         .lr-hide-xs { display: none !important; }
-        .lr-top-bar { padding: 4px 6px; gap: 4px; }
-        .lr-lane-btn { padding: 0 8px; font-size: 11px; min-width: 44px; }
-        .lr-metric { font-size: 10.5px; padding: 2px 4px; }
-        #lr-shot-banner { top: 158px; font-size: 11px; padding: 4px 11px; }
+        .lr-top-bar { padding: 3px 4px; gap: 3px; }
+        .lr-strip-lanes { gap: 3px; }
+        .lr-lane-btn { padding: 0 5px; font-size: 11px; min-width: 40px; height: 42px; min-height: 42px; }
+        .lr-live-tally { font-size: 11px; padding: 0 3px; }
+        .lr-act-btn { min-width: 40px; min-height: 42px; padding: 0 7px; }
+        #lr-coach-strip { top: 60px; font-size: 11.5px; padding: 4px 10px; }
+      }
+      @media (max-height: 500px) {
+        .lr-trig-slide { height: 148px; }
+        #lr-trig-rail { top: 22px; height: 98px; }
+        .lr-breath-pad { height: 66px; }
       }
 
       /* Bench-to-Range Results Card Modal */
@@ -648,6 +887,7 @@ export class LiveRangeController {
         platePivot,
         plateMarksGroup,
         procFallback,
+        procPost: post,
         sign,
         swingAngle: 0,
         swingVel: 0,
@@ -666,31 +906,24 @@ export class LiveRangeController {
     const stBC = document.createElement('canvas');
     stBC.width = 512; stBC.height = 512;
     const stbg = stBC.getContext('2d');
-    stg.fillStyle = '#e4e7ec';
+    stg.fillStyle = '#e8ecf1';
     stg.fillRect(0, 0, 512, 512);
     stbg.fillStyle = '#888888';
     stbg.fillRect(0, 0, 512, 512);
-    const edgeVig = stg.createRadialGradient(256, 256, 155, 256, 256, 258);
+    const edgeVig = stg.createRadialGradient(256, 256, 175, 256, 256, 260);
     edgeVig.addColorStop(0.0, 'rgba(255,255,255,0)');
-    edgeVig.addColorStop(0.82, 'rgba(92, 86, 78, 0.22)');
-    edgeVig.addColorStop(1.0, 'rgba(44, 42, 40, 0.72)');
+    edgeVig.addColorStop(0.86, 'rgba(92, 86, 78, 0.14)');
+    edgeVig.addColorStop(1.0, 'rgba(54, 52, 50, 0.45)');
     stg.fillStyle = edgeVig;
     stg.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 360; i++) {
       const px = 48 + hashSteel(i, 2.3) * 416;
       const py = 48 + hashSteel(i, 7.9) * 416;
-      const pr = 1.5 + hashSteel(i, 13.1) * 5.5;
-      stg.fillStyle = i % 5 === 0 ? 'rgba(72, 78, 88, 0.32)' : 'rgba(198, 202, 208, 0.45)';
+      const pr = 1.2 + hashSteel(i, 13.1) * 4.2;
+      stg.fillStyle = i % 6 === 0 ? 'rgba(94, 102, 114, 0.22)' : 'rgba(212, 216, 222, 0.36)';
       stg.beginPath(); stg.arc(px, py, pr, 0, Math.PI * 2); stg.fill();
-      stbg.fillStyle = i % 2 === 0 ? 'rgba(42,42,42,0.55)' : 'rgba(215,215,215,0.45)';
+      stbg.fillStyle = i % 2 === 0 ? 'rgba(58,58,58,0.42)' : 'rgba(202,202,202,0.38)';
       stbg.beginPath(); stbg.arc(px, py, pr, 0, Math.PI * 2); stbg.fill();
-    }
-    for (const bx of [156, 356]) {
-      const rustG = stg.createLinearGradient(bx, 58, bx, 168);
-      rustG.addColorStop(0, 'rgba(112, 64, 34, 0.48)');
-      rustG.addColorStop(1, 'rgba(112, 64, 34, 0)');
-      stg.fillStyle = rustG;
-      stg.fillRect(bx - 12, 58, 24, 110);
     }
     const ar500PaintTex = new THREE.CanvasTexture(stC);
     ar500PaintTex.colorSpace = THREE.SRGBColorSpace;
@@ -741,14 +974,32 @@ export class LiveRangeController {
               m.material = m.material.clone();
               m.material.fog = false;
               if ((m.name || '').includes('WhitePaintFace')) {
+                if (m.geometry && m.geometry.attributes?.position) {
+                  m.geometry = m.geometry.clone();
+                  m.geometry.computeBoundingBox();
+                  const bb = m.geometry.boundingBox;
+                  const span = Math.max(0.01, bb.max.x - bb.min.x, bb.max.y - bb.min.y);
+                  const cxm = (bb.min.x + bb.max.x) * 0.5;
+                  const cym = (bb.min.y + bb.max.y) * 0.5;
+                  const posAttr = m.geometry.attributes.position;
+                  const uvArr = new Float32Array(posAttr.count * 2);
+                  for (let vi = 0; vi < posAttr.count; vi++) {
+                    uvArr[vi * 2] = 0.5 - (posAttr.getX(vi) - cxm) / span;
+                    uvArr[vi * 2 + 1] = 0.5 - (posAttr.getY(vi) - cym) / span;
+                  }
+                  m.geometry.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+                }
                 m.material.map = ar500PaintTex;
                 m.material.bumpMap = ar500BumpTex;
-                m.material.bumpScale = 0.025;
+                m.material.bumpScale = 0.018;
                 m.material.color?.setHex(0xf1f5f9);
                 m.material.emissive?.setHex(0x11151c);
                 m.material.emissiveIntensity = 0.08;
                 m.material.roughness = 0.78;
                 m.material.metalness = 0.12;
+                m.material.polygonOffset = true;
+                m.material.polygonOffsetFactor = -2;
+                m.material.polygonOffsetUnits = -2;
               } else if ((m.name || '').includes('CenterAimSpot')) {
                 m.material.bumpMap = ar500BumpTex;
                 m.material.bumpScale = 0.02;
@@ -756,6 +1007,9 @@ export class LiveRangeController {
                 m.material.emissive?.setHex(0x7c2d12);
                 m.material.emissiveIntensity = 0.14;
                 m.material.roughness = 0.68;
+                m.material.polygonOffset = true;
+                m.material.polygonOffsetFactor = -4;
+                m.material.polygonOffsetUnits = -4;
               } else {
                 m.material.color?.setHex(0x333842);
                 m.material.roughness = 0.52;
@@ -766,6 +1020,7 @@ export class LiveRangeController {
           });
           node.platePivot.add(plateClone);
           if (node.procFallback) node.procFallback.visible = false;
+          if (node.procPost) node.procPost.visible = false;
 
           if (standSrc) {
             const standClone = standSrc.clone(true);
@@ -851,7 +1106,7 @@ export class LiveRangeController {
   }
 
   _mountHudAndModal() {
-    // 1. Live Range HUD (P1: Thin non-overlapping top strip + collapsible details + thumb-first corner controls)
+    // 1. Live Range HUD: Single 48px Top Row + 1-Line Coach Strip + Setup Sheet + 2-Thumb Bottom Controls
     const hud = document.createElement('div');
     hud.id = 'live-range-hud';
     hud.className = 'hidden';
@@ -862,76 +1117,96 @@ export class LiveRangeController {
 
       <div class="lr-top-bar" id="lr-top-bar">
         <div class="lr-strip-lanes">
-          <button class="lr-lane-btn" data-lr-lane="0" id="lr-lane-0">25m</button>
-          <button class="lr-lane-btn active" data-lr-lane="1" id="lr-lane-1">100m</button>
-          <button class="lr-lane-btn" data-lr-lane="2" id="lr-lane-2">300m</button>
-          <button class="lr-lane-btn" id="lr-btn-zero" title="Train: 25m Boresight &amp; Zero + Qualification Preview">🎖️ Train / Zero</button>
+          <button class="lr-lane-btn" data-lr-lane="0" id="lr-lane-0">25</button>
+          <button class="lr-lane-btn active" data-lr-lane="1" id="lr-lane-1">100</button>
+          <button class="lr-lane-btn" data-lr-lane="2" id="lr-lane-2">300</button>
+          <button class="lr-lane-btn" id="lr-btn-zero" title="25 m Boresight &amp; Zero">Zero</button>
         </div>
         <div class="lr-strip-stats">
-          <span class="lr-metric"><span id="lr-lbl-shots-prefix">Score</span> <b id="lr-lbl-shots" style="color:#fef08a;">0</b></span>
-          <span class="lr-metric">Time <b id="lr-lbl-timer">60.0s</b></span>
-          <span class="lr-metric">Last <b id="lr-lbl-last" style="color:#4ade80;">—</b></span>
+          <span class="lr-live-tally" id="lr-live-tally">60s · 0</span>
           <span class="lr-metric lr-hide-xs">Mag <b id="lr-lbl-mag">30/30</b></span>
-          <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24 4.0x</b></span>
+          <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24</b></span>
           <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
-          <button class="lr-act-btn active" id="lr-btn-mode" title="Switch between 60-Second Steel Run and 5-Shot Group">⚡ Steel 60s</button>
-          <button class="lr-act-btn" id="lr-btn-shades" title="Cycle ballistic eye-pro: Clear, Smoke (cuts glare), Amber (target contrast)">🕶️ Clear</button>
-          <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false">Details &#9662;</button>
-          <button class="lr-act-btn" id="lr-btn-doors" style="border-color:#f4c45a;color:#fef08a;">&times; Doors</button>
+          <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false" aria-label="Range setup" title="Range Setup &amp; Gear">⚙️</button>
+          <button class="lr-act-btn" id="lr-btn-doors" aria-label="Exit range" title="Exit to Doors" style="border-color:#f4c45a;color:#fef08a;">&times;</button>
         </div>
       </div>
 
-      <div id="lr-shot-banner">HIT! 100 YD</div>
+      <div id="lr-coach-strip" title="Tap for shot details">
+        <span id="lr-shot-banner"><b>Steel Run 60s</b> · Hit plates &amp; switch distances for streak</span>
+        <span id="lr-press-pill"><span id="lr-press-qual">—</span><canvas id="lr-press-trace" width="42" height="16"></canvas></span>
+      </div>
 
-      <div class="lr-gauges hidden" id="lr-details-drawer">
+      <div class="lr-gauges hidden" id="lr-details-drawer" role="dialog" aria-label="Range setup">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-family:var(--mono);font-size:10.5px;font-weight:800;color:#f4c45a;">RANGE DETAILS</span>
+          <span style="font-family:var(--mono);font-size:10.5px;font-weight:800;color:#f4c45a;">RANGE SETUP &amp; GEAR</span>
           <span class="lr-metric" style="padding:0;">Split <b id="lr-lbl-split">—</b> · <b id="lr-lbl-group" style="color:#4ade80;">— MOA</b></span>
         </div>
-        <div>
-          <div class="lr-gauge-lbl"><span id="lr-breath-lbl">🫁 Steady Hold</span><b id="lr-lung-pct">100%</b></div>
-          <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-lung-bar" style="width:100%;background:#38d6f5;"></div></div>
+
+        <div style="display:flex;gap:5px;">
+          <button class="lr-act-btn active" data-lr-setmode="steel_run" style="flex:1;padding:0 6px;font-size:11px;">⚡ Steel 60s</button>
+          <button class="lr-act-btn" data-lr-setmode="group_5" style="flex:1;padding:0 6px;font-size:11px;">🎯 5-Shot</button>
+          <button class="lr-act-btn" data-lr-setmode="zero" style="flex:1;padding:0 6px;font-size:11px;">🎖️ Zero 25m</button>
         </div>
+
+        <label class="lr-setup-row">
+          <span>Position</span>
+          <select id="lr-sel-pos" class="lr-setup-select"></select>
+        </label>
+        <label class="lr-setup-row">
+          <span>Breathing</span>
+          <select id="lr-sel-breath" class="lr-setup-select"></select>
+        </label>
+
         <div id="lr-heat-row">
           <div class="lr-gauge-lbl"><span>🔥 Barrel Heat σ(H)</span><b id="lr-heat-moa">1.55'</b></div>
           <div class="lr-gauge-track"><div class="lr-gauge-fill" id="lr-heat-bar" style="width:8%;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);"></div></div>
         </div>
+
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="lr-act-btn" id="lr-btn-stance" style="flex:1;font-size:10.5px;">🪨 Position: Standing</button>
-          <button class="lr-act-btn active" id="lr-btn-toggle-heat" style="flex:1;font-size:10.5px;">Heat Bar: ON</button>
-          <button class="lr-act-btn" id="lr-btn-bench" style="flex:1;font-size:10.5px;">🔧 Bench</button>
+          <button class="lr-act-btn" id="lr-btn-shades" style="flex:1;font-size:11px;">🕶️ Clear</button>
+          <button class="lr-act-btn" id="lr-btn-hand" style="flex:1;font-size:11px;">✋ Right</button>
+          <button class="lr-act-btn active" id="lr-btn-toggle-heat" style="flex:1;font-size:11px;">Heat: ON</button>
         </div>
+
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="lr-act-btn" id="lr-btn-reload" style="flex:1;font-size:11px;">🔋 Reload</button>
+          <button class="lr-act-btn" id="lr-btn-follow-round" style="flex:1;font-size:11px;border-color:#f4c45a;color:#fef08a;">🎥 Replay</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="lr-act-btn active" id="lr-btn-results" style="flex:1;font-size:11px;">📊 Scorecard</button>
+          <button class="lr-act-btn" id="lr-btn-bench" style="flex:1;font-size:11px;">🔧 Bench</button>
+          <button class="lr-act-btn" id="lr-btn-setup-done" style="flex:0 0 auto;font-size:11px;">Done</button>
+        </div>
+
         <div id="lr-help-copy" style="font-family:var(--mono);font-size:10px;color:#94a3b8;line-height:1.4;">
-          Drag view to aim · Hold Steady, then press FIRE · Use reticle marks for distance
+          Drag view to aim · Hold Breath at the pause · Slide trigger in Train or tap FIRE in Steel Run
         </div>
       </div>
 
       <div class="lr-bottom-bar" id="lr-bottom-bar">
         <div class="lr-thumb-left">
-          <button class="lr-breath-pad" id="lr-btn-breath" title="Hold to steady your breathing">
-            <span style="font-size:16px;">🫁</span>
-            <span id="lr-breath-btn-txt">STEADY</span>
+          <button class="lr-act-btn" id="lr-btn-quick-reload" style="display:none;border-color:#f87171;color:#fecaca;">🔋 Reload</button>
+          <button class="lr-breath-pad" id="lr-btn-breath" aria-label="Hold breath">
+            <div class="lr-lung-well"><div class="lr-lung-fill" id="lr-lung-fill"></div></div>
+            <span id="lr-breath-btn-txt">Breathing in</span>
+            <span id="lr-breath-sub">hold to stop</span>
           </button>
-          <div style="display:flex;flex-direction:column;gap:6px;">
-            <button class="lr-act-btn" id="lr-btn-follow-round" style="display:none;border-color:#f4c45a;color:#fef08a;">🎥 Follow Round</button>
-            <button class="lr-act-btn" id="lr-btn-reload">🔋 Reload</button>
-            <button class="lr-act-btn active" id="lr-btn-results">📊 Card</button>
-          </div>
         </div>
         <div class="lr-thumb-right">
-          <span id="lr-zoom-wrap" style="display:inline-flex;gap:6px;align-items:center;">
-            <button class="lr-act-btn" data-lr-zoom="1">1x</button>
-            <button class="lr-act-btn" data-lr-zoom="3">3x</button>
-            <button class="lr-act-btn" data-lr-zoom="6">6x</button>
-          </span>
-          <button class="lr-fire-btn" id="lr-btn-fire">
-            <span style="font-size:16px;">🔥</span>
+          <button class="lr-act-btn" id="lr-btn-zoom-cycle" style="display:none;" title="Cycle optic magnification">🔍 4x</button>
+          <div class="lr-fire-btn" id="lr-btn-fire" role="button" tabindex="0" aria-label="Fire rifle">
+            <div id="lr-trig-rail" style="display:none;"></div>
+            <div id="lr-trig-wall" style="display:none;"></div>
+            <div id="lr-trig-knob" style="display:none;">PRESS</div>
+            <div class="lr-trig-cap" id="lr-trig-cap" style="display:none;">SLIDE DOWN</div>
+            <span id="lr-fire-icon" style="font-size:16px;">🔥</span>
             <span id="lr-fire-btn-txt">FIRE</span>
-          </button>
+          </div>
         </div>
       </div>
     `;
-    for (const barSel of ['#lr-top-bar', '#lr-details-drawer', '.lr-thumb-left', '.lr-thumb-right']) {
+    for (const barSel of ['#lr-top-bar', '#lr-coach-strip', '#lr-details-drawer', '.lr-thumb-left', '.lr-thumb-right']) {
       const sub = hud.querySelector(barSel);
       for (const ev of ['pointerdown', 'pointerup', 'click']) {
         sub?.addEventListener(ev, (e) => e.stopPropagation());
@@ -939,6 +1214,19 @@ export class LiveRangeController {
     }
     document.body.appendChild(hud);
     this.hudEl = hud;
+
+    const selPos = hud.querySelector('#lr-sel-pos');
+    if (selPos) {
+      selPos.innerHTML = Object.values(SHOOTER.positions)
+        .map((p) => `<option value="${p.id}"${p.id === this.positionId ? ' selected' : ''}>${p.name}</option>`)
+        .join('');
+    }
+    const selBreath = hud.querySelector('#lr-sel-breath');
+    if (selBreath) {
+      selBreath.innerHTML = Object.values(SHOOTER.breath_patterns)
+        .map((p) => `<option value="${p.id}"${p.id === this.shooterProfile.breathPattern ? ' selected' : ''}>${p.name}</option>`)
+        .join('');
+    }
 
     // 2. Results Card Modal
     const modal = document.createElement('div');
@@ -954,18 +1242,247 @@ export class LiveRangeController {
     this._applyInputDeviceCopy();
   }
 
+  _effectivePosition() {
+    return this.zeroUI?.active ? 'prone_supported' : this.positionId;
+  }
+
+  _isTrainMode() {
+    return Boolean(this.zeroUI?.active || this.rangeMode !== 'steel_run');
+  }
+
+  _slideNeed(stats) {
+    const st = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1);
+    const b = 0.97;
+    const wallExtra = this._trigTrack?.wallAt != null ? 0.14 : 0;
+    return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + wallExtra;
+  }
+
+  _slideLen(startY, stats) {
+    const trkLen = this._trigTrack?.lengthPx || PRESS.track_base_px;
+    const want = trkLen * 0.48;
+    const room = ((window.innerHeight || 844) - startY - 10) / this._slideNeed(stats);
+    return Math.max(46, Math.min(want, room));
+  }
+
+  _newTriggerTrack(stats) {
+    this._trigTrack = triggerTrack(stats, this._trackRng);
+    this._trigKnob = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
+    this._syncTriggerModeVisuals(stats);
+  }
+
+  _syncTriggerModeVisuals(stats) {
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    if (!fireEl) return;
+    const train = this._isTrainMode();
+    fireEl.classList.toggle('lr-fire-btn', !train);
+    fireEl.classList.toggle('lr-trig-slide', train);
+    fireEl.setAttribute('role', train ? 'slider' : 'button');
+    fireEl.setAttribute('aria-label', train ? 'Trigger slide' : 'Fire rifle');
+
+    const rail = fireEl.querySelector('#lr-trig-rail');
+    const wall = fireEl.querySelector('#lr-trig-wall');
+    const knob = fireEl.querySelector('#lr-trig-knob');
+    const cap = fireEl.querySelector('#lr-trig-cap');
+    const icon = fireEl.querySelector('#lr-fire-icon');
+    const txt = fireEl.querySelector('#lr-fire-btn-txt');
+
+    if (rail) rail.style.display = train ? 'block' : 'none';
+    if (knob) knob.style.display = train ? 'flex' : 'none';
+    if (cap) cap.style.display = train ? 'block' : 'none';
+    if (icon) icon.style.display = train ? 'none' : '';
+    if (txt) txt.style.display = train ? 'none' : '';
+
+    const pill = this.hudEl?.querySelector('#lr-press-pill');
+    if (pill) pill.style.display = train ? 'inline-flex' : 'none';
+
+    if (train) {
+      if (!this._trigTrack) this._trigTrack = triggerTrack(stats, this._trackRng);
+      const boxH = fireEl.clientHeight || 192;
+      const travelPx = Math.max(56, boxH - 76);
+      if (rail) rail.style.height = `${travelPx + 20}px`;
+      if (wall) {
+        if (this._trigTrack.wallAt != null) {
+          wall.style.display = 'block';
+          wall.style.top = `${Math.round(12 + 46 + this._trigTrack.wallAt * travelPx)}px`;
+        } else {
+          wall.style.display = 'none';
+        }
+      }
+    } else if (wall) {
+      wall.style.display = 'none';
+    }
+  }
+
+  pressInfo() {
+    const { stats } = this.getBuildAndStats();
+    if (!this._trigTrack) this._trigTrack = triggerTrack(stats, this._trackRng);
+    return {
+      isTrain: this._isTrainMode(),
+      needPx: Math.ceil(this._slideNeed(stats) * this._trigTrack.lengthPx * 0.48),
+      inPause: breathState(this.breathPhase).inPause,
+      lastPress: this._lastPressResult,
+      zeroActive: Boolean(this.zeroUI?.active),
+    };
+  }
+
+  _playSubtleTick(freq = 820, dur = 0.04) {
+    try {
+      navigator.vibrate?.(8);
+      const ctx = this.audio?.ctx;
+      if (!ctx || ctx.state !== 'running') return;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq, now);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.005);
+    } catch (_) {}
+  }
+
+  _drawPressSparkline(samples) {
+    const cv = this.hudEl?.querySelector('#lr-press-trace');
+    if (!cv || !samples || samples.length < 2) return;
+    const g = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    g.clearRect(0, 0, w, h);
+    const T = Math.max(0.05, samples[samples.length - 1].t - samples[0].t);
+    const t0 = samples[0].t;
+    const at = (t) => {
+      let i = 1;
+      while (i < samples.length - 1 && samples[i].t < t0 + t) i++;
+      const a = samples[i - 1], b = samples[i];
+      const u = Math.min(1, Math.max(0, (t0 + t - a.t) / Math.max(1e-4, b.t - a.t)));
+      return a.y + (b.y - a.y) * u;
+    };
+    const sp = [];
+    for (let k = 0; k < 14; k++) sp.push((at(((k + 1) * T) / 14) - at((k * T) / 14)) / (T / 14));
+    const mx = Math.max(0.5, ...sp);
+    g.strokeStyle = '#f4c45a';
+    g.lineWidth = 1.6;
+    g.beginPath();
+    sp.forEach((v, i) => {
+      const x = 1 + (i / (sp.length - 1)) * (w - 2);
+      const y = h - 2 - (Math.max(0, v) / mx) * (h - 4);
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    });
+    g.stroke();
+  }
+
+  _finishFollowThrough(heldSec) {
+    if (!this._followThrough || this._followThrough.done) return;
+    this._followThrough.done = true;
+    const f = evaluateFollowThrough(heldSec);
+    this._followThroughPenaltyMult = f.recoveryMult;
+    if (!f.ok) {
+      const qEl = this.hudEl?.querySelector('#lr-press-qual');
+      if (qEl && this._lastPressResult) {
+        qEl.textContent = String(Math.max(0, this._lastPressResult.quality - f.qualityPenalty));
+      }
+      if (!this._cardOpen()) {
+        this._showShotBanner(f.line, false, 'mid');
+      }
+    } else {
+      this._playSubtleTick(540, 0.04);
+    }
+  }
+
+  _pressProgress(stats) {
+    const tp = this._trigPtr;
+    if (!tp || !this._trigTrack) return { y: 0, x: 0, xPx: 0, squash: 0 };
+    const wall = this._trigTrack.wallAt;
+    const stop = 0.14;
+    const stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1);
+    const len = tp.len;
+    let raw = Math.max(0, (tp.y - tp.y0) / len);
+    let squash = 0;
+    if (wall != null) {
+      const rw = (1 - Math.sqrt(Math.max(0, 1 - 4 * stiff * wall))) / (2 * stiff);
+      if (raw >= rw && raw < rw + stop) {
+        squash = (raw - rw) / stop;
+        raw = rw;
+        if (!tp.walled) {
+          tp.walled = true;
+          this._playSubtleTick(920, 0.045);
+        }
+      } else if (raw >= rw + stop) {
+        raw -= stop;
+        if (!tp.through) {
+          tp.through = true;
+          this._playSubtleTick(620, 0.035);
+        }
+      }
+    }
+    const y = raw - stiff * raw * raw;
+    return {
+      y: Math.min(1, Math.max(0, y)),
+      x: -(tp.x - tp.x0) / len,
+      xPx: Math.max(-18, Math.min(18, tp.x - tp.x0)),
+      squash,
+    };
+  }
+
+  handleViewportClick() {
+    if (!this.active || this._cardOpen()) return;
+    if (this._isTrainMode()) {
+      this._showShotBanner('Train mode: slide the trigger pad down (or hold Space) to squeeze.', false, 'mid');
+      return;
+    }
+    this.fireShot(null);
+  }
+
+  handleSpaceKeyDown(isRepeat = false) {
+    if (!this.active || this._cardOpen() || isRepeat) return;
+    if (!this._isTrainMode()) {
+      this.fireShot(null);
+      return;
+    }
+    const { stats } = this.getBuildAndStats();
+    if (!this._trigTrack) this._newTriggerTrack(stats);
+    if (this._followThrough && !this._followThrough.done) {
+      this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
+    }
+    this._spaceSqueeze = { t0: performance.now(), samples: [], fired: false };
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    fireEl?.classList.add('live');
+    const knob = this.hudEl?.querySelector('#lr-trig-knob');
+    if (knob) knob.textContent = 'PRESS';
+  }
+
+  handleSpaceKeyUp() {
+    if (!this.active) return;
+    if (this._spaceSqueeze) {
+      if (!this._spaceSqueeze.fired) {
+        this._showShotBanner('Hold Space smoothly through the break — do not tap.', false, 'mid');
+      }
+      this._spaceSqueeze = null;
+    }
+    if (this._followThrough && !this._followThrough.done) {
+      this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
+    }
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    fireEl?.classList.remove('live', 'hold');
+    const knob = this.hudEl?.querySelector('#lr-trig-knob');
+    if (knob) knob.textContent = 'PRESS';
+    this._trigKnob.ty = 0;
+    this._trigKnob.tx = 0;
+    this._trigKnob.squash = 0;
+    this._playTriggerResetClick();
+  }
+
   _applyInputDeviceCopy() {
     if (!this.hudEl) return;
     const touch = this._isTouchUI();
     const help = this.hudEl.querySelector('#lr-help-copy');
     if (help) {
       help.textContent = touch
-        ? 'Drag anywhere to aim · Hold STEADY with left thumb · Press & release FIRE for trigger reset click'
-        : 'Move aim to target · Click or Space to fire (release for sear reset click) · Hold Shift to steady · Scroll for zoom';
-    }
-    const breathLbl = this.hudEl.querySelector('#lr-breath-lbl');
-    if (breathLbl) {
-      breathLbl.textContent = touch ? '🫁 Steady Hold' : '🫁 Steady Hold [Shift]';
+        ? 'Drag view to aim · Hold Breath at the 2.5s pause · Slide trigger down in Train or tap FIRE in Steel Run'
+        : 'Drag or move to aim · Hold Shift at the pause · Hold Space or slide trigger in Train · Click/Space in Steel Run';
     }
   }
 
@@ -995,59 +1512,187 @@ export class LiveRangeController {
     } catch (_) { /* optional reset audio */ }
   }
 
+  _fireFromTriggerSlide(samples) {
+    if (!this._trigTrack) return;
+    const press = evaluatePress(samples, this._trigTrack);
+    this._lastPressResult = press;
+    const qEl = this.hudEl?.querySelector('#lr-press-qual');
+    if (qEl) qEl.textContent = String(press.quality);
+    this._drawPressSparkline(samples);
+
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    const knob = this.hudEl?.querySelector('#lr-trig-knob');
+    fireEl?.classList.remove('live');
+    fireEl?.classList.add('hold');
+    if (knob) knob.textContent = 'HOLD';
+    this._trigKnob.ty = Math.min(1, this._trigTrack.breakAt + 0.1);
+    this._trigKnob.tx = 0;
+    this._trigKnob.squash = 0;
+    this._trigPtr = null;
+    this._followThrough = { t0: performance.now(), done: false };
+    this._followThroughPenaltyMult = 1.0;
+
+    this.fireShot(press);
+    const { stats } = this.getBuildAndStats();
+    this._trigTrack = triggerTrack(stats, this._trackRng);
+  }
+
   _bindHudEvents() {
     this.hudEl.querySelectorAll('[data-lr-lane]').forEach((btn) => {
       btn.addEventListener('click', () => this.selectTargetLane(Number(btn.dataset.lrLane)));
     });
     this.hudEl.querySelector('#lr-btn-zero')?.addEventListener('click', () => this.zeroUI.open());
-    this.hudEl.querySelector('#lr-btn-mode')?.addEventListener('click', () => {
-      if (this.zeroUI?.active) this.zeroUI.leave();
-      this.rangeMode = this.rangeMode === 'steel_run' ? 'group_5' : 'steel_run';
-      this.startNewString();
-      this._showShotBanner(
-        this.rangeMode === 'steel_run'
-          ? '⚡ STEEL RUN: 60 SECONDS · 25m=100 · 100m=250 · 300m=500 · STREAK UP TO 3x!'
-          : '🎯 5-SHOT GROUP MODE: MEASURE MECHANICAL & SHOOTER DISPERSION',
-        true
-      );
+
+    this.hudEl.querySelectorAll('[data-lr-setmode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.lrSetmode;
+        this._setSetupDrawerOpen(false);
+        if (m === 'zero') {
+          this.zeroUI.open();
+          return;
+        }
+        if (this.zeroUI?.active) this.zeroUI.leave();
+        this.rangeMode = m === 'group_5' ? 'group_5' : 'steel_run';
+        this.startNewString();
+        this._showShotBanner(
+          this.rangeMode === 'steel_run'
+            ? '<b>Steel Run 60s</b> · Hit plates &amp; switch distances for streak'
+            : '<b>5-Shot Train</b> · Breathe out, pause, slide trigger smoothly',
+          true,
+          this.rangeMode === 'steel_run' ? 'good' : 'mid'
+        );
+      });
+    });
+
+    const coachStrip = this.hudEl.querySelector('#lr-coach-strip');
+    coachStrip?.addEventListener('click', () => {
+      if (this._lastShotWhy?.line) {
+        this._showShotBanner(this._lastShotWhy.line, this._lastShotWhy.cause === 'hit');
+      }
     });
 
     const fireBtn = this.hudEl.querySelector('#lr-btn-fire');
+    const breathBtn = this.hudEl.querySelector('#lr-btn-breath');
+    for (const el of [fireBtn, breathBtn]) {
+      if (!el) continue;
+      for (const ev of ['touchstart', 'touchmove']) {
+        el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+      }
+    }
+
     fireBtn?.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
         this._sawTouchEvent = true;
         this._applyInputDeviceCopy();
       }
-      fireBtn.classList.add('pressed');
-      this._triggerHeldDown = true;
       this._lastFirePointerDownTs = performance.now();
-      this.fireShot();
-    });
-    fireBtn?.addEventListener('pointerup', () => {
-      fireBtn.classList.remove('pressed');
-      if (this._triggerHeldDown) {
-        this._triggerHeldDown = false;
-        this._playTriggerResetClick();
+      if (!this._isTrainMode()) {
+        fireBtn.classList.add('pressed');
+        this._triggerHeldDown = true;
+        this.fireShot(null);
+        return;
       }
+      const { stats } = this.getBuildAndStats();
+      if (!this._trigTrack) this._newTriggerTrack(stats);
+      if (this._followThrough && !this._followThrough.done) {
+        this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
+      }
+      fireBtn.classList.remove('hold');
+      const knob = fireBtn.querySelector('#lr-trig-knob');
+      if (knob) knob.textContent = 'PRESS';
+      this._trigPtr = {
+        id: e.pointerId,
+        x0: e.clientX,
+        y0: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        t0: performance.now(),
+        samples: [{ t: 0, y: 0, x: 0 }],
+        walled: false,
+        through: false,
+        len: this._slideLen(e.clientY, stats),
+      };
+      try { fireBtn.setPointerCapture(e.pointerId); } catch (_) {}
+      fireBtn.classList.add('live');
     });
-    fireBtn?.addEventListener('click', () => {
-      // Fallback for keyboard / automated synthetic click without prior pointerdown
-      if (performance.now() - this._lastFirePointerDownTs > 350) {
-        this.fireShot();
+
+    fireBtn?.addEventListener('pointermove', (e) => {
+      if (!this._trigPtr || e.pointerId !== this._trigPtr.id) return;
+      this._trigPtr.x = e.clientX;
+      this._trigPtr.y = e.clientY;
+      const { stats } = this.getBuildAndStats();
+      const p = this._pressProgress(stats);
+      const tNow = (performance.now() - this._trigPtr.t0) / 1000;
+      const prev = this._trigPtr.samples[this._trigPtr.samples.length - 1];
+      if (!prev || tNow - prev.t >= 0.004 || Math.abs(p.y - prev.y) >= 0.005) {
+        this._trigPtr.samples.push({ t: tNow, y: p.y, x: p.x });
+      }
+      this._trigKnob.ty = p.y;
+      this._trigKnob.tx = p.xPx;
+      this._trigKnob.squash = p.squash;
+      if (p.y >= this._trigTrack.breakAt) {
+        this._fireFromTriggerSlide(this._trigPtr.samples);
       }
     });
 
-    const breathBtn = this.hudEl.querySelector('#lr-btn-breath');
+    const endTriggerGesture = (e) => {
+      this._lastFirePointerUpTs = performance.now();
+      if (!this._isTrainMode()) {
+        fireBtn?.classList.remove('pressed');
+        if (this._triggerHeldDown) {
+          this._triggerHeldDown = false;
+          this._playTriggerResetClick();
+        }
+        return;
+      }
+      const hadTap = this._trigPtr && Math.abs(this._trigPtr.y - this._trigPtr.y0) < 14;
+      if (hadTap && !this._cardOpen()) {
+        this._showShotBanner('<b>Slide it down. Do not tap.</b>', false, 'mid');
+      }
+      if (this._followThrough && !this._followThrough.done) {
+        this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
+        this._playTriggerResetClick();
+      }
+      if (this._trigPtr && (!e || e.pointerId === undefined || e.pointerId === this._trigPtr.id)) {
+        this._trigPtr = null;
+      }
+      fireBtn?.classList.remove('live', 'hold');
+      const knob = fireBtn?.querySelector('#lr-trig-knob');
+      if (knob) knob.textContent = 'PRESS';
+      this._trigKnob.ty = 0;
+      this._trigKnob.tx = 0;
+      this._trigKnob.squash = 0;
+    };
+    fireBtn?.addEventListener('pointerup', endTriggerGesture);
+    fireBtn?.addEventListener('pointercancel', endTriggerGesture);
+    fireBtn?.addEventListener('lostpointercapture', endTriggerGesture);
+    fireBtn?.addEventListener('click', () => {
+      const now = performance.now();
+      if (now - this._lastFirePointerDownTs > 350 && now - (this._lastFirePointerUpTs || 0) > 350) {
+        if (this._isTrainMode()) {
+          this._showShotBanner('<b>Slide it down. Do not tap.</b>', false, 'mid');
+        } else {
+          this.fireShot(null);
+        }
+      }
+    });
+
     breathBtn?.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
         this._sawTouchEvent = true;
         this._applyInputDeviceCopy();
       }
       this.breathHolding = true;
+      try { breathBtn.setPointerCapture(e.pointerId); } catch (_) {}
     });
+    const endBreath = () => {
+      if (this.breathHolding && !this._shiftKeyDown) this.breathHolding = false;
+    };
+    breathBtn?.addEventListener('pointerup', endBreath);
+    breathBtn?.addEventListener('pointercancel', endBreath);
     window.addEventListener('pointerup', () => {
-      fireBtn?.classList.remove('pressed');
-      if (this._triggerHeldDown) {
+      if (!this._isTrainMode() && this._triggerHeldDown) {
+        fireBtn?.classList.remove('pressed');
         this._triggerHeldDown = false;
         this._playTriggerResetClick();
       }
@@ -1055,12 +1700,29 @@ export class LiveRangeController {
     });
 
     const detBtn = this.hudEl.querySelector('#lr-btn-details');
-    const detDrawer = this.hudEl.querySelector('#lr-details-drawer');
-    detBtn?.addEventListener('click', () => {
-      this.detailsOpen = !this.detailsOpen;
-      detDrawer?.classList.toggle('hidden', !this.detailsOpen);
-      detBtn.classList.toggle('active', this.detailsOpen);
-      detBtn.setAttribute('aria-expanded', String(this.detailsOpen));
+    detBtn?.addEventListener('click', () => this._setSetupDrawerOpen(!this.detailsOpen));
+    this.hudEl.querySelector('#lr-btn-setup-done')?.addEventListener('click', () => this._setSetupDrawerOpen(false));
+
+    const selPos = this.hudEl.querySelector('#lr-sel-pos');
+    selPos?.addEventListener('change', (e) => {
+      this.positionId = e.target.value;
+      this.supportedPosition = this.positionId === 'prone_supported';
+      const posDef = SHOOTER.positions[this.positionId];
+      if (posDef) this._showShotBanner(`<b>${posDef.name}</b> · Sway ×${posDef.sway_mult.toFixed(2)}`, true, 'good');
+    });
+
+    const selBreath = this.hudEl.querySelector('#lr-sel-breath');
+    selBreath?.addEventListener('change', (e) => {
+      this.shooterProfile = { ...this.shooterProfile, breathPattern: e.target.value };
+      const bDef = SHOOTER.breath_patterns[e.target.value];
+      if (bDef) this._showShotBanner(`<b>Breathing: ${bDef.name}</b>`, true, 'mid');
+    });
+
+    const handBtn = this.hudEl.querySelector('#lr-btn-hand');
+    handBtn?.addEventListener('click', () => {
+      const nextHand = this.shooterProfile.hand === 'right' ? 'left' : 'right';
+      this.shooterProfile = { ...this.shooterProfile, hand: nextHand };
+      handBtn.textContent = nextHand === 'right' ? '✋ Right' : '🤚 Left';
     });
 
     const heatToggle = this.hudEl.querySelector('#lr-btn-toggle-heat');
@@ -1069,20 +1731,7 @@ export class LiveRangeController {
       this.showHeatGauge = !this.showHeatGauge;
       heatRow?.classList.toggle('hidden', !this.showHeatGauge);
       heatToggle.classList.toggle('active', this.showHeatGauge);
-      heatToggle.textContent = this.showHeatGauge ? 'Heat Bar: ON' : 'Heat Bar: OFF';
-    });
-
-    const stanceBtn = this.hudEl.querySelector('#lr-btn-stance');
-    stanceBtn?.addEventListener('click', () => {
-      this.supportedPosition = !this.supportedPosition;
-      stanceBtn.classList.toggle('active', this.supportedPosition);
-      stanceBtn.textContent = this.supportedPosition ? '🪨 Position: Sandbag Rest' : '🪨 Position: Standing';
-      this._showShotBanner(
-        this.supportedPosition
-          ? '🪨 PRONE + SANDBAG + MAG MONOPOD: SWAY REDUCED 78%'
-          : '🪖 STANDING OFFHAND POSITION: FULL NATURAL SWAY',
-        true
-      );
+      heatToggle.textContent = this.showHeatGauge ? 'Heat: ON' : 'Heat: OFF';
     });
 
     const shadesBtn = this.hudEl.querySelector('#lr-btn-shades');
@@ -1092,15 +1741,29 @@ export class LiveRangeController {
       this._syncShadesVisuals();
     });
 
-    this.hudEl.querySelector('#lr-btn-reload')?.addEventListener('click', () => this.performTacticalReload());
-    this.hudEl.querySelector('#lr-btn-follow-round')?.addEventListener('click', () => this.startBulletReplay());
-
-    this.hudEl.querySelectorAll('[data-lr-zoom]').forEach((btn) => {
-      btn.addEventListener('click', () => this.setOpticZoom(Number(btn.dataset.lrZoom)));
+    this.hudEl.querySelector('#lr-btn-reload')?.addEventListener('click', () => {
+      this._setSetupDrawerOpen(false);
+      this.performTacticalReload();
+    });
+    this.hudEl.querySelector('#lr-btn-quick-reload')?.addEventListener('click', () => this.performTacticalReload());
+    this.hudEl.querySelector('#lr-btn-follow-round')?.addEventListener('click', () => {
+      this._setSetupDrawerOpen(false);
+      this.startBulletReplay();
     });
 
-    this.hudEl.querySelector('#lr-btn-results')?.addEventListener('click', () => this.showResultsCard());
+    this.hudEl.querySelector('#lr-btn-zoom-cycle')?.addEventListener('click', () => {
+      const { stats } = this.getBuildAndStats();
+      const cur = stats.activeMag;
+      const next = cur < 2.2 ? 3.0 : (cur < 5.0 ? 6.0 : 1.0);
+      this.setOpticZoom(next);
+    });
+
+    this.hudEl.querySelector('#lr-btn-results')?.addEventListener('click', () => {
+      this._setSetupDrawerOpen(false);
+      this.showResultsCard();
+    });
     this.hudEl.querySelector('#lr-btn-bench')?.addEventListener('click', () => {
+      this._setSetupDrawerOpen(false);
       this.exit();
       this.onReturnToBench?.();
     });
@@ -1109,6 +1772,16 @@ export class LiveRangeController {
       if (this.onReturnToDoors) this.onReturnToDoors();
       else this.onReturnToBench?.();
     });
+  }
+
+  _setSetupDrawerOpen(open) {
+    this.detailsOpen = Boolean(open);
+    this.hudEl?.querySelector('#lr-details-drawer')?.classList.toggle('hidden', !this.detailsOpen);
+    const detBtn = this.hudEl?.querySelector('#lr-btn-details');
+    if (detBtn) {
+      detBtn.classList.toggle('active', this.detailsOpen);
+      detBtn.setAttribute('aria-expanded', String(this.detailsOpen));
+    }
   }
 
   _syncShadesVisuals() {
@@ -1184,9 +1857,10 @@ export class LiveRangeController {
       this.scene.fog = null; // Disable indoor fog so 100yd & 300yd targets are 100% razor-sharp!
     }
     this._savedCamFar = this.camera.far;
-    this.camera.near = 0.02;
+    this.camera.near = 0.25; // Eliminates 24-bit depth-buffer z-fighting on 25 m steel & paper!
     this.camera.far = 310;
     this.camera.updateProjectionMatrix();
+    this._lastUpdateWallMs = performance.now();
 
     // Sight picture: the eye is behind the optic, so the rifle itself is not drawn. The reticle
     // is a 2D overlay sized in true MOA from the engine (see _drawReticle).
@@ -1267,9 +1941,20 @@ export class LiveRangeController {
   startNewString() {
     const { build, stats } = this.getBuildAndStats();
     this.stringIndex += 1;
-    // Deterministic seeded RNG per build so identical build replays with identical dispersion characteristics!
-    this._rng = createSeededRng(hashBuildSeed(build, 'range_v1'));
+    // In Zero Range, each 5-round group must draw fresh dispersion rather than replaying Group 1!
+    const salt = this.zeroUI?.active
+      ? `zero_a${this.zeroUI._attempt || 1}_g${this.stringIndex}`
+      : 'range_v1';
+    this._rng = createSeededRng(hashBuildSeed(build, salt));
+    this._trackRng = createSeededRng(hashBuildSeed(build, `${salt}_trk`));
     this.shots = [];
+    this.recoilPitchRad = 0.0;
+    this.recoilYawRad = 0.0;
+    this.recoilBackZ = 0.0;
+    this._trigPtr = null;
+    this._spaceSqueeze = null;
+    this._followThrough = null;
+    this._followThroughPenaltyMult = 1.0;
     this._aimMovedInString = false;
     this._steelRunFinished = false;
     this.magRoundsLeft = stats.parts.mag.capacity || 30;
@@ -1284,6 +1969,7 @@ export class LiveRangeController {
     this.holdElapsed = 0.0;
     this.resultsModalEl?.classList.add('hidden');
     this._clearSplatters();
+    this._newTriggerTrack(stats);
     this._syncHudLabels();
   }
 
@@ -1726,23 +2412,27 @@ export class LiveRangeController {
     });
   }
 
-  _showShotBanner(text, isHit = true) {
+  _showShotBanner(text, isHit = true, tone = null) {
     const el = this.hudEl?.querySelector('#lr-shot-banner');
+    const strip = this.hudEl?.querySelector('#lr-coach-strip');
     if (!el) return;
-    el.textContent = text;
-    el.classList.toggle('miss', !isHit);
-    el.classList.add('show');
-    this._lastCalloutTimer = 2.4;
+    if (String(text).includes('<')) el.innerHTML = text;
+    else el.textContent = text;
+    if (strip) {
+      strip.classList.remove('good', 'mid', 'miss');
+      strip.classList.add(tone || (isHit ? 'good' : 'miss'));
+    }
+    this._lastCalloutTimer = 4.5;
   }
 
-  fireShot() {
+  fireShot(pressResult = null) {
     if (!this.active || this._cardOpen()) return;
     if (this._isSteelRunActive() && this._steelRunFinished) return;
     const { stats } = this.getBuildAndStats();
 
     if (this._isSteelRunActive() && this.magRoundsLeft <= 0) {
       this._playTriggerResetClick();
-      this._showShotBanner('MAGAZINE EMPTY (BOLT LOCKED) — TAP 🔋 RELOAD!', false);
+      this._showShotBanner('<b>Magazine empty</b> · Tap 🔋 Reload', false, 'miss');
       return;
     }
     if (this._isSteelRunActive()) {
@@ -1756,7 +2446,35 @@ export class LiveRangeController {
     this._spawnCornerBrass(stats);
     this._shotCycleAnimT = 0.001; // Sweeps rifle through 1 crisp firing/ejection/lockup cycle!
 
-    // 2. Compute current aim angle (in MOA) at the moment the sear breaks
+    // 2. Step recoil, breath & sway to exact wall-clock instant of sear break (so low-FPS headless browsers never hold stale recoil!)
+    const nowShotWallMs = performance.now();
+    if (this._lastUpdateWallMs) {
+      const preDt = Math.min(0.65, Math.max(0, (nowShotWallMs - this._lastUpdateWallMs) / 1000));
+      if (preDt > 0.002) {
+        this._lastUpdateWallMs = nowShotWallMs;
+        this.rangeElapsed += Math.min(0.15, preDt);
+        const canHoldPre = this.breathHolding && this.exhaustedTimer <= 0.01;
+        this.breathPhase = breathPhaseStep(this.breathPhase, preDt * (this.exhaustedTimer > 0.01 ? 1.8 : 1.0), canHoldPre);
+        this.barrelHeat = decayBarrelHeat(this.barrelHeat, preDt);
+        const baseSettle = (this.zeroUI?.active || this._effectivePosition() === 'prone_supported')
+          ? 14.0
+          : (8.5 / Math.max(0.55, stats.recoilIndex));
+        const ftMult = Math.max(1.0, this._followThroughPenaltyMult || 1.0);
+        const recDecay = Math.exp(-preDt * (baseSettle / ftMult));
+        this.recoilPitchRad *= recDecay;
+        this.recoilYawRad *= recDecay;
+        this.recoilBackZ *= Math.exp(-preDt * 14.0);
+        this._lastSway = computeSwayAndBreathMoa(this.rangeElapsed, stats, {
+          holding: canHoldPre,
+          holdElapsed: this.holdElapsed,
+          exhausted: this.exhaustedTimer,
+          fatigueAccum: this.fatigueAccum,
+          breathPhase: this.breathPhase,
+          position: this._effectivePosition(),
+          shooter: this.shooterProfile,
+        });
+      }
+    }
     const curSway = this._lastSway || { swayXMoa: 0, swayYMoa: 0 };
     const totalAimYawRad = this.userYawRad + this.recoilYawRad + curSway.swayXMoa * MOA_TO_RAD;
     const totalAimPitchRad = this.userPitchRad + this.recoilPitchRad + curSway.swayYMoa * MOA_TO_RAD;
@@ -1778,7 +2496,7 @@ export class LiveRangeController {
       });
     }
 
-    // 3. Resolve the shot in the engine: aim (player + sway + recoil) + trigger nudge + dispersion + drop.
+    // 3. Resolve the shot in the engine: aim + press/trigger + dispersion + drop + zeroShift.
     const shot = resolveShot({
       stats,
       lane: bestNode.def,
@@ -1786,9 +2504,15 @@ export class LiveRangeController {
       aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
       barrelHeat: this.barrelHeat,
       rng: this._rng,
-      zeroShift: this.zeroUI.shiftFor(stats),   // the rifle's zero moves every shot
+      zeroShift: this.zeroUI.shiftFor(stats),
+      shooter: this.shooterProfile,
+      press: pressResult,
     });
     const { hit, impactXMoa, impactYMoa, missInches } = shot;
+    const why = explainShot(shot, pressResult);
+    this._lastShotWhy = why;
+    const bs = breathState(this.breathPhase);
+    const breathHint = bs.inPause ? '' : (this.breathHolding ? ' · Lungs full' : ' · Wait for pause');
 
     // 4. Stamp Starred Lead-Splash Mark on Swinging Steel Plate (on Hit) + Muzzle Smoke & Vapor Trace!
     this._spawnMuzzleSmokeAndTrace(bestNode, impactXMoa, impactYMoa, shot.tofSec);
@@ -1799,11 +2523,16 @@ export class LiveRangeController {
       const splatR = Math.max(0.018, bestNode.worldRadius * 0.09);
       const hole = new THREE.Mesh(
         new THREE.CircleGeometry(splatR, 12),
-        new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, fog: false })
+        new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, fog: false })
       );
-      hole.position.set(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z - 0.025);
+      hole.position.set(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z - 0.032);
       this.splatterGroup.add(hole);
-      this._showShotBanner(`ZERO GROUP · ROUND ${this.shots.length + 1} OF ${ZERO.rounds_per_group}`, true);
+      const pTxt = pressResult ? `<b>${pressResult.line}</b>` : `<b>Round ${this.shots.length + 1}/${ZERO.rounds_per_group}</b>`;
+      this._showShotBanner(
+        `${pTxt}${breathHint}`,
+        !pressResult || pressResult.quality >= 80,
+        !pressResult || (pressResult.quality >= 80 && bs.inPause) ? 'good' : 'mid'
+      );
     } else if (hit) {
       // Realistic starred 5.56 lead-splash petal decal attached to platePivot so it swings WITH the AR500 steel!
       this._ensureFxTextures();
@@ -1817,25 +2546,31 @@ export class LiveRangeController {
           depthWrite: false,
           side: THREE.DoubleSide,
           polygonOffset: true,
-          polygonOffsetFactor: -5,
+          polygonOffsetFactor: -6,
+          polygonOffsetUnits: -6,
           fog: false,
         })
       );
-      splatMesh.rotation.z = this._rng() * Math.PI * 2;
-      splatMesh.position.set(worldDx, worldDy, -0.028);
+      // Visual-only rotation uses Math.random() so this._rng stays 100% pure for engine shots!
+      splatMesh.rotation.z = Math.random() * Math.PI * 2;
+      splatMesh.position.set(worldDx, worldDy, -0.036);
       (bestNode.plateMarksGroup || this.splatterGroup).add(splatMesh);
-      // Small secondary spall dust kick beneath the swinging steel plate!
       this._spawnBermDustPuff(bestNode.worldPos.x + worldDx, Math.max(0.15, bestNode.worldPos.y - bestNode.worldRadius * 1.4), bestNode.worldPos.z + 0.3, Math.max(0.10, bestNode.worldRadius * 0.32));
 
       bestNode.swingVel = 0.95 + (300 / Math.max(25, bestNode.def.distanceYd)) * 0.16;
       const soundDelay = shot.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
       this._playDownrangeSteelPing(soundDelay);
-      this._showShotBanner(
-        `HIT! ${bestNode.def.distanceYd}m STEEL — ${missInches.toFixed(1)}" FROM CENTER`,
-        true
-      );
+      if (pressResult) {
+        this._showShotBanner(
+          `<b>${why.line}</b> · ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" off center)`,
+          true,
+          pressResult.quality >= 80 ? 'good' : 'mid'
+        );
+      } else {
+        this._showShotBanner(`<b>HIT ${bestNode.def.distanceYd}m</b> · ${missInches.toFixed(1)}" from center`, true, 'good');
+      }
     } else {
-      // Miss: 3D sandy dirt puff on the berm behind the target + 1-line "Teach by the Miss" coaching!
+      // Miss: 3D sandy dirt puff on the berm behind the target + 1-line explainShot() from engine!
       const bermZ = bestNode.worldPos.z + 3.4;
       const bermScale = Math.max(0.18, bestNode.worldRadius * 0.72);
       this._spawnBermDustPuff(
@@ -1844,21 +2579,7 @@ export class LiveRangeController {
         bermZ,
         bermScale
       );
-
-      let coachMsg = '';
-      if (bestNode.def.distanceYd >= 300 && impactYMoa < -1.6 && Math.abs(totalAimPitchRad * RAD_TO_MOA) < 1.2) {
-        coachMsg = `Low ${Math.abs(missInches).toFixed(1)}": 300m drops ~7.5" — hold the 300 mark`;
-      } else if (this.exhaustedTimer > 0.05) {
-        coachMsg = `Missed ${missInches.toFixed(1)}": breath held too long — let lungs recover`;
-      } else if (stats.triggerDisturbanceMoa > 0.9 && impactXMoa < -1.2) {
-        coachMsg = `Left ${missInches.toFixed(1)}": heavy trigger break pushed sights left`;
-      } else {
-        const vHint = impactYMoa < -1.0 ? 'LOW' : (impactYMoa > 1.0 ? 'HIGH' : '');
-        const hHint = impactXMoa < -1.0 ? 'RIGHT' : (impactXMoa > 1.0 ? 'LEFT' : '');
-        const dirTxt = [vHint, hHint].filter(Boolean).join('-') || 'WIDE';
-        coachMsg = `MISS @ ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" ${dirTxt})`;
-      }
-      this._showShotBanner(coachMsg, false);
+      this._showShotBanner(`<b>${why.line}</b>`, false, 'miss');
     }
 
     // 5. Timing: the player's real pace, floored by what the rifle can do (engine).
@@ -1880,8 +2601,8 @@ export class LiveRangeController {
       const lastEv = sr.events[sr.events.length - 1];
       if (lastEv) {
         const trTxt = lastEv.isTransition ? ' · TRANSITION!' : '';
-        const stTxt = lastEv.streak >= 2 ? ` · 🔥 ${lastEv.streak}x (${lastEv.mult}×)` : '';
-        this._showShotBanner(`HIT ${bestNode.def.distanceYd}m! +${lastEv.pts} PTS${stTxt}${trTxt}`, true);
+        const stTxt = lastEv.streak >= 2 ? ` · 🔥${lastEv.streak}x` : '';
+        this._showShotBanner(`<b>+${lastEv.pts} PTS</b> @ ${bestNode.def.distanceYd}m${stTxt}${trTxt}`, true, 'good');
       }
     }
 
@@ -1893,14 +2614,12 @@ export class LiveRangeController {
       zeroShift: this.zeroUI.shiftFor(stats),
       shot,
     };
-    const followBtn = this.hudEl?.querySelector('#lr-btn-follow-round');
-    if (followBtn) followBtn.style.display = 'inline-flex';
 
-    // 6. Update Barrel Heat H_{n+1} & Apply Recoil Kick!
+    // 6. Update Barrel Heat H_{n+1} & Apply Visual Recoil Kick (Math.random() keeps _rng pure!)
     this.barrelHeat = addShotHeat(this.barrelHeat);
     const kick = stats.recoilIndex;
-    this.recoilPitchRad += (5.2 + this._rng() * 1.6) * kick * MOA_TO_RAD;
-    this.recoilYawRad += ((this._rng() - 0.62) * 3.4) * kick * MOA_TO_RAD;
+    this.recoilPitchRad += (5.2 + Math.random() * 1.6) * kick * MOA_TO_RAD;
+    this.recoilYawRad += ((Math.random() - 0.62) * 3.4) * kick * MOA_TO_RAD;
     this.recoilBackZ = Math.min(0.14, this.recoilBackZ + 0.065 * kick);
 
     this._syncHudLabels();
@@ -1934,21 +2653,26 @@ export class LiveRangeController {
         ? `1-6x24 @ ${stats.activeMag.toFixed(1)}x`
         : stats.parts.optic.shortName;
     }
-    const zoomWrap = this.hudEl.querySelector('#lr-zoom-wrap');
-    if (zoomWrap) zoomWrap.style.display = build.optic === 'optic_lpvo' ? 'inline-flex' : 'none';
+    const zoomCycleBtn = this.hudEl.querySelector('#lr-btn-zoom-cycle');
+    if (zoomCycleBtn) {
+      zoomCycleBtn.style.display = build.optic === 'optic_lpvo' ? 'inline-flex' : 'none';
+      zoomCycleBtn.textContent = `🔍 ${stats.activeMag.toFixed(0)}x`;
+    }
 
     const vig = this.hudEl.querySelector('#lr-vignette');
     if (vig) {
-      // Magnified optics draw their own scope shadow on the reticle canvas.
       vig.classList.add('wide-view');
       vig.style.opacity = stats.activeMag > 1.05 ? '0' : '1';
     }
 
-    const modeBtn = this.hudEl.querySelector('#lr-btn-mode');
-    if (modeBtn) {
-      const isSteel = this._isSteelRunActive();
-      modeBtn.textContent = isSteel ? '⚡ Steel 60s' : (this.zeroUI?.active ? '🎖️ Zero 25m' : '🎯 5-Shot');
-      modeBtn.classList.toggle('active', isSteel);
+    const curMode = this.zeroUI?.active ? 'zero' : this.rangeMode;
+    this.hudEl.querySelectorAll('[data-lr-setmode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lrSetmode === curMode);
+    });
+    const selPos = this.hudEl.querySelector('#lr-sel-pos');
+    if (selPos) {
+      selPos.value = this._effectivePosition();
+      selPos.disabled = Boolean(this.zeroUI?.active);
     }
 
     const magEl = this.hudEl.querySelector('#lr-lbl-mag');
@@ -1957,60 +2681,33 @@ export class LiveRangeController {
       magEl.textContent = `${this.magRoundsLeft}/${cap}`;
       magEl.style.color = this.magRoundsLeft <= 5 ? '#f87171' : '#e2e8f0';
     }
+    const quickReload = this.hudEl.querySelector('#lr-btn-quick-reload');
+    if (quickReload) {
+      const showReload = this._isSteelRunActive() && this.magRoundsLeft <= 8;
+      quickReload.style.display = showReload ? 'inline-flex' : 'none';
+      if (showReload) quickReload.textContent = `🔋 Reload (${this.magRoundsLeft})`;
+    }
 
-    const shotsPrefixEl = this.hudEl.querySelector('#lr-lbl-shots-prefix');
-    const shotsEl = this.hudEl.querySelector('#lr-lbl-shots');
-    const timerEl = this.hudEl.querySelector('#lr-lbl-timer');
-    const lastEl = this.hudEl.querySelector('#lr-lbl-last');
-
-    if (this._isSteelRunActive()) {
-      const sr = scoreSteelRun({
-        shots: this.shots,
-        zoomPenaltySec: this.zoomPenaltyAccumSec,
-        reloadPenaltySec: this.reloadPenaltyAccumSec,
-      });
-      if (shotsPrefixEl) shotsPrefixEl.textContent = 'Score';
-      if (shotsEl) {
-        shotsEl.textContent = sr.score.toLocaleString();
-        shotsEl.style.color = '#fef08a';
-      }
-      if (timerEl) {
-        const rem = this._steelRunRemainingSec();
-        timerEl.textContent = `${rem.toFixed(1)}s`;
-        timerEl.style.color = rem <= 10 ? '#f87171' : (rem <= 20 ? '#fbbf24' : '#f8fafc');
-      }
-      if (lastEl) {
-        if (this.shots.length === 0) {
-          lastEl.textContent = '1.0×';
-          lastEl.style.color = '#94a3b8';
-        } else {
-          const ev = sr.events[sr.events.length - 1];
-          lastEl.textContent = ev?.hit ? `🔥${ev.streak}x +${ev.pts}` : 'MISS 0×';
-          lastEl.style.color = ev?.hit ? '#4ade80' : '#f87171';
-        }
-      }
-    } else {
-      if (shotsPrefixEl) shotsPrefixEl.textContent = 'Shots';
-      if (shotsEl) {
-        shotsEl.textContent = `${grp.shots}/${this.targetShotsPerString}`;
-        shotsEl.style.color = '#f8fafc';
-      }
-      if (timerEl) {
-        const liveTime = grp.shots > 0
-          ? grp.totalTimeSec
-          : (this._aimMovedInString ? Math.max(0, this.rangeElapsed - this.stringStartTime) : 0);
-        timerEl.textContent = `${liveTime.toFixed(2)}s`;
-        timerEl.style.color = '#f8fafc';
-      }
-      if (lastEl) {
-        if (this.shots.length === 0) {
-          lastEl.textContent = '—';
-          lastEl.style.color = '#94a3b8';
-        } else {
-          const ls = this.shots[this.shots.length - 1];
-          lastEl.textContent = ls.hit ? `HIT ${ls.missInches.toFixed(1)}"` : `MISS ${ls.missInches.toFixed(1)}"`;
-          lastEl.style.color = ls.hit ? '#4ade80' : '#f87171';
-        }
+    const tallyEl = this.hudEl.querySelector('#lr-live-tally');
+    if (tallyEl) {
+      if (this._isSteelRunActive()) {
+        const sr = scoreSteelRun({
+          shots: this.shots,
+          zoomPenaltySec: this.zoomPenaltyAccumSec,
+          reloadPenaltySec: this.reloadPenaltyAccumSec,
+        });
+        const rem = Math.ceil(this._steelRunRemainingSec());
+        tallyEl.textContent = `${rem}s · ${sr.score.toLocaleString()}`;
+        tallyEl.style.color = rem <= 10 ? '#f87171' : '#fef08a';
+      } else if (this.zeroUI?.active) {
+        const z = this.zeroUI.zeroFor(stats);
+        const n = Math.min(ZERO.rounds_per_group, grp.shots);
+        const totalZeroRds = this.zeroUI.modal?.classList.contains('hidden') ? (z.roundsFired + grp.shots) : z.roundsFired;
+        tallyEl.textContent = `${'●'.repeat(n)}${'○'.repeat(ZERO.rounds_per_group - n)} ${totalZeroRds}/${ZERO.round_budget}`;
+        tallyEl.style.color = '#f8fafc';
+      } else {
+        tallyEl.textContent = `${grp.hits}/${grp.shots} (${grp.shots}/${this.targetShotsPerString})`;
+        tallyEl.style.color = '#f8fafc';
       }
     }
 
@@ -2029,6 +2726,8 @@ export class LiveRangeController {
     if (grpEl) {
       grpEl.textContent = grp.shots >= 2 ? `${grp.groupMoa.toFixed(2)} MOA` : (grp.shots === 1 ? `${grp.hits}/1 HIT` : '— MOA');
     }
+
+    this._syncTriggerModeVisuals(stats);
   }
 
   // ===========================================================================
@@ -2153,7 +2852,8 @@ export class LiveRangeController {
     const syQ = Math.round((this._eyeShadowY || 0) * 120);
     const stQ = Math.round((this._eyeShadowTight || 0) * 120);
     const heatQ = this.barrelHeat > 1.3 ? Math.round((this.rangeElapsed * 8) % 64) : 0;
-    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ},${heatQ}`;
+    const fineDotQ = (this.zeroUI?.active || this.fineRedDot) ? 1 : 0;
+    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ},${heatQ},${fineDotQ}`;
     if (key === this._reticleKey) return;
     this._reticleKey = key;
 
@@ -2556,14 +3256,16 @@ export class LiveRangeController {
       g.beginPath(); g.arc(cx, cy, win + 1.5, 0, Math.PI * 2); g.stroke();
       g.beginPath(); g.arc(cx, cy, outerR - 0.8, 0, Math.PI * 2); g.stroke();
 
-      // Crisp 2.0 MOA LED Red Dot + realistic optical diode bloom
-      const r = Math.max(2.0, px(spec.dotMoa / 2));
-      const bloom = g.createRadialGradient(cx, cy, r * 0.25, cx, cy, r * 4.6);
-      bloom.addColorStop(0, 'rgba(255, 52, 38, 0.62)');
-      bloom.addColorStop(0.42, 'rgba(239, 68, 68, 0.20)');
+      // Crisp 2.0 MOA LED Red Dot (steps down bloom on the 25m zero line so silhouette crosshairs stay visible!)
+      const fineZero = Boolean(this.zeroUI?.active || this.fineRedDot);
+      const r = Math.max(fineZero ? 1.5 : 2.0, px((fineZero ? spec.dotMoa * 0.68 : spec.dotMoa) / 2));
+      const bloomR = r * (fineZero ? 2.4 : 4.6);
+      const bloom = g.createRadialGradient(cx, cy, r * 0.25, cx, cy, bloomR);
+      bloom.addColorStop(0, fineZero ? 'rgba(255, 52, 38, 0.38)' : 'rgba(255, 52, 38, 0.62)');
+      bloom.addColorStop(0.42, fineZero ? 'rgba(239, 68, 68, 0.10)' : 'rgba(239, 68, 68, 0.20)');
       bloom.addColorStop(1, 'rgba(239, 68, 68, 0)');
       g.fillStyle = bloom;
-      g.beginPath(); g.arc(cx, cy, r * 4.6, 0, Math.PI * 2); g.fill();
+      g.beginPath(); g.arc(cx, cy, bloomR, 0, Math.PI * 2); g.fill();
 
       g.fillStyle = '#ff281e';
       g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill();
@@ -3322,6 +4024,11 @@ export class LiveRangeController {
   // ===========================================================================
   update(dt) {
     if (!this.active) return false;
+    const nowWallMs = performance.now();
+    const rawWallDt = this._lastUpdateWallMs
+      ? Math.min(0.65, Math.max(0.001, (nowWallMs - this._lastUpdateWallMs) / 1000))
+      : (dt || 0.016);
+    this._lastUpdateWallMs = nowWallMs;
     const sdt = Math.min(0.05, dt || 0.016);
     this.rangeElapsed += sdt;
 
@@ -3358,12 +4065,14 @@ export class LiveRangeController {
     if (!ar) return false;
     const { build, stats } = this.getBuildAndStats();
 
-    // 1. Breath-Hold Stamina, Oxygen-Debt Tremor & Rifle-Weight Fatigue
-    if (this.breathHolding && this.exhaustedTimer <= 0.01) {
+    // 1. Breath Cycle (6.5s with 2.5s natural pause), Hold Stamina & Rifle-Weight Fatigue
+    const canHold = this.breathHolding && this.exhaustedTimer <= 0.01;
+    if (canHold) {
       this.holdElapsed += sdt;
-      this.lungStamina = Math.max(0.0, this.lungStamina - sdt * 0.28); // ~3.5s full lung capacity
-      if (this.lungStamina <= 0.02) {
+      this.lungStamina = Math.max(0.0, 1.0 - this.holdElapsed / (RANGE.breath_hold_steady_s + 2.6));
+      if (this.holdElapsed > RANGE.breath_hold_steady_s + 2.6) {
         this.exhaustedTimer = 2.2;
+        this.holdElapsed = 0.0;
         this.breathHolding = false;
       }
     } else {
@@ -3371,49 +4080,106 @@ export class LiveRangeController {
       this.lungStamina = Math.min(1.0, this.lungStamina + sdt * 0.36);
       if (this.exhaustedTimer > 0) this.exhaustedTimer = Math.max(0, this.exhaustedTimer - sdt);
     }
+    this.breathPhase = breathPhaseStep(this.breathPhase, sdt * (this.exhaustedTimer > 0.01 ? 1.8 : 1.0), canHold);
+    const bs = breathState(this.breathPhase);
 
     // Keep first-shot / Steel Run timer parked until the shooter actually moves aim or fires!
     if (!this._aimMovedInString && this.shots.length === 0) {
       this.stringStartTime = this.rangeElapsed;
     } else if (this._isSteelRunActive()) {
       const rem = this._steelRunRemainingSec();
-      const timerEl = this.hudEl?.querySelector('#lr-lbl-timer');
-      if (timerEl) {
-        timerEl.textContent = `${rem.toFixed(1)}s`;
-        timerEl.style.color = rem <= 10 ? '#f87171' : (rem <= 20 ? '#fbbf24' : '#f8fafc');
+      const tallyEl = this.hudEl?.querySelector('#lr-live-tally');
+      if (tallyEl) {
+        const sr = scoreSteelRun({
+          shots: this.shots,
+          zoomPenaltySec: this.zoomPenaltyAccumSec,
+          reloadPenaltySec: this.reloadPenaltyAccumSec,
+        });
+        tallyEl.textContent = `${Math.ceil(rem)}s · ${sr.score.toLocaleString()}`;
+        tallyEl.style.color = rem <= 10 ? '#f87171' : '#fef08a';
       }
       if (rem <= 0 && !this._steelRunFinished) {
         this._steelRunFinished = true;
         this._playSteelRunBuzzer();
         this.showResultsCard();
       }
-    } else if (this.shots.length === 0) {
-      const timerEl = this.hudEl?.querySelector('#lr-lbl-timer');
-      if (timerEl) timerEl.textContent = `${Math.max(0, this.rangeElapsed - this.stringStartTime).toFixed(2)}s`;
     }
 
     // Heavier builds accumulate shoulder hold fatigue faster over long strings!
     const weightFatigueRate = 0.008 * Math.pow(stats.weightOz / 112.0, 1.8);
     this.fatigueAccum = Math.min(0.85, this.fatigueAccum + sdt * weightFatigueRate);
 
-    // 2. Barrel Heat Cooling H(t)
-    this.barrelHeat = decayBarrelHeat(this.barrelHeat, sdt);
+    // 2. Barrel Heat Cooling H(t) (uses real wall-clock dt so low FPS never freezes heat)
+    this.barrelHeat = decayBarrelHeat(this.barrelHeat, rawWallDt);
 
-    // 3. Sway & Breath Angles (in MOA)
+    // 3. Sway & Breath Angles (in MOA) from Engine 2.2
     const sway = computeSwayAndBreathMoa(this.rangeElapsed, stats, {
-      holding: this.breathHolding,
+      holding: canHold,
       holdElapsed: this.holdElapsed,
       exhausted: this.exhaustedTimer,
       fatigueAccum: this.fatigueAccum,
-      stanceMult: (this.zeroUI.active || this.supportedPosition) ? ZERO.supported_sway_mult : 1.0,
+      breathPhase: this.breathPhase,
+      position: this._effectivePosition(),
+      shooter: this.shooterProfile,
     });
     this._lastSway = sway;
 
-    // 4. Smooth Recoil Recovery (faster recovery for lower R / faster split builds!)
-    const recRate = Math.min(1.0, sdt * (5.2 / Math.max(0.55, stats.recoilIndex)));
-    this.recoilPitchRad *= (1.0 - recRate);
-    this.recoilYawRad *= (1.0 - recRate);
-    this.recoilBackZ *= (1.0 - Math.min(1.0, sdt * 12.0));
+    // 4. Wall-Clock Exponential Recoil Recovery (never stacks un-settled recoil on low-FPS headless browsers!)
+    const baseSettle = (this.zeroUI?.active || this._effectivePosition() === 'prone_supported')
+      ? 14.0
+      : (8.5 / Math.max(0.55, stats.recoilIndex));
+    const ftMult = Math.max(1.0, this._followThroughPenaltyMult || 1.0);
+    const recDecay = Math.exp(-rawWallDt * (baseSettle / ftMult));
+    this.recoilPitchRad *= recDecay;
+    this.recoilYawRad *= recDecay;
+    this.recoilBackZ *= Math.exp(-rawWallDt * 14.0);
+    if (Math.abs(this.recoilPitchRad) < 1e-6) this.recoilPitchRad = 0;
+    if (Math.abs(this.recoilYawRad) < 1e-6) this.recoilYawRad = 0;
+
+    // 4b. Train Mode Trigger Slide & Desktop Space-Hold Squeeze + Follow-Through
+    if (this._isTrainMode()) {
+      if (this._spaceSqueeze && !this._spaceSqueeze.fired && this._trigTrack) {
+        const elSec = (nowWallMs - this._spaceSqueeze.t0) / 1000;
+        const yProg = Math.min(1, elSec / Math.max(0.55, PRESS.good_press_s * 1.1));
+        this._spaceSqueeze.samples.push({ t: elSec, y: yProg, x: 0 });
+        this._trigKnob.ty = yProg;
+        this._trigKnob.tx = 0;
+        if (yProg >= this._trigTrack.breakAt) {
+          this._spaceSqueeze.fired = true;
+          this._fireFromTriggerSlide(this._spaceSqueeze.samples);
+        }
+      } else if (this._trigPtr && this._trigTrack) {
+        const p = this._pressProgress(stats);
+        const tNow = (nowWallMs - this._trigPtr.t0) / 1000;
+        const prev = this._trigPtr.samples[this._trigPtr.samples.length - 1];
+        if (!prev || tNow - prev.t >= 0.025) {
+          this._trigPtr.samples.push({ t: tNow, y: p.y, x: p.x });
+        }
+        this._trigKnob.ty = p.y;
+        this._trigKnob.tx = p.xPx;
+        this._trigKnob.squash = p.squash;
+        if (p.y >= this._trigTrack.breakAt) {
+          this._fireFromTriggerSlide(this._trigPtr.samples);
+        }
+      }
+      if (this._followThrough && !this._followThrough.done) {
+        const heldSec = (nowWallMs - this._followThrough.t0) / 1000;
+        if (heldSec >= PRESS.follow_through_s) {
+          this._finishFollowThrough(PRESS.follow_through_s);
+          const knob = this.hudEl?.querySelector('#lr-trig-knob');
+          if (knob) knob.textContent = 'RESET';
+        }
+      }
+      const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+      const knobEl = this.hudEl?.querySelector('#lr-trig-knob');
+      if (fireEl && knobEl) {
+        const kAlpha = Math.min(1, sdt * (this._trigPtr || this._spaceSqueeze ? 26 : 14));
+        this._trigKnob.y += (this._trigKnob.ty - this._trigKnob.y) * kAlpha;
+        this._trigKnob.x += (this._trigKnob.tx - this._trigKnob.x) * kAlpha;
+        const travelPx = Math.max(56, (fireEl.clientHeight || 192) - 76);
+        knobEl.style.transform = `translate(${this._trigKnob.x.toFixed(1)}px, ${(this._trigKnob.y * travelPx).toFixed(1)}px) scaleY(${(1 - (this._trigKnob.squash || 0) * 0.12).toFixed(3)})`;
+      }
+    }
 
     // 5. Single-Shot Bolt/Ejection Cycle Sweep on AR Rig when a shot was just fired!
     if (this._shotCycleAnimT > 0) {
@@ -3529,15 +4295,37 @@ export class LiveRangeController {
     const showSigns = stats.activeMag < 2.5;
     for (const node of this.targetNodes) if (node.sign) node.sign.visible = showSigns;
 
-    // 8. Live Gauge Bar Updates (Lung Stamina & Barrel Heat)
-    const lungBar = this.hudEl?.querySelector('#lr-lung-bar');
-    const lungPct = this.hudEl?.querySelector('#lr-lung-pct');
-    if (lungBar && lungPct) {
-      const lp = Math.round(this.lungStamina * 100);
-      lungBar.style.width = `${lp}%`;
-      lungBar.style.background = this.exhaustedTimer > 0 ? '#ef4444' : (this.holdElapsed > 2.6 ? '#f59e0b' : '#38d6f5');
-      lungPct.textContent = this.exhaustedTimer > 0 ? 'GASP!' : `${lp}%`;
+    // 8. Live Breath Pause Pad & Barrel Heat Updates
+    const lungFillEl = this.hudEl?.querySelector('#lr-lung-fill');
+    if (lungFillEl) lungFillEl.style.height = `${Math.round(bs.lungFill * 100)}%`;
+
+    const breathBtn = this.hudEl?.querySelector('#lr-btn-breath');
+    const bTxt = this.hudEl?.querySelector('#lr-breath-btn-txt');
+    const bSub = this.hudEl?.querySelector('#lr-breath-sub');
+    if (breathBtn) {
+      breathBtn.classList.toggle('active', canHold);
+      breathBtn.classList.toggle('gasp', this.exhaustedTimer > 0.01);
+      breathBtn.classList.toggle('pause', bs.inPause && this.exhaustedTimer <= 0.01 && !canHold);
     }
+    if (bTxt) {
+      bTxt.textContent = this.exhaustedTimer > 0.01
+        ? 'Out of air'
+        : canHold
+          ? (bs.inPause ? 'Holding pause' : 'Holding (full)')
+          : bs.inPause
+            ? 'Pause · shoot now'
+            : bs.inhaling
+              ? 'Breathing in'
+              : 'Breathing out';
+    }
+    if (bSub) {
+      bSub.textContent = canHold
+        ? `${Math.max(0, RANGE.breath_hold_steady_s - this.holdElapsed).toFixed(1)}s steady`
+        : bs.inPause
+          ? '2.5s natural pause'
+          : 'hold to stop';
+    }
+
     const heatBar = this.hudEl?.querySelector('#lr-heat-bar');
     const heatLbl = this.hudEl?.querySelector('#lr-heat-moa');
     if (heatBar && heatLbl) {
@@ -3545,16 +4333,6 @@ export class LiveRangeController {
       const hp = Math.min(100, Math.round(8 + this.barrelHeat * 75));
       heatBar.style.width = `${hp}%`;
       heatLbl.textContent = `${curMoa.toFixed(2)}'`;
-    }
-
-    const breathBtn = this.hudEl?.querySelector('#lr-btn-breath');
-    if (breathBtn) breathBtn.classList.toggle('active', this.breathHolding);
-
-    if (this._lastCalloutTimer > 0) {
-      this._lastCalloutTimer -= sdt;
-      if (this._lastCalloutTimer <= 0) {
-        this.hudEl?.querySelector('#lr-shot-banner')?.classList.remove('show');
-      }
     }
 
     return true;

@@ -35,7 +35,10 @@ async def main():
     M, blockers, notes = {}, [], {}
     async with async_playwright() as p:
         launch_kw = {'args': ['--no-sandbox']}
-        if os.path.exists('/usr/bin/google-chrome'): launch_kw['executable_path'] = '/usr/bin/google-chrome'
+        for cbin in ('/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'):
+            if os.path.exists(cbin):
+                launch_kw['executable_path'] = cbin
+                break
         b = await p.chromium.launch(**launch_kw)
         # ---------------- OPEN: what the first screen asks of a stranger
         pg, errs = await fresh(b)
@@ -204,7 +207,7 @@ async def main():
                 await px.close()
             used = []
             for seed in (3, 29, 71):
-                pz = await b.new_page(viewport={'width': 390, 'height': 844}); await pz.goto(f'http://127.0.0.1:8651/index.html?seed={seed}'); await pz.wait_for_timeout(600); bz = await pz.locator('#trig').bounding_box(); done = False
+                pz = await b.new_page(viewport={'width': 390, 'height': 844}); await pz.goto(f'{LAB_URL}?seed={seed}'); await pz.wait_for_timeout(600); bz = await pz.locator('#trig').bounding_box(); done = False
                 for g in range(5):
                     for r in range(5): await wait_pause(pz); await press(pz, bz, dur=950, hold=500); await pz.wait_for_timeout(200)
                     st = await info(pz)

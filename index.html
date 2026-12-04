@@ -1855,7 +1855,7 @@
       renderer.setSize(1280, 720, false);
     } else {
       const isMobileOrTouch = window.innerWidth <= 820 || (navigator.maxTouchPoints && navigator.maxTouchPoints > 0);
-      renderer.setPixelRatio(isMobileOrTouch ? 1.0 : Math.min(1.6, window.devicePixelRatio || 1));
+      renderer.setPixelRatio(isMobileOrTouch ? Math.min(1.75, window.devicePixelRatio || 1) : Math.min(1.75, window.devicePixelRatio || 1));
       renderer.setSize(window.innerWidth, window.innerHeight);
     }
     renderer.shadowMap.enabled = true;
@@ -3691,8 +3691,8 @@
         if (liveRange?.active) {
           // On touch, dragging the canvas aims; right-thumb FIRE button shoots!
           if (pType !== 'touch') {
-            liveRange.fireShot();
-            liveRange._triggerHeldDown = true;
+            liveRange.handleViewportClick();
+            liveRange._triggerHeldDown = !liveRange._isTrainMode();
           }
           return;
         }
@@ -3815,7 +3815,7 @@
       if (liveRange?.active) {
         if (e.code === 'Space' || k === ' ') {
           e.preventDefault();
-          liveRange.fireShot();
+          liveRange.handleSpaceKeyDown(e.repeat);
           return;
         }
         if (['1', '2', '3'].includes(k)) {
@@ -3925,7 +3925,7 @@
         liveRange?.setShiftBreathHold(false);
       }
       if ((e.code === 'Space' || e.key === ' ') && liveRange?.active) {
-        liveRange._playTriggerResetClick?.();
+        liveRange.handleSpaceKeyUp();
       }
     });
 
@@ -5480,6 +5480,11 @@
         }
 
         if (window.__skipRender) return;
+        if (rangeActive) {
+          // Render outdoor daylight range directly to hardware MSAA framebuffer (no indoor bloom/post blur)!
+          renderer.render(scene, camera);
+          return;
+        }
         cinemaPass.enabled = Boolean(SCALE_CINEMA_MODE || showcaseActive);
         cinemaPass.uniforms.uTime.value = elapsed;
         cinemaPass.uniforms.uNearFar.value.set(camera.near, camera.far);

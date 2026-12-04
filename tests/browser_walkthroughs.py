@@ -52,6 +52,27 @@ async def t_hit_plate(pg, dev, log):
     for _ in range(3):
         if not await step(pg, dev, '#lr-btn-fire', log): return False
     return await pg.evaluate(f"{D}.liveRange.shots.some(s => s.hit)")
+async def slide_trigger(pg, dev, sel, log, dur_ms=720, steps=20):
+    info = await pg.evaluate(PROBE, sel)
+    ok = info.get('found') and info.get('inView') and info.get('hit')
+    small = dev == 'phone' and ok and min(info['w'], info['h']) < MIN_TAP
+    log.append({'sel': sel, **info, 'ok': bool(ok), 'tooSmall': bool(small)})
+    if not ok: return False
+    need_px = await pg.evaluate(f"({D}.liveRange.pressInfo ? {D}.liveRange.pressInfo().needPx : 92)")
+    x = info['cx']
+    y0 = info['cy'] - info['h'] * 0.28
+    vh = await pg.evaluate("window.innerHeight")
+    travel = min(need_px * 1.18, max(52.0, vh - y0 - 14.0))
+    await pg.mouse.move(x, y0)
+    await pg.mouse.down()
+    for i in range(1, steps + 1):
+        await pg.mouse.move(x, y0 + travel * (i / steps))
+        await pg.wait_for_timeout(dur_ms / steps)
+    await pg.wait_for_timeout(440)
+    await pg.mouse.up()
+    await pg.wait_for_timeout(260)
+    return True
+
 async def t_zero(pg, dev, log):
     if not await step(pg, dev, '#btn-cin-scopecam', log): return False
     await pg.wait_for_timeout(2500)
@@ -59,8 +80,8 @@ async def t_zero(pg, dev, log):
     if not await step(pg, dev, '[data-zr-start="bore"]', log): return False
     for g in range(5):
         for _ in range(5):
-            if not await step(pg, dev, '#lr-btn-fire', log): return False
-        await pg.wait_for_timeout(1300)
+            if not await slide_trigger(pg, dev, '#lr-btn-fire', log): return False
+        await pg.wait_for_timeout(1000)
         if await pg.query_selector('[data-zr-act="confirm300"]'): return True
         if not await step(pg, dev, '[data-zr-act="apply"]', log): return False
     return False
