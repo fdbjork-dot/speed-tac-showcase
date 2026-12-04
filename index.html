@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Interactive 60FPS 3D Engineering Showcase — Explore the AR-15 8 Cycles of Function, Magazine Compatibility & Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Bolt Carrier." />
+  <meta name="description" content="Interactive 60FPS 3D Digital Twin — Explore the AR-15 8 Cycles of Function, 1-8x24 Scope Cam, Heat/Stress/Gas Vision, 68ms Scrubbable Graph, ST-208 Joyride &amp; Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Bolt Carrier." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Speed-Tac — Interactive 3D Engineering Showcase" />
-  <meta property="og:description" content="Spin the live 3D cutaway or watch the 60FPS film: 8 Cycles of Function, 4-Magazine Compatibility & 5-Axis CNC Dual-Relief Cell." />
-  <meta property="og:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg" />
+  <meta property="og:title" content="Speed-Tac — Interactive 3D Engineering Digital Twin" />
+  <meta property="og:description" content="Live 60FPS 3D Cutaway Rifle: 1-8x24 Scope Cam, Heat/Stress/Gas Vision, 68ms Timeline Scrub, 3D MRI Slicer, Tony &amp; Carl ST-208 Joyride &amp; U.S. Pat. 11,204,208 B1." />
+  <meta property="og:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg?v=20261203p" />
   <meta property="og:url" content="https://fdbjork-dot.github.io/speed-tac-showcase/" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg" />
+  <meta name="twitter:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg?v=20261203p" />
   <title>Speed-Tac — Precision Engineering &amp; Two-Spine Obsidian Hall (60FPS WebGL2)</title>
   <link rel="icon" href="data:," />
   <script type="importmap">
@@ -121,20 +121,65 @@
     .tel-val.fail { color: #f87171; }
 
     .hud-btn {
-      background: var(--obsidian-2); color: var(--text);
-      border: 1px solid var(--border); border-radius: 9px;
+      background: rgba(10, 13, 20, 0.88); backdrop-filter: blur(12px); color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 9px;
       padding: 7px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;
       display: inline-flex; align-items: center; gap: 6px;
       transition: border-color 0.14s, background 0.14s, transform 0.12s;
-      box-shadow: 0 6px 18px rgba(0,0,0,0.42);
+      box-shadow: 0 6px 18px rgba(0,0,0,0.52);
+      text-shadow: 0 1px 2px rgba(0,0,0,0.65);
     }
-    .hud-btn:hover { border-color: var(--amber); transform: translateY(-1px); }
+    .hud-btn:hover { border-color: var(--amber); transform: translateY(-1px); background: rgba(18, 24, 36, 0.94); }
     .hud-btn.active {
-      background: rgba(217, 164, 65, 0.20); border-color: var(--amber-bright); color: var(--amber-bright);
+      background: linear-gradient(135deg, rgba(48, 36, 14, 0.94), rgba(14, 18, 28, 0.94));
+      border-color: var(--amber-bright); color: var(--amber-bright);
     }
     .hud-btn.cta-amber {
-      background: linear-gradient(135deg, rgba(217, 164, 65, 0.24), rgba(56, 214, 245, 0.12));
-      border-color: var(--amber); color: var(--amber-bright);
+      background: linear-gradient(135deg, rgba(52, 38, 16, 0.94), rgba(16, 36, 48, 0.92));
+      border-color: var(--amber-bright); color: var(--amber-bright);
+    }
+    /* Interactive 8-Stage Cycle of Function Timeline Bar */
+    #cycle-8stage-bar {
+      pointer-events: auto;
+      width: min(980px, calc(100vw - 20px));
+      background: rgba(10, 13, 20, 0.90); backdrop-filter: blur(14px);
+      border: 1px solid var(--border-amber); border-radius: 11px;
+      padding: 6px 10px; display: flex; flex-direction: column; gap: 5px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.68);
+    }
+    #cycle-8stage-bar.hidden { display: none !important; }
+    .c8-pills {
+      display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px;
+    }
+    .c8-pill {
+      background: rgba(255,255,255,0.04); color: #94a3b8;
+      border: 1px solid rgba(255,255,255,0.10); border-radius: 6px;
+      padding: 4px 4px; font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+      cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: all 0.12s;
+    }
+    .c8-pill:hover { border-color: var(--amber); color: #fff; background: rgba(217, 164, 65, 0.14); }
+    .c8-pill.live-now {
+      border-color: var(--amber-bright); background: rgba(217, 164, 65, 0.24); color: var(--amber-bright);
+      box-shadow: 0 0 10px rgba(244, 196, 90, 0.24);
+    }
+    .c8-pill.manual-lock {
+      border-color: var(--cyan); background: rgba(56, 214, 245, 0.22); color: #e0f2fe;
+      box-shadow: 0 0 10px rgba(56, 214, 245, 0.28);
+    }
+    .c8-detail {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      font-size: 11px; color: #e2e8f0; padding: 0 2px;
+    }
+    .c8-desc { color: #cbd5e1; flex: 1; min-width: 240px; }
+    .c8-desc strong { color: var(--amber-bright); font-family: var(--mono); margin-right: 6px; }
+    .c8-metrics {
+      display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 10px; color: var(--cyan);
+      white-space: nowrap;
+    }
+    .c8-metrics span b { color: #fff; font-weight: 700; }
+    @media (max-width: 780px) {
+      .c8-pills { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     }
     .kbd {
       font-family: var(--mono); font-size: 9.5px; padding: 1.5px 5px; border-radius: 4px;
@@ -159,8 +204,8 @@
     /* Bottom Precision Engineering Control Deck */
     #hud-bottom {
       position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 25;
-      display: flex; align-items: center; justify-content: space-between; gap: 5px;
-      flex-wrap: nowrap; pointer-events: none;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      flex-wrap: wrap; pointer-events: none;
     }
     .dock-bar {
       pointer-events: auto;
@@ -352,7 +397,90 @@
     }
     .slider-wrap input[type=range] { flex: 1; accent-color: var(--cyan); cursor: pointer; }
 
-    /* Iframe compact-height & mobile rail safeguards */
+    .hud-btn.cta-joyride {
+      background: linear-gradient(135deg, rgba(56, 214, 245, 0.26), rgba(217, 164, 65, 0.22));
+      border-color: var(--cyan); color: #e0f2fe;
+      box-shadow: 0 0 18px rgba(56, 214, 245, 0.25);
+    }
+    .hud-btn.cta-joyride.active {
+      background: linear-gradient(135deg, rgba(56, 214, 245, 0.42), rgba(217, 164, 65, 0.32));
+      border-color: var(--amber-bright); color: #fff;
+    }
+    .pro-lab-only.collapsed { display: none !important; }
+
+    /* Miniature Joyride Floating Cockpit Deck */
+    #joyride-dock {
+      position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); z-index: 32;
+      width: min(1040px, calc(100vw - 20px));
+      background: rgba(8, 12, 19, 0.94); backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(56, 214, 245, 0.55); border-radius: 13px;
+      padding: 10px 14px; display: flex; flex-direction: column; gap: 7px;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.82), 0 0 28px rgba(56, 214, 245, 0.16);
+      pointer-events: auto;
+    }
+    .joy-top {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .joy-badge {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.08em;
+      color: var(--cyan); text-transform: uppercase;
+    }
+    .joy-title { font-size: 13px; font-weight: 800; color: var(--amber-bright); }
+    .joy-desc { font-size: 11px; color: #cbd5e1; line-height: 1.32; max-width: 440px; }
+    .joy-comms-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: rgba(15, 22, 34, 0.92); border: 1px solid rgba(244, 196, 90, 0.36);
+      border-radius: 9px; padding: 5px 10px; transition: border-color 0.16s, box-shadow 0.16s;
+    }
+    .joy-comms-bar.urgent {
+      border-color: #fb923c;
+      box-shadow: 0 0 18px rgba(251, 146, 60, 0.28);
+      background: rgba(30, 18, 12, 0.92);
+    }
+    .joy-speaker-pill {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.06em;
+      padding: 2px 8px; border-radius: 999px; white-space: nowrap;
+      background: rgba(245, 176, 10, 0.22); border: 1px solid rgba(245, 176, 10, 0.65); color: #fde68a;
+    }
+    .joy-speaker-pill.carl {
+      background: rgba(37, 99, 235, 0.28); border-color: #fb923c; color: #fed7aa;
+    }
+    .joy-comms-line {
+      flex: 1; font-size: 11.5px; font-weight: 600; color: #f8fafc; line-height: 1.3;
+    }
+    .joy-mach-pill {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em;
+      padding: 2px 8px; border-radius: 6px; white-space: nowrap;
+      background: rgba(56, 214, 245, 0.14); border: 1px solid rgba(56, 214, 245, 0.45); color: var(--cyan);
+    }
+    .joy-mach-pill.boosting {
+      background: rgba(251, 146, 60, 0.25); border-color: #fde047; color: #fef08a;
+    }
+    .chip-btn.boost-btn {
+      border-color: rgba(251, 146, 60, 0.65); color: #fed7aa;
+      background: linear-gradient(135deg, rgba(234, 88, 12, 0.24), rgba(217, 164, 65, 0.18));
+    }
+    .chip-btn.boost-btn.active {
+      border-color: #fef08a; color: #fff;
+      background: linear-gradient(135deg, rgba(249, 115, 22, 0.55), rgba(56, 214, 245, 0.35));
+      box-shadow: 0 0 14px rgba(251, 146, 60, 0.45);
+    }
+    .joy-cam-seg {
+      display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(56, 214, 245, 0.35); border-radius: 7px;
+    }
+    .joy-stops {
+      display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+    }
+    #joyride-reticle {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .reticle-ring {
+      width: 64px; height: 64px; border-radius: 50%;
+      border: 1px dashed rgba(56, 214, 245, 0.38);
+      box-shadow: 0 0 24px rgba(56, 214, 245, 0.12) inset;
+    }
     .modal-shell { overflow-y: auto; }
     @media (max-height: 620px) {
       #cutaway-canvas { height: 290px; }
@@ -371,43 +499,353 @@
       #cutaway-canvas { height: 260px; }
     }
 
-    /* Public Mobile & Web Polish + Built-In 60FPS Film Modal */
-    @media (max-width: 768px) {
-      .kbd { display: none !important; }
-      #btn-cam-mode, #btn-thermal-mode, #btn-reset-view, #btn-lighting-mode { display: none !important; }
-      #hud-top { top: max(6px, env(safe-area-inset-top)); left: 6px; right: 6px; }
-      #hud-bottom {
-        left: 6px; right: 6px;
-        bottom: max(6px, env(safe-area-inset-bottom));
-        flex-wrap: nowrap !important;
-        overflow-x: auto;
-        -webkit-overflow-scrolling: touch;
-        scrollbar-width: none;
-        pointer-events: auto;
-      }
-      #hud-bottom::-webkit-scrollbar { display: none; }
-      .dock-bar { height: 36px !important; flex-wrap: nowrap !important; flex-shrink: 0; }
-      .chip-btn { padding: 5px 8px; font-size: 10.5px; }
-      .hud-btn { padding: 6px 9px; font-size: 11px; }
+    /* 42s Vintage-Radio Guided Story Cinema Bar */
+    .hud-btn.cta-story {
+      background: linear-gradient(135deg, rgba(244, 196, 90, 0.28), rgba(217, 164, 65, 0.14));
+      border-color: var(--amber-bright); color: #fef3c7;
+      box-shadow: 0 0 16px rgba(244, 196, 90, 0.22);
     }
-    #film-modal {
-      position: fixed; inset: 0; z-index: 95;
-      background: rgba(4, 6, 10, 0.92); backdrop-filter: blur(12px);
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 14px;
+    .hud-btn.cta-story.active {
+      background: linear-gradient(135deg, rgba(244, 196, 90, 0.45), rgba(56, 214, 245, 0.24));
+      border-color: #fff; color: #fff;
     }
-    .film-box {
-      width: min(960px, 96vw); max-height: 90vh;
-      background: #0b0f17; border: 1.5px solid var(--border-amber); border-radius: 14px;
-      padding: 12px; display: flex; flex-direction: column; gap: 10px;
-      box-shadow: 0 24px 64px rgba(0,0,0,0.85);
+    #story-bar {
+      position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); z-index: 38;
+      width: min(880px, calc(100vw - 20px));
+      background: rgba(9, 12, 18, 0.95); backdrop-filter: blur(16px);
+      border: 1.5px solid rgba(244, 196, 90, 0.65); border-radius: 14px;
+      padding: 12px 16px; display: flex; flex-direction: column; gap: 8px;
+      box-shadow: 0 20px 54px rgba(0,0,0,0.86), 0 0 28px rgba(217, 164, 65, 0.18);
+      pointer-events: auto;
     }
-    .film-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .film-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-    #film-player {
-      width: 100%; max-height: 72vh; border-radius: 9px; background: #000; outline: none;
+    .story-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .story-chap {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; letter-spacing: 0.10em;
+      color: var(--amber-bright); text-transform: uppercase;
+    }
+    .story-quote {
+      font-size: 15px; font-weight: 800; color: #fff; letter-spacing: -0.01em; line-height: 1.3;
+    }
+    .story-sub {
+      font-size: 12px; color: #cbd5e1; line-height: 1.4;
+    }
+    .story-ctrl-row {
+      display: flex; align-items: center; gap: 10px;
+    }
+    #story-scrubber { flex: 1; accent-color: var(--amber-bright); cursor: pointer; }
+    #story-time { font-family: var(--mono); font-size: 11px; color: var(--cyan); min-width: 78px; text-align: right; }
+
+    /* Mitchell / Richard Broadcast Presenter Stage Mode */
+    body.presenter-stage #hud-top,
+    body.presenter-stage #hud-bottom,
+    body.presenter-stage .hud-popover,
+    body.presenter-stage #lore-toast {
+      display: none !important;
+    }
+    #presenter-banner {
+      position: fixed; left: 18px; bottom: 18px; right: 18px; z-index: 44;
+      display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .pres-card {
+      pointer-events: auto;
+      background: rgba(8, 11, 17, 0.92); backdrop-filter: blur(14px);
+      border-left: 4px solid var(--amber-bright);
+      border-top: 1px solid rgba(255,255,255,0.14);
+      border-right: 1px solid rgba(255,255,255,0.14);
+      border-bottom: 1px solid rgba(255,255,255,0.14);
+      border-radius: 11px; padding: 11px 16px; max-width: min(640px, 100%);
+      box-shadow: 0 18px 44px rgba(0,0,0,0.82);
+    }
+    .pres-eyebrow {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.12em;
+      color: var(--cyan); text-transform: uppercase; margin-bottom: 3px;
+    }
+    .pres-title { font-size: 17px; font-weight: 800; color: var(--amber-bright); margin-bottom: 3px; }
+    .pres-sub { font-size: 12.5px; color: #e2e8f0; line-height: 1.4; }
+    .pres-cues {
+      pointer-events: auto;
+      background: rgba(8, 11, 17, 0.90); backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 7px 9px; display: flex; align-items: center; gap: 5px; flex-wrap: wrap;
+      box-shadow: 0 14px 36px rgba(0,0,0,0.75);
     }
 
+    /* Compliant ST2 / ST3 Product, Parts-Transfer & Counter-Demo Slide-Over Drawer */
+    #specs-drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; z-index: 55;
+      width: min(430px, 94vw);
+      background: rgba(9, 12, 18, 0.97); backdrop-filter: blur(18px);
+      border-left: 1.5px solid var(--border-amber);
+      padding: 16px 18px 22px; overflow-y: auto;
+      display: flex; flex-direction: column; gap: 14px;
+      box-shadow: -20px 0 60px rgba(0,0,0,0.88);
+      pointer-events: auto;
+    }
+    .drawer-wordmark {
+      height: 28px; width: auto; object-fit: contain; display: block;
+    }
+    .finish-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .finish-card {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px; padding: 10px; cursor: pointer; text-align: left;
+      transition: border-color 0.14s, background 0.14s;
+    }
+    .finish-card:hover { border-color: var(--amber); }
+    .finish-card.active {
+      background: rgba(217, 164, 65, 0.18); border-color: var(--amber-bright);
+    }
+    .swatch-dot {
+      display: inline-block; width: 13px; height: 13px; border-radius: 50%;
+      vertical-align: middle; margin-right: 6px; border: 1px solid rgba(255,255,255,0.4);
+    }
+    .box-list { list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 11.5px; color: #e2e8f0; }
+    .box-list li {
+      padding: 6px 9px; border-radius: 7px; background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; gap: 8px;
+    }
+    .chip-btn.dummy-active {
+      border-color: #38bdf8 !important;
+      background: rgba(2, 132, 199, 0.28) !important;
+      color: #e0f2fe !important;
+    }
+
+    /* Mobile & Gun-Counter Portrait Responsive Polish */
+    @media (max-width: 820px) {
+      #hud-bottom {
+        flex-direction: column; align-items: stretch; gap: 4px;
+      }
+      .dock-bar {
+        width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+        height: auto; padding: 5px 7px; flex-wrap: nowrap;
+      }
+      #story-bar { bottom: 96px; padding: 10px 12px; }
+      .story-quote { font-size: 13px; }
+      #joyride-dock { bottom: 96px; padding: 8px 10px; }
+      #specs-drawer { width: 100vw; border-left: none; border-top: 1.5px solid var(--border-amber); }
+      #cinema-try-card { bottom: 10px; padding: 11px 12px; width: calc(100vw - 16px); }
+      .cin-brand-sub { display: none; }
+    }
+
+    /* Step 1 Pixar / Apple "Cinema-First" Clean Spotlight Landing Mode */
+    body.cinema-first #hud-top,
+    body.cinema-first #hud-bottom,
+    body.cinema-first #lore-toast {
+      display: none !important;
+    }
+    body:not(.cinema-first) #cinema-header,
+    body:not(.cinema-first) #cinema-try-card {
+      display: none !important;
+    }
+    body.cinema-first.submode-active #cinema-try-card {
+      display: none !important;
+    }
+    /* Seamless Embedded Stage Mode when hosted inside speed-tac-website-and-agency-showcase.html */
+    body.embedded-stage #cinema-header {
+      display: none !important;
+    }
+    body.embedded-stage #cinema-try-card {
+      bottom: 54px;
+      padding: 9px 14px;
+      width: min(560px, calc(100vw - 28px));
+    }
+    body.embedded-stage .cin-foot {
+      display: none !important;
+    }
+    body.embedded-stage:not(.cinema-first) #hud-bottom {
+      bottom: 52px;
+    }
+
+    /* On-Screen Free-Fly Navigation Pad */
+    #freefly-dock {
+      position: fixed; left: 50%; bottom: 54px; transform: translateX(-50%); z-index: 34;
+      background: rgba(8, 12, 20, 0.94); backdrop-filter: blur(14px);
+      border: 1.5px solid var(--amber-bright); border-radius: 12px;
+      padding: 8px 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+      box-shadow: 0 16px 44px rgba(0,0,0,0.82); pointer-events: auto;
+    }
+    .fly-pad-lbl {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; color: var(--amber-bright);
+      letter-spacing: 0.06em; margin-right: 4px;
+    }
+    #cinema-header {
+      position: fixed; top: 14px; left: 18px; right: 18px; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+      pointer-events: none;
+    }
+    .cin-brand {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(8, 11, 17, 0.78); backdrop-filter: blur(14px);
+      border: 1px solid rgba(217, 164, 65, 0.38); border-radius: 999px;
+      padding: 7px 16px; box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+    }
+    .cin-logo { height: 20px; width: auto; display: block; }
+    .cin-brand-sub { font-family: var(--mono); font-size: 10.5px; color: #cbd5e1; letter-spacing: 0.04em; }
+    .cin-actions {
+      pointer-events: auto; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    }
+    .cin-pill {
+      background: rgba(12, 16, 24, 0.84); backdrop-filter: blur(14px);
+      color: #f8fafc; border: 1px solid rgba(255,255,255,0.16); border-radius: 999px;
+      padding: 7px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+      transition: all 0.15s ease; box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+    }
+    .cin-pill:hover { border-color: var(--amber-bright); transform: translateY(-1px); }
+    .cin-pill.gold {
+      background: linear-gradient(135deg, rgba(244, 196, 90, 0.28), rgba(217, 164, 65, 0.12));
+      border-color: rgba(244, 196, 90, 0.65); color: #fef3c7;
+    }
+    .cin-pill.cyan {
+      background: linear-gradient(135deg, rgba(56, 214, 245, 0.24), rgba(14, 116, 144, 0.18));
+      border-color: rgba(56, 214, 245, 0.60); color: #e0f2fe;
+    }
+
+    #cinema-try-card {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30;
+      width: min(690px, calc(100vw - 24px));
+      background: rgba(8, 11, 17, 0.88); backdrop-filter: blur(18px);
+      border: 1px solid rgba(217, 164, 65, 0.48); border-radius: 16px;
+      padding: 13px 18px; display: flex; flex-direction: column; gap: 10px;
+      box-shadow: 0 24px 64px rgba(0,0,0,0.85), 0 0 32px rgba(217, 164, 65, 0.10);
+      pointer-events: auto;
+    }
+    .cin-try-top {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .cin-eyebrow {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.12em;
+      color: var(--amber-bright); text-transform: uppercase;
+    }
+    .cin-status {
+      font-family: var(--mono); font-size: 10.5px; font-weight: 800; padding: 3px 9px;
+      border-radius: 999px; background: rgba(74, 222, 128, 0.16);
+      border: 1px solid rgba(74, 222, 128, 0.5); color: var(--mint);
+    }
+    .cin-status.blocked {
+      background: rgba(239, 68, 68, 0.18); border-color: rgba(239, 68, 68, 0.55); color: #fca5a5;
+    }
+    .cin-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .cin-seg {
+      display: inline-flex; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 10px; padding: 3px; gap: 3px;
+    }
+    .cin-seg-btn {
+      background: transparent; color: #cbd5e1; border: none; border-radius: 7px;
+      padding: 6px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.14s;
+    }
+    .cin-seg-btn.active {
+      background: rgba(217, 164, 65, 0.26); color: var(--amber-bright);
+      box-shadow: inset 0 0 0 1px rgba(244, 196, 90, 0.65);
+    }
+    .cin-seg-btn.flat-active {
+      background: rgba(239, 68, 68, 0.22); color: #fecaca;
+      box-shadow: inset 0 0 0 1px rgba(239, 68, 68, 0.55);
+    }
+    .cin-push-wrap {
+      display: flex; align-items: center; gap: 12px;
+      background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 11px; padding: 8px 12px;
+    }
+    .cin-push-lbl {
+      font-size: 11.5px; font-weight: 700; color: #e2e8f0; white-space: nowrap;
+    }
+    #cin-mag-push {
+      flex: 1; height: 8px; accent-color: var(--amber-bright); cursor: ew-resize;
+    }
+    .cin-foot {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-family: var(--mono); font-size: 9.5px; color: var(--muted);
+    }
+
+    /* Igloo / Oryzo Full-Screen Scroll-Cinema Overlay */
+    #scroll-cinema-hud {
+      position: fixed; left: 18px; bottom: 88px; z-index: 36;
+      display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
+    }
+    .scr-rail {
+      width: 4px; height: 156px; border-radius: 999px;
+      background: rgba(255,255,255,0.14); position: relative; overflow: hidden;
+    }
+    #scr-rail-fill {
+      width: 100%; height: 12%; background: linear-gradient(180deg, var(--amber-bright), var(--cyan));
+      border-radius: 999px; transition: height 0.08s linear;
+    }
+    .scr-card {
+      pointer-events: auto;
+      width: min(360px, calc(100vw - 64px));
+      background: rgba(8, 11, 18, 0.86); backdrop-filter: blur(18px);
+      border: 1px solid rgba(244, 196, 90, 0.45); border-radius: 15px;
+      padding: 14px 16px; box-shadow: 0 22px 56px rgba(0,0,0,0.82);
+    }
+    .scr-step {
+      font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.14em;
+      color: var(--amber-bright); margin-bottom: 5px;
+    }
+    .scr-title { font-size: 16px; font-weight: 800; color: #f8fafc; margin-bottom: 5px; line-height: 1.25; }
+    .scr-sub { font-size: 12px; color: #cbd5e1; line-height: 1.45; margin-bottom: 10px; }
+
+    /* Engineering Digital Twin Deck (Heat/Stress/Gas Vision, 68ms Scrubbable Graph, 3D Slicer, Blueprint, Scope Cam) */
+    #marvel-deck {
+      position: fixed; left: 50%; top: 96px; transform: translateX(-50%); z-index: 34;
+      width: min(880px, calc(100vw - 20px));
+      background: rgba(7, 11, 19, 0.94); backdrop-filter: blur(16px);
+      border: 1.5px solid rgba(56, 214, 245, 0.52); border-radius: 13px;
+      padding: 8px 12px; display: flex; flex-direction: column; gap: 7px;
+      box-shadow: 0 18px 48px rgba(0,0,0,0.82), 0 0 24px rgba(56, 214, 245, 0.14);
+      pointer-events: auto;
+    }
+    .mvl-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    }
+    .mvl-grp { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .mvl-lbl {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 800; letter-spacing: 0.08em;
+      color: var(--amber-bright); text-transform: uppercase; margin-right: 3px;
+    }
+    .mvl-legend {
+      display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10px; color: #cbd5e1;
+      padding: 3px 8px; border-radius: 7px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10);
+    }
+    .mvl-grad-bar {
+      width: 96px; height: 8px; border-radius: 999px;
+      background: linear-gradient(90deg, #1d4ed8, #06b6d4, #22c55e, #eab308, #ef4444);
+    }
+    .mvl-grad-bar.thermal {
+      background: linear-gradient(90deg, #17103d, #7e22ce, #dc2626, #f97316, #fef08a);
+    }
+    .mvl-grad-bar.gas {
+      background: linear-gradient(90deg, #0f172a, #0284c7, #38d6f5, #fef08a);
+    }
+    #marvel-osc-wrap {
+      display: flex; flex-direction: column; gap: 4px;
+      background: rgba(4, 8, 15, 0.92); border: 1px solid rgba(56, 214, 245, 0.30);
+      border-radius: 9px; padding: 6px 8px;
+    }
+    #marvel-osc-canvas {
+      width: 100%; height: 124px; display: block; border-radius: 6px; cursor: ew-resize; touch-action: none;
+    }
+    .mvl-osc-hdr {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      font-family: var(--mono); font-size: 10px; color: #cbd5e1;
+    }
+    .trace-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+
+    /* Through-the-Glass 1-8x24 FFP LPVO Scope Vignette & Zoom Pill */
+    #scope-vignette {
+      position: fixed; inset: 0; z-index: 19; pointer-events: none;
+      background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 31%, rgba(3,5,10,0.68) 44%, rgba(2,4,8,0.96) 56%);
+    }
+    #scope-hud-pill {
+      position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 35;
+      background: rgba(8, 12, 20, 0.94); backdrop-filter: blur(14px);
+      border: 1.5px solid rgba(244, 196, 90, 0.65); border-radius: 999px;
+      padding: 7px 16px; display: flex; align-items: center; gap: 7px; flex-wrap: nowrap; white-space: nowrap;
+      box-shadow: 0 14px 38px rgba(0,0,0,0.82); pointer-events: auto;
+    }
   </style>
 </head>
 <body>
@@ -432,6 +870,61 @@
     </div>
   </div>
 
+  <!-- Step 1 Clean "Cinema-First" Spotlight Header & Single Tactile Action Card -->
+  <header id="cinema-header">
+    <div class="cin-brand">
+      <img src="./assets/speedtac-wordmark-cream.png" alt="Speed-Tac" class="cin-logo" />
+      <span class="cin-brand-sub">U.S. Pat. 11,204,208 B1 &bull; Dual-Relief Bolt Carrier</span>
+    </div>
+    <div class="cin-actions">
+      <button id="btn-cin-scroll" class="cin-pill gold" title="Scroll With Your Wheel Through All 5 Interactive 3D Chapters (K)">&#128220; Scroll Cinema</button>
+      <button id="btn-cin-story" class="cin-pill" title="Watch the 42-Second Synced Radio Film">&#9654; 42s Radio Film</button>
+      <button id="btn-cin-joyride" class="cin-pill cyan" title="Fly ST-208 Inside the Cycling Rifle with Foreman Tony &amp; Carl Williams! (J)">&#128640; ST-208 Joyride</button>
+      <button id="btn-cin-scopecam" class="cin-pill gold" title="Look Straight Through the 1-8x24 FFP LPVO Scope &amp; Illuminated BDC Reticle! (O)">&#127919; Scope Cam</button>
+      <button id="btn-cin-marvel" class="cin-pill cyan" title="Heat/Force/Gas Vision, 68ms Scrubbable Graph, 3D Slicer &amp; Blueprint Mode! (H)">&#128300; Physics &amp; Blueprint</button>
+      <button id="btn-cin-fly" class="cin-pill" title="Fly Freely Around the Room with WASD / Arrows">&#128377; Fly Around</button>
+      <button id="btn-cin-specs" class="cin-pill" title="Compare ST2 Blacknitride vs ST3 NP3+ &amp; What's in the Box">ST2 / ST3 &amp; Box</button>
+      <button id="btn-cin-open-lab" class="cin-pill" title="Expand All 20 Engineering Controls &amp; 11 Camera Stations">&#9881; Full 3D Lab</button>
+    </div>
+  </header>
+
+  <section id="cinema-try-card" aria-label="Interactive Closed-Bolt Magazine Proof">
+    <div class="cin-try-top">
+      <span class="cin-eyebrow">TRY IT YOURSELF &bull; CLOSED-BOLT 30-ROUND TEST</span>
+      <span id="cin-fit-badge" class="cin-status">SPEED-TAC: ALL 30 ROUNDS CLICK HOME</span>
+    </div>
+    <div class="cin-row">
+      <div class="cin-seg" role="group" aria-label="Bolt Carrier Selection">
+        <button id="btn-cin-flat" class="cin-seg-btn">1 &middot; Standard Flat Carrier</button>
+        <button id="btn-cin-speedtac" class="cin-seg-btn active">2 &middot; Speed-Tac Dual-Relief</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <button id="btn-cin-carve" class="cin-pill" style="padding:6px 11px;font-size:11.5px;border-color:var(--amber-bright);color:#fef3c7;" title="Swipe With Your Finger or Mouse to Mill Away the Steel Yourself!">&#10024; Carve Steel</button>
+        <div class="cin-seg" role="group" aria-label="Surface Finish">
+          <button id="btn-cin-st2" class="cin-seg-btn" title="ST2 H&amp;M Blacknitride+"><span class="swatch-dot" style="background:#161b24;width:10px;height:10px;"></span>ST2</button>
+          <button id="btn-cin-st3" class="cin-seg-btn active" title="ST3 Electroless NP3+"><span class="swatch-dot" style="background:#dce5f0;width:10px;height:10px;"></span>ST3</button>
+        </div>
+        <button id="btn-cin-fire" class="cin-pill gold" style="padding:6px 12px;font-size:11.5px;">&#9654; Fire &amp; Cycle</button>
+      </div>
+    </div>
+    <div id="cin-carve-row" class="cin-push-wrap hidden" style="border-color:rgba(244,196,90,0.65);background:rgba(244,196,90,0.08);">
+      <span class="cin-push-lbl" style="color:var(--amber-bright);">&#9889; Swipe to Carve Twin Reliefs:</span>
+      <input id="cin-carve-slider" type="range" min="0" max="100" value="0" style="flex:1;accent-color:var(--amber-bright);cursor:ew-resize;" aria-label="Swipe to Carve Dual-Relief Pockets" />
+      <span id="cin-carve-pct" style="font-family:var(--mono);font-size:11px;color:#fef3c7;min-width:56px;text-align:right;">0% CUT</span>
+    </div>
+    <div class="cin-push-wrap">
+      <span class="cin-push-lbl" id="cin-push-lbl">&#128073; Push 30-Rd Mag:</span>
+      <input id="cin-mag-push" type="range" min="0" max="100" value="100" aria-label="Push 30-Round Magazine Into Closed Bolt" />
+      <span id="cin-push-pct" style="font-family:var(--mono);font-size:11px;color:var(--amber-bright);min-width:48px;text-align:right;">LOCKED</span>
+      <span class="cin-push-lbl" style="margin-left:8px;color:var(--cyan);">&#128269; Peel Layers:</span>
+      <input id="cin-peel-slider" type="range" min="0" max="100" value="0" style="width:110px;accent-color:var(--cyan);cursor:ew-resize;" aria-label="Peel Rifle and Carrier Layers" />
+    </div>
+    <div class="cin-foot">
+      <span>Drag slider to feel flat-steel stop vs. Speed-Tac twin relief clearance &bull; Drag 3D view to orbit</span>
+      <span>Stripped carrier only &bull; Fit depends on your magazine.</span>
+    </div>
+  </section>
+
   <!-- Top Precision Telemetry & Controls Bar -->
   <div id="hud-top">
     <div class="hud-cluster">
@@ -440,63 +933,91 @@
           <span class="brand-name">SPEED-TAC</span>
           <span class="brand-pat">U.S. Pat. 11,204,208 B1</span>
         </div>
-        <div class="brand-sub">Fit depends on your magazine.</div>
+        <div class="brand-sub">Stripped carrier only &bull; Fit depends on your magazine.</div>
       </div>
 
       <div class="telemetry-pill" id="telemetry-panel">
         <div class="tel-item">
-          <span class="tel-lbl">BCG Variant</span>
-          <span id="tel-variant" class="tel-val amber">SPEED-TAC +0.100"</span>
+          <span class="tel-lbl">Bolt Carrier</span>
+          <span id="tel-variant" class="tel-val amber">SPEED-TAC DUAL-RELIEF</span>
         </div>
         <div class="tel-item">
           <span class="tel-lbl">Magazine</span>
-          <span id="tel-mag" class="tel-val">30-RD PMAG M3</span>
+          <span id="tel-mag" class="tel-val">30-RD SPEC POLYMER</span>
         </div>
         <div class="tel-item">
           <span class="tel-lbl">Closed-Bolt Fit</span>
-          <span id="tel-compat" class="tel-val works">WORKS &bull; 18.6 lbs</span>
+          <span id="tel-compat" class="tel-val works">ALL 30 SEAT</span>
         </div>
         <div class="tel-item">
-          <span class="tel-lbl">Cycle Phase</span>
+          <span class="tel-lbl">Live Action</span>
           <span id="tel-cycle" class="tel-val cyan">1&middot;FEEDING</span>
         </div>
-        <div class="tel-item">
+        <div class="tel-item pro-lab-only collapsed">
           <span class="tel-lbl">East Spine CMM</span>
-          <span id="tel-cmm" class="tel-val cyan">&plusmn;0.0005" / +0.100"</span>
+          <span id="tel-cmm" class="tel-val cyan">TWIN RELIEFS VERIFIED</span>
         </div>
       </div>
     </div>
 
     <div class="hud-cluster">
-      <button id="btn-views-menu" class="hud-btn" title="Open All 11 Camera Stations &amp; Close-Ups">
-        Views &#9662;
+      <button id="btn-spotlight-mode" class="hud-btn cta-amber" title="Switch to Clean Spotlight Landing View">
+        &#10022; Spotlight View
       </button>
-      <button id="btn-reset-view" class="hud-btn" title="Reset Camera to Hall Overview (R)">
-        <span class="kbd">R</span> Reset
+      <button id="btn-scroll-top" class="hud-btn cta-story" title="Igloo / Oryzo Wheel-Driven 5-Chapter Scroll Cinema (K)">
+        <span class="kbd">K</span> &#128220; Scroll Cinema
       </button>
-      <button id="btn-scenarios-menu" class="hud-btn" title="Interactive Engineering Scenarios (CNC Cut, FCG Pins, Speed, 4-Mag Stress)">
-        Scenarios &#9662;
+      <button id="btn-story-top" class="hud-btn" title="Play 42s Synced Vintage-Radio Guided Story (S)">
+        <span class="kbd">S</span> &#9654; 42s Story
       </button>
-      <button id="btn-cam-mode" class="hud-btn" title="Toggle Preset Orbit vs. Interior-Clamped Free-Fly (C)">
-        <span class="kbd">C</span> <span id="lbl-cam-mode">Preset Orbit</span>
+      <button id="btn-joyride-top" class="hud-btn cta-joyride" title="Fly ST-208 Inside the Live Cycling Rifle with Foreman Tony &amp; Carl Williams! (J)">
+        <span class="kbd">J</span> &#128640; ST-208 Joyride
       </button>
-      <button id="btn-lighting-mode" class="hud-btn" title="Cycle Studio Lighting Preset (G)">
-        <span class="kbd">G</span> <span id="lbl-lighting-mode">Obsidian Studio</span>
+      <button id="btn-top-scopecam" class="hud-btn cta-amber" title="Look Through the 1-8x24 FFP LPVO Scope (O)">
+        <span class="kbd">O</span> &#127919; Scope Cam
       </button>
-      <button id="btn-thermal-mode" class="hud-btn" title="Cycle Render Quality: Eco / Balanced / Ultra">
-        <span id="lbl-thermal-mode">60 FPS &bull; Balanced</span>
+      <button id="btn-top-marvel" class="hud-btn cta-joyride" title="Open Heat/Force/Gas Vision, 68ms Graph, 3D MRI Slicer &amp; Blueprint Deck (H)">
+        <span class="kbd">H</span> &#128300; Physics Twin
       </button>
-      <button id="btn-xray" class="hud-btn" title="Toggle BCG X-Ray Cutaway (X)">
+      <button id="btn-cam-mode-quick" class="hud-btn" title="Fly Freely Around the Entire 3D Hall with WASD / Arrow Keys (C)">
+        <span class="kbd">C</span> &#128377; Fly Around
+      </button>
+      <button id="btn-specs-drawer" class="hud-btn" title="Open ST2 / ST3 Finishes, What's in the Box &amp; Counter Guide (I)">
+        <span class="kbd">I</span> ST2 / ST3 &amp; Box
+      </button>
+      <button id="btn-presenter-mode" class="hud-btn" title="Mitchell / Richard Clean Presenter Stage Mode (P)">
+        <span class="kbd">P</span> Stage
+      </button>
+      <button id="btn-xray" class="hud-btn" title="Toggle Receiver &amp; BCG X-Ray Cutaway (X)">
         <span class="kbd">X</span> X-Ray
       </button>
-      <button id="btn-open-cutaway" class="hud-btn" title="Open 2D Cutaway Kinematics Force Lab (L)">
-        <span class="kbd">L</span> Cutaway Lab
+      <button id="btn-open-cutaway" class="hud-btn" title="Open Side-by-Side 2D Cutaway Schematic (L)">
+        <span class="kbd">L</span> Cutaway Diagram
       </button>
-            <button id="btn-watch-film" class="hud-btn cta-amber" title="Watch 60FPS Full-Color Film with Sound">
-        &#9654; Watch Film
+      <button id="btn-reset-view" class="hud-btn" title="Reset Camera to Right-Hand Rifle &amp; Hall Overview (R)">
+        <span class="kbd">R</span> Reset
       </button>
-      <button id="btn-showcase" class="hud-btn cta-amber" title="Toggle Unified 38.0s 6-Act Showcase Tour (U)">
-        <span class="kbd">U</span> 6-Act Showcase
+      <button id="btn-pro-lab-toggle" class="hud-btn cta-amber" title="Expand All 11 Camera Stations, CNC Scenarios &amp; Studio Controls">
+        Full Lab &#9662;
+      </button>
+
+      <button id="btn-views-menu" class="hud-btn pro-lab-only collapsed" title="Open All 11 Camera Stations &amp; Close-Ups">
+        Views &#9662;
+      </button>
+      <button id="btn-scenarios-menu" class="hud-btn pro-lab-only collapsed" title="Interactive Engineering Scenarios (CNC Cut, FCG Pins, Speed, 4-Mag Test)">
+        Scenarios &#9662;
+      </button>
+      <button id="btn-cam-mode" class="hud-btn pro-lab-only collapsed" title="Toggle Preset Orbit vs. Interior-Clamped Free-Fly (C)">
+        <span class="kbd">C</span> <span id="lbl-cam-mode">Preset Orbit</span>
+      </button>
+      <button id="btn-lighting-mode" class="hud-btn pro-lab-only collapsed" title="Cycle Studio Lighting Preset (G)">
+        <span class="kbd">G</span> <span id="lbl-lighting-mode">Obsidian Studio</span>
+      </button>
+      <button id="btn-thermal-mode" class="hud-btn pro-lab-only collapsed" title="Cycle Render Quality: Eco / Balanced / Ultra">
+        <span id="lbl-thermal-mode">60 FPS &bull; Balanced</span>
+      </button>
+      <button id="btn-showcase" class="hud-btn pro-lab-only collapsed" title="Toggle Unified 38.0s 6-Act Showcase Tour (U)">
+        <span class="kbd">U</span> 6-Act Tour
       </button>
       <button id="btn-audio-toggle" class="hud-btn" title="Open WebAudio Mixer &amp; Foley Soundboard (M to Quick-Mute)">
         <span class="kbd" id="btn-audio-mute-kbd" title="Quick Mute / Unmute (M)">M</span> <span id="lbl-audio">Audio: Ready</span> <span style="opacity:0.75;">&#9662;</span>
@@ -610,17 +1131,17 @@
         <button class="pop-btn center" id="btn-sc-stress-stop">Stop Test</button>
       </div>
       <div id="sc-stress-status" style="font-family:var(--mono);font-size:10px;color:#cbd5e1;margin-top:6px;">
-        Steps 28/30 USGI, PMAG M3 &amp; Lancer (Flat vs Speed-Tac). Fit depends on your magazine.
+        Compares Downloaded, Spec Metal, Spec Polymer &amp; Out-of-Spec mags. Fit depends on your magazine.
       </div>
       <table class="stress-table">
         <thead>
-          <tr><th>Mag</th><th>Flat (0.00)</th><th>Speed-Tac</th></tr>
+          <tr><th>Mag</th><th>Standard Flat</th><th>Speed-Tac</th></tr>
         </thead>
         <tbody id="sc-stress-tbody">
-          <tr data-stress-mag="usgi_28"><td>28 USGI</td><td>&mdash;</td><td>&mdash;</td></tr>
-          <tr data-stress-mag="usgi_30"><td>30 USGI</td><td>&mdash;</td><td>&mdash;</td></tr>
-          <tr data-stress-mag="pmag_30"><td>PMAG M3</td><td>&mdash;</td><td>&mdash;</td></tr>
-          <tr data-stress-mag="lancer_30"><td>Lancer</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="usgi_28"><td>28-Rd Down</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="usgi_30"><td>30-Rd Metal</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="pmag_30"><td>30-Rd Polymer</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="lancer_30"><td>Out-of-Spec</td><td>&mdash;</td><td>&mdash;</td></tr>
         </tbody>
       </table>
     </div>
@@ -719,37 +1240,298 @@
     <p id="lore-toast-body"></p>
   </div>
 
-  <!-- Bottom Precision Control Deck -->
+  <!-- Through-the-Glass 1-8x24 FFP LPVO Scope Vignette & Zoom Pill -->
+  <div id="scope-vignette" class="hidden"></div>
+  <div id="scope-hud-pill" class="hidden" role="region" aria-label="1-8x24 FFP Scope Controls">
+    <span class="mvl-lbl" style="margin-right:4px;">&#127919; LPVO 1-8x24 FFP</span>
+    <button class="chip-btn" data-scope-zoom="1">1x CQB</button>
+    <button class="chip-btn active" data-scope-zoom="3">3x Mid</button>
+    <button class="chip-btn" data-scope-zoom="6">6x BDC</button>
+    <button class="chip-btn" data-scope-zoom="8">8x Max</button>
+    <span id="scope-zoom-readout" style="font-family:var(--mono);font-size:10.5px;color:var(--cyan);padding:0 4px;">3.0x</span>
+    <button class="chip-btn active" id="btn-scope-fire">&#9654; Fire &amp; Cycle</button>
+    <button class="chip-btn" id="btn-scope-slow">0.25x Bullet-Time</button>
+    <button class="chip-btn" id="btn-scope-exit" style="border-color:rgba(239,68,68,0.55);color:#fca5a5;">&times; Exit Scope [O]</button>
+  </div>
+
+  <!-- Engineering Digital Twin Deck (Heat/Stress/Gas Vision, 68ms Scrubbable Graph, 3D Slicer, Blueprint, CNC Paths) -->
+  <section id="marvel-deck" class="hidden" role="region" aria-label="Engineering Digital Twin Controls">
+    <div class="mvl-row">
+      <div class="mvl-grp" role="group" aria-label="Multiphysics Vision Lens">
+        <span class="mvl-lbl">1&middot;Vision:</span>
+        <button class="chip-btn active" data-mvl-vision="pbr">Studio Metal</button>
+        <button class="chip-btn" data-mvl-vision="stress" title="Color-maps mechanical load &amp; spring shear (0–379 MPa)">&#9889; Force / Stress</button>
+        <button class="chip-btn" data-mvl-vision="gas" title="Shows trapped gas shooting down the top tube &amp; filling the hollow bolt carrier piston">&#128168; Gas Flow</button>
+        <button class="chip-btn" data-mvl-vision="thermal" title="FLIR Thermal camera showing chamber flash, barrel heat &amp; hot brass extraction">&#128293; Heat Camera</button>
+      </div>
+      <div class="mvl-legend" id="mvl-legend-box">
+        <span id="mvl-legend-min">0 MPa</span>
+        <div class="mvl-grad-bar" id="mvl-grad-bar"></div>
+        <span id="mvl-legend-max">379 MPa (55k PSI)</span>
+      </div>
+      <div class="mvl-grp">
+        <button class="chip-btn active" id="btn-mvl-osc" title="Toggle 68-Millisecond Split-Second Wave Graph (Drag to Rewind!)">&#128200; 68ms Graph</button>
+        <button class="chip-btn" id="btn-mvl-blueprint" title="Switch to Engineering Blueprint View with Ruler Measurements &amp; Force Arrows">&#128208; Blueprint &amp; Arrows</button>
+        <button class="chip-btn" id="btn-mvl-cncpaths" title="Show Glowing 3D 5-Axis CNC Cutter-Path Loops">&#128295; 3D CNC Paths</button>
+        <button class="chip-btn active" id="btn-mvl-shockwaves" title="Toggle Visible Bullet Sonic Shockwave Cones">&#127754; Shockwaves</button>
+        <button class="chip-btn" id="btn-mvl-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">&times;</button>
+      </div>
+    </div>
+
+    <div class="mvl-row" style="background:rgba(255,255,255,0.03);padding:5px 8px;border-radius:8px;border:1px solid rgba(255,255,255,0.08);">
+      <div class="mvl-grp">
+        <span class="mvl-lbl">2&middot;3D MRI Slicer:</span>
+        <button class="chip-btn" id="btn-mvl-slicer-toggle">Slice: OFF</button>
+        <button class="chip-btn active" data-slicer-axis="x">Side (X)</button>
+        <button class="chip-btn" data-slicer-axis="y">Top-Down (Y)</button>
+        <button class="chip-btn" data-slicer-axis="z">Bore Cross-Sec (Z)</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:190px;">
+        <input id="mvl-slicer-range" type="range" min="0" max="100" value="50" style="flex:1;accent-color:var(--cyan);cursor:ew-resize;" aria-label="3D Laser Slicer Depth" />
+        <span id="mvl-slicer-pct" style="font-family:var(--mono);font-size:10.5px;color:var(--cyan);min-width:44px;text-align:right;">50%</span>
+      </div>
+    </div>
+
+    <div id="marvel-osc-wrap">
+      <div class="mvl-osc-hdr">
+        <div>
+          <strong style="color:var(--amber-bright);">68.0 ms SPLIT-SECOND SHOT TIMELINE</strong>
+          <span style="color:#94a3b8;margin-left:6px;">(Drag wave to freeze &amp; scrub 3D rifle!)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span><i class="trace-dot" style="background:#f4c45a;"></i>Chamber <b id="osc-val-ch">0</b> PSI</span>
+          <span><i class="trace-dot" style="background:#38d6f5;"></i>Carrier Piston <b id="osc-val-gas">0</b> PSI</span>
+          <span><i class="trace-dot" style="background:#4ade80;"></i>Travel <b id="osc-val-mm">0.0</b> mm</span>
+          <span><i class="trace-dot" style="background:#fb7185;"></i>Bolt <b id="osc-val-deg">22.5&deg;</b></span>
+          <button class="chip-btn active" id="btn-osc-live" style="padding:2px 7px;">&#9654; Live</button>
+        </div>
+      </div>
+      <canvas id="marvel-osc-canvas"></canvas>
+    </div>
+  </section>
+
+  <!-- Miniature Joyride Cockpit Reticle & ST-208 Tandem Starfighter Deck -->
+  <div id="joyride-reticle" class="hidden">
+    <div class="reticle-ring"></div>
+  </div>
+  <div id="joyride-dock" class="hidden" role="region" aria-label="ST-208 Tandem Starfighter Joyride Controls">
+    <div class="joy-top">
+      <div>
+        <div class="joy-badge" id="joy-mode-badge">ST-208 TANDEM INTERCEPTOR &bull; FOREMAN TONY &amp; CARL WILLIAMS</div>
+        <div class="joy-title" id="joy-stop-title">01 &middot; Inside Speed-Tac Dual-Relief Pockets</div>
+        <div class="joy-desc" id="joy-stop-desc">Flying razor-close beneath the bolt carrier as twin relief channels clear the top round.</div>
+      </div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;justify-content:flex-end;">
+        <div class="joy-cam-seg" role="group" aria-label="Spaceship Camera Mode">
+          <button class="chip-btn active" data-joy-cam="chase" title="Starfighter Chase Drone Camera [T]">&#128640; Chase</button>
+          <button class="chip-btn" data-joy-cam="selfie" title="Hood Selfie Cam Looking Back at Foreman Tony &amp; Carl Williams! [T]">&#129331; Tony &amp; Carl</button>
+          <button class="chip-btn" data-joy-cam="cockpit" title="First-Person Cockpit HUD Over Tony's Gloves &amp; Flight Sticks [T]">&#127919; Cockpit</button>
+        </div>
+        <button class="chip-btn boost-btn" id="btn-joy-boost" title="Engage Twin-Nacelle Afterburner Boost! [Hold Shift or Click]">&#128293; Boost [Shift]</button>
+        <button class="chip-btn" id="btn-joy-roll" title="Execute 360° Aileron Barrel Roll! [R]">&#127744; Roll [R]</button>
+        <button class="chip-btn active" id="btn-joy-play">&#9208; Pause</button>
+        <button class="chip-btn" id="btn-joy-tour-spd" title="Cycle Auto-Tour Flight Speed (1x / 2x / 4x)">&#9889; Tour: 2x</button>
+        <button class="chip-btn" id="btn-joy-pilot" title="Fly ST-208 Yourself with WASD + Arrows/Mouse!">&#128377; Pilot [WASD]</button>
+        <button class="chip-btn" id="btn-joy-swap-bcg" title="Compare Flat vs Speed-Tac live from inside!">Swap Flat / Speed-Tac</button>
+        <button class="chip-btn" id="btn-joy-freeze" title="0.06x Horological Time-Dilation Micro-Freeze [F]">&#10052; 0.06x</button>
+        <button class="chip-btn" id="btn-joy-speed" title="Toggle Slow-Mo 0.4x vs Real-Time 1.0x Rifle Cycling">Rifle: 0.4x</button>
+        <button class="chip-btn" id="btn-joy-exit" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">&times; Exit</button>
+      </div>
+    </div>
+    <div class="joy-comms-bar" id="joy-comms-bar">
+      <span class="joy-speaker-pill" id="joy-comms-speaker">&#128119; TONY</span>
+      <span class="joy-comms-line" id="joy-comms-line">&ldquo;Eyes up, Carl Williams&mdash;twin Dual-Relief channels right overhead. Full 30-round stack clears with daylight to spare!&rdquo;</span>
+      <span class="joy-mach-pill" id="joy-mach-pill">MACH 0.8</span>
+    </div>
+    <div class="joy-stops">
+      <span class="dock-label">Warp Inside:</span>
+      <button class="chip-btn active" data-joy-stop="0">1&middot;Relief Pockets</button>
+      <button class="chip-btn" data-joy-stop="1">2&middot;Ramps &amp; 7 Lugs</button>
+      <button class="chip-btn" data-joy-stop="2">3&middot;Rifled Bore &amp; Bullet</button>
+      <button class="chip-btn" data-joy-stop="3">4&middot;Gas Key &amp; Eject</button>
+      <button class="chip-btn" data-joy-stop="4">5&middot;Hammer &amp; Sear</button>
+      <button class="chip-btn" data-joy-stop="5">6&middot;11-Coil Buffer</button>
+    </div>
+  </div>
+
+  <!-- Bottom Guided + Pro Precision Control Deck -->
   <div id="hud-bottom">
-    <div class="dock-bar" id="preset-dock">
+    <div id="cycle-8stage-bar" class="pro-lab-only collapsed hidden" role="region" aria-label="8 Cycles of Function Timeline">
+      <div class="c8-pills" id="c8-pills">
+        <button class="c8-pill" data-c8="0">1&middot;Feeding</button>
+        <button class="c8-pill" data-c8="1">2&middot;Chambering</button>
+        <button class="c8-pill" data-c8="2">3&middot;Locking</button>
+        <button class="c8-pill" data-c8="3">4&middot;Firing</button>
+        <button class="c8-pill" data-c8="4">5&middot;Unlocking</button>
+        <button class="c8-pill" data-c8="5">6&middot;Extracting</button>
+        <button class="c8-pill" data-c8="6">7&middot;Ejecting</button>
+        <button class="c8-pill" data-c8="7">8&middot;Cocking</button>
+      </div>
+      <div class="c8-detail">
+        <div class="c8-desc" id="c8-desc"><strong>1·FEEDING</strong>Bolt strips top 5.56mm cartridge from magazine feed lips up twin M4 feed ramps.</div>
+        <div class="c8-metrics">
+          <span>BOLT: <b id="c8-bolt-deg">0.0&deg;</b></span>
+          <span>STROKE: <b id="c8-stroke-mm">0 mm</b></span>
+          <span>LOCKUP: <b style="color:#4ade80;">100% UNTOUCHED</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock-bar pro-lab-only collapsed" id="preset-dock">
       <span class="dock-label">Cam</span>
       <button class="chip-btn active" data-preset="1"><span class="kbd">1</span> Hall</button>
       <button class="chip-btn" data-preset="2"><span class="kbd">2</span> Macro</button>
-      <button class="chip-btn" data-preset="3"><span class="kbd">3</span> FCG</button>
+      <button class="chip-btn" data-preset="3"><span class="kbd">3</span> 8-Cycle</button>
       <button class="chip-btn" data-preset="4"><span class="kbd">4</span> Mags</button>
       <button class="chip-btn" data-preset="5"><span class="kbd">5</span> E1 CNC</button>
       <button class="chip-btn" data-preset="6"><span class="kbd">6</span> E2-E4</button>
     </div>
 
     <div class="dock-bar" id="variant-mag-dock">
-      <span class="dock-label">BCG</span>
-      <button class="chip-btn" id="btn-var-flat" data-variant="flat">Flat</button>
-      <button class="chip-btn active" id="btn-var-speedtac" data-variant="speedtac">Speed-Tac +.100"</button>
-      <span class="dock-label" style="margin-left:2px;">Mag</span>
-      <button class="chip-btn" data-mag="usgi_28">28 USGI</button>
-      <button class="chip-btn" data-mag="usgi_30">30 USGI</button>
-      <button class="chip-btn active" data-mag="pmag_30">PMAG M3</button>
-      <button class="chip-btn" data-mag="lancer_30">Lancer</button>
-      <button class="chip-btn" id="btn-mag-test-mode" title="Toggle 3D Closed-Bolt Magazine Compatibility Rig">3D Test</button>
+      <span class="dock-label">1&middot;Carrier</span>
+      <button class="chip-btn" id="btn-var-flat" data-variant="flat">Standard Flat</button>
+      <button class="chip-btn active" id="btn-var-speedtac" data-variant="speedtac">Speed-Tac</button>
+      <button class="chip-btn" id="btn-finish-st2" title="ST2 H&amp;M Blacknitride+ Satin Obsidian Finish">ST2 Nitride</button>
+      <button class="chip-btn active" id="btn-finish-st3" title="ST3 Electroless Nickel-PTFE NP3+ Finish">ST3 NP3+</button>
+      <button class="chip-btn" id="btn-parts-transfer" title="Inspect Stripped Carrier + Transfer Your Own Parts Exploded View (B)">Parts Box</button>
+      <span class="dock-label" style="margin-left:4px;">2&middot;Mag</span>
+      <button class="chip-btn" data-mag="usgi_28">28-Rd Down</button>
+      <button class="chip-btn" data-mag="usgi_30">30-Rd Metal</button>
+      <button class="chip-btn active" data-mag="pmag_30">30-Rd Polymer</button>
+      <button class="chip-btn" data-mag="lancer_30" title="Demonstrates why Fit Depends on Your Magazine">Out-of-Spec</button>
+      <button class="chip-btn" id="btn-mag-test-mode" title="Replay Closed-Bolt Magazine Seating Test">Test Seat</button>
     </div>
 
     <div class="dock-bar" id="cycle-dock">
-      <span class="dock-label">Cycle</span>
-      <button class="chip-btn active" id="btn-cycle-auto">Auto</button>
+      <span class="dock-label">3&middot;Action</span>
+      <button class="chip-btn active" id="btn-cycle-auto">&#9654; Live Cycle</button>
+      <button class="chip-btn" id="btn-cycle-slowmo" title="Toggle 0.25x Horological Slow-Motion">0.25x Slow</button>
+      <button class="chip-btn" id="btn-dummy-mode" title="Classroom / Academy Safety-Blue &amp; Blaze-Orange Inert Dummy Trainer">Inert Dummy</button>
       <input id="cycle-scrubber" class="cycle-slider" type="range" min="0" max="7" step="1" value="0" title="Step 8 Cycles of Function (0..7)" />
       <span id="lbl-cycle-step" style="font-family:var(--mono);font-size:9.5px;color:var(--cyan);min-width:74px;">AUTO LOOP</span>
+      <span class="dock-label" style="color:var(--cyan);">Peel</span>
+      <input id="dock-peel-slider" class="cycle-slider" type="range" min="0" max="100" value="0" title="Peel Back Receiver &amp; Carrier Layers (0-100%)" />
+      <button class="chip-btn" id="btn-joyride-bottom" style="border-color:var(--cyan);color:#e0f2fe;">&#128640; Joyride</button>
     </div>
   </div>
+
+  <!-- Igloo / Oryzo Full-Screen Scroll-Cinema Overlay -->
+  <div id="scroll-cinema-hud" class="hidden" role="region" aria-label="Scroll Cinema Story">
+    <div class="scr-rail"><div id="scr-rail-fill"></div></div>
+    <div class="scr-card">
+      <div class="scr-step" id="scr-step">01 / 05 &middot; THE CLOSED-BOLT WALL</div>
+      <div class="scr-title" id="scr-title">Full 30-Round Stack Meets Flat Steel</div>
+      <div class="scr-sub" id="scr-sub">Turn your mouse wheel (or drag slider) to scrub smoothly through all 5 chapters.</div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <input id="scr-manual-range" type="range" min="0" max="1000" value="0" style="flex:1;accent-color:var(--amber-bright);cursor:pointer;" aria-label="Scroll Cinema Scrub" />
+        <button class="chip-btn" id="btn-scr-exit" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">&times; Exit [K]</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 42s Vintage-Radio Guided Story Cinema Bar -->
+  <div id="story-bar" class="hidden" role="region" aria-label="42-Second Guided Story">
+    <div class="story-top">
+      <span id="story-chapter" class="story-chap">CHAPTER 1 &middot; TAKE SOMETHING AWAY</span>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button class="chip-btn active" id="btn-story-play">&#9208; Pause</button>
+        <button class="chip-btn" id="btn-story-exit" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">&times; Exit Story</button>
+      </div>
+    </div>
+    <div id="story-quote" class="story-quote">&ldquo;True advancement happens when you can take something away.&rdquo;</div>
+    <div id="story-sub" class="story-sub">On a closed bolt, a standard flat carrier underside blocks the top round of a full 30-round magazine.</div>
+    <div class="story-ctrl-row">
+      <input id="story-scrubber" type="range" min="0" max="420" value="0" aria-label="Story Timeline" />
+      <span id="story-time">0:00 / 0:42</span>
+    </div>
+  </div>
+
+  <!-- Mitchell / Richard Clean Broadcast Presenter Stage Overlay -->
+  <div id="presenter-banner" class="hidden" role="region" aria-label="Presenter Stage Controls">
+    <div class="pres-card">
+      <div class="pres-eyebrow" id="pres-eyebrow">U.S. PAT. 11,204,208 B1 &bull; PRESENTER STAGE [KEYS 1&ndash;8]</div>
+      <div class="pres-title" id="pres-title">Cue 2 &middot; Speed-Tac Dual-Relief Closed-Bolt Seating</div>
+      <div class="pres-sub" id="pres-sub">Twin precision relief pockets provide top-round clearance on a closed bolt. Stripped carrier only &bull; Fit depends on your magazine.</div>
+    </div>
+    <div class="pres-cues">
+      <button class="chip-btn" data-pres-cue="1"><span class="kbd">1</span> Flat Block</button>
+      <button class="chip-btn active" data-pres-cue="2"><span class="kbd">2</span> Speed-Tac Seat</button>
+      <button class="chip-btn" data-pres-cue="3"><span class="kbd">3</span> 5-Axis CNC</button>
+      <button class="chip-btn" data-pres-cue="4"><span class="kbd">4</span> Box &amp; ST2/ST3</button>
+      <button class="chip-btn" data-pres-cue="5"><span class="kbd">5</span> 0.25x Cycle</button>
+      <button class="chip-btn" data-pres-cue="6"><span class="kbd">6</span> Joyride</button>
+      <button class="chip-btn" data-pres-cue="7"><span class="kbd">7</span> Mag Tolerance</button>
+      <button class="chip-btn" data-pres-cue="8"><span class="kbd">8</span> Inert Trainer</button>
+      <button class="chip-btn" id="btn-pres-exit" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;"><span class="kbd">P</span> Exit</button>
+    </div>
+  </div>
+
+  <!-- Compliant ST2 / ST3 Product, Parts-Transfer & Counter-Demo Slide-Over Drawer -->
+  <aside id="specs-drawer" class="hidden" role="dialog" aria-label="ST2 and ST3 Product Specifications">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+      <div>
+        <img src="./assets/speedtac-wordmark-cream.png" alt="Speed-Tac" class="drawer-wordmark" />
+        <div style="font-family:var(--mono);font-size:10px;color:var(--amber-bright);margin-top:4px;">
+          U.S. PAT. 11,204,208 B1 &bull; DUAL-RELIEF BOLT CARRIER
+        </div>
+      </div>
+      <button class="pop-close" id="btn-specs-close" aria-label="Close Drawer">&times;</button>
+    </div>
+
+    <div>
+      <div class="pop-sec-lbl"><span>1. Choose Surface Finish (Live 3D PBR)</span><span>8620 Steel</span></div>
+      <div class="finish-grid">
+        <button class="finish-card" id="card-finish-st2" data-finish-pick="st2">
+          <div style="font-weight:800;font-size:12.5px;color:#f8fafc;margin-bottom:4px;">
+            <span class="swatch-dot" style="background:#1e242d;"></span>ST2 &middot; Blacknitride&trade;
+          </div>
+          <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">
+            H&amp;M Blacknitride&trade; case-hardened satin obsidian surface treatment for low-glare corrosion &amp; wear resistance.
+          </div>
+        </button>
+        <button class="finish-card active" id="card-finish-st3" data-finish-pick="st3">
+          <div style="font-weight:800;font-size:12.5px;color:var(--amber-bright);margin-bottom:4px;">
+            <span class="swatch-dot" style="background:#dce4ee;"></span>ST3 &middot; NP3+&reg;
+          </div>
+          <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">
+            Electroless nickel-PTFE matrix for ultra-slick wipe-clean lubricity and high-visibility inspection inside the receiver.
+          </div>
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <div class="pop-sec-lbl"><span>2. Stripped Carrier Only &mdash; Transfer Your Parts</span><span>Drop-In</span></div>
+      <ul class="box-list">
+        <li><span style="color:var(--mint);font-weight:800;">&#10003; IN BOX</span><span>Stripped Speed-Tac Dual-Relief Bolt Carrier + Factory-Staked Gas Key</span></li>
+        <li><span style="color:var(--cyan);font-weight:800;">&#8644; TRANSFER</span><span>Your standard 7-lug Bolt, Extractor &amp; Gas Rings</span></li>
+        <li><span style="color:var(--cyan);font-weight:800;">&#8644; TRANSFER</span><span>Your existing Cam Pin, Firing Pin &amp; Retaining Cotter Pin</span></li>
+      </ul>
+      <div style="margin-top:8px;display:flex;gap:6px;align-items:center;">
+        <button class="hud-btn cta-amber" id="btn-drawer-explode" style="flex:1;justify-content:center;">
+          &#9881; Inspect 3D Parts Transfer [B]
+        </button>
+      </div>
+      <div class="pop-slider-row" style="margin-top:6px;">
+        <span>Explode:</span>
+        <input id="drawer-explode-slider" type="range" min="0" max="100" value="85" />
+        <span id="drawer-explode-pct">AUTO</span>
+      </div>
+    </div>
+
+    <div>
+      <div class="pop-sec-lbl"><span>3. 20-Second Counter Walkthrough</span><span>3 Steps</span></div>
+      <div style="font-size:11.5px;color:#cbd5e1;line-height:1.5;display:flex;flex-direction:column;gap:5px;">
+        <div><strong style="color:var(--amber-bright);">Step 1:</strong> Select <em>Standard Flat</em> + <em>30-Rd Polymer</em> &rarr; observe top-round stack bind on a closed bolt.</div>
+        <div><strong style="color:var(--amber-bright);">Step 2:</strong> Switch to <em>Speed-Tac</em> &rarr; twin underside relief pockets allow all 30 rounds to seat cleanly.</div>
+        <div><strong style="color:var(--amber-bright);">Step 3:</strong> Select <em>Out-of-Spec</em> mag &rarr; shows why magazine build quality still matters.</div>
+      </div>
+    </div>
+
+    <div style="margin-top:auto;padding:10px 12px;border-radius:9px;background:rgba(255,255,255,0.03);border:1px solid rgba(217,164,65,0.35);font-family:var(--mono);font-size:10px;color:#cbd5e1;line-height:1.5;">
+      <strong style="color:var(--amber-bright);">DISCLOSURES:</strong> U.S. Pat. 11,204,208 B1 &bull; Stripped carrier only (transfer your own bolt, cam pin, firing pin, and retaining pin) &bull; Fit depends on your magazine.
+    </div>
+  </aside>
 
   <!-- Cutaway Physics Lab Modal (Owned by cutaway_lab.js) -->
   <div id="cutaway-modal" class="modal-backdrop hidden">
@@ -758,13 +1540,13 @@
         <div>
           <h2>DUAL-RELIEF KINEMATICS CUTAWAY LAB &mdash; U.S. PAT. 11,204,208 B1</h2>
           <div class="sub">
-            Real-Time 30-Round Closed-Bolt Stack Resistance Comparison &bull; Fit depends on your magazine.
+            Closed-Bolt 30-Round Magazine Seating Schematic &bull; Stripped carrier only &bull; Fit depends on your magazine.
           </div>
         </div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button id="btn-cutaway-split" class="hud-btn active">Side-by-Side Split</button>
           <button id="btn-cutaway-pat" class="hud-btn">Speed-Tac Dual-Relief</button>
-          <button id="btn-cutaway-flat" class="hud-btn">Standard Flat Jam</button>
+          <button id="btn-cutaway-flat" class="hud-btn">Standard Flat Carrier</button>
           <button id="btn-cutaway-close" class="hud-btn"><span class="kbd">ESC</span> Close</button>
         </div>
       </div>
@@ -777,13 +1559,13 @@
           </label>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <select id="cutaway-mag-select" class="hud-btn" style="padding:6px 10px;" title="Select Magazine Configuration">
-              <option value="usgi_28">28-Rd USGI (Downloaded)</option>
-              <option value="usgi_30" selected>30-Rd USGI Aluminum</option>
-              <option value="pmag_30">30-Rd PMAG Gen M3</option>
-              <option value="lancer_30">30-Rd Lancer L5 / Comp</option>
+              <option value="usgi_28">28-Rd Downloaded</option>
+              <option value="usgi_30" selected>30-Rd Spec Metal</option>
+              <option value="pmag_30">30-Rd Spec Polymer</option>
+              <option value="lancer_30">30-Rd Out-of-Spec (Tolerance Check)</option>
             </select>
-            <button id="btn-cutaway-auto" class="hud-btn active">▶ Auto-Test 1-Finger Click</button>
-            <button id="btn-cutaway-slam" class="hud-btn">Test 74.8-LB Flat-Steel Bind</button>
+            <button id="btn-cutaway-auto" class="hud-btn active">&#9654; Auto-Seat Cycle</button>
+            <button id="btn-cutaway-slam" class="hud-btn">Compare Full Stroke</button>
           </div>
         </div>
       </div>
@@ -810,10 +1592,14 @@
     import { OutputPass } from './vendor/OutputPass.js';
     import { ShaderPass } from './vendor/ShaderPass.js';
 
-    import { SpatialAudioEngine } from './js/spatial_audio.js';
-    import { Bay02World, HALL_BOUNDS } from './js/world.js';
-    import { CutawayPhysicsLab } from './js/cutaway_lab.js';
-    import { PowersOfTenDirector } from './js/powers_of_ten_director.js';
+    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261203p';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261203p';
+    import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261203p';
+    import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261203p';
+    import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261203p';
+    import { GuidedStoryDirector, STORY_DURATION } from './js/guided_story.js?v=20261203p';
+    import { IglooAtmosphereAndScroll } from './js/igloo_atmosphere.js?v=20261203p';
+    import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261203p';
 
     const PARAMS = new URLSearchParams(window.location.search);
     const V9_AUDIT_MODE = PARAMS.has('v9audit');
@@ -1028,29 +1814,40 @@
     }
 
     // --- 2. CAMERA PRESETS & INTERIOR-CLAMPED CONTROLLER ---
+    // Preset 1 frames the RIGHT-HANDED (-X) side of the rifle (seated mag, right-side ejection port, rifled barrel, live bullet flight) + East Spine!
     const CAMERA_PRESETS = [
-      { id: 1, key: '1', name: 'Hall Overview',           pos: [3.8, 4.6, 15.5],    look: [3.5, 1.8, 0.0],    fov: 50 },
+      { id: 1, key: '1', name: 'Right-Side Rifle & Hall', pos: [-3.35, 3.35, 12.6], look: [1.45, 2.05, 5.8],   fov: 48 },
       { id: 2, key: '2', name: 'Macro Bullet/Bolt',       pos: [-1.28, 2.48, 7.15], look: [0.0, 2.36, 6.72],  fov: 38 },
-      { id: 3, key: '3', name: 'FCG & 8-Cycle',           pos: [-1.85, 2.15, 6.2],  look: [0.0, 2.05, 6.2],   fov: 44 },
-      { id: 4, key: '4', name: 'Mag Compatibility',       pos: [-2.35, 2.08, 7.15], look: [0.0, 2.02, 6.58],  fov: 46 },
+      { id: 3, key: '3', name: 'Right-Hand 8-Cycle & Bore', pos: [-4.05, 2.42, 6.45], look: [0.0, 2.15, 6.25], fov: 46 },
+      { id: 4, key: '4', name: 'Mag Compatibility',       pos: [-2.15, 2.08, 7.05], look: [0.0, 2.02, 6.58],  fov: 44 },
       { id: 5, key: '5', name: '5-Axis CNC (E1)',         pos: [5.35, 1.72, 8.55],  look: [7.78, 1.34, 7.80],  fov: 44 },
       { id: 6, key: '6', name: 'Robotics & CMM (E2-E4)',  pos: [4.55, 1.92, -9.55], look: [7.58, 1.14, -7.48], fov: 48 },
       { id: 7, key: '7', name: 'Cell E2 Robotics & Pins', pos: [5.55, 1.64, 3.38],  look: [7.46, 1.22, 2.66],  fov: 38 },
       { id: 8, key: '8', name: 'Cell E3 Staking & Laser', pos: [5.68, 1.62, -2.50], look: [7.46, 1.15, -2.58], fov: 38 },
-      { id: 9, key: '9', name: 'Buffer & 11-Coil Spring', pos: [-2.35, 2.65, 3.15], look: [0.00, 2.40, 2.85],  fov: 44 },
-      { id: 10, key: '0', name: 'Chamber & M4 Ramps',     pos: [-1.55, 2.52, 7.62], look: [0.00, 2.34, 7.88],  fov: 38 },
-      { id: 11, key: null, name: 'CNC Dual-Relief Cut',   pos: [-2.22, 2.62, 7.25], look: [-0.58, 2.34, 6.52], fov: 42, arMode: 'cnc_cut' },
+      { id: 9, key: '9', name: 'Buffer & 11-Coil Spring', pos: [-3.38, 2.52, 2.88], look: [0.00, 2.40, 2.88],  fov: 46 },
+      { id: 10, key: '0', name: 'Chamber & Rifled Bore',  pos: [-2.28, 2.48, 7.65], look: [0.00, 2.36, 8.20],  fov: 44 },
+      { id: 11, key: null, name: 'CNC Dual-Relief Cut',   pos: [-2.76, 3.46, 7.02], look: [-0.92, 2.26, 6.28], fov: 42, arMode: 'cnc_cut' },
     ];
 
     const CYCLE_NAMES = [
       '1·Feeding', '2·Chambering', '3·Locking 22.5°', '4·Firing',
       '5·Unlocking', '6·Extracting', '7·Ejecting', '8·Cocking',
     ];
+    const CYCLE_STAGE_NOTES = [
+      { tag: '1·FEEDING',    text: 'Buffer spring drives carrier forward; bolt face strips the top 5.56mm round up twin M4 feed ramps.', boltDeg: '0.0°',  strokeMm: '72 mm' },
+      { tag: '2·CHAMBERING', text: 'Cartridge aligns into the chrome-lined chamber; extractor claw snaps cleanly over the brass rim.',     boltDeg: '0.0°',  strokeMm: '24 mm' },
+      { tag: '3·LOCKING',    text: 'Cam pin rotates the 7-lug bolt 22.5° into barrel extension mortises — headspace & lockup 100% untouched.', boltDeg: '22.5°', strokeMm: '0 mm'  },
+      { tag: '4·FIRING',     text: 'Hammer strikes firing pin; primer ignites 55,000 PSI charge and 62gr projectile accelerates down 1:7" rifling.', boltDeg: '22.5°', strokeMm: '0 mm'  },
+      { tag: '5·UNLOCKING',  text: 'Direct-impingement gas travels back through the gas key; cam track rotates bolt 22.5° counter-clockwise.', boltDeg: '11.2°', strokeMm: '14 mm' },
+      { tag: '6·EXTRACTING', text: 'Carrier moves rearward against H2 buffer & 11-coil spring; extractor pulls spent brass free from chamber.', boltDeg: '0.0°',  strokeMm: '58 mm' },
+      { tag: '7·EJECTING',   text: 'Spring-loaded ejector flings spent brass out the right-hand (-X) ejection port clear of the action.',    boltDeg: '0.0°',  strokeMm: '88 mm' },
+      { tag: '8·COCKING',    text: 'Carrier underside resets the hammer onto the disconnector; twin Speed-Tac relief pockets stay clear of top round.', boltDeg: '0.0°',  strokeMm: '95 mm' },
+    ];
     const MAG_LABELS = {
-      usgi_28: '28-RD USGI',
-      usgi_30: '30-RD USGI',
-      pmag_30: '30-RD PMAG M3',
-      lancer_30: '30-RD LANCER/COMP',
+      usgi_28: '28-RD DOWNLOADED',
+      usgi_30: '30-RD SPEC METAL',
+      pmag_30: '30-RD SPEC POLYMER',
+      lancer_30: '30-RD OUT-OF-SPEC',
     };
 
     const camState = {
@@ -1085,6 +1882,15 @@
       camState.orbitPitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp(dy / dist, -0.95, 0.95)), -0.65, 1.25);
     }
 
+    function getEffectiveFov(baseFov) {
+      if (HD_FIXED_MODE || SCALE_CAPTURE_MODE) return baseFov;
+      const asp = window.innerWidth / Math.max(1, window.innerHeight);
+      if (asp < 0.88) {
+        return Math.min(72, baseFov * Math.min(1.36, Math.pow(0.88 / Math.max(0.42, asp), 0.42)));
+      }
+      return baseFov;
+    }
+
     function applyOrbitCameraNow() {
       const cp = Math.cos(camState.orbitPitch);
       const px = camState.orbitTarget.x + Math.sin(camState.orbitYaw) * cp * camState.orbitDist;
@@ -1093,8 +1899,9 @@
       camera.position.set(px, py, pz);
       clampCamVec(camera.position);
       camera.lookAt(camState.orbitTarget);
-      if (Math.abs(camera.fov - camState.orbitFov) > 0.05) {
-        camera.fov = camState.orbitFov;
+      const effFov = getEffectiveFov(camState.orbitFov);
+      if (Math.abs(camera.fov - effFov) > 0.05) {
+        camera.fov = effFov;
         camera.updateProjectionMatrix();
       }
     }
@@ -1134,6 +1941,9 @@
 
       if (!opts.keepStress && typeof cancelGuidedMagTest === 'function') {
         cancelGuidedMagTest(false);
+      }
+      if (joyride && joyride.active) {
+        joyride.exit();
       }
       exitShowcaseIfActive();
       const targetArMode = p.arMode || (idx === 4 ? 'mag_test' : 'cycle');
@@ -1196,8 +2006,10 @@
 
     const uiState = {
       variant: 'speedtac',
+      finish: 'st3',
+      dummyMode: false,
       magId: 'pmag_30',
-      arMode: 'cycle', // 'cycle' | 'mag_test'
+      arMode: 'cycle', // 'cycle' | 'mag_test' | 'cnc_cut' | 'parts_transfer'
       cycleManual: null, // null = auto, 0..7 = stepped
       xray: false,
     };
@@ -1207,6 +2019,71 @@
     });
     let cutawayLab = null;
     let scaleDirector = null;
+    let joyride = null;
+    let storyDirector = null;
+    let iglooAtmos = null;
+    let marvel = null;
+    let marvelDeckOpen = false;
+    let presenterMode = false;
+    let specsDrawerOpen = false;
+    let proLabExpanded = false;
+    let cinemaFirstMode = !(AUDIT_MODE || SCALE_CINEMA_MODE || PARAMS.get('prolab') === '1');
+    if (cinemaFirstMode) {
+      document.body.classList.add('cinema-first');
+    }
+    if (window.self !== window.top) {
+      document.body.classList.add('embedded-stage');
+    }
+
+    function setCinemaFirstMode(enabled) {
+      cinemaFirstMode = Boolean(enabled);
+      document.body.classList.toggle('cinema-first', cinemaFirstMode);
+      if (!cinemaFirstMode) {
+        world.arCycle3D?.setManualMagPush?.(null);
+      }
+      syncCinemaSpotlightUi();
+      syncTelemetryHud();
+    }
+
+    function syncCinemaSpotlightUi() {
+      const subActive = Boolean(
+        storyDirector?.active || joyride?.active || scaleDirector?.active ||
+        iglooAtmos?.scrollModeActive || marvel?.scopeCamActive || marvel?.blueprintActive
+      );
+      document.body.classList.toggle('submode-active', subActive);
+      const isFlat = uiState.variant === 'flat';
+      const fin = uiState.finish || 'st3';
+      document.getElementById('btn-cin-flat')?.classList.toggle('flat-active', isFlat);
+      document.getElementById('btn-cin-flat')?.classList.toggle('active', false);
+      document.getElementById('btn-cin-speedtac')?.classList.toggle('active', !isFlat);
+      document.getElementById('btn-cin-st2')?.classList.toggle('active', fin === 'st2');
+      document.getElementById('btn-cin-st3')?.classList.toggle('active', fin === 'st3');
+
+      const badge = document.getElementById('cin-fit-badge');
+      const pctEl = document.getElementById('cin-push-pct');
+      const slider = document.getElementById('cin-mag-push');
+      const val = Number(slider?.value ?? 100);
+      if (badge) {
+        if (isFlat) {
+          badge.textContent = val >= 82 ? 'BLOCKED ON FLAT STEEL — CATCH CANNOT LATCH' : 'STANDARD FLAT — PUSH TO TEST 30-RD FIT';
+          badge.classList.add('blocked');
+        } else {
+          badge.textContent = val >= 94 ? 'CLICK! SPEED-TAC SEATS ALL 30 ON CLOSED BOLT' : 'SPEED-TAC DUAL-RELIEF — PUSH TO LATCH';
+          badge.classList.remove('blocked');
+        }
+      }
+      if (pctEl) {
+        if (uiState.arMode === 'cycle') {
+          pctEl.textContent = 'CYCLING';
+        } else if (isFlat && val >= 82) {
+          pctEl.textContent = 'STOP 85%';
+        } else if (!isFlat && val >= 94) {
+          pctEl.textContent = 'LOCKED';
+        } else {
+          pctEl.textContent = `${val}%`;
+        }
+      }
+    }
 
     function showToast(title, body, durMs = 4200) {
       const box = document.getElementById('lore-toast');
@@ -1232,6 +2109,10 @@
     }
 
     function exitShowcaseIfActive() {
+      if (storyDirector && storyDirector.active) {
+        storyDirector.stop();
+        syncStoryUi();
+      }
       if (scaleDirector && scaleDirector.active) {
         scaleDirector.toggleRail(false);
         document.getElementById('btn-showcase').classList.remove('active');
@@ -1242,13 +2123,16 @@
     }
 
     function setArMode(modeName, opts = {}) {
-      const next = (modeName === 'mag_test' || modeName === 'cnc_cut') ? modeName : 'cycle';
+      const next = (modeName === 'mag_test' || modeName === 'cnc_cut' || modeName === 'parts_transfer') ? modeName : 'cycle';
       uiState.arMode = next;
-      if (next === 'mag_test' || next === 'cnc_cut') {
+      if (next === 'mag_test' || next === 'cnc_cut' || next === 'parts_transfer') {
         uiState.cycleManual = null;
       }
       if (next !== 'cnc_cut') {
         world.arCycle3D?.setCncCutProgress?.(null);
+      }
+      if (next !== 'parts_transfer') {
+        world.arCycle3D?.setPartsTransferExplode?.(null);
       }
       if (!opts.keepStress && next !== 'mag_test' && typeof guidedStressState !== 'undefined' && guidedStressState.active) {
         cancelGuidedMagTest(false);
@@ -1258,6 +2142,8 @@
       }
       const magBtn = document.getElementById('btn-mag-test-mode');
       if (magBtn) magBtn.classList.toggle('active', next === 'mag_test');
+      const ptBtn = document.getElementById('btn-parts-transfer');
+      if (ptBtn) ptBtn.classList.toggle('active', next === 'parts_transfer');
       const autoBtn = document.getElementById('btn-cycle-auto');
       if (autoBtn) autoBtn.classList.toggle('active', next === 'cycle' && uiState.cycleManual === null);
       const stepLbl = document.getElementById('lbl-cycle-step');
@@ -1266,6 +2152,8 @@
           stepLbl.textContent = 'MAG TEST';
         } else if (next === 'cnc_cut') {
           stepLbl.textContent = 'CNC CUT';
+        } else if (next === 'parts_transfer') {
+          stepLbl.textContent = 'PARTS BOX';
         } else {
           stepLbl.textContent = uiState.cycleManual === null
             ? 'AUTO LOOP'
@@ -1273,6 +2161,48 @@
         }
       }
       syncTelemetryHud();
+    }
+
+    function setFinishMode(finishId, toast = false) {
+      const f = String(finishId || '').toLowerCase() === 'st2' ? 'st2' : 'st3';
+      uiState.finish = f;
+      world.arCycle3D?.setFinish?.(f);
+      document.getElementById('btn-finish-st2')?.classList.toggle('active', f === 'st2');
+      document.getElementById('btn-finish-st3')?.classList.toggle('active', f === 'st3');
+      document.getElementById('card-finish-st2')?.classList.toggle('active', f === 'st2');
+      document.getElementById('card-finish-st3')?.classList.toggle('active', f === 'st3');
+      _lastHudSyncKey = '';
+      syncTelemetryHud();
+      if (toast) {
+        showToast(
+          f === 'st2' ? 'ST2 • H&M BLACKNITRIDE™ ACTIVE' : 'ST3 • ELECTROLESS NP3+® ACTIVE',
+          f === 'st2'
+            ? 'Deep satin obsidian nitride treatment applied to stripped 8620 Speed-Tac carrier.'
+            : 'Lubricious electroless nickel-PTFE satin finish applied to stripped 8620 Speed-Tac carrier.',
+          2800
+        );
+      }
+    }
+
+    function setClassroomDummy(enabled, toast = false) {
+      uiState.dummyMode = Boolean(enabled);
+      world.arCycle3D?.setClassroomDummyMode?.(uiState.dummyMode);
+      const dBtn = document.getElementById('btn-dummy-mode');
+      if (dBtn) {
+        dBtn.classList.toggle('active', uiState.dummyMode);
+        dBtn.classList.toggle('dummy-active', uiState.dummyMode);
+      }
+      _lastHudSyncKey = '';
+      syncTelemetryHud();
+      if (toast) {
+        showToast(
+          uiState.dummyMode ? 'INERT DUMMY-ROUND TRAINER ON' : 'LIVE BALLISTIC SIMULATION RESTORED',
+          uiState.dummyMode
+            ? 'Cartridges switched to Safety-Blue / Blaze-Orange inert classroom trainers; muzzle & primer flashes suppressed.'
+            : 'Brass cases, copper projectiles, and gas/muzzle telemetry restored.',
+          3000
+        );
+      }
     }
 
     function setBcgVariant(variant, activateMagTest = false) {
@@ -1342,41 +2272,65 @@
       const variant = arTel?.variant || uiState.variant;
       const magId = arTel?.magId || uiState.magId;
       const isFlat = variant === 'flat' || variant === 'slap_flat';
-      const works = arTel?.magCompatStatus
-        ? /PASS|WORKS/i.test(arTel.magCompatStatus)
-        : (!isFlat || magId === 'usgi_28');
-      const force = arTel?.seatingForceLbs ?? (works ? 18.6 : 74.8);
+      const statusStr = arTel?.magCompatStatus || '';
+      const isTight = /TIGHT|CHECK MAG/i.test(statusStr);
+      const works = statusStr
+        ? (/PASS|WORKS|SEAT/i.test(statusStr) && !/BLOCK|FAIL|TIGHT/i.test(statusStr))
+        : (!isFlat ? magId !== 'lancer_30' : magId === 'usgi_28');
       const effMode = arTel?.effectiveMode || arTel?.mode || uiState.arMode;
       const manualIdx = (arTel && 'manualCycleIdx' in arTel) ? arTel.manualCycleIdx : uiState.cycleManual;
       const isXray = Boolean(arTel && 'xray' in arTel ? arTel.xray : uiState.xray);
       const isShowcase = Boolean(scaleDirector?.active || arTel?.showcaseActive);
       const cName = arTel?.cycleName || (manualIdx !== null ? CYCLE_NAMES[manualIdx] : 'AUTO CYCLE');
-      const cmmText = eastTel?.toleranceReadout || '±0.0005" / +0.100"';
+      const cmmText = eastTel?.toleranceReadout || 'TWIN RELIEFS VERIFIED';
       const scrubVal = String(manualIdx !== null ? manualIdx : (arTel?.cycleIdx ?? 0));
       const cncMan = arTel?.manualCncProgress !== null && arTel?.manualCncProgress !== undefined ? 1 : 0;
+      const cycSpd = arTel?.cycleSpeed ?? 1.0;
+      const fin = arTel?.finish || uiState.finish || 'st3';
+      const dum = Boolean(arTel?.classroomDummyMode ?? uiState.dummyMode);
 
       uiState.variant = isFlat ? 'flat' : 'speedtac';
+      uiState.finish = fin;
+      uiState.dummyMode = dum;
       uiState.magId = magId;
       uiState.arMode = arTel?.mode || effMode;
       uiState.cycleManual = manualIdx;
       uiState.xray = isXray;
 
-      const syncKey = `${isFlat}|${magId}|${works}|${Number(force).toFixed(1)}|${effMode}|${manualIdx}|${isXray}|${isShowcase}|${cName}|${cmmText}|${scrubVal}|${cncMan}`;
+      const inModal = Boolean(joyride?.active || storyDirector?.active || iglooAtmos?.scrollModeActive);
+      const syncKey = `${camState.activePreset}|${inModal}|${isFlat}|${fin}|${dum}|${magId}|${works}|${isTight}|${effMode}|${manualIdx}|${isXray}|${isShowcase}|${cName}|${cmmText}|${scrubVal}|${cncMan}|${cycSpd.toFixed(2)}`;
       if (syncKey === _lastHudSyncKey) return;
       _lastHudSyncKey = syncKey;
 
       const vEl = document.getElementById('tel-variant');
-      vEl.textContent = isFlat ? 'FLAT 0.00mm' : 'SPEED-TAC +0.100"';
+      vEl.textContent = isFlat ? 'STANDARD FLAT' : `SPEED-TAC (${fin.toUpperCase()})`;
       vEl.className = `tel-val ${isFlat ? 'fail' : 'amber'}`;
+
+      document.getElementById('btn-finish-st2')?.classList.toggle('active', fin === 'st2');
+      document.getElementById('btn-finish-st3')?.classList.toggle('active', fin === 'st3');
+      document.getElementById('card-finish-st2')?.classList.toggle('active', fin === 'st2');
+      document.getElementById('card-finish-st3')?.classList.toggle('active', fin === 'st3');
+      document.getElementById('btn-parts-transfer')?.classList.toggle('active', effMode === 'parts_transfer');
+      const dBtn = document.getElementById('btn-dummy-mode');
+      if (dBtn) {
+        dBtn.classList.toggle('active', dum);
+        dBtn.classList.toggle('dummy-active', dum);
+      }
+      syncCinemaSpotlightUi();
 
       document.getElementById('tel-mag').textContent = MAG_LABELS[magId] || String(magId).toUpperCase();
 
       const cEl = document.getElementById('tel-compat');
-      cEl.textContent = `${works ? 'WORKS' : 'MALFUNCTION'} · ${Number(force).toFixed(1)} lbs`;
+      cEl.textContent = works
+        ? (magId === 'usgi_28' ? 'SEATS (28-RD)' : 'ALL 30 SEAT')
+        : (isTight ? 'CHECK MAG SPEC' : 'BLOCKED ON FLAT');
       cEl.className = `tel-val ${works ? 'works' : 'fail'}`;
 
       document.getElementById('tel-cycle').textContent = String(cName).toUpperCase();
-      document.getElementById('tel-cmm').textContent = eastTel?.toleranceReadout || '±0.0005" / +0.100"';
+      document.getElementById('tel-cmm').textContent = eastTel?.toleranceReadout || 'TWIN RELIEFS VERIFIED';
+
+      const slowBtn = document.getElementById('btn-cycle-slowmo');
+      if (slowBtn) slowBtn.classList.toggle('active', effMode === 'cycle' && cycSpd <= 0.4);
 
       document.getElementById('btn-var-flat')?.classList.toggle('active', isFlat);
       document.getElementById('btn-var-speedtac')?.classList.toggle('active', !isFlat);
@@ -1400,8 +2354,33 @@
       if (stepLbl) {
         if (effMode === 'mag_test') stepLbl.textContent = 'MAG TEST';
         else if (effMode === 'cnc_cut') stepLbl.textContent = 'CNC CUT';
+        else if (effMode === 'parts_transfer') stepLbl.textContent = 'PARTS BOX';
         else if (manualIdx === null) stepLbl.textContent = 'AUTO LOOP';
         else stepLbl.textContent = CYCLE_NAMES[Math.max(0, Math.min(7, Number(manualIdx)))] || 'STEP';
+      }
+
+      // Sync Interactive 8-Stage Cycle of Function Timeline Bar (show on West Spine rifle views, hide on East Spine cells)
+      const c8Bar = document.getElementById('cycle-8stage-bar');
+      if (c8Bar) {
+        const onEastSpine = camState.activePreset >= 5 && camState.activePreset <= 8;
+        const inModalTour = Boolean(joyride?.active || storyDirector?.active || iglooAtmos?.scrollModeActive);
+        const showC8 = effMode === 'cycle' && !isShowcase && !onEastSpine && !inModalTour;
+        c8Bar.classList.toggle('hidden', !showC8);
+        if (showC8) {
+          const activeIdx = Math.max(0, Math.min(7, manualIdx !== null ? Number(manualIdx) : Number(arTel?.cycleIdx ?? 0)));
+          for (const pBtn of c8Bar.querySelectorAll('.c8-pill')) {
+            const bi = Number(pBtn.dataset.c8);
+            pBtn.classList.toggle('manual-lock', manualIdx !== null && bi === activeIdx);
+            pBtn.classList.toggle('live-now', manualIdx === null && bi === activeIdx);
+          }
+          const note = CYCLE_STAGE_NOTES[activeIdx] || CYCLE_STAGE_NOTES[0];
+          const descEl = document.getElementById('c8-desc');
+          if (descEl) descEl.innerHTML = `<strong>${note.tag}</strong>${note.text}`;
+          const degEl = document.getElementById('c8-bolt-deg');
+          if (degEl) degEl.textContent = note.boltDeg;
+          const strEl = document.getElementById('c8-stroke-mm');
+          if (strEl) strEl.textContent = note.strokeMm;
+        }
       }
 
       // Sync Scenario badges if open
@@ -1472,7 +2451,7 @@
     }
 
     function isUiSuppressed(showcaseActive = false) {
-      return Boolean(SCALE_CINEMA_MODE || AUDIT_MODE || showcaseActive || scaleDirector?.active || cutawayLab?.isOpen);
+      return Boolean(SCALE_CINEMA_MODE || AUDIT_MODE || showcaseActive || scaleDirector?.active || storyDirector?.active || cutawayLab?.isOpen);
     }
 
     // --- 3C. F2 CLICKABLE 3D PART CALLOUTS (RAYCASTER + NON-DESTRUCTIVE HIGHLIGHT) ---
@@ -1489,19 +2468,19 @@
       },
       twin_relief_pockets: {
         id: 'twin_relief_pockets',
-        title: 'Speed-Tac Twin Dual-Relief Pockets (-0.100")',
+        title: 'Speed-Tac Twin Dual-Relief Pockets',
         role: 'WEST SPINE • PATENTED UNDERSIDE RELIEF',
-        spec: 'Simulated -0.100" dual underside CNC pockets clear the top 30-round feed-stack column on a closed bolt, reducing 3D model seating force to ~14.8–18.8 lbs.',
-        legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
+        spec: 'Two precision-machined underside relief channels provide top-round stack clearance so full 30-round spec magazines seat cleanly on a closed bolt.',
+        legal: 'U.S. Pat. 11,204,208 B1 • Stripped carrier only • Fit depends on your magazine.',
         focus: { pos: [-1.25, 2.02, 7.15], look: [0.00, 2.18, 6.58], fov: 34 },
         matchNames: ['BCG_SpeedTacTwinReliefPockets'],
         resolveObj: () => world.arCycle3D?.twinPocketGroup || null,
       },
       flat_underside: {
         id: 'flat_underside',
-        title: 'Standard Flat BCG Underside (0.00mm)',
+        title: 'Standard Flat BCG Underside',
         role: 'WEST SPINE • BASELINE COMPARISON',
-        spec: 'Unrelieved flat underside profile used as the 3D kinematic baseline. On full 30-round closed-bolt seating in the model, stack compression spikes to ~71–76 lbs and blocks latch engagement.',
+        spec: 'Unrelieved mil-spec flat carrier underside. On a full 30-round magazine with the bolt closed, the top cartridge presses directly against flat steel and resists catch lockup.',
         legal: 'Baseline comparison model • Fit depends on your magazine.',
         focus: { pos: [-1.25, 2.02, 7.15], look: [0.00, 2.18, 6.58], fov: 34 },
         matchNames: ['BCG_StandardFlatUnderside'],
@@ -1581,7 +2560,7 @@
         id: 'barrel_extension',
         title: 'Barrel Extension, M4 Feed Ramps & Chamber',
         role: 'WEST SPINE • 7-LUG BREECH & RAMPS',
-        spec: 'Cutaway 7-lug locking mortises paired with twin polished concave M4 feed ramps guiding cartridges into the 5.56mm chamber.',
+        spec: 'Cutaway 7-lug locking mortises paired with twin polished concave M4 feed ramps guiding cartridges into the chamber.',
         legal: 'Simulated 3D kinematic model • Station [0] inspects ramps & lugs.',
         focus: { pos: [-1.55, 2.52, 7.62], look: [0.00, 2.34, 7.88], fov: 38 },
         matchNames: ['AR15_BarrelExtension', 'UpperReceiver_M4FeedRamp_L', 'UpperReceiver_M4FeedRamp_R', 'AR15_CutawayChamber'],
@@ -1629,19 +2608,19 @@
       },
       mag_usgi_28: {
         id: 'mag_usgi_28',
-        title: '28-Round USGI Aluminum Magazine (Downloaded)',
-        role: 'WEST SPINE • 4-MAG INDEXING RIG',
-        spec: 'Downloaded 28-round baseline leaves top-round stack travel headroom, passing closed-bolt seating in both Flat (~16.4 lbs model) and Speed-Tac (~14.8 lbs model).',
-        legal: 'Fit depends on your magazine. • Simulated 3D force model.',
+        title: '28-Round Downloaded Magazine',
+        role: 'WEST SPINE • CLOSED-BOLT COMPARISON',
+        spec: 'Downloading by 2 rounds leaves feed-stack headroom so even a standard flat carrier can latch—at the cost of giving up 2 rounds of capacity.',
+        legal: 'Fit depends on your magazine.',
         focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
         matchNames: ['Magazine_usgi_28'],
         resolveObj: () => world.arCycle3D?.magUnits?.get('usgi_28')?.group || null,
       },
       mag_usgi_30: {
         id: 'mag_usgi_30',
-        title: '30-Round USGI Aluminum Magazine',
-        role: 'WEST SPINE • 4-MAG INDEXING RIG',
-        spec: 'Full 30-round stack creates a simulated 2.60mm shortfall against Flat underside (~74.8 lbs bind), while Dual-Relief clears for ~18.6 lbs click-lock in the 3D model.',
+        title: '30-Round Spec Aluminum Magazine',
+        role: 'WEST SPINE • CLOSED-BOLT COMPARISON',
+        spec: 'Full 30-round aluminum magazine: top cartridge hits flat steel on a standard carrier, whereas Speed-Tac’s twin relief pockets provide clearance to latch cleanly.',
         legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
         focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
         matchNames: ['Magazine_usgi_30'],
@@ -1649,9 +2628,9 @@
       },
       mag_pmag_30: {
         id: 'mag_pmag_30',
-        title: '30-Round PMAG Gen M3 Magazine',
-        role: 'WEST SPINE • 4-MAG INDEXING RIG',
-        spec: 'Full 30-round polymer stack in 3D model: Flat BCG encounters ~71.2 lbs stack bind vs ~18.2 lbs simulated click-lock with Speed-Tac Twin Relief.',
+        title: '30-Round Spec Polymer Magazine',
+        role: 'WEST SPINE • CLOSED-BOLT COMPARISON',
+        spec: 'Full 30-round polymer magazine: resists locking against a standard flat carrier on a closed bolt, while seating cleanly into Speed-Tac’s dual relief pockets.',
         legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
         focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
         matchNames: ['Magazine_pmag_30'],
@@ -1659,9 +2638,9 @@
       },
       mag_lancer_30: {
         id: 'mag_lancer_30',
-        title: '30-Round Lancer L5 / Comp Magazine',
-        role: 'WEST SPINE • 4-MAG INDEXING RIG',
-        spec: 'Translucent steel-feed-lip 30-round magazine in 3D model: Flat BCG registers ~76.4 lbs bind vs ~18.8 lbs simulated click-lock with Speed-Tac Twin Relief.',
+        title: 'Out-of-Spec 30-Round Magazine (Tolerance Check)',
+        role: 'WEST SPINE • WHY FIT DEPENDS ON YOUR MAGAZINE',
+        spec: 'Illustrates why magazine dimensional quality control matters: out-of-spec feed lips or catch-slot height can still resist seating even with underside carrier relief.',
         legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
         focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
         matchNames: ['Magazine_lancer_30'],
@@ -1671,7 +2650,7 @@
         id: 'east_e1',
         title: 'Cell E1: 5-Axis CNC Trunnion Milling',
         role: 'EAST MANUFACTURING SPINE • Z = +7.8m',
-        spec: 'Automated 5-axis A/B tilting trunnion fixture machining the twin -0.100" dual-relief pockets under flood-cooled high-speed carbide tooling.',
+        spec: 'Automated 5-axis A/B tilting trunnion fixture machining the twin dual-relief pockets under high-speed carbide tooling.',
         legal: 'U.S. Pat. 11,204,208 B1 • East Manufacturing Spine.',
         focus: { pos: [5.45, 1.66, 8.45], look: [7.78, 1.34, 7.80], fov: 38 },
         matchNames: ['EastCell_E1_5AxisCNC'],
@@ -1701,11 +2680,31 @@
         id: 'east_e4',
         title: 'Cell E4: Granite Laser CMM & 4-Lane Proof Bank',
         role: 'EAST MANUFACTURING SPINE • Z = -7.8m',
-        spec: 'Optical laser coordinate measuring station verifying ±0.0005" pocket tolerances alongside a 4-lane magazine proof bank.',
+        spec: 'Optical laser coordinate measuring station verifying twin relief pocket geometry alongside a 4-lane BCG cycle proof bank.',
         legal: 'U.S. Pat. 11,204,208 B1 • Fit depends on your magazine.',
         focus: { pos: [5.50, 1.66, -7.15], look: [7.58, 1.18, -7.72], fov: 40 },
         matchNames: ['EastCell_E4_LaserCMM_ProofBank'],
         resolveObj: () => world.eastSpine?.cells?.e4 || null,
+      },
+      lpvo_scope: {
+        id: 'lpvo_scope',
+        title: '1-8x24 FFP Tactical LPVO & Cantilever Mount',
+        role: 'WEST SPINE • FIRST-FOCAL-PLANE OPTIC [PRESS O]',
+        spec: 'Hollow 30mm nitrogen-purged 1-8x24 First-Focal-Plane optic in a burnt-bronze 7075 cantilever mount with illuminated BDC/MRAD reticle. Press [O] or click Scope Cam to look straight through the glass!',
+        legal: 'Simulated ballistic optic • Height-over-bore 2.6" mechanical offset.',
+        focus: { pos: [-1.85, 3.42, 6.25], look: [0.00, 3.36, 5.95], fov: 38 },
+        matchNames: ['AR15_LPVO_ScopeAssembly'],
+        resolveObj: () => world.arCycle3D?.scopeOpticGroup || null,
+      },
+      mlok_handguard: {
+        id: 'mlok_handguard',
+        title: 'Cutaway Octagonal M-LOK Free-Float Handguard',
+        role: 'WEST SPINE • FREE-FLOAT RAIL CHASSIS',
+        spec: '7075-T6 free-float M-LOK handguard with continuous T-numbered MIL-STD-1913 top rail, angled barricade handstop, and -X cutaway window exposing the 1:7" rifled barrel and stainless gas tube.',
+        legal: 'Simulated 3D kinematic assembly.',
+        focus: { pos: [-2.35, 2.55, 9.65], look: [0.00, 2.42, 9.45], fov: 42 },
+        matchNames: ['AR15_CutawayMLOKHandguard'],
+        resolveObj: () => world.arCycle3D?.handguardGroup || null,
       },
     };
 
@@ -1749,7 +2748,9 @@
         obj === ar.magCatchShortfallIndicator ||
         obj === ar.gasJetRing ||
         obj === ar.cutSparkPoints ||
-        (ar.xrayShellMat && obj.material === ar.xrayShellMat)
+        (ar.xrayShellMat && obj.material === ar.xrayShellMat) ||
+        (ar.peelReceiverMat && obj.material === ar.peelReceiverMat && ar.peelDepth > 0.22) ||
+        (ar.peelCarrierMat && obj.material === ar.peelCarrierMat && ar.peelDepth > 0.55)
       )) {
         return true;
       }
@@ -1758,7 +2759,7 @@
       while (cur) {
         if (ar && Array.isArray(ar.swarfChips) && ar.swarfChips.includes(cur)) return true;
         if (ar && cur === ar.cutSparkPoints) return true;
-        if (cur.name && /^ObsidianHall_|^WestProvingPedestal/.test(cur.name)) return true;
+        if (cur.name && /^ObsidianHall_|^WestProvingPedestal|^SpeedTac_MicroProbeCraft|^SpeedTac_JoyrideHoloCheckpoints|^BCG_ExplodeDatumGuides|^WestSpine_BallisticBulletTrap|^Marvel_/.test(cur.name)) return true;
         if (cur.name && /^Magazine_/.test(cur.name)) hasMagazineAncestor = true;
         cur = cur.parent;
       }
@@ -1825,6 +2826,7 @@
     }
 
     function applyPartHighlight(part, mode = 'hover') {
+      if (marvel && marvel.visionMode !== 'pbr') return;
       const targetRoot = part?.resolveObj?.();
       if (!targetRoot) return;
       const bucket = mode === 'select' ? selectHighlightedMeshes : hoverHighlightedMeshes;
@@ -2059,14 +3061,15 @@
       }
     }
 
-    function updateStressTableCell(magId, variant, works, forceLbs) {
+    function updateStressTableCell(magId, variant, works) {
       const row = document.querySelector(`#sc-stress-tbody tr[data-stress-mag="${magId}"]`);
       if (!row) return;
       const colIdx = variant === 'flat' ? 1 : 2;
       const td = row.children[colIdx];
       if (!td) return;
+      const isOutSpec = magId === 'lancer_30' && variant === 'speedtac';
       td.className = works ? 'stress-pass' : 'stress-fail';
-      td.textContent = `${works ? 'PASS' : 'BIND'} ${Number(forceLbs).toFixed(1)}lb`;
+      td.textContent = works ? 'SEATS' : (isOutSpec ? 'CHECK MAG' : 'BLOCKED');
     }
 
     function startGuidedMagTest() {
@@ -2108,11 +3111,13 @@
         setArMode('mag_test', { keepStress: true });
         world.arCycle3D?.restartMagTestCycle?.();
         const tel = world.arCycle3D?.getTelemetry?.();
-        const works = tel?.magCompatStatus ? /PASS|WORKS/i.test(tel.magCompatStatus) : (st.variant === 'speedtac' || st.mag === 'usgi_28');
-        const force = tel?.seatingForceLbs ?? (works ? 18.6 : 74.8);
-        updateStressTableCell(st.mag, st.variant, works, force);
+        const statusStr = tel?.magCompatStatus || '';
+        const works = statusStr
+          ? (/PASS|WORKS|SEAT/i.test(statusStr) && !/BLOCK|FAIL|TIGHT/i.test(statusStr))
+          : (st.variant === 'speedtac' ? st.mag !== 'lancer_30' : st.mag === 'usgi_28');
+        updateStressTableCell(st.mag, st.variant, works);
         document.getElementById('sc-stress-status').textContent =
-          `Testing ${st.variant === 'flat' ? 'Flat 0.00mm' : 'Speed-Tac +0.100"'} on ${MAG_LABELS[st.mag]} (${works ? 'PASS' : 'STACK BIND'})`;
+          `Testing ${st.variant === 'flat' ? 'Standard Flat' : 'Speed-Tac Dual-Relief'} on ${MAG_LABELS[st.mag]} (${works ? 'SEATS' : 'BLOCKED / CHECK MAG'})`;
         guidedStressState.stepIdx += 1;
         guidedStressState.timerId = window.setTimeout(runStep, 1450);
       };
@@ -2192,6 +3197,7 @@
 
     window.addEventListener('pointermove', (e) => {
       thermalState.idleSec = 0;
+      iglooAtmos?.handlePointerMove(e.clientX, e.clientY, window.innerWidth, window.innerHeight);
       if (isDragging) {
         if (!dragExceededThreshold && Math.hypot(e.clientX - downPtrX, e.clientY - downPtrY) >= 4) {
           dragExceededThreshold = true;
@@ -2202,7 +3208,10 @@
         lastPtrY = e.clientY;
         if (dragExceededThreshold) {
           camState.glide = null;
-          if (camState.freeFly) {
+          if (joyride && joyride.active) {
+            joyride.handlePointerLook(dx, dy);
+            syncJoyrideUi();
+          } else if (camState.freeFly) {
             camState.flyYaw -= dx * 0.0045;
             camState.flyPitch = THREE.MathUtils.clamp(camState.flyPitch + dy * 0.0038, -1.15, 1.15);
           } else {
@@ -2258,6 +3267,19 @@
     viewportEl.addEventListener('wheel', (e) => {
       e.preventDefault();
       thermalState.idleSec = 0;
+      if (marvel && marvel.scopeCamActive) {
+        ensureAudioInit();
+        marvel.adjustScopeZoom(-e.deltaY * 0.006);
+        syncMarvelUi();
+        return;
+      }
+      if (iglooAtmos && iglooAtmos.scrollModeActive) {
+        ensureAudioInit();
+        const nextU = THREE.MathUtils.clamp(iglooAtmos.scrollTarget + e.deltaY * 0.00052, 0, 1);
+        iglooAtmos.setScrollProgress(nextU, true);
+        syncScrollCinemaUi();
+        return;
+      }
       camState.glide = null;
       if (camState.freeFly) {
         const fwd = new THREE.Vector3();
@@ -2272,6 +3294,37 @@
       }
     }, { passive: false });
 
+    // Mobile & Gun-Counter 2-Finger Pinch-to-Zoom Support
+    let _pinchStartDist = 0;
+    let _pinchStartOrbitDist = 15.8;
+    viewportEl.addEventListener('touchstart', (e) => {
+      if (e.touches && e.touches.length === 2) {
+        isDragging = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        _pinchStartDist = Math.max(10, Math.hypot(dx, dy));
+        _pinchStartOrbitDist = camState.orbitDist;
+      }
+    }, { passive: true });
+
+    viewportEl.addEventListener('touchmove', (e) => {
+      if (e.touches && e.touches.length === 2 && _pinchStartDist > 0) {
+        e.preventDefault();
+        camState.glide = null;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.max(10, Math.hypot(dx, dy));
+        const ratio = _pinchStartDist / dist;
+        camState.orbitDist = THREE.MathUtils.clamp(_pinchStartOrbitDist * ratio, 0.55, 18.5);
+      }
+    }, { passive: false });
+
+    viewportEl.addEventListener('touchend', (e) => {
+      if (!e.touches || e.touches.length < 2) {
+        _pinchStartDist = 0;
+      }
+    }, { passive: true });
+
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
       ensureAudioInit();
@@ -2281,9 +3334,71 @@
 
       if (e.key === 'Escape') {
         if (cutawayLab?.isOpen) cutawayLab.close();
+        if (specsDrawerOpen) toggleSpecsDrawer(false);
+        if (presenterMode) togglePresenterStage(false);
+        if (marvel?.scopeCamActive) toggleScopeCamView(false);
+        if (marvelDeckOpen) toggleMarvelDeck(false);
+        if (iglooAtmos?.scrollModeActive) toggleScrollCinema(false);
+        if (storyDirector?.active) { storyDirector.stop(); syncStoryUi(); }
+        if (joyride?.active) { joyride.exit(); syncJoyrideUi(); }
         closeAllPopovers();
         closePartCallout();
         cancelGuidedMagTest(false);
+        return;
+      }
+      if (k === 'o') {
+        toggleScopeCamView();
+        return;
+      }
+      if (k === 'h') {
+        toggleMarvelDeck();
+        return;
+      }
+      if (k === 'k') {
+        toggleScrollCinema();
+        return;
+      }
+      if (k === 'p') {
+        togglePresenterStage();
+        return;
+      }
+      if (k === 'i') {
+        toggleSpecsDrawer();
+        return;
+      }
+      if (k === 'b') {
+        launchPartsTransferView();
+        return;
+      }
+      if (k === 'j') {
+        toggleJoyride();
+        return;
+      }
+      if (joyride?.active && k === 'f') {
+        joyride.toggleMicroFreeze();
+        syncJoyrideUi();
+        return;
+      }
+      if (joyride?.active && k === 'r') {
+        joyride.triggerBarrelRoll();
+        syncJoyrideUi();
+        return;
+      }
+      if (joyride?.active && k === 't') {
+        joyride.cycleViewMode();
+        syncJoyrideUi();
+        return;
+      }
+      if (joyride?.active && ['w', 'a', 's', 'd', 'q', 'e', ' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].includes(k)) {
+        if (k.startsWith('arrow') || k === ' ') e.preventDefault();
+        return;
+      }
+      if (!camState.freeFly && k === 's') {
+        toggleStoryMode();
+        return;
+      }
+      if (presenterMode && ['1', '2', '3', '4', '5', '6', '7', '8'].includes(k)) {
+        triggerPresenterCue(Number(k));
         return;
       }
       if (['1', '2', '3', '4', '5', '6', '7', '8', '9'].includes(k)) {
@@ -2342,33 +3457,939 @@
       updateCalloutOverlay(isUiSuppressed(Boolean(scaleDirector?.active)));
     });
 
+    let _lastJoyStopId = '';
+    function syncJoyrideUi() {
+      const on = Boolean(joyride?.active);
+      document.getElementById('joyride-dock')?.classList.toggle('hidden', !on);
+      // Hide center dashed reticle during Tony & Carl Selfie Cam so their faces stay 100% unobstructed!
+      const showReticle = on && joyride?.viewMode !== 'selfie';
+      document.getElementById('joyride-reticle')?.classList.toggle('hidden', !showReticle);
+      document.getElementById('btn-joyride-top')?.classList.toggle('active', on);
+      document.getElementById('btn-joyride-bottom')?.classList.toggle('active', on);
+      if (!on) {
+        _lastJoyStopId = '';
+        return;
+      }
+      const stop = joyride.getCurrentStop();
+      const isPilot = Boolean(joyride.pilotMode);
+      const badgeEl = document.getElementById('joy-mode-badge');
+      if (badgeEl) {
+        badgeEl.textContent = isPilot
+          ? 'ST-208 STARFIGHTER • MANUAL PILOT [WASD + ARROWS/MOUSE • SHIFT BOOST • R ROLL]'
+          : `ST-208 TANDEM INTERCEPTOR • FOREMAN TONY & CARL WILLIAMS (${joyride.tourSpeedMult}x TOUR)`;
+      }
+      if (stop && stop.id !== _lastJoyStopId && !isPilot) {
+        _lastJoyStopId = stop.id;
+        document.getElementById('joy-stop-title').textContent = `${stop.num} · ${stop.title}`;
+        document.getElementById('joy-stop-desc').textContent = stop.desc;
+      } else if (isPilot) {
+        document.getElementById('joy-stop-title').textContent = 'Manual Starfighter Stick — Full Two-Spine Hall Unlocked!';
+        document.getElementById('joy-stop-desc').textContent = 'Fly inside the rifle or across to East CNC & Robots! [WASD] cruise, [Shift] Afterburner, [R] Barrel Roll, [T] Cam.';
+      }
+
+      // Live Tony & Carl Radio Comms + Mach Telemetry
+      const comms = joyride.currentComms;
+      if (comms) {
+        const spkEl = document.getElementById('joy-comms-speaker');
+        const lnEl = document.getElementById('joy-comms-line');
+        const barEl = document.getElementById('joy-comms-bar');
+        const isCarl = comms.speaker === 'CARL';
+        if (spkEl) {
+          spkEl.textContent = isCarl ? '🚨 CARL · 42 STRIKES' : '👷 FOREMAN TONY';
+          spkEl.classList.toggle('carl', isCarl);
+        }
+        if (lnEl && lnEl.textContent !== comms.line) {
+          lnEl.textContent = comms.line;
+        }
+        if (barEl) {
+          barEl.classList.toggle('urgent', Boolean(comms.urgent || joyride.isBoosting));
+        }
+      }
+      const machEl = document.getElementById('joy-mach-pill');
+      if (machEl && typeof joyride.getSpeedReadout === 'function') {
+        machEl.textContent = joyride.getSpeedReadout();
+        machEl.classList.toggle('boosting', Boolean(joyride.isBoosting));
+      }
+
+      const playBtn = document.getElementById('btn-joy-play');
+      if (playBtn) {
+        playBtn.textContent = (!isPilot && joyride.playing) ? '⏸ Pause' : '▶ Auto Tour';
+        playBtn.classList.toggle('active', !isPilot && joyride.playing);
+      }
+      const tourSpdBtn = document.getElementById('btn-joy-tour-spd');
+      if (tourSpdBtn) {
+        tourSpdBtn.textContent = `⚡ Tour: ${joyride.tourSpeedMult}x`;
+        tourSpdBtn.classList.toggle('active', !isPilot && joyride.tourSpeedMult >= 2.0);
+      }
+      const boostBtn = document.getElementById('btn-joy-boost');
+      if (boostBtn) {
+        boostBtn.classList.toggle('active', Boolean(joyride.isBoosting));
+      }
+      const pilotBtn = document.getElementById('btn-joy-pilot');
+      if (pilotBtn) pilotBtn.classList.toggle('active', isPilot);
+
+      for (const camBtn of document.querySelectorAll('#joyride-dock [data-joy-cam]')) {
+        camBtn.classList.toggle('active', camBtn.dataset.joyCam === joyride.viewMode);
+      }
+
+      const spd = world.arCycle3D?.cycleSpeed ?? 0.38;
+      const frzBtn = document.getElementById('btn-joy-freeze');
+      if (frzBtn) frzBtn.classList.toggle('active', Boolean(joyride.microFreeze));
+      const spdBtn = document.getElementById('btn-joy-speed');
+      if (spdBtn) spdBtn.textContent = joyride.microFreeze ? 'Rifle: 0.06x' : (spd <= 0.45 ? 'Rifle: 0.4x' : 'Rifle: 1.0x');
+
+      for (const b of document.querySelectorAll('#joyride-dock [data-joy-stop]')) {
+        const idx = Number(b.dataset.joyStop);
+        b.classList.toggle('active', !isPilot && JOYRIDE_STOPS[idx]?.id === stop?.id);
+      }
+    }
+
+    function toggleJoyride(forceState = null) {
+      ensureAudioInit();
+      cancelGuidedMagTest(false);
+      exitShowcaseIfActive();
+      closeAllPopovers();
+      if (marvel?.scopeCamActive) marvel.toggleScopeCam(false);
+      if (!joyride) return;
+      const want = forceState !== null ? Boolean(forceState) : !joyride.active;
+      if (want) {
+        camState.glide = null;
+        camState.freeFly = false;
+        joyride.enter(0);
+      } else {
+        joyride.exit();
+        selectPreset(3, false);
+      }
+      syncJoyrideUi();
+      syncMarvelUi();
+      syncTelemetryHud();
+    }
+
+    function syncMarvelUi() {
+      if (!marvel) return;
+      const scopeOn = Boolean(marvel.scopeCamActive);
+      document.getElementById('scope-vignette')?.classList.toggle('hidden', !scopeOn);
+      document.getElementById('scope-hud-pill')?.classList.toggle('hidden', !scopeOn);
+      document.getElementById('btn-cin-scopecam')?.classList.toggle('active', scopeOn);
+      document.getElementById('btn-top-scopecam')?.classList.toggle('active', scopeOn);
+      if (scopeOn) {
+        const zStr = `${marvel.scopeZoomMag.toFixed(1)}x`;
+        const zEl = document.getElementById('scope-zoom-readout');
+        if (zEl) zEl.textContent = zStr;
+        for (const zb of document.querySelectorAll('#scope-hud-pill [data-scope-zoom]')) {
+          zb.classList.toggle('active', Math.abs(Number(zb.dataset.scopeZoom) - marvel.scopeZoomMag) < 0.6);
+        }
+        const slowEl = document.getElementById('btn-scope-slow');
+        if (slowEl) slowEl.classList.toggle('active', (world.arCycle3D?.cycleSpeed ?? 1.0) <= 0.35);
+      }
+
+      const showDeck = marvelDeckOpen && !scopeOn && !joyride?.active && !storyDirector?.active;
+      document.getElementById('marvel-deck')?.classList.toggle('hidden', !showDeck);
+      document.getElementById('btn-cin-marvel')?.classList.toggle('active', showDeck);
+      document.getElementById('btn-top-marvel')?.classList.toggle('active', showDeck);
+
+      for (const vb of document.querySelectorAll('#marvel-deck [data-mvl-vision]')) {
+        vb.classList.toggle('active', vb.dataset.mvlVision === marvel.visionMode);
+      }
+      const gradBar = document.getElementById('mvl-grad-bar');
+      const minEl = document.getElementById('mvl-legend-min');
+      const maxEl = document.getElementById('mvl-legend-max');
+      if (gradBar && minEl && maxEl) {
+        gradBar.classList.toggle('thermal', marvel.visionMode === 'thermal');
+        gradBar.classList.toggle('gas', marvel.visionMode === 'gas');
+        if (marvel.visionMode === 'thermal') {
+          minEl.textContent = '300 K';
+          maxEl.textContent = '1,180 K FLASH';
+        } else if (marvel.visionMode === 'gas') {
+          minEl.textContent = '0 PSI';
+          maxEl.textContent = '2,850 PSI PISTON';
+        } else {
+          minEl.textContent = '0 MPa';
+          maxEl.textContent = '379 MPa (55k PSI)';
+        }
+      }
+
+      document.getElementById('marvel-osc-wrap')?.classList.toggle('hidden', !marvel.oscVisible);
+      document.getElementById('btn-mvl-osc')?.classList.toggle('active', Boolean(marvel.oscVisible));
+      document.getElementById('btn-mvl-blueprint')?.classList.toggle('active', Boolean(marvel.blueprintActive));
+      document.getElementById('btn-mvl-cncpaths')?.classList.toggle('active', Boolean(marvel.cncPathsVisible));
+      document.getElementById('btn-mvl-shockwaves')?.classList.toggle('active', Boolean(world.arCycle3D?.shockwavesEnabled ?? true));
+
+      const slBtn = document.getElementById('btn-mvl-slicer-toggle');
+      if (slBtn) {
+        slBtn.textContent = marvel.slicerActive ? 'Slice: ON' : 'Slice: OFF';
+        slBtn.classList.toggle('active', Boolean(marvel.slicerActive));
+      }
+      for (const ab of document.querySelectorAll('#marvel-deck [data-slicer-axis]')) {
+        ab.classList.toggle('active', ab.dataset.slicerAxis === marvel.slicerAxis);
+      }
+      const slPct = document.getElementById('mvl-slicer-pct');
+      if (slPct) slPct.textContent = `${Math.round(marvel.slicerProgress * 100)}%`;
+
+      // Live digital numbers above the 68ms graph
+      if (showDeck && marvel.oscVisible && world.arCycle3D) {
+        const phys = marvel.evaluatePhysicsAt(world.arCycle3D._activeCycleFrac || 0);
+        document.getElementById('osc-val-ch').textContent = Math.round(phys.chamberPsi).toLocaleString();
+        document.getElementById('osc-val-gas').textContent = Math.round(phys.gasCavityPsi).toLocaleString();
+        document.getElementById('osc-val-mm').textContent = phys.carrierMm.toFixed(1);
+        document.getElementById('osc-val-deg').textContent = `${phys.boltLockDeg.toFixed(1)}°`;
+        document.getElementById('btn-osc-live')?.classList.toggle('active', world.arCycle3D._manualExactFrac === null && !world.arCycle3D.cyclePaused);
+      }
+    }
+
+    function toggleMarvelDeck(forceState = null) {
+      ensureAudioInit();
+      if (!marvel) return;
+      closePartCallout();
+      clearAllPartHighlights();
+      if (marvel.scopeCamActive) marvel.toggleScopeCam(false);
+      if (joyride?.active) joyride.exit();
+      exitShowcaseIfActive();
+      marvelDeckOpen = forceState !== null ? Boolean(forceState) : !marvelDeckOpen;
+      if (marvelDeckOpen && !marvel.oscVisible) {
+        marvel.toggleOscilloscope(true);
+      }
+      if (marvelDeckOpen && uiState.arMode !== 'cycle') {
+        setArMode('cycle');
+      }
+      syncMarvelUi();
+      syncJoyrideUi();
+      syncCinemaSpotlightUi();
+    }
+
+    function toggleScopeCamView(forceState = null) {
+      ensureAudioInit();
+      if (!marvel) return;
+      const want = forceState !== null ? Boolean(forceState) : !marvel.scopeCamActive;
+      if (want) {
+        exitShowcaseIfActive();
+        if (joyride?.active) joyride.exit();
+        if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+        camState.glide = null;
+        camState.freeFly = false;
+        setBcgVariant('speedtac', false);
+        setCyclePhase(null);
+        setArMode('cycle');
+        world.arCycle3D?.setCyclePaused?.(false);
+        marvel.toggleScopeCam(true);
+      } else {
+        marvel.toggleScopeCam(false);
+        selectPreset(3, false);
+      }
+      syncMarvelUi();
+      syncJoyrideUi();
+      syncCinemaSpotlightUi();
+      syncTelemetryHud();
+    }
+
+    function toggleBlueprintView(forceState = null) {
+      ensureAudioInit();
+      if (!marvel) return;
+      closePartCallout();
+      clearAllPartHighlights();
+      const on = marvel.toggleBlueprintMode(forceState);
+      if (on) {
+        if (marvel.scopeCamActive) marvel.toggleScopeCam(false);
+        // Full-span side elevation inside HALL_BOUNDS.camMinX (-11.4m) framing all 10.2m of rifle, rulers & force arrows!
+        glideCameraTo([-11.4, 2.45, 6.50], [0.0, 2.35, 6.50], 34, 0.55);
+      } else {
+        selectPreset(3, false);
+      }
+      syncMarvelUi();
+      syncCinemaSpotlightUi();
+    }
+
+    function syncStoryUi() {
+      const on = Boolean(storyDirector?.active);
+      document.getElementById('story-bar')?.classList.toggle('hidden', !on);
+      document.getElementById('btn-story-top')?.classList.toggle('active', on);
+      if (!on) return;
+      const cap = storyDirector.getCurrentCaption();
+      if (cap) {
+        document.getElementById('story-chapter').textContent = cap.chapter;
+        document.getElementById('story-quote').textContent = cap.quote;
+        document.getElementById('story-sub').textContent = cap.sub;
+      }
+      const playBtn = document.getElementById('btn-story-play');
+      if (playBtn) {
+        playBtn.textContent = storyDirector.playing ? '⏸ Pause' : '▶ Resume';
+        playBtn.classList.toggle('active', storyDirector.playing);
+      }
+      const scrub = document.getElementById('story-scrubber');
+      if (scrub && document.activeElement !== scrub) {
+        scrub.value = String(Math.round((storyDirector.t / STORY_DURATION) * 420));
+      }
+      const curS = Math.floor(storyDirector.t);
+      const totS = Math.floor(STORY_DURATION);
+      const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      document.getElementById('story-time').textContent = `${fmt(curS)} / ${fmt(totS)}`;
+    }
+
+    function toggleStoryMode(forceState = null) {
+      ensureAudioInit();
+      cancelGuidedMagTest(false);
+      closeAllPopovers();
+      if (!storyDirector) return;
+      const want = forceState !== null ? Boolean(forceState) : !storyDirector.active;
+      if (want) {
+        if (scaleDirector?.active) scaleDirector.toggleRail(false);
+        camState.glide = null;
+        camState.freeFly = false;
+        storyDirector.start();
+      } else {
+        storyDirector.stop();
+        selectPreset(1, false);
+      }
+      syncStoryUi();
+      syncJoyrideUi();
+      syncTelemetryHud();
+    }
+
+    function launchPartsTransferView(manualExplode = null) {
+      ensureAudioInit();
+      cancelGuidedMagTest(false);
+      exitShowcaseIfActive();
+      if (joyride?.active) joyride.exit();
+      setBcgVariant('speedtac', false);
+      setArMode('parts_transfer');
+      world.arCycle3D?.setPartsTransferExplode?.(manualExplode);
+      glideCameraTo([-7.35, 2.72, 6.15], [-1.15, 2.46, 5.75], 47, 0.55);
+      syncJoyrideUi();
+      syncTelemetryHud();
+    }
+
+    function toggleSpecsDrawer(forceState = null) {
+      specsDrawerOpen = forceState !== null ? Boolean(forceState) : !specsDrawerOpen;
+      document.getElementById('specs-drawer')?.classList.toggle('hidden', !specsDrawerOpen);
+      document.getElementById('btn-specs-drawer')?.classList.toggle('active', specsDrawerOpen);
+      if (specsDrawerOpen) closeAllPopovers();
+    }
+
+    const PRESENTER_CUES = {
+      1: {
+        title: 'Cue 1 · Standard Flat Carrier — 30-Round Stack Bind',
+        sub: 'Full 30-round spec magazine pressed against a closed flat bolt carrier: top cartridge contacts flat steel short of catch engagement.',
+        run: () => {
+          if (joyride?.active) joyride.exit();
+          setClassroomDummy(false);
+          setBcgVariant('flat', false);
+          setMagazine('pmag_30', false);
+          selectPreset(4, false);
+          setArMode('mag_test');
+          world.arCycle3D?.restartMagTestCycle?.();
+        },
+      },
+      2: {
+        title: 'Cue 2 · Speed-Tac Dual-Relief — All 30 Rounds Seat',
+        sub: 'Twin underside relief pockets give the top cartridge stack room to rise cleanly until the magazine catch clicks home.',
+        run: () => {
+          if (joyride?.active) joyride.exit();
+          setClassroomDummy(false);
+          setBcgVariant('speedtac', false);
+          setMagazine('pmag_30', false);
+          selectPreset(4, false);
+          setArMode('mag_test');
+          world.arCycle3D?.restartMagTestCycle?.();
+        },
+      },
+      3: {
+        title: 'Cue 3 · 5-Axis CNC Dual-Relief Pocket Machining',
+        sub: 'Subtraction engineering in 8620 steel: precision twin relief channels machined along left and right underside rails.',
+        run: () => {
+          if (joyride?.active) joyride.exit();
+          setBcgVariant('speedtac', false);
+          world.arCycle3D?.setCncCutProgress?.(null);
+          selectPreset(11, false);
+        },
+      },
+      4: {
+        title: 'Cue 4 · Stripped Carrier Only — ST2 / ST3 & Parts Transfer',
+        sub: 'Includes stripped Speed-Tac carrier + staked gas key. Transfer your own bolt, cam pin, firing pin, and retaining pin.',
+        run: () => {
+          setFinishMode(uiState.finish === 'st3' ? 'st2' : 'st3');
+          launchPartsTransferView(null);
+        },
+      },
+      5: {
+        title: 'Cue 5 · Horological 0.25x Live 8-Cycle Action',
+        sub: 'Right-handed cutaway upper & rifled barrel showing feeding, 22.5° lug lockup, projectile separation, gas pulse, and ejection.',
+        run: () => {
+          if (joyride?.active) joyride.exit();
+          setClassroomDummy(false);
+          setBcgVariant('speedtac', false);
+          selectPreset(3, false);
+          setCyclePhase(null);
+          setArMode('cycle');
+          world.arCycle3D?.setCycleSpeed?.(0.25);
+          world.arCycle3D?.setCyclePaused?.(false);
+        },
+      },
+      6: {
+        title: 'Cue 6 · Miniature Joyride — Inside the Relief Pocket',
+        sub: '1:25 micro-probe hovering razor-close beneath the Speed-Tac relief pocket with 3D holographic telemetry checkpoints.',
+        run: () => {
+          toggleJoyride(true);
+          joyride?.jumpToStop(0);
+        },
+      },
+      7: {
+        title: 'Cue 7 · Out-of-Spec Magazine Tolerance Lesson',
+        sub: 'Demonstrates why fit depends on your magazine: out-of-spec feed lips or catch-slot geometry can still resist seating.',
+        run: () => {
+          if (joyride?.active) joyride.exit();
+          setBcgVariant('speedtac', false);
+          setMagazine('lancer_30', false);
+          selectPreset(4, false);
+          setArMode('mag_test');
+          world.arCycle3D?.restartMagTestCycle?.();
+        },
+      },
+      8: {
+        title: 'Cue 8 · Classroom / Academy Inert Dummy-Round Trainer',
+        sub: 'Switches all cartridges to Safety-Blue / Blaze-Orange inert classroom trainers and suppresses live flashes for instruction.',
+        run: () => {
+          if (joyride?.active) joyride.exit();
+          setBcgVariant('speedtac', false);
+          setClassroomDummy(true);
+          selectPreset(3, false);
+          setCyclePhase(null);
+          setArMode('cycle');
+          world.arCycle3D?.setCycleSpeed?.(0.35);
+          world.arCycle3D?.setCyclePaused?.(false);
+        },
+      },
+    };
+
+    function triggerPresenterCue(cueNum) {
+      const cue = PRESENTER_CUES[cueNum];
+      if (!cue) return;
+      exitShowcaseIfActive();
+      cue.run();
+      document.getElementById('pres-title').textContent = cue.title;
+      document.getElementById('pres-sub').textContent = cue.sub;
+      for (const b of document.querySelectorAll('#presenter-banner [data-pres-cue]')) {
+        b.classList.toggle('active', Number(b.dataset.presCue) === cueNum);
+      }
+      syncJoyrideUi();
+      syncTelemetryHud();
+    }
+
+    function togglePresenterStage(forceState = null) {
+      presenterMode = forceState !== null ? Boolean(forceState) : !presenterMode;
+      document.body.classList.toggle('presenter-stage', presenterMode);
+      document.getElementById('presenter-banner')?.classList.toggle('hidden', !presenterMode);
+      document.getElementById('btn-presenter-mode')?.classList.toggle('active', presenterMode);
+      if (presenterMode) {
+        closeAllPopovers();
+        toggleSpecsDrawer(false);
+        triggerPresenterCue(2);
+      }
+    }
+
+    function toggleProLab(forceState = null) {
+      proLabExpanded = forceState !== null ? Boolean(forceState) : !proLabExpanded;
+      for (const el of document.querySelectorAll('.pro-lab-only')) {
+        el.classList.toggle('collapsed', !proLabExpanded);
+      }
+      const btn = document.getElementById('btn-pro-lab-toggle');
+      if (btn) {
+        btn.classList.toggle('active', proLabExpanded);
+        btn.innerHTML = proLabExpanded ? 'Simple Mode &#9652;' : 'Full Lab &#9662;';
+      }
+      if (!proLabExpanded) closeAllPopovers();
+    }
+
+    function syncScrollCinemaUi() {
+      const on = Boolean(iglooAtmos?.scrollModeActive) && window.self === window.top;
+      document.getElementById('scroll-cinema-hud')?.classList.toggle('hidden', !on);
+      document.getElementById('btn-scroll-top')?.classList.toggle('active', Boolean(iglooAtmos?.scrollModeActive));
+      document.getElementById('btn-cin-scroll')?.classList.toggle('active', Boolean(iglooAtmos?.scrollModeActive));
+      syncCinemaSpotlightUi();
+      if (!on || !iglooAtmos) return;
+      const u = iglooAtmos.scrollSmooth;
+      const fill = document.getElementById('scr-rail-fill');
+      if (fill) fill.style.height = `${Math.max(6, Math.round(u * 100))}%`;
+      const rng = document.getElementById('scr-manual-range');
+      if (rng && document.activeElement !== rng) rng.value = String(Math.round(u * 1000));
+      const info = iglooAtmos.getScrollChapterInfo();
+      document.getElementById('scr-step').textContent = info.step;
+      document.getElementById('scr-title').textContent = info.title;
+      document.getElementById('scr-sub').textContent = info.sub;
+    }
+
+    function toggleScrollCinema(forceState = null) {
+      ensureAudioInit();
+      if (!iglooAtmos) return;
+      const want = forceState !== null ? Boolean(forceState) : !iglooAtmos.scrollModeActive;
+      if (want) {
+        exitShowcaseIfActive();
+        if (joyride?.active) joyride.exit();
+        camState.freeFly = false;
+        camState.glide = null;
+        iglooAtmos.scrollModeActive = true;
+        iglooAtmos.setScrollProgress(0.02, true);
+      } else {
+        iglooAtmos.scrollModeActive = false;
+        world.arCycle3D?.setManualMagPush?.(null);
+        world.arCycle3D?.setPeelDepth?.(0);
+        setArMode('cycle');
+        selectPreset(1, false);
+      }
+      syncScrollCinemaUi();
+      syncJoyrideUi();
+      syncTelemetryHud();
+    }
+
+    function setPeelLayers(u01) {
+      ensureAudioInit();
+      const u = Math.max(0, Math.min(1, Number(u01) || 0));
+      world.arCycle3D?.setPeelDepth?.(u);
+      uiState.xray = u >= 0.45;
+      const pct = String(Math.round(u * 100));
+      const s1 = document.getElementById('cin-peel-slider');
+      const s2 = document.getElementById('dock-peel-slider');
+      if (s1 && document.activeElement !== s1) s1.value = pct;
+      if (s2 && document.activeElement !== s2) s2.value = pct;
+      document.getElementById('btn-xray')?.classList.toggle('active', uiState.xray);
+    }
+
     function bindHudControls() {
+      document.getElementById('btn-pro-lab-toggle')?.addEventListener('click', () => toggleProLab());
+      document.getElementById('btn-spotlight-mode')?.addEventListener('click', () => setCinemaFirstMode(true));
+      document.getElementById('btn-scroll-top')?.addEventListener('click', () => toggleScrollCinema());
+      document.getElementById('btn-cin-scroll')?.addEventListener('click', () => toggleScrollCinema());
+      document.getElementById('btn-scr-exit')?.addEventListener('click', () => toggleScrollCinema(false));
+      document.getElementById('scr-manual-range')?.addEventListener('input', (e) => {
+        ensureAudioInit();
+        iglooAtmos?.setScrollProgress(Number(e.target.value) / 1000, true);
+        syncScrollCinemaUi();
+      });
+      document.getElementById('btn-cam-mode-quick')?.addEventListener('click', () => {
+        setCinemaFirstMode(false);
+        toggleFreeFly();
+      });
+      document.getElementById('btn-cin-fly')?.addEventListener('click', () => {
+        setCinemaFirstMode(false);
+        toggleFreeFly(true);
+      });
+      document.getElementById('cin-peel-slider')?.addEventListener('input', (e) => {
+        if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+        setPeelLayers(Number(e.target.value) / 100);
+      });
+      document.getElementById('dock-peel-slider')?.addEventListener('input', (e) => {
+        if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+        setPeelLayers(Number(e.target.value) / 100);
+      });
+
+      // 11/10 Signature Moment: Interactive "Swipe-to-Carve the Steel Yourself" + Automatic 30-Round Click-Home Payoff!
+      let _carveCompleted = false;
+      let _lastCarveSoundBucket = -1;
+      document.getElementById('btn-cin-carve')?.addEventListener('click', () => {
+        ensureAudioInit();
+        exitShowcaseIfActive();
+        if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+        const row = document.getElementById('cin-carve-row');
+        const willOpen = row?.classList.contains('hidden');
+        if (!willOpen) {
+          row?.classList.add('hidden');
+          setBcgVariant('speedtac', true);
+          return;
+        }
+        row?.classList.remove('hidden');
+        _carveCompleted = false;
+        _lastCarveSoundBucket = -1;
+        const cSl = document.getElementById('cin-carve-slider');
+        if (cSl) cSl.value = '0';
+        document.getElementById('cin-carve-pct').textContent = '0% CUT';
+        setBcgVariant('speedtac', false);
+        setArMode('cnc_cut');
+        world.arCycle3D?.setCncCutProgress?.(0.01);
+        glideCameraTo([-1.95, 2.38, 7.22], [-0.55, 2.20, 6.60], 39, 0.48);
+      });
+
+      document.getElementById('cin-carve-slider')?.addEventListener('input', (e) => {
+        ensureAudioInit();
+        if (_carveCompleted) return;
+        const pct = Number(e.target.value);
+        const u = pct / 100;
+        const bucket = Math.floor(pct / 14);
+        if (bucket !== _lastCarveSoundBucket) {
+          _lastCarveSoundBucket = bucket;
+          audio?.playCncCutPulse?.();
+        }
+        if (pct < 97) {
+          setArMode('cnc_cut');
+          world.arCycle3D?.setCncCutProgress?.(Math.max(0.01, u));
+          document.getElementById('cin-carve-pct').textContent = `${pct}% CUT`;
+        } else {
+          // 100% CARVED PAYOFF -> Snap carrier into battery & auto-click all 30 rounds home!
+          _carveCompleted = true;
+          document.getElementById('cin-carve-pct').textContent = 'DONE! ✓';
+          navigator.vibrate?.([16, 35, 24]);
+          world.arCycle3D?.setCncCutProgress?.(null);
+          setMagazine('pmag_30', false);
+          setBcgVariant('speedtac', true);
+          world.arCycle3D?.setManualMagPush?.(null);
+          world.arCycle3D?.restartMagTestCycle?.();
+          const mSl = document.getElementById('cin-mag-push');
+          if (mSl) mSl.value = '100';
+          glideCameraTo([-1.68, 2.05, 6.96], [0.0, 2.15, 6.58], 38, 0.45);
+          syncCinemaSpotlightUi();
+          window.setTimeout(() => {
+            document.getElementById('cin-carve-row')?.classList.add('hidden');
+          }, 1600);
+        }
+      });
+
+      // Step 1 Cinema-First Spotlight Controls & Tactile Finger/Mouse Magazine Push
+      document.getElementById('btn-cin-open-lab')?.addEventListener('click', () => {
+        setCinemaFirstMode(false);
+      });
+      document.getElementById('btn-cin-story')?.addEventListener('click', () => {
+        toggleStoryMode();
+        syncCinemaSpotlightUi();
+      });
+      document.getElementById('btn-cin-joyride')?.addEventListener('click', () => {
+        toggleJoyride();
+        syncCinemaSpotlightUi();
+      });
+      document.getElementById('btn-cin-scopecam')?.addEventListener('click', () => toggleScopeCamView());
+      document.getElementById('btn-top-scopecam')?.addEventListener('click', () => toggleScopeCamView());
+      document.getElementById('btn-cin-marvel')?.addEventListener('click', () => toggleMarvelDeck());
+      document.getElementById('btn-top-marvel')?.addEventListener('click', () => toggleMarvelDeck());
+
+      for (const zb of document.querySelectorAll('#scope-hud-pill [data-scope-zoom]')) {
+        zb.addEventListener('click', () => {
+          ensureAudioInit();
+          if (marvel) marvel.scopeZoomMag = Number(zb.dataset.scopeZoom);
+          syncMarvelUi();
+        });
+      }
+      document.getElementById('btn-scope-fire')?.addEventListener('click', () => {
+        ensureAudioInit();
+        setCyclePhase(null);
+        setArMode('cycle');
+        world.arCycle3D?.setCycleSpeed?.(0.65);
+        world.arCycle3D?.setCyclePaused?.(false);
+        syncMarvelUi();
+      });
+      document.getElementById('btn-scope-slow')?.addEventListener('click', () => {
+        ensureAudioInit();
+        const cur = world.arCycle3D?.cycleSpeed ?? 0.65;
+        world.arCycle3D?.setCycleSpeed?.(cur <= 0.35 ? 0.85 : 0.22);
+        world.arCycle3D?.setCyclePaused?.(false);
+        syncMarvelUi();
+      });
+      document.getElementById('btn-scope-exit')?.addEventListener('click', () => toggleScopeCamView(false));
+
+      for (const vb of document.querySelectorAll('#marvel-deck [data-mvl-vision]')) {
+        vb.addEventListener('click', () => {
+          ensureAudioInit();
+          closePartCallout();
+          clearAllPartHighlights();
+          marvel?.setVisionMode(vb.dataset.mvlVision);
+          if (vb.dataset.mvlVision !== 'pbr' && camState.activePreset === 1 && !marvel?.blueprintActive) {
+            glideCameraTo([-3.45, 2.52, 7.35], [0.0, 2.30, 6.95], 44, 0.50);
+          }
+          syncMarvelUi();
+        });
+      }
+      document.getElementById('marvel-deck')?.addEventListener('pointerup', (e) => e.stopPropagation());
+      document.getElementById('btn-mvl-osc')?.addEventListener('click', () => {
+        marvel?.toggleOscilloscope();
+        syncMarvelUi();
+      });
+      document.getElementById('btn-osc-live')?.addEventListener('click', () => {
+        world.arCycle3D?.setExactCycleFraction?.(null);
+        setArMode('cycle');
+        world.arCycle3D?.setCyclePaused?.(false);
+        syncMarvelUi();
+      });
+      document.getElementById('btn-mvl-blueprint')?.addEventListener('click', () => toggleBlueprintView());
+      document.getElementById('btn-mvl-cncpaths')?.addEventListener('click', () => {
+        const on = marvel?.toggleCncPaths();
+        if (on) {
+          setBcgVariant('speedtac', false);
+          setArMode('cnc_cut');
+          glideCameraTo([-2.35, 2.95, 7.35], [-0.92, 2.26, 6.45], 40, 0.50);
+        } else {
+          setArMode('cycle');
+        }
+        syncMarvelUi();
+      });
+      document.getElementById('btn-mvl-shockwaves')?.addEventListener('click', () => {
+        if (world.arCycle3D) {
+          world.arCycle3D.shockwavesEnabled = !world.arCycle3D.shockwavesEnabled;
+        }
+        syncMarvelUi();
+      });
+      document.getElementById('btn-mvl-close')?.addEventListener('click', () => toggleMarvelDeck(false));
+      document.getElementById('btn-mvl-slicer-toggle')?.addEventListener('click', () => {
+        if (!marvel) return;
+        marvel.setSlicerState(!marvel.slicerActive);
+        syncMarvelUi();
+      });
+      for (const ab of document.querySelectorAll('#marvel-deck [data-slicer-axis]')) {
+        ab.addEventListener('click', () => {
+          marvel?.setSlicerState(true, ab.dataset.slicerAxis, marvel.slicerProgress);
+          syncMarvelUi();
+        });
+      }
+      document.getElementById('mvl-slicer-range')?.addEventListener('input', (e) => {
+        marvel?.setSlicerState(true, marvel.slicerAxis, Number(e.target.value) / 100);
+        syncMarvelUi();
+      });
+      document.getElementById('btn-cin-specs')?.addEventListener('click', () => toggleSpecsDrawer());
+      document.getElementById('btn-cin-st2')?.addEventListener('click', () => setFinishMode('st2', false));
+      document.getElementById('btn-cin-st3')?.addEventListener('click', () => setFinishMode('st3', false));
+      document.getElementById('btn-cin-flat')?.addEventListener('click', () => {
+        ensureAudioInit();
+        setMagazine('pmag_30', false);
+        setBcgVariant('flat', true);
+        world.arCycle3D?.setManualMagPush?.(null);
+        world.arCycle3D?.restartMagTestCycle?.();
+        const sl = document.getElementById('cin-mag-push');
+        if (sl) sl.value = '85';
+        glideCameraTo([-1.95, 2.08, 7.08], [0.0, 2.10, 6.58], 40, 0.50);
+        syncCinemaSpotlightUi();
+      });
+      document.getElementById('btn-cin-speedtac')?.addEventListener('click', () => {
+        ensureAudioInit();
+        setMagazine('pmag_30', false);
+        setBcgVariant('speedtac', true);
+        world.arCycle3D?.setManualMagPush?.(null);
+        world.arCycle3D?.restartMagTestCycle?.();
+        const sl = document.getElementById('cin-mag-push');
+        if (sl) sl.value = '100';
+        glideCameraTo([-1.95, 2.08, 7.08], [0.0, 2.10, 6.58], 40, 0.50);
+        syncCinemaSpotlightUi();
+      });
+      document.getElementById('btn-cin-fire')?.addEventListener('click', () => {
+        ensureAudioInit();
+        world.arCycle3D?.setManualMagPush?.(null);
+        setBcgVariant('speedtac', false);
+        setCyclePhase(null);
+        setArMode('cycle');
+        world.arCycle3D?.setCycleSpeed?.(0.55);
+        world.arCycle3D?.setCyclePaused?.(false);
+        glideCameraTo([-2.85, 2.48, 9.65], [0.25, 2.25, 7.15], 45, 0.55);
+        syncCinemaSpotlightUi();
+      });
+
+      let _lastVibState = '';
+      document.getElementById('cin-mag-push')?.addEventListener('input', (e) => {
+        ensureAudioInit();
+        exitShowcaseIfActive();
+        if (uiState.magId === 'usgi_28' || uiState.magId === 'lancer_30') {
+          setMagazine('pmag_30', false);
+        }
+        let raw = Number(e.target.value);
+        const isFlat = uiState.variant === 'flat';
+        // Tactile spring-stop feedback when hitting flat steel at 85%!
+        if (isFlat && raw > 86) {
+          raw = 86 + Math.round((raw - 86) * 0.22);
+          e.target.value = String(raw);
+          if (_lastVibState !== 'blocked') {
+            _lastVibState = 'blocked';
+            navigator.vibrate?.(35);
+          }
+        } else if (!isFlat && raw >= 95) {
+          if (_lastVibState !== 'locked') {
+            _lastVibState = 'locked';
+            navigator.vibrate?.([12, 28, 18]);
+          }
+        } else if (raw < 78) {
+          _lastVibState = '';
+        }
+        if (camState.activePreset !== 4) {
+          camState.activePreset = 4;
+          glideCameraTo([-1.85, 2.06, 7.02], [0.0, 2.12, 6.58], 39, 0.42);
+        }
+        setArMode('mag_test');
+        world.arCycle3D?.setManualMagPush?.(raw / 100);
+        syncCinemaSpotlightUi();
+      });
+
+      document.getElementById('btn-story-top')?.addEventListener('click', () => toggleStoryMode());
+      document.getElementById('btn-story-play')?.addEventListener('click', () => {
+        storyDirector?.togglePlay();
+        syncStoryUi();
+      });
+      document.getElementById('btn-story-exit')?.addEventListener('click', () => toggleStoryMode(false));
+      document.getElementById('story-scrubber')?.addEventListener('input', (e) => {
+        if (!storyDirector) return;
+        const sec = (Number(e.target.value) / 420) * STORY_DURATION;
+        storyDirector.seek(sec);
+        syncStoryUi();
+      });
+
+      document.getElementById('btn-specs-drawer')?.addEventListener('click', () => toggleSpecsDrawer());
+      document.getElementById('btn-specs-close')?.addEventListener('click', () => toggleSpecsDrawer(false));
+      document.getElementById('btn-finish-st2')?.addEventListener('click', () => setFinishMode('st2', true));
+      document.getElementById('btn-finish-st3')?.addEventListener('click', () => setFinishMode('st3', true));
+      for (const fc of document.querySelectorAll('[data-finish-pick]')) {
+        fc.addEventListener('click', () => setFinishMode(fc.dataset.finishPick, true));
+      }
+      document.getElementById('btn-parts-transfer')?.addEventListener('click', () => {
+        if (uiState.arMode === 'parts_transfer') {
+          setArMode('cycle');
+          selectPreset(3, false);
+        } else {
+          launchPartsTransferView(null);
+        }
+      });
+      document.getElementById('btn-drawer-explode')?.addEventListener('click', () => {
+        launchPartsTransferView(null);
+        document.getElementById('drawer-explode-pct').textContent = 'AUTO';
+      });
+      document.getElementById('drawer-explode-slider')?.addEventListener('input', (e) => {
+        const u = Number(e.target.value) / 100;
+        document.getElementById('drawer-explode-pct').textContent = `${Math.round(u * 100)}%`;
+        launchPartsTransferView(u);
+      });
+
+      document.getElementById('btn-dummy-mode')?.addEventListener('click', () => {
+        setClassroomDummy(!uiState.dummyMode, true);
+      });
+
+      document.getElementById('btn-presenter-mode')?.addEventListener('click', () => togglePresenterStage());
+      document.getElementById('btn-pres-exit')?.addEventListener('click', () => togglePresenterStage(false));
+      for (const pb of document.querySelectorAll('#presenter-banner [data-pres-cue]')) {
+        pb.addEventListener('click', () => triggerPresenterCue(Number(pb.dataset.presCue)));
+      }
+
+      document.getElementById('btn-joyride-top')?.addEventListener('click', () => toggleJoyride());
+      document.getElementById('btn-joyride-bottom')?.addEventListener('click', () => toggleJoyride());
+      document.getElementById('btn-joy-freeze')?.addEventListener('click', () => {
+        if (!joyride) return;
+        const frz = joyride.toggleMicroFreeze();
+        syncJoyrideUi();
+        showToast(
+          frz ? '0.06x HOROLOGICAL MICRO-FREEZE' : 'MICRO-FREEZE RELEASED',
+          frz
+            ? 'Time-dilation active (0.06x): inspect 7-lug lockup, extractor claw, and twin relief pocket clearance in suspended motion.'
+            : 'Restored 0.3x Joyride cycling speed.',
+          2600
+        );
+      });
+
+      document.getElementById('btn-joy-play')?.addEventListener('click', () => {
+        if (!joyride) return;
+        if (joyride.pilotMode) {
+          joyride.setPilotMode(false);
+          joyride.playing = true;
+        } else {
+          joyride.playing = !joyride.playing;
+        }
+        syncJoyrideUi();
+      });
+      document.getElementById('btn-joy-pilot')?.addEventListener('click', () => {
+        if (!joyride) return;
+        joyride.setPilotMode(!joyride.pilotMode);
+        syncJoyrideUi();
+      });
+      for (const camBtn of document.querySelectorAll('#joyride-dock [data-joy-cam]')) {
+        camBtn.addEventListener('click', () => {
+          ensureAudioInit();
+          joyride?.setViewMode(camBtn.dataset.joyCam);
+          syncJoyrideUi();
+        });
+      }
+      document.getElementById('btn-joy-boost')?.addEventListener('click', () => {
+        ensureAudioInit();
+        joyride?.triggerBoostPulse(1.65);
+        syncJoyrideUi();
+      });
+      document.getElementById('btn-joy-roll')?.addEventListener('click', () => {
+        ensureAudioInit();
+        joyride?.triggerBarrelRoll(1);
+        syncJoyrideUi();
+      });
+      document.getElementById('btn-joy-tour-spd')?.addEventListener('click', () => {
+        ensureAudioInit();
+        joyride?.cycleTourSpeed();
+        syncJoyrideUi();
+      });
+      document.getElementById('btn-joy-swap-bcg')?.addEventListener('click', () => {
+        ensureAudioInit();
+        const nextVar = uiState.variant === 'flat' ? 'speedtac' : 'flat';
+        setBcgVariant(nextVar, false);
+        joyride?.notifyCarrierSwap?.(nextVar);
+        syncJoyrideUi();
+        showToast(
+          nextVar === 'speedtac' ? 'SPEED-TAC DUAL-RELIEF ACTIVE' : 'STANDARD FLAT CARRIER ACTIVE',
+          nextVar === 'speedtac'
+            ? 'Twin machined relief pockets now visible right above the top round!'
+            : 'Flat steel underside restored — observe zero clearance over the 30-round stack.',
+          3000
+        );
+      });
+      document.getElementById('btn-joy-speed')?.addEventListener('click', () => {
+        const cur = world.arCycle3D?.cycleSpeed ?? 0.32;
+        const next = cur <= 0.45 ? 1.0 : 0.30;
+        world.arCycle3D?.setCycleSpeed?.(next);
+        world.arCycle3D?.setCyclePaused?.(false);
+        syncJoyrideUi();
+      });
+      document.getElementById('btn-joy-exit')?.addEventListener('click', () => toggleJoyride(false));
+      for (const b of document.querySelectorAll('#joyride-dock [data-joy-stop]')) {
+        b.addEventListener('click', () => {
+          joyride?.jumpToStop(Number(b.dataset.joyStop));
+          _lastJoyStopId = '';
+          syncJoyrideUi();
+        });
+      }
+
+      document.getElementById('btn-cycle-slowmo')?.addEventListener('click', () => {
+        exitShowcaseIfActive();
+        setCyclePhase(null);
+        setArMode('cycle');
+        const cur = world.arCycle3D?.cycleSpeed ?? 1.0;
+        const next = cur <= 0.4 ? 1.0 : 0.25;
+        world.arCycle3D?.setCycleSpeed?.(next);
+        world.arCycle3D?.setCyclePaused?.(false);
+        _lastHudSyncKey = '';
+        syncTelemetryHud();
+      });
+
       for (const b of document.querySelectorAll('#preset-dock [data-preset]')) {
         b.addEventListener('click', () => selectPreset(Number(b.dataset.preset), false));
       }
       document.getElementById('btn-var-flat').addEventListener('click', () => {
         cancelGuidedMagTest(false);
-        setBcgVariant('flat', true);
+        if (!joyride?.active && camState.activePreset === 1) selectPreset(4, false);
+        setBcgVariant('flat', !joyride?.active);
       });
       document.getElementById('btn-var-speedtac').addEventListener('click', () => {
         cancelGuidedMagTest(false);
-        setBcgVariant('speedtac', true);
+        if (!joyride?.active && camState.activePreset === 1) selectPreset(4, false);
+        setBcgVariant('speedtac', !joyride?.active);
       });
       for (const b of document.querySelectorAll('#variant-mag-dock [data-mag]')) {
         b.addEventListener('click', () => {
           cancelGuidedMagTest(false);
-          setMagazine(b.dataset.mag, true);
+          if (!joyride?.active && camState.activePreset === 1) selectPreset(4, false);
+          setMagazine(b.dataset.mag, !joyride?.active);
         });
       }
       document.getElementById('btn-mag-test-mode').addEventListener('click', () => {
         exitShowcaseIfActive();
-        const curMode = world.arCycle3D?.mode || uiState.arMode;
-        setArMode(curMode === 'mag_test' ? 'cycle' : 'mag_test');
+        if (joyride?.active) toggleJoyride(false);
+        if (camState.activePreset === 1) selectPreset(4, false);
+        setArMode('mag_test');
+        world.arCycle3D?.restartMagTestCycle?.();
       });
       document.getElementById('btn-cycle-auto').addEventListener('click', () => setCyclePhase(null));
       document.getElementById('cycle-scrubber').addEventListener('input', (e) => {
         setCyclePhase(Number(e.target.value));
       });
+      for (const pBtn of document.querySelectorAll('#c8-pills .c8-pill')) {
+        pBtn.addEventListener('click', () => {
+          const idx = Number(pBtn.dataset.c8);
+          if (uiState.cycleManual === idx) setCyclePhase(null);
+          else setCyclePhase(idx);
+        });
+      }
 
       document.getElementById('btn-views-menu').addEventListener('click', () => togglePopover('views-popover'));
       document.getElementById('btn-reset-view').addEventListener('click', () => resetView(false));
@@ -2647,9 +4668,53 @@
         world,
         params: PARAMS,
         onStateChange: (active) => {
+          if (active && joyride?.active) joyride.exit();
           document.getElementById('btn-showcase').classList.toggle('active', active);
+          syncJoyrideUi();
           syncTelemetryHud();
         },
+      });
+      joyride = new MiniatureJoyrideController({
+        scene,
+        camera,
+        world,
+        audio,
+        onStateChange: () => {
+          syncJoyrideUi();
+          syncTelemetryHud();
+        },
+        onComms: () => {
+          syncJoyrideUi();
+        },
+      });
+      storyDirector = new GuidedStoryDirector({
+        camera,
+        world,
+        joyride,
+        onUpdate: () => {
+          syncStoryUi();
+          syncJoyrideUi();
+          syncTelemetryHud();
+        },
+        onStop: () => {
+          syncStoryUi();
+          syncJoyrideUi();
+          syncTelemetryHud();
+        },
+      });
+      iglooAtmos = new IglooAtmosphereAndScroll({
+        scene,
+        camera,
+        world,
+        audio,
+      });
+      marvel = new EngineeringMarvelController({
+        scene,
+        camera,
+        renderer,
+        world,
+        oscCanvas: document.getElementById('marvel-osc-canvas'),
+        onStateChange: () => syncMarvelUi(),
       });
 
       bindHudControls();
@@ -2675,12 +4740,34 @@
 
       function frame(dt) {
         elapsed += dt;
-        const showcaseActive = Boolean(scaleDirector && scaleDirector.update(dt));
-        if (!showcaseActive && !window.__auditCameraOverride) {
+        const storyActive = Boolean(storyDirector && storyDirector.update(dt));
+        const showcaseActive = !storyActive && Boolean(scaleDirector && scaleDirector.update(dt));
+        const joyrideActive = !storyActive && !showcaseActive && Boolean(joyride && joyride.update(dt, elapsed, keys));
+        const scrollActive = !storyActive && !showcaseActive && !joyrideActive && Boolean(iglooAtmos?.scrollModeActive);
+        const scopeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && Boolean(marvel?.scopeCamActive);
+        if (storyActive) {
+          if (joyride?.active) syncJoyrideUi();
+          iglooAtmos?.update(dt, elapsed, false);
+        } else if (joyrideActive) {
+          syncJoyrideUi();
+          iglooAtmos?.update(dt, elapsed, false);
+        } else if (scrollActive) {
+          iglooAtmos.update(dt, elapsed, false);
+          if (window.self === window.top) syncScrollCinemaUi();
+        } else if (scopeActive) {
+          iglooAtmos?.update(dt, elapsed, false);
+        } else if (!showcaseActive && !window.__auditCameraOverride) {
           updateCamera(dt);
+          iglooAtmos?.update(dt, elapsed, !camState.freeFly && !isDragging && !marvel?.blueprintActive && !AUDIT_MODE);
+        } else {
+          iglooAtmos?.update(dt, elapsed, false);
         }
         const showcaseTime = scaleDirector ? scaleDirector.getShowcaseTime() : null;
         world.update(dt, elapsed, camera.position.y, null, camera.position, showcaseTime);
+        if (marvel) {
+          marvel.update(dt, elapsed);
+          if (marvelDeckOpen && marvel.oscVisible) syncMarvelUi();
+        }
 
         const arTelNow = world.arCycle3D?.getTelemetry?.() || null;
         if (typeof audio.update === 'function') {
@@ -2749,11 +4836,24 @@
         arCycle3D: world.arCycle3D,
         eastSpine: world.eastSpine,
         scaleDirector,
+        joyride,
+        storyDirector,
+        iglooAtmos,
+        marvel,
         cutawayLab,
         audio,
         presets: CAMERA_PRESETS,
         hallBounds: HALL_BOUNDS,
         errors: runtimeErrors,
+        setPeelDepth: (u) => { setPeelLayers(u); frame(1 / 60); },
+        setScrollProgress: (u) => { iglooAtmos?.setScrollProgress(u, true); frame(1 / 60); },
+        setFinish: (f) => { setFinishMode(f, false); frame(1 / 60); },
+        setClassroomDummyMode: (b) => { setClassroomDummy(b, false); frame(1 / 60); },
+        launchPartsTransfer: (u = null) => { launchPartsTransferView(u); frame(1 / 60); },
+        togglePresenterStage: (b = null) => { togglePresenterStage(b); frame(1 / 60); },
+        triggerPresenterCue: (n) => { triggerPresenterCue(n); frame(1 / 60); },
+        toggleSpecsDrawer: (b = null) => { toggleSpecsDrawer(b); frame(1 / 60); },
+        toggleStoryMode: (b = null) => { toggleStoryMode(b); frame(1 / 60); },
         setPreset: (idx) => {
           selectPreset(idx, true);
           frame(1 / 60);
@@ -2813,6 +4913,115 @@
       window.__CLEANSHEET_AUDIT__ = api;
       window.__scaleDirector = scaleDirector;
 
+      // External Website & B2B Pitch Wrapper Bridge (postMessage API for parent <iframe> integration)
+      window.addEventListener('message', (ev) => {
+        const d = ev?.data;
+        if (!d || d.type !== 'speedtac:cmd') return;
+        ensureAudioInit();
+        switch (d.cmd) {
+          case 'scrollProgress':
+            if (!joyride?.active && !storyDirector?.active && !camState.freeFly) {
+              iglooAtmos?.setScrollProgress(Number(d.value ?? 0), true);
+            }
+            break;
+          case 'setPeel':
+            if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+            setPeelLayers(Number(d.value ?? 0));
+            break;
+          case 'carveProgress': {
+            if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+            const cu = Math.max(0, Math.min(1, Number(d.value ?? 0)));
+            if (cu >= 0.98) {
+              world.arCycle3D?.setCncCutProgress?.(null);
+              setMagazine('pmag_30', false);
+              setBcgVariant('speedtac', true);
+              world.arCycle3D?.restartMagTestCycle?.();
+              glideCameraTo([-1.68, 2.05, 6.96], [0.0, 2.15, 6.58], 38, 0.45);
+            } else {
+              setBcgVariant('speedtac', false);
+              setArMode('cnc_cut');
+              world.arCycle3D?.setCncCutProgress?.(Math.max(0.01, cu));
+              glideCameraTo([-1.95, 2.38, 7.22], [-0.55, 2.20, 6.60], 39, 0.35);
+            }
+            break;
+          }
+          case 'freeFly':
+            if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+            setCinemaFirstMode(false);
+            toggleFreeFly(!camState.freeFly);
+            break;
+          case 'setVariant': {
+            if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+            const v = d.value === 'flat' ? 'flat' : 'speedtac';
+            world.arCycle3D?.setManualMagPush?.(null);
+            setMagazine('pmag_30', false);
+            setBcgVariant(v, Boolean(d.magTest ?? true));
+            world.arCycle3D?.restartMagTestCycle?.();
+            const sl = document.getElementById('cin-mag-push');
+            if (sl) sl.value = v === 'flat' ? '85' : '100';
+            glideCameraTo([-1.95, 2.08, 7.08], [0.0, 2.10, 6.58], 40, 0.55);
+            break;
+          }
+          case 'setFinish':
+            setFinishMode(d.value === 'st2' ? 'st2' : 'st3', false);
+            if (!joyride?.active && !storyDirector?.active) {
+              if (uiState.arMode === 'parts_transfer') {
+                glideCameraTo([-2.22, 2.60, 7.95], [-0.45, 2.44, 6.60], 40, 0.50);
+              } else {
+                glideCameraTo([-1.85, 2.48, 7.25], [0.0, 2.32, 6.55], 38, 0.50);
+              }
+            }
+            break;
+          case 'setMagazine':
+            setMagazine(String(d.value || 'pmag_30'), true);
+            break;
+          case 'pushMag':
+            setArMode('mag_test');
+            world.arCycle3D?.setManualMagPush?.(Number(d.value ?? 1));
+            break;
+          case 'liveCycle':
+            world.arCycle3D?.setManualMagPush?.(null);
+            setCyclePhase(null);
+            setArMode('cycle');
+            if (d.speed) world.arCycle3D?.setCycleSpeed?.(Number(d.speed));
+            break;
+          case 'startStory':
+            toggleStoryMode(true);
+            break;
+          case 'stopStory':
+            toggleStoryMode(false);
+            break;
+          case 'startJoyride':
+            toggleJoyride(true);
+            if (typeof d.stopIdx === 'number') joyride?.jumpToStop(d.stopIdx);
+            break;
+          case 'exitJoyride':
+            toggleJoyride(false);
+            break;
+          case 'partsTransfer':
+            launchPartsTransferView(d.value ?? null);
+            break;
+          case 'dummyMode':
+            setClassroomDummy(Boolean(d.value), false);
+            break;
+          case 'openLab':
+            setCinemaFirstMode(false);
+            break;
+          case 'spotlightMode':
+            setCinemaFirstMode(true);
+            break;
+          default:
+            break;
+        }
+        syncCinemaSpotlightUi();
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'speedtac:state', telemetry: api.getTelemetry() }, '*');
+        }
+      });
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'speedtac:ready', patent: 'U.S. Pat. 11,204,208 B1' }, '*');
+      }
+
       bootBar.style.width = '100%';
       bootStatus.textContent = 'Obsidian Hall Ready — 60FPS WebGL2 Active';
       if (SCALE_CINEMA_MODE || AUDIT_MODE) {
@@ -2821,11 +5030,13 @@
       } else {
         window.setTimeout(() => {
           bootOverlay.classList.add('fade-out');
-          showToast(
-            'SPEED-TAC TWO-SPINE OBSIDIAN HALL',
-            'Keys [1–6] Station Presets • [C] Clamped Free-Fly • [V] Flat vs Speed-Tac • [X] X-Ray • [L] Cutaway Lab • [U] 6-Act Showcase',
-            5600
-          );
+          if (!cinemaFirstMode) {
+            showToast(
+              'SPEED-TAC RIGHT-HANDED 3D PROVING LAB',
+              '1) Compare Standard Flat vs Speed-Tac below • 2) Watch live copper bullet flight & right-side ejection • 3) Click [🚀 Miniature Joyride] to fly inside the cycling rifle!',
+              5200
+            );
+          }
         }, 220);
       }
 
@@ -2885,9 +5096,9 @@
           { label: '1. HALL OVERVIEW (44m x 52m)', sub: 'Two-Spine Obsidian Hall & 7.5m Clear Aisle', fn: () => api.setPreset(1) },
           { label: '2. MACRO ENGRAVED 5.56mm & BOLT', sub: 'Laser-Etched Copper Projectile & CAD BCG', fn: () => { api.setShowcaseTime(1.8); } },
           { label: '3. FCG PIN INSERTION & 8-CYCLE', sub: 'Trigger/Hammer Pins + 8 Cycles of Function', fn: () => { api.setShowcaseTime(6.6); } },
-          { label: '4. PRE-CUT FLAT vs MAG COMPAT', sub: '30-Rd Stack Bind (74.8 lbs) vs 28-Rd Pass', fn: () => { api.setShowcaseTime(13.2); } },
-          { label: '5. 5-AXIS CNC & POST-CUT RELIABILITY', sub: 'Twin -0.100" Relief Cut & 18.6 lbs Click-Lock', fn: () => { api.setShowcaseTime(19.6); } },
-          { label: '6. EAST SPINE CELLS E1-E4 & CMM', sub: '5-Axis Trunnion, 6-Axis Robotics & ±0.0005" Laser', fn: () => api.setPreset(6) },
+          { label: '4. PRE-CUT FLAT vs MAG COMPAT', sub: '30-Rd Blocked on Flat Steel vs 28-Rd Downloaded', fn: () => { api.setShowcaseTime(13.2); } },
+          { label: '5. 5-AXIS CNC & POST-CUT RELIABILITY', sub: 'Twin Dual-Relief Pockets & Closed-Bolt Seating', fn: () => { api.setShowcaseTime(19.6); } },
+          { label: '6. EAST SPINE CELLS E1-E4 & CMM', sub: '5-Axis Trunnion, 6-Axis Robotics & Laser CMM', fn: () => api.setPreset(6) },
         ];
         for (let i = 0; i < views.length; i++) {
           views[i].fn();
@@ -2921,56 +5132,6 @@
     }
 
     boot();
-  </script>
-
-  <!-- Built-In 60FPS Film Player Modal (16:9 & Mobile 9:16) -->
-  <div id="film-modal" class="hidden" role="dialog" aria-label="Watch 60FPS Showcase Film">
-    <div class="film-box">
-      <div class="film-hdr">
-        <div class="film-tabs">
-          <button id="tab-film-16x9" class="hud-btn active" type="button">Full 38s Film (16:9 &bull; 60 FPS)</button>
-          <button id="tab-film-9x16" class="hud-btn" type="button">Mobile Vertical Reel (9:16 &bull; 60 FPS)</button>
-        </div>
-        <button id="btn-close-film" class="pop-close" type="button" style="font-size:14px;padding:4px 10px;">Back to 3D &times;</button>
-      </div>
-      <video id="film-player" controls playsinline preload="metadata" poster="./og-preview.jpg" src="./videos/Speed-Tac-COLOR-Showcase-38s-60FPS.mp4"></video>
-    </div>
-  </div>
-  <script>
-    (function() {
-      const modal = document.getElementById("film-modal");
-      const player = document.getElementById("film-player");
-      const btnOpen = document.getElementById("btn-watch-film");
-      const btnClose = document.getElementById("btn-close-film");
-      const tab16 = document.getElementById("tab-film-16x9");
-      const tab9 = document.getElementById("tab-film-9x16");
-      const isMobilePortrait = () => window.innerWidth < 640 && window.innerHeight > window.innerWidth;
-      function selectVariant(vertical) {
-        const src = vertical ? "./videos/Speed-Tac-Mobile-Vertical-9x16-60FPS.mp4" : "./videos/Speed-Tac-COLOR-Showcase-38s-60FPS.mp4";
-        tab9.classList.toggle("active", vertical);
-        tab16.classList.toggle("active", !vertical);
-        if (!player.getAttribute("src").endsWith(src.slice(2))) {
-          player.src = src;
-        }
-        player.play().catch(() => {});
-      }
-      function openFilm() {
-        modal.classList.remove("hidden");
-        selectVariant(isMobilePortrait());
-      }
-      function closeFilm() {
-        player.pause();
-        modal.classList.add("hidden");
-      }
-      if (btnOpen) btnOpen.addEventListener("click", openFilm);
-      if (btnClose) btnClose.addEventListener("click", closeFilm);
-      if (tab16) tab16.addEventListener("click", () => selectVariant(false));
-      if (tab9) tab9.addEventListener("click", () => selectVariant(true));
-      modal.addEventListener("click", (e) => { if (e.target === modal) closeFilm(); });
-      if (new URLSearchParams(window.location.search).has("film")) {
-        window.addEventListener("DOMContentLoaded", openFilm);
-      }
-    })();
   </script>
 </body>
 </html>

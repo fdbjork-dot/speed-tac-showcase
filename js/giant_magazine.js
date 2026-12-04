@@ -121,7 +121,7 @@ function makeSpunBrassTextures() {
       ctx.fillText('SPEED-TAC · U.S. PAT. 11,204,208 B1', 0, -13);
       ctx.font = '800 14px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = isBump ? '#383838' : 'rgba(255, 236, 186, 0.92)';
-      ctx.fillText('5.56x45mm NATO · +0.100" DUAL-RELIEF', 0, 13);
+      ctx.fillText('5.56x45mm NATO · DUAL-RELIEF BCG', 0, 13);
       ctx.restore();
     }
   }

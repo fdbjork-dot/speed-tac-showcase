@@ -1,14 +1,14 @@
-// Speed-Tac Precision Engineering — Real-Time Dual-Relief Cutaway Physics Lab
-// Interactive mechanical engineering workbench comparing:
-//   LEFT:  Standard Flat Carrier Underside (0.00 mm relief -> 30-Rd Closed-Bolt Stack Bind / 2.60mm Shortfall, 74.8 lbs)
-//   RIGHT: Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Pockets (-0.100" / -2.54 mm -> Smooth 1-Finger Click-Lock, 18.6 lbs)
-//   "Fit depends on your magazine."
+// Speed-Tac Precision Engineering — Real-Time Dual-Relief Cutaway Kinematics Lab
+// Compliant schematic comparison (zero proprietary pocket dimensions, zero force numbers, zero third-party brand claims):
+//   LEFT:  Standard Flat Carrier Underside (Top round presses against flat steel on a closed bolt)
+//   RIGHT: Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Pockets (Two machined relief pockets clear top round)
+//   "Stripped carrier only · Fit depends on your magazine."
 
 const LAB_MAG_MATRIX = [
-  { id: 'usgi_28', label: '28-Rd USGI (Downloaded)', flatPass: true,  flatForce: 16.4, patPass: true, patForce: 14.8, note: 'Clears flat rail' },
-  { id: 'usgi_30', label: '30-Rd USGI Aluminum',    flatPass: false, flatForce: 74.8, patPass: true, patForce: 18.6, note: '2.60mm catch shortfall' },
-  { id: 'pmag_30', label: '30-Rd PMAG Gen M3',      flatPass: false, flatForce: 71.2, patPass: true, patForce: 18.2, note: 'Unseated drop-free' },
-  { id: 'lancer_30', label: '30-Rd Lancer L5 / Comp', flatPass: false, flatForce: 76.4, patPass: true, patForce: 18.8, note: 'Double-feed bind' },
+  { id: 'usgi_28', label: '28-Rd Downloaded', flatPass: true,  patPass: true,  note: 'Downloaded by 2 rounds' },
+  { id: 'usgi_30', label: '30-Rd Spec Metal', flatPass: false, patPass: true,  note: 'Full 30-rd metal stack' },
+  { id: 'pmag_30', label: '30-Rd Spec Polymer', flatPass: false, patPass: true, note: 'Full 30-rd polymer stack' },
+  { id: 'lancer_30', label: '30-Rd Out-of-Spec', flatPass: false, patPass: false, note: 'Why fit depends on mag' },
 ];
 
 export class CutawayPhysicsLab {
@@ -96,7 +96,7 @@ export class CutawayPhysicsLab {
   _emitSeatAudio() {
     if (!this.audio) return;
     const entry = LAB_MAG_MATRIX.find((m) => m.id === this.magId) || LAB_MAG_MATRIX[1];
-    const works = this.viewMode !== 'flat' || entry.flatPass;
+    const works = this.viewMode !== 'flat' ? entry.patPass : entry.flatPass;
     if (typeof this.audio.playMagSeat === 'function') this.audio.playMagSeat(works);
     else if (typeof this.audio.playCutawayClick === 'function') this.audio.playCutawayClick(works);
   }
@@ -139,36 +139,30 @@ export class CutawayPhysicsLab {
   _computeKinematics(p, isPatented) {
     const magSpec = LAB_MAG_MATRIX.find((m) => m.id === this.magId) || LAB_MAG_MATRIX[1];
     const magWorks = isPatented ? magSpec.patPass : magSpec.flatPass;
-    const peakForce = isPatented ? magSpec.patForce : magSpec.flatForce;
 
     let magRise = 0;
-    let forceLbs = 0;
+    let strainNorm = 0; // normalized 0..1 visual resistance curve (no unverified lbf numbers)
     let latched = false;
-    let shortMm = 2.6;
     let bindShock = 0;
 
     if (p <= 0.66) {
       magRise = (p / 0.66) * 0.74;
-      forceLbs = 5.8 + (p / 0.66) * 10.7;
-      shortMm = 2.6 + (1 - p / 0.66) * 6.4;
+      strainNorm = 0.08 + (p / 0.66) * 0.14;
     } else {
       const over = (p - 0.66) / 0.34;
       if (magWorks) {
         const ease = Math.min(1, over / 0.62);
         magRise = 0.74 + ease * 0.26;
-        forceLbs = 16.5 + ease * Math.max(0.2, peakForce - 16.5); // 18.6 lbs nominal Speed-Tac 1-finger seat
-        shortMm = Math.max(0, 2.6 * (1 - ease));
+        strainNorm = 0.22 + ease * 0.05;
         latched = magRise >= 0.985;
       } else {
-        // Standard flat carrier blocks 30th round at 0.74 rise (2.60mm short of catch!)
         magRise = 0.74 + Math.min(0.03, over * 0.03);
-        forceLbs = 16.5 + Math.pow(over, 1.15) * (peakForce - 16.5); // spikes to 74.8 lbs!
-        shortMm = 2.60;
+        strainNorm = 0.22 + Math.pow(over, 1.12) * 0.74;
         latched = false;
         bindShock = over;
       }
     }
-    return { magRise, forceLbs, latched, shortMm, bindShock, magSpec, magWorks };
+    return { magRise, strainNorm, latched, bindShock, magSpec, magWorks };
   }
 
   update(dt, elapsed) {
@@ -211,7 +205,6 @@ export class CutawayPhysicsLab {
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Precision Obsidian CAD Blueprint Background + Grid
     ctx.fillStyle = '#070b12';
     ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = 'rgba(56, 214, 245, 0.06)';
@@ -224,7 +217,7 @@ export class CutawayPhysicsLab {
     }
 
     const p = Math.max(0, Math.min(1, this.pushPct / 100));
-    const rigH = H - 84; // Reserve 84px footer for 4-Magazine Compatibility Matrix & Patent Line
+    const rigH = H - 84;
 
     if (this.viewMode === 'split') {
       const halfW = Math.floor(W * 0.5);
@@ -251,11 +244,11 @@ export class CutawayPhysicsLab {
     ctx.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillStyle = '#f4c45a';
     ctx.textAlign = 'left';
-    ctx.fillText('4-MAGAZINE DIFFERENTIAL COMPATIBILITY MATRIX  ·  U.S. Pat. 11,204,208 B1', x0 + 20, y0 + 20);
+    ctx.fillText('CLOSED-BOLT MAGAZINE SEATING MATRIX  ·  U.S. Pat. 11,204,208 B1', x0 + 20, y0 + 20);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillText('"Fit depends on your magazine."', x0 + w - 20, y0 + 20);
+    ctx.fillText('Stripped carrier only · Fit depends on your magazine.', x0 + w - 20, y0 + 20);
 
     const cardW = (w - 44 - 24) / 4;
     LAB_MAG_MATRIX.forEach((m, i) => {
@@ -275,10 +268,10 @@ export class CutawayPhysicsLab {
 
       ctx.font = '600 9.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = m.flatPass ? '#4ade80' : '#f87171';
-      ctx.fillText(`FLAT: ${m.flatPass ? 'PASS' : 'FAIL'} ${m.flatForce.toFixed(1)}#`, cx + 8, cy + 28, cardW * 0.5 - 6);
+      ctx.fillText(`FLAT: ${m.flatPass ? 'SEATS' : 'BLOCKS'}`, cx + 8, cy + 28, cardW * 0.5 - 6);
 
-      ctx.fillStyle = '#4ade80';
-      ctx.fillText(`S-TAC: PASS ${m.patForce.toFixed(1)}#`, cx + cardW * 0.5 + 2, cy + 28, cardW * 0.5 - 8);
+      ctx.fillStyle = m.patPass ? '#4ade80' : '#fbbf24';
+      ctx.fillText(`S-TAC: ${m.patPass ? 'SEATS' : 'CHECK MAG'}`, cx + cardW * 0.5, cy + 28, cardW * 0.5 - 6);
     });
     ctx.restore();
   }
@@ -303,8 +296,8 @@ export class CutawayPhysicsLab {
     ctx.textAlign = 'left';
     ctx.fillText(
       isPatented
-        ? 'SPEED-TAC U.S. PAT. 11,204,208 B1 (DUAL-RELIEF)'
-        : 'STANDARD FLAT BOLT CARRIER (0.00 MM RELIEF)',
+        ? 'SPEED-TAC CARRIER · TWO RELIEF POCKETS'
+        : 'STANDARD CARRIER · FLAT UNDERSIDE',
       x0 + 20,
       y0 + 28
     );
@@ -312,17 +305,16 @@ export class CutawayPhysicsLab {
     ctx.fillStyle = '#cbd5e1';
     ctx.fillText(
       isPatented
-        ? `Twin -0.100" (-2.54 mm) Relief Pockets • ${kin.magSpec.label}`
-        : `Solid Flat Underside • ${kin.magSpec.label}`,
+        ? `Left & Right Relief Pockets Clear Top Round • ${kin.magSpec.label}`
+        : `Top Round Hits Flat Steel · No Clearance • ${kin.magSpec.label}`,
       x0 + 20,
       y0 + 45
     );
 
-    // 1. CLOSED BOLT CARRIER CROSS-SECTION
     const carrierY = y0 + 70;
     const carrierH = 50;
     const carrierW = Math.min(196, w * 0.56);
-    const pocketDepthPx = 15; // represents -0.100" / -2.54mm relief channel
+    const pocketDepthPx = 15;
 
     ctx.fillStyle = isPatented ? '#1e293b' : '#334155';
     ctx.strokeStyle = isPatented ? '#38d6f5' : '#94a3b8';
@@ -330,14 +322,23 @@ export class CutawayPhysicsLab {
 
     ctx.beginPath();
     if (isPatented) {
-      const pw = 58;
+      // Schematic front-section showing LEFT and RIGHT relief pockets separated by center rib
+      const pSpan = 26;
+      const ribHalf = 5;
       ctx.moveTo(cx - carrierW * 0.5, carrierY);
       ctx.lineTo(cx + carrierW * 0.5, carrierY);
       ctx.lineTo(cx + carrierW * 0.5, carrierY + carrierH);
-      ctx.lineTo(cx + pw * 0.5 + 8, carrierY + carrierH);
-      ctx.lineTo(cx + pw * 0.5, carrierY + carrierH - pocketDepthPx);
-      ctx.lineTo(cx - pw * 0.5, carrierY + carrierH - pocketDepthPx);
-      ctx.lineTo(cx - pw * 0.5 - 8, carrierY + carrierH);
+      // Right pocket
+      ctx.lineTo(cx + ribHalf + pSpan + 6, carrierY + carrierH);
+      ctx.lineTo(cx + ribHalf + pSpan, carrierY + carrierH - pocketDepthPx);
+      ctx.lineTo(cx + ribHalf, carrierY + carrierH - pocketDepthPx);
+      ctx.lineTo(cx + ribHalf, carrierY + carrierH);
+      // Center guide rib
+      ctx.lineTo(cx - ribHalf, carrierY + carrierH);
+      // Left pocket
+      ctx.lineTo(cx - ribHalf, carrierY + carrierH - pocketDepthPx);
+      ctx.lineTo(cx - ribHalf - pSpan, carrierY + carrierH - pocketDepthPx);
+      ctx.lineTo(cx - ribHalf - pSpan - 6, carrierY + carrierH);
       ctx.lineTo(cx - carrierW * 0.5, carrierY + carrierH);
       ctx.closePath();
     } else {
@@ -350,13 +351,15 @@ export class CutawayPhysicsLab {
       ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(cx - 29, carrierY + carrierH - pocketDepthPx);
-      ctx.lineTo(cx + 29, carrierY + carrierH - pocketDepthPx);
+      ctx.moveTo(cx - 31, carrierY + carrierH - pocketDepthPx);
+      ctx.lineTo(cx - 5, carrierY + carrierH - pocketDepthPx);
+      ctx.moveTo(cx + 5, carrierY + carrierH - pocketDepthPx);
+      ctx.lineTo(cx + 31, carrierY + carrierH - pocketDepthPx);
       ctx.stroke();
       ctx.fillStyle = '#6ee7b7';
       ctx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('TWIN RELIEF POCKET (-0.100")', cx, carrierY + 22);
+      ctx.fillText('TWO MACHINED RELIEF POCKETS', cx, carrierY + 22);
     } else {
       ctx.strokeStyle = kin.bindShock > 0.05 ? '#ef4444' : '#f59e0b';
       ctx.lineWidth = 3;
@@ -367,10 +370,9 @@ export class CutawayPhysicsLab {
       ctx.fillStyle = '#fcd34d';
       ctx.font = 'bold 9.5px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('CLOSED BOLT FLAT STEEL (0.00 MM)', cx, carrierY + 26);
+      ctx.fillText('FLAT MIL-SPEC UNDERSIDE', cx, carrierY + 26);
     }
 
-    // 2. MAGAZINE BODY, CATCH SLOT & STAGGERED BRASS STACK
     const flatRailY = carrierY + carrierH;
     const roundRad = 9.0;
     const travelSpan = pocketDepthPx / 0.26;
@@ -391,11 +393,9 @@ export class CutawayPhysicsLab {
     ctx.fillStyle = '#090e17';
     ctx.fillRect(cx - magW * 0.5 + 8, magTopY + 3, magW - 16, magH - 14);
 
-    // Magazine Catch Slot Notch
     ctx.fillStyle = '#070b12';
     ctx.fillRect(cx - magW * 0.5 - 2, currentSlotY, 10, 12);
 
-    // Receiver Spring-Loaded Catch Bar
     const latchIn = kin.latched ? 8 : -5;
     ctx.fillStyle = kin.latched ? '#22c55e' : kin.bindShock > 0.05 ? '#ef4444' : '#f59e0b';
     ctx.fillRect(cx - magW * 0.5 - 26 + latchIn, targetCatchY, 26, 12);
@@ -416,19 +416,18 @@ export class CutawayPhysicsLab {
       ctx.fillStyle = '#fca5a5';
       ctx.font = 'bold 10px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(`↕ ${kin.shortMm.toFixed(2)}mm SHORT`, gapX - 8, (targetCatchY + currentSlotY) * 0.5 + 9);
+      ctx.fillText(this.magId === 'lancer_30' && isPatented ? 'OUT OF SPEC' : 'SHORT OF CATCH', gapX - 8, (targetCatchY + currentSlotY) * 0.5 + 9);
     } else if (kin.latched) {
       ctx.fillStyle = '#4ade80';
       ctx.font = 'bold 10.5px ui-monospace, Menlo, monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('LATCHED! CLICK-LOCK', cx - magW * 0.5 - 30, targetCatchY + 10);
+      ctx.fillText('CATCH ENGAGED!', cx - magW * 0.5 - 30, targetCatchY + 10);
     }
 
-    // Staggered C260 Brass Cartridge Stack
     const squash = !kin.magWorks && kin.bindShock > 0 ? Math.min(1.2, kin.bindShock * 1.1) : 0;
     const nRoundsVis = 8;
     for (let i = 0; i < nRoundsVis; i++) {
-      const stagX = cx + (i % 2 === 0 ? -13 : 13);
+      const stagX = cx + (i % 2 === 0 ? -16 : 16);
       const ry = topRoundCenterY + i * (14.4 - squash * 0.65);
       if (ry > magTopY + magH - 34) break;
       ctx.beginPath();
@@ -445,7 +444,6 @@ export class CutawayPhysicsLab {
       ctx.fill();
     }
 
-    // Compressing Magazine Spring
     const springTop = Math.min(magTopY + magH - 38, topRoundCenterY + nRoundsVis * 13.8 + 6);
     const springBot = magTopY + magH - 12;
     if (springBot > springTop + 8) {
@@ -466,14 +464,14 @@ export class CutawayPhysicsLab {
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 22);
       for (let r = 1; r <= 2; r++) {
         ctx.beginPath();
-        ctx.ellipse(cx - 13, flatRailY + 2, 16 * r + pulse * 10, 8 * r + pulse * 5, 0, 0, Math.PI);
+        ctx.ellipse(cx - 16, flatRailY + 2, 16 * r + pulse * 10, 8 * r + pulse * 5, 0, 0, Math.PI);
         ctx.strokeStyle = `rgba(248, 113, 113, ${0.75 - r * 0.25})`;
         ctx.lineWidth = 2.2;
         ctx.stroke();
       }
     }
 
-    // 3. RIGHT-SIDE TELEMETRY & LIVE SEATING FORCE CURVE
+    // 3. RIGHT-SIDE SCHEMATIC RESISTANCE READOUT (Qualitative — Zero Unverified Force Numbers)
     const tx = cx + magW * 0.5 + 16;
     const tw = Math.max(95, x0 + w - tx - 12);
     if (tw >= 92) {
@@ -486,18 +484,19 @@ export class CutawayPhysicsLab {
       ctx.textAlign = 'left';
       ctx.font = '10px ui-monospace, Menlo, monospace';
       ctx.fillStyle = '#94a3b8';
-      ctx.fillText('SEATING FORCE', tx + 10, carrierY + 74);
+      ctx.fillText('SEATING RESISTANCE', tx + 10, carrierY + 74);
 
-      ctx.font = '700 19px ui-monospace, Menlo, monospace';
-      ctx.fillStyle = kin.forceLbs > 40 ? '#f87171' : kin.latched ? '#4ade80' : '#fbbf24';
-      ctx.fillText(`${kin.forceLbs.toFixed(1)} LBS`, tx + 10, carrierY + 98);
+      ctx.font = '700 16px ui-monospace, Menlo, monospace';
+      ctx.fillStyle = kin.strainNorm > 0.45 ? '#f87171' : kin.latched ? '#4ade80' : '#fbbf24';
+      const qualTxt = kin.strainNorm > 0.45 ? 'HIGH RESISTANCE' : kin.latched ? 'SMOOTH SEAT' : 'RISING...';
+      ctx.fillText(qualTxt, tx + 10, carrierY + 98, tw - 18);
 
       ctx.font = 'bold 10.5px -apple-system, sans-serif';
       ctx.fillStyle = kin.latched ? '#4ade80' : kin.bindShock > 0.05 ? '#f87171' : '#e2e8f0';
       const statusTxt = kin.latched
-        ? '1-FINGER CLICK-LOCK'
+        ? 'CLEAN CLICK-LOCK'
         : kin.bindShock > 0.05
-        ? 'CLOSED-BOLT STACK BIND'
+        ? (this.magId === 'lancer_30' && isPatented ? 'MAG OUT OF SPEC' : 'BLOCKED BY FLAT STEEL')
         : 'SEATING STROKE...';
       ctx.fillText(statusTxt, tx + 10, carrierY + 118, tw - 18);
 
@@ -513,11 +512,11 @@ export class CutawayPhysicsLab {
         const sp = (i / steps) * Math.max(0.02, p);
         const sk = this._computeKinematics(sp, isPatented);
         const px = gx + sp * gw;
-        const py = gy + gh - Math.min(1, sk.forceLbs / 82) * (gh - 8) - 4;
+        const py = gy + gh - Math.min(1, sk.strainNorm) * (gh - 8) - 4;
         if (i === 0) ctx.moveTo(px, py);
         else ctx.lineTo(px, py);
       }
-      ctx.strokeStyle = kin.forceLbs > 40 ? '#ef4444' : isPatented ? '#34d399' : '#fbbf24';
+      ctx.strokeStyle = kin.strainNorm > 0.45 ? '#ef4444' : isPatented ? '#34d399' : '#fbbf24';
       ctx.lineWidth = 2.2;
       ctx.stroke();
     }

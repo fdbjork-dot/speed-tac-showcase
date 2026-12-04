@@ -6,6 +6,7 @@
 //   E4 (Z = -7.8m): Automated Laser Metrology CMM (sweeping cyan/emerald laser plane, digital caliper, +/-0.0005" readout) + 4-Lane Proof Bank
 
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 const SPINE_X = 7.5;
 const CELL_ZS = { e1: 7.8, e2: 2.6, e3: -2.6, e4: -7.8 };
@@ -42,7 +43,7 @@ function createReadoutTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
 
-  const draw = (sweepNorm, activeText = '±0.0005" | DEPTH: -0.1000" | PASS') => {
+  const draw = (sweepNorm, activeText = 'DUAL-RELIEF PROFILE | CMM VERIFIED | PASS') => {
     ctx.fillStyle = '#070b12';
     ctx.fillRect(0, 0, 768, 256);
 
@@ -61,7 +62,7 @@ function createReadoutTexture() {
 
     // Main tolerance readout
     ctx.fillStyle = '#22e58b';
-    ctx.font = '800 32px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.font = '800 30px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.fillText(activeText, 26, 102);
 
     // Pocket profile graph
@@ -97,9 +98,9 @@ function createReadoutTexture() {
 
     ctx.fillStyle = '#cbd5e1';
     ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillText(`SCAN Z: ${(sweepNorm * 168.4).toFixed(1)} mm`, 38, 212);
+    ctx.fillText(`SCAN PROGRESS: ${Math.round(sweepNorm * 100)}%`, 38, 212);
     ctx.fillStyle = '#f4c45a';
-    ctx.fillText('RUNOUT: 0.0002" · TWIN RELIEFS VERIFIED', 350, 212);
+    ctx.fillText('LEFT & RIGHT RELIEF POCKETS VERIFIED', 330, 212);
 
     tex.needsUpdate = true;
   };
@@ -151,7 +152,7 @@ export class EastManufacturingSpine {
     this.pallets = [];
     this._swarfActive = true;
     this._laserSweepPos = 0.0;
-    this._toleranceReadout = '±0.0005" | DEPTH: -0.1000" | PASS';
+    this._toleranceReadout = 'TWIN RELIEF PROFILE · VERIFIED';
     this._lastReadoutUpdate = -1;
 
     this._initMaterials();
@@ -183,7 +184,7 @@ export class EastManufacturingSpine {
       granite: new THREE.MeshStandardMaterial({ color: 0x262e3b, metalness: 0.24, roughness: 0.30 }),
       copper: new THREE.MeshStandardMaterial({ color: 0xc66b38, metalness: 0.92, roughness: 0.22 }),
       smokedGlass: new THREE.MeshPhysicalMaterial({
-        color: 0xdbeafe, roughness: 0.05, metalness: 0.04, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide,
+        color: 0x0f172a, roughness: 0.08, metalness: 0.05, envMapIntensity: 0.45, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide,
       }),
       studioLed: new THREE.MeshBasicMaterial({ color: 0x9aa8ba }),
       laserFan: new THREE.MeshBasicMaterial({
@@ -602,21 +603,140 @@ export class EastManufacturingSpine {
       vRib.position.set(1.06, 1.72, tz);
       c.add(vRib);
     }
-    const atcDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 18), this.m.titanium);
+    const atcPivot = new THREE.Group();
+    atcPivot.name = 'E1_ATC_CarouselPivot';
+    atcPivot.position.set(0.84, 1.78, 0.68);
+    c.add(atcPivot);
+    this._e1AtcPivot = atcPivot;
+
+    const procAtc = new THREE.Group();
+    const atcDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.04, 24), this.m.obsidian);
     atcDisc.rotation.z = Math.PI * 0.5;
-    atcDisc.position.set(0.84, 1.78, 0.68);
-    c.add(atcDisc);
+    procAtc.add(atcDisc);
     for (let ti = 0; ti < 10; ti++) {
       const ang = (ti / 10) * Math.PI * 2;
-      const toolBit = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.010, 0.14, 8), this.m.goldTiN);
+      const toolBit = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.010, 0.14, 10), this.m.goldTiN);
       toolBit.rotation.z = Math.PI * 0.5;
-      toolBit.position.set(0.76, 1.78 + Math.sin(ang) * 0.19, 0.68 + Math.cos(ang) * 0.19);
-      c.add(toolBit);
+      toolBit.position.set(-0.08, Math.sin(ang) * 0.19, Math.cos(ang) * 0.19);
+      procAtc.add(toolBit);
     }
+    atcPivot.add(procAtc);
+
+    new GLTFLoader().load(
+      './assets/models/cnc_atc_and_follower_kit.glb?v=20261203d',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const scAtc = new THREE.Group();
+        const keep = [];
+        gltf.scene.traverse((node) => {
+          if (node.isMesh && node.name.includes('E1_ATC_')) {
+            node.castShadow = true;
+            node.receiveShadow = true;
+            keep.push(node);
+          }
+        });
+        if (keep.length > 0) {
+          for (const m of keep) scAtc.add(m);
+          procAtc.visible = false;
+          atcPivot.add(scAtc);
+        }
+      },
+      undefined,
+      () => { /* keep procedural ATC fallback */ }
+    );
     const cncCtrl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 0.48), this.m.darkSteel);
     cncCtrl.position.set(0.84, 1.76, -0.68);
-    const cncLed = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.38), this.m.cyanLaser);
-    cncLed.position.set(0.79, 1.76, -0.68);
+    // Live 5-Axis CNC G-Code & Dual-Relief Pocket Telemetry Monitor
+    const cncCanvas = document.createElement('canvas');
+    cncCanvas.width = 512;
+    cncCanvas.height = 320;
+    const cncCtx = cncCanvas.getContext('2d');
+    const cncTex = new THREE.CanvasTexture(cncCanvas);
+    cncTex.colorSpace = THREE.SRGBColorSpace;
+    const drawCncTelemetry = (tVal) => {
+      cncCtx.fillStyle = '#070c14';
+      cncCtx.fillRect(0, 0, 512, 320);
+      cncCtx.strokeStyle = 'rgba(217, 164, 65, 0.55)';
+      cncCtx.lineWidth = 3;
+      cncCtx.strokeRect(8, 8, 496, 304);
+
+      cncCtx.fillStyle = '#f4c45a';
+      cncCtx.font = '800 17px ui-monospace, Menlo, monospace';
+      cncCtx.fillText('CELL E1 · 5-AXIS CNC MILL', 22, 36);
+      cncCtx.fillStyle = '#4ade80';
+      cncCtx.font = '700 14px ui-monospace, Menlo, monospace';
+      cncCtx.fillText('● ACTIVE  12,400 RPM', 306, 36);
+
+      cncCtx.fillStyle = 'rgba(56, 214, 245, 0.14)';
+      cncCtx.fillRect(20, 50, 472, 2);
+
+      const xPos = (Math.sin(tVal * 3.1) * 0.142).toFixed(4);
+      const yPos = (Math.cos(tVal * 2.2) * 0.485).toFixed(4);
+      const zDepth = (-0.104 + Math.sin(tVal * 2.6) * 0.0003).toFixed(4);
+      cncCtx.fillStyle = '#94a3b8';
+      cncCtx.font = '700 15px ui-monospace, Menlo, monospace';
+      cncCtx.fillText(`X: ${xPos} in`, 24, 80);
+      cncCtx.fillText(`Y: ${yPos} in`, 186, 80);
+      cncCtx.fillStyle = '#38d6f5';
+      cncCtx.fillText(`Z: ${zDepth} in`, 348, 80);
+
+      // Dual-Relief Pocket Twin Cross-Section Profile Plot
+      cncCtx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      cncCtx.fillRect(22, 98, 468, 108);
+      cncCtx.strokeStyle = 'rgba(56, 214, 245, 0.35)';
+      cncCtx.lineWidth = 1.5;
+      cncCtx.strokeRect(22, 98, 468, 108);
+
+      cncCtx.strokeStyle = '#f4c45a';
+      cncCtx.lineWidth = 3;
+      cncCtx.beginPath();
+      cncCtx.moveTo(46, 128);
+      cncCtx.lineTo(92, 128);
+      cncCtx.quadraticCurveTo(156, 192, 220, 128); // Pocket A
+      cncCtx.lineTo(292, 128); // Preserved Center Spine
+      cncCtx.quadraticCurveTo(356, 192, 420, 128); // Pocket B
+      cncCtx.lineTo(466, 128);
+      cncCtx.stroke();
+
+      cncCtx.fillStyle = '#cbd5e1';
+      cncCtx.font = '700 12px ui-monospace, Menlo, monospace';
+      cncCtx.fillText('POCKET A (-0.104")', 95, 196);
+      cncCtx.fillText('CENTER SPINE', 214, 118);
+      cncCtx.fillText('POCKET B (-0.104")', 300, 196);
+
+      // Scrolling G-Code footer
+      const gLines = [
+        'N104 G01 Z-0.1040 F24.0 (BALL-NOSE RELIEF A)',
+        'N108 G02 X+0.1480 Y+0.5200 R0.0625',
+        'N112 G01 Z-0.1040 F24.0 (BALL-NOSE RELIEF B)',
+        'N116 M08 COOLANT / SWARF PURGE OK',
+      ];
+      const activeLine = Math.floor(tVal * 1.4) % gLines.length;
+      for (let gi = 0; gi < 3; gi++) {
+        const lineStr = gLines[(activeLine + gi) % gLines.length];
+        cncCtx.fillStyle = gi === 0 ? '#4ade80' : '#64748b';
+        cncCtx.font = '600 13px ui-monospace, Menlo, monospace';
+        cncCtx.fillText(lineStr, 24, 234 + gi * 22);
+      }
+      cncCtx.fillStyle = '#f4c45a';
+      cncCtx.font = '700 12px ui-monospace, Menlo, monospace';
+      cncCtx.fillText('U.S. PAT. 11,204,208 B1 · TOL ±0.0005" PASS', 24, 300);
+      cncTex.needsUpdate = true;
+    };
+    drawCncTelemetry(0);
+    const cncScreenMat = new THREE.MeshStandardMaterial({
+      map: cncTex,
+      emissiveMap: cncTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.92,
+      roughness: 0.25,
+      metalness: 0.1,
+    });
+    const cncLed = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.28), cncScreenMat);
+    cncLed.rotation.y = -Math.PI * 0.5;
+    cncLed.position.set(0.796, 1.76, -0.68);
+    this._e1DrawMonitor = drawCncTelemetry;
+    this._e1LastMonitorT = -1;
     c.add(cncCtrl, cncLed);
 
     // Tilting A/B-Axis CNC Trunnion Cradle
@@ -1010,20 +1130,24 @@ export class EastManufacturingSpine {
         const f = u / 0.68;
         // Subtle magnetic dwell near each cell center
         const dwell = f + 0.015 * Math.sin(f * Math.PI * 8);
+        p.group.visible = true;
         p.group.position.set(SPINE_X, 0.915, (BED_Z_MAX - 0.7) - dwell * bedSpan);
         p.group.rotation.set(0, 0, 0);
       } else if (u < 0.72) {
-        // Lowering elevator at Z_min
+        // Lowering elevator into enclosed subterranean return tunnel at Z_min
         const f = (u - 0.68) / 0.04;
-        p.group.position.set(SPINE_X, 0.915 - f * 0.52, BED_Z_MIN + 0.7);
+        p.group.visible = f < 0.65;
+        p.group.position.set(SPINE_X, 0.915 - f * 0.72, BED_Z_MIN + 0.7);
       } else if (u < 0.96) {
-        // Lower magnetic return shuttle
+        // Enclosed subterranean return shuttle (hidden beneath cell plinths so it never pokes through E1 floor!)
         const f = (u - 0.72) / 0.24;
-        p.group.position.set(SPINE_X, 0.395, (BED_Z_MIN + 0.7) + f * bedSpan);
+        p.group.visible = false;
+        p.group.position.set(SPINE_X, 0.195, (BED_Z_MIN + 0.7) + f * bedSpan);
       } else {
         // Rising elevator at Z_max
         const f = (u - 0.96) / 0.04;
-        p.group.position.set(SPINE_X, 0.395 + f * 0.52, BED_Z_MAX - 0.7);
+        p.group.visible = f > 0.35;
+        p.group.position.set(SPINE_X, 0.195 + f * 0.72, BED_Z_MAX - 0.7);
       }
     }
 
@@ -1036,6 +1160,13 @@ export class EastManufacturingSpine {
       gantryHead.position.y = 1.775 + Math.sin(t * 2.6) * 0.012;
       gantryHead.position.z = Math.cos(t * 2.2) * 0.095;
       endMill.rotation.y = t * 28.0;
+      if (this._e1AtcPivot) {
+        this._e1AtcPivot.rotation.x = Math.floor(t * 0.35) * (Math.PI / 6) + Math.min(1, ((t * 0.35) % 1) * 4) * (Math.PI / 6);
+      }
+      if (this._e1DrawMonitor && Math.abs(t - this._e1LastMonitorT) > 0.125) {
+        this._e1LastMonitorT = t;
+        this._e1DrawMonitor(t);
+      }
 
       const dummy = new THREE.Object3D();
       const emitX = gantryHead.position.x;

@@ -35,6 +35,8 @@ export class SpatialAudioEngine {
     // Positional industrial ambient buses
     this._ambientBuses = [];
     this._noiseBuf = null;
+    this._foleyBuffers = new Map();
+    this._foleyLoading = false;
     this._lastListenerPos = null;
     this._vuFoleyBoost = 0;
     this._onMixerChange = null;
@@ -102,6 +104,7 @@ export class SpatialAudioEngine {
 
     this._noiseBuf = this._createNoiseBuffer(1.5);
     this._setupPositionalIndustrialBuses();
+    this._preloadFoleyStems();
 
     this.startedAt = this.ctx.currentTime;
     this.enabled = !this.muted;
@@ -289,6 +292,12 @@ export class SpatialAudioEngine {
       case 'laser_scan':
         this.playLaserScanChime(null);
         break;
+      case 'afterburner':
+        this.playAfterburnerBoost(null);
+        break;
+      case 'barrel_roll':
+        this.playBarrelRollWhir(null);
+        break;
       default:
         return false;
     }
@@ -468,11 +477,50 @@ export class SpatialAudioEngine {
     }
   }
 
+  _preloadFoleyStems() {
+    if (this._foleyLoading || !this.ctx) return;
+    this._foleyLoading = true;
+    const stems = [
+      'mag_seat_click',
+      'flat_stack_thud',
+      'bolt_lug_lockup',
+      'brass_eject_clink',
+      'sear_hammer_snap',
+      'cnc_carbide_cut',
+    ];
+    for (const name of stems) {
+      fetch(`./assets/audio/foley/${name}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
+        .then((audioBuf) => {
+          if (audioBuf) this._foleyBuffers.set(name, audioBuf);
+        })
+        .catch(() => { /* fallback to procedural modal synth if offline */ });
+    }
+  }
+
+  _playSample(name, dest, gainVal = 0.85, pitchSpread = 0.035) {
+    const buf = this._foleyBuffers.get(name);
+    if (!buf || !dest || !this.ctx) return false;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = 1.0 + (Math.random() * 2.0 - 1.0) * pitchSpread;
+    const g = this.ctx.createGain();
+    g.gain.value = gainVal;
+    src.connect(g);
+    g.connect(dest);
+    src.start(this.ctx.currentTime);
+    return true;
+  }
+
   // --- Pure Industrial Foley Methods (SCOPE.md Contract 5) ---
 
   playMagSeat(worksBool, pos = HALL_SPINE_POS.west) {
     const out = this._oneShotPanner(pos);
     if (!out) return;
+    if (this._playSample(worksBool ? 'mag_seat_click' : 'flat_stack_thud', out, worksBool ? 0.92 : 0.96, 0.03)) {
+      return;
+    }
     const t = this.ctx.currentTime;
 
     if (worksBool) {
@@ -505,6 +553,27 @@ export class SpatialAudioEngine {
     this.playMagSeat(Boolean(worksBool), pos);
   }
 
+  // Igloo / Oryzo Swiss-watch crystalline micro-detent tick for scroll & peel scrubbing
+  playScrollDetent(pitchScale = 1.0) {
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(3400 * pitchScale, t);
+    o.frequency.exponentialRampToValueAtTime(1450 * pitchScale, t + 0.014);
+    g.gain.setValueAtTime(0.045 * this.foleyVolume, t);
+    g.gain.exponentialRampToValueAtTime(0.0005, t + 0.016);
+    o.connect(g);
+    g.connect(this.masterGain);
+    o.start(t);
+    o.stop(t + 0.018);
+  }
+
+  playUiMicroTick() {
+    this.playScrollDetent(1.22);
+  }
+
   playGiantMagSeatClick(pos = HALL_SPINE_POS.west) {
     this.playMagSeat(true, pos);
   }
@@ -524,6 +593,7 @@ export class SpatialAudioEngine {
   playSearHammerSnap(pos = HALL_SPINE_POS.west) {
     const out = this._oneShotPanner(pos);
     if (!out) return;
+    if (this._playSample('sear_hammer_snap', out, 0.86, 0.03)) return;
     const t = this.ctx.currentTime;
     this._burstNoise(out, t, 0.032, 4400, 2.4, 0.26);
     this._modalBurst(out, t, [[780, 165, 0.24, 0.055]], 'triangle');
@@ -536,6 +606,7 @@ export class SpatialAudioEngine {
   playBoltLockup(pos = HALL_SPINE_POS.west) {
     const out = this._oneShotPanner(pos);
     if (!out) return;
+    if (this._playSample('bolt_lug_lockup', out, 0.90, 0.03)) return;
     const t = this.ctx.currentTime;
     // Cam-pin track clack + 7-lug barrel-extension heavy steel lockup
     this._burstNoise(out, t, 0.024, 2400, 2.2, 0.20);
@@ -556,6 +627,7 @@ export class SpatialAudioEngine {
   playBrassEjectClink(pos = HALL_SPINE_POS.west) {
     const out = this._oneShotPanner(pos);
     if (!out) return;
+    if (this._playSample('brass_eject_clink', out, 0.84, 0.045)) return;
     const t = this.ctx.currentTime;
     // 2-bounce spun brass thin-shell modal ring
     this._modalBurst(out, t, [
@@ -575,6 +647,7 @@ export class SpatialAudioEngine {
   playCncCutPulse(pos = HALL_SPINE_POS.e1) {
     const out = this._oneShotPanner(pos);
     if (!out) return;
+    if (this._playSample('cnc_carbide_cut', out, 0.55, 0.04)) return;
     const t = this.ctx.currentTime;
     // 4-flute carbide end-mill tooth-pass chatter + 24 Hz flute-load LFO + swarf chip-shear
     this._burstNoise(out, t, 0.16, 3800, 2.1, 0.15);
@@ -661,6 +734,90 @@ export class SpatialAudioEngine {
 
     this._burstNoise(out, t + 0.02, 0.04, 1750, 2.2, 0.20);
     this._burstNoise(out, t + 0.10, 0.14, 3400, 1.2, 0.12);
+  }
+
+  playAfterburnerBoost(pos = null) {
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+
+    // Sub-turbine plasma spool + twin-nacelle shock-diamond roar (peak-limited, crisp decay)
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'sawtooth';
+    sub.frequency.setValueAtTime(92, t);
+    sub.frequency.exponentialRampToValueAtTime(248, t + 0.22);
+    sub.frequency.exponentialRampToValueAtTime(135, t + 0.52);
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.exponentialRampToValueAtTime(1450, t + 0.20);
+    subG.gain.setValueAtTime(0.001, t);
+    subG.gain.linearRampToValueAtTime(0.16, t + 0.035);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.54);
+    sub.connect(lp);
+    lp.connect(subG);
+    subG.connect(out);
+    sub.start(t);
+    sub.stop(t + 0.56);
+
+    // High-harmonic ion turbine whine
+    const whine = this.ctx.createOscillator();
+    const whineG = this.ctx.createGain();
+    whine.type = 'sine';
+    whine.frequency.setValueAtTime(520, t);
+    whine.frequency.exponentialRampToValueAtTime(1380, t + 0.26);
+    whineG.gain.setValueAtTime(0.001, t);
+    whineG.gain.linearRampToValueAtTime(0.075, t + 0.04);
+    whineG.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    whine.connect(whineG);
+    whineG.connect(out);
+    whine.start(t);
+    whine.stop(t + 0.44);
+
+    // Filtered plasma jet rush
+    this._burstNoise(out, t, 0.44, 1280, 1.35, 0.22);
+    this._burstNoise(out, t + 0.04, 0.32, 3100, 1.8, 0.12);
+  }
+
+  playBarrelRollWhir(pos = null) {
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+
+    // Vectored nacelle servo pitch-chirp + aerodynamic slipstream whoosh
+    const srv = this.ctx.createOscillator();
+    const srvG = this.ctx.createGain();
+    srv.type = 'triangle';
+    srv.frequency.setValueAtTime(360, t);
+    srv.frequency.exponentialRampToValueAtTime(860, t + 0.16);
+    srv.frequency.exponentialRampToValueAtTime(490, t + 0.36);
+    srvG.gain.setValueAtTime(0.001, t);
+    srvG.gain.linearRampToValueAtTime(0.10, t + 0.025);
+    srvG.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+    srv.connect(srvG);
+    srvG.connect(out);
+    srv.start(t);
+    srv.stop(t + 0.40);
+
+    this._burstNoise(out, t + 0.02, 0.34, 1950, 1.9, 0.14);
+  }
+
+  playCommsChirp() {
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const t = this.ctx.currentTime;
+    for (const [dtOff, freq] of [[0.0, 1480], [0.036, 1960]]) {
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, t + dtOff);
+      g.gain.setValueAtTime(0.038 * this.foleyVolume, t + dtOff);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + dtOff + 0.030);
+      o.connect(g);
+      g.connect(this.masterGain);
+      o.start(t + dtOff);
+      o.stop(t + dtOff + 0.034);
+    }
   }
 
   _triggerShowcaseCue(key, fn) {

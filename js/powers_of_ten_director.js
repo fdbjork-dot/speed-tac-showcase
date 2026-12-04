@@ -9,11 +9,11 @@ export const SHOWCASE_TOTAL_SEC = 38.0;
 
 export const SHOWCASE_ACTS = [
   { id: 'act1', num: 'ACT 01', label: '1·Macro', t0: 0.0, t1: 5.2, jump: 1.8, title: 'Engraved 5.56mm Ballistics & Bolt Macro', sub: 'Laser-Etched Copper Projectile (5.56 NATO · 62GR · ST-208) & Annealed Brass Headstamp' },
-  { id: 'act2', num: 'ACT 02', label: '2·FCG', t0: 5.2, t1: 9.2, jump: 6.4, title: 'Intricate FCG Pin Insertion & 8 Cycles of Function', sub: 'Hammer/Trigger & Retaining Cotter Pin Assembly · Full 8-Cycle Cutaway Kinematics' },
-  { id: 'act3', num: 'ACT 03', label: '3·Pre-Cut', t0: 9.2, t1: 16.5, jump: 12.6, title: 'Pre-Cut Flat BCG: Differential Magazine Compatibility', sub: '28-Rd USGI Seats Cleanly vs. 30-Rd USGI / PMAG M3 / Lancer Stack Bind & Double-Feed' },
-  { id: 'act4', num: 'ACT 04', label: '4·CNC Cut', t0: 16.5, t1: 23.5, jump: 19.6, title: '5-Axis Dual-Relief Cut (-0.100") & Reliable Cycling', sub: '4-Flute TiAlN End-Mill Carves Twin Relief Pockets · All 4 Magazines Seat at 18.6 lbs' },
-  { id: 'act5', num: 'ACT 05', label: '5·East Line', t0: 23.5, t1: 31.5, jump: 26.8, title: 'East Manufacturing Spine: Cells E1–E4 Automation', sub: '5-Axis Trunnion CNC · 6-Axis Robotic Pin Assembly · Hydraulic Staking · ±0.0005" Laser CMM' },
-  { id: 'act6', num: 'ACT 06', label: '6·Hall', t0: 31.5, t1: 38.0, jump: 35.0, title: 'SPEED-TAC  •  PATENTED DUAL-RELIEF BOLT CARRIER', sub: 'U.S. Pat. 11,204,208 B1  •  "Fit depends on your magazine."' },
+  { id: 'act2', num: 'ACT 02', label: '2·FCG', t0: 5.2, t1: 9.2, jump: 6.4, title: 'Right-Handed 8-Cycle Action & Live Projectile Flight', sub: 'Copper Bullet Separation, Rifled Bore Flight, Right-Side Brass Ejection & FCG Reset' },
+  { id: 'act3', num: 'ACT 03', label: '3·Pre-Cut', t0: 9.2, t1: 16.5, jump: 12.6, title: 'Standard Flat Carrier: Closed-Bolt Stack Resistance', sub: '28-Rd Downloaded Seats vs. Full 30-Rd Stack Blocked Against Flat Steel Underside' },
+  { id: 'act4', num: 'ACT 04', label: '4·CNC Cut', t0: 16.5, t1: 23.5, jump: 19.6, title: '5-Axis Dual-Relief Cut & Closed-Bolt Seating', sub: '4-Flute End-Mill Carves Twin Relief Pockets · Spec 30-Rd Magazines Seat Cleanly' },
+  { id: 'act5', num: 'ACT 05', label: '5·East Line', t0: 23.5, t1: 31.5, jump: 26.8, title: 'East Manufacturing Spine: Cells E1–E4 Automation', sub: '5-Axis Trunnion CNC · 6-Axis Robotic Pin Assembly · Hydraulic Staking · Laser CMM' },
+  { id: 'act6', num: 'ACT 06', label: '6·Hall', t0: 31.5, t1: 38.0, jump: 35.0, title: 'SPEED-TAC  •  PATENTED DUAL-RELIEF BOLT CARRIER', sub: 'U.S. Pat. 11,204,208 B1  •  Stripped Carrier Only  •  Fit depends on your magazine.' },
 ];
 
 // All keyframes strictly inside enclosed hall bounds:
@@ -36,9 +36,9 @@ const KEYFRAMES = [
   { t: 13.6, pos: [-2.25, 2.18, 6.05], look: [0.00, 2.02, 6.58], fov: 45 },
   { t: 16.2, pos: [-2.28, 2.08, 7.12], look: [0.00, 2.02, 6.58], fov: 44 },
   // Act 4 (16.5..23.5s): Upright 5-Axis CNC Dual-Relief Cut & Post-Cut Reliable Cycling (0.45 Hz)
-  { t: 16.9,  pos: [-2.85, 2.62, 7.76], look: [-0.80, 2.52, 6.40], fov: 46 },
-  { t: 17.85, pos: [-2.88, 2.62, 7.75], look: [-0.80, 2.52, 6.38], fov: 46 },
-  { t: 18.9,  pos: [-2.84, 2.60, 7.72], look: [-0.78, 2.52, 6.42], fov: 46 },
+  { t: 16.9,  pos: [-3.05, 2.86, 7.72], look: [-0.92, 2.44, 6.45], fov: 44 },
+  { t: 17.85, pos: [-3.08, 2.86, 7.70], look: [-0.92, 2.44, 6.43], fov: 44 },
+  { t: 18.9,  pos: [-3.02, 2.84, 7.68], look: [-0.90, 2.44, 6.46], fov: 44 },
   { t: 20.8, pos: [-2.25, 2.08, 7.15], look: [0.00, 2.02, 6.58], fov: 44 },
   { t: 22.2, pos: [-2.15, 2.18, 7.25], look: [0.00, 2.02, 6.58], fov: 44 },
   { t: 22.9, pos: [-0.90, 3.45, 11.20], look: [2.80, 1.90, 7.40], fov: 46 },
@@ -472,22 +472,22 @@ export class PowersOfTenDirector {
     ctx.fillText(badgeTitle, bx + 14 * S + expW + 12 * S, by + bh * 0.5, bw - (28 * S + expW));
 
     // Right Telemetry Pill
-    let pillTxt = 'U.S. PAT. 11,204,208 B1 · +0.100" DUAL-RELIEF';
+    let pillTxt = 'U.S. PAT. 11,204,208 B1 · DUAL-RELIEF BCG';
     let pillCol = '#d9a441';
     if (t >= 5.2 && t < 9.2 && arTel) {
       pillTxt = `CYCLE: ${(arTel.cycleName || '8-CYCLE').toUpperCase()} · PINS ${arTel.fcgPinsSeated ? 'LOCKED' : 'INSERTING'}`;
       pillCol = '#38d6f5';
     } else if (t >= 9.2 && t < 16.5) {
-      const ok = /PASS|WORKS/i.test(arTel?.magCompatStatus || '');
+      const ok = /PASS|WORKS|SEAT/i.test(arTel?.magCompatStatus || '') && !/BLOCK|FAIL|TIGHT/i.test(arTel?.magCompatStatus || '');
       pillTxt = arTel
-        ? `${(arTel.magId || '').toUpperCase()} · ${arTel.magCompatStatus} · ${(arTel.seatingForceLbs ?? 74.8).toFixed(1)} LBS`
-        : 'PRE-CUT FLAT BCG: 28-RD WORKS / 30-RD BIND (74.8 LBS)';
+        ? `${arTel.magCompatStatus}`
+        : 'STANDARD FLAT CARRIER: 30-RD BLOCKED ON CLOSED BOLT';
       pillCol = ok ? '#4ade80' : '#ef4444';
     } else if (t >= 16.5 && t < 23.5) {
-      pillTxt = 'SPEED-TAC +0.100" CUT · ALL 4 MAGS SEAT (18.6 LBS)';
+      pillTxt = 'SPEED-TAC DUAL-RELIEF · SPEC 30-RD MAGS SEAT CLEANLY';
       pillCol = '#4ade80';
     } else if (t >= 23.5 && t < 31.5) {
-      pillTxt = eastTel?.toleranceReadout || 'CMM METROLOGY ±0.0005" · +0.100" VERIFIED';
+      pillTxt = eastTel?.toleranceReadout || 'CMM LASER METROLOGY · TWIN RELIEFS VERIFIED';
       pillCol = '#38d6f5';
     }
 

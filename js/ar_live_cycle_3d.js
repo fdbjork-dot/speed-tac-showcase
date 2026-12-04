@@ -9,6 +9,7 @@
 //  - Standard Flat (0.00mm) vs Speed-Tac Dual-Relief (-0.100" / -2.54mm) machined live by 4-flute TiAlN end-mill + 3D swarf
 
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { createEngravedCartridgeAssets } from './giant_magazine.js';
 
 export const CYCLE_NAMES = [
@@ -25,7 +26,7 @@ export const CYCLE_NAMES = [
 export const MAG_DEFS = {
   usgi_28: {
     id: 'usgi_28',
-    label: '28-RD DOWNLOADED USGI',
+    label: '28-RD DOWNLOADED',
     style: 'usgi',
     bodyColor: 0x4b5563,
     lipColor: 0x94a3b8,
@@ -33,15 +34,16 @@ export const MAG_DEFS = {
     trans: false,
     roundCount: 28,
     flatWorks: true,
-    flatForceLbs: 16.4,
-    speedtacForceLbs: 14.8,
-    flatStatus: 'PASS — 28-RD CLEARS FLAT BCG',
-    speedtacStatus: 'PASS — 1-FINGER CLICK-LOCK',
+    speedtacWorks: true,
+    flatForceLbs: 16.0,
+    speedtacForceLbs: 15.0,
+    flatStatus: 'SEATS — DOWNLOADED BY 2 ROUNDS',
+    speedtacStatus: 'SEATS CLEANLY — CLOSED BOLT',
     failMode: 'none',
   },
   usgi_30: {
     id: 'usgi_30',
-    label: '30-RD FULL USGI ALUM',
+    label: '30-RD SPEC METAL',
     style: 'usgi',
     bodyColor: 0x3b4452,
     lipColor: 0x9ca3af,
@@ -49,15 +51,16 @@ export const MAG_DEFS = {
     trans: false,
     roundCount: 30,
     flatWorks: false,
-    flatForceLbs: 74.8,
-    speedtacForceLbs: 18.6,
-    flatStatus: 'FAIL — 2.60mm CATCH SHORTFALL BIND',
-    speedtacStatus: 'PASS — 1-FINGER CLICK-LOCK',
+    speedtacWorks: true,
+    flatForceLbs: 74.0,
+    speedtacForceLbs: 18.0,
+    flatStatus: 'BLOCKED — TOP ROUND HITS FLAT STEEL',
+    speedtacStatus: 'ALL 30 SEAT — CLOSED BOLT',
     failMode: 'shortfall_bind',
   },
   pmag_30: {
     id: 'pmag_30',
-    label: '30-RD PMAG GEN M3',
+    label: '30-RD SPEC POLYMER',
     style: 'pmag',
     bodyColor: 0x1b1e23,
     lipColor: 0xf59e0b,
@@ -65,15 +68,16 @@ export const MAG_DEFS = {
     trans: false,
     roundCount: 30,
     flatWorks: false,
-    flatForceLbs: 71.2,
-    speedtacForceLbs: 18.2,
-    flatStatus: 'FAIL — UNSEATED DROP-FREE / BOLT-OVER-BASE',
-    speedtacStatus: 'PASS — 1-FINGER CLICK-LOCK',
+    speedtacWorks: true,
+    flatForceLbs: 71.0,
+    speedtacForceLbs: 18.0,
+    flatStatus: 'BLOCKED — UNSEATED ON CLOSED BOLT',
+    speedtacStatus: 'ALL 30 SEAT — CLOSED BOLT',
     failMode: 'bolt_over_base',
   },
   lancer_30: {
     id: 'lancer_30',
-    label: '30-RD LANCER L5 / HIGH-SPRING',
+    label: '30-RD OUT-OF-SPEC',
     style: 'lancer',
     bodyColor: 0x475569,
     lipColor: 0x38d6f5,
@@ -81,10 +85,11 @@ export const MAG_DEFS = {
     trans: true,
     roundCount: 30,
     flatWorks: false,
-    flatForceLbs: 76.4,
-    speedtacForceLbs: 18.8,
-    flatStatus: 'FAIL — DOUBLE-FEED JAM IN PORT',
-    speedtacStatus: 'PASS — 1-FINGER CLICK-LOCK',
+    speedtacWorks: false,
+    flatForceLbs: 76.0,
+    speedtacForceLbs: 58.0,
+    flatStatus: 'BLOCKED — FLAT STEEL + OUT OF SPEC',
+    speedtacStatus: 'TIGHT / CHECK MAG — FIT DEPENDS ON MAG',
     failMode: 'double_feed',
   },
 };
@@ -283,18 +288,30 @@ export class ARLiveCycle3D {
     // State
     this.variant = 'speedtac'; // 'flat' | 'speedtac'
     this.carrierVariant = 'speedtac';
-    this.mode = 'cycle'; // 'cycle' | 'mag_test' | 'cnc_cut' | 'idle'
+    this.finish = 'st3'; // 'st2' (Blacknitride) | 'st3' (NP3+)
+    this.classroomDummyMode = false;
+    this.mode = 'cycle'; // 'cycle' | 'mag_test' | 'cnc_cut' | 'parts_transfer' | 'idle'
     this.magId = 'usgi_30';
     this.roundCount = 30;
     this.xray = false;
+    this.peelDepth = 0.0;
     this.phaseT = 0;
     this.cycleSpeed = 1.0;
     this.cyclePaused = false;
 
     this._manualCycleIdx = null;
     this._manualScrubFrac = 0.5;
+    this._manualExactFrac = null; // Continuous 0..1 microsecond oscilloscope scrub!
+    this._activeCycleFrac = 0.0;
+    this._lastKin = null;
+    this.shockwavesEnabled = true;
     this._manualPinProgress = null; // null = auto/seated, 0..1 = manual scrub
     this._manualCncProgress = null; // null = auto loop, 0..1 = manual CNC scrub
+    this._manualExplodeProgress = null; // null = auto breathe, 0..1 = manual parts transfer scrub
+    this._manualMagLift = null; // null = auto stroke, 0..1 = finger/mouse spring-push mag insertion!
+    this._explodePhase = 0;
+    this._explodeFrac = 0;
+    this._normScale = 1.0;
     this._showcaseTime = null;      // null = interactive, 0..38s = deterministic 6-Act timeline
     this._showcaseSnapPending = false;
 
@@ -355,12 +372,17 @@ export class ARLiveCycle3D {
     this.antiWalkClipR = null;
     this.cotterPinMesh = null;
     this.cotterPinBaseLocal = null;
+    this.camPinMesh = null;
+    this.camPinBaseLocal = null;
     this.extractorMesh = null;
     this.ejectorMesh = null;
     this.firingPinMesh = null;
+    this.firingPinBaseLocal = null;
     this.extractorPivot = null;
     this.boltRingMeshes = [];
     this.boltRingPivots = [];
+    this.carrierFinishMats = [];
+    this.explodeDatumGroup = null;
 
     this.magRailGroup = null;
     this.magElevatorGroup = null;
@@ -380,7 +402,33 @@ export class ARLiveCycle3D {
 
   _initRig() {
     const { bumpTex: steelBumpTex, roughTex: steelRoughTex } = makeMachinedSteelTextures();
+    const texLoader = new THREE.TextureLoader();
+    const cncNormalTex = texLoader.load('./assets/textures/cnc_machined_normal.png');
+    const cncRoughTex = texLoader.load('./assets/textures/cnc_machined_roughness.png');
+    for (const tx of [cncNormalTex, cncRoughTex]) {
+      tx.wrapS = THREE.RepeatWrapping;
+      tx.wrapT = THREE.RepeatWrapping;
+      tx.repeat.set(5, 5);
+      tx.anisotropy = 8;
+    }
+    this._cncNormalTex = cncNormalTex;
+    this._cncRoughTex = cncRoughTex;
+
     this.ballistics = createEngravedCartridgeAssets();
+    this._origBrassProps = {
+      colorHex: this.ballistics.brassMat.color.getHex(),
+      roughness: this.ballistics.brassMat.roughness,
+      metalness: this.ballistics.brassMat.metalness,
+      map: this.ballistics.brassMat.map || null,
+      bumpMap: this.ballistics.brassMat.bumpMap || null,
+    };
+    this._origCopperProps = {
+      colorHex: this.ballistics.copperMat.color.getHex(),
+      roughness: this.ballistics.copperMat.roughness,
+      metalness: this.ballistics.copperMat.metalness,
+      map: this.ballistics.copperMat.map || null,
+      bumpMap: this.ballistics.copperMat.bumpMap || null,
+    };
 
     this.steelMat = new THREE.MeshStandardMaterial({
       color: 0xa4acb6,
@@ -423,6 +471,26 @@ export class ARLiveCycle3D {
       depthWrite: false,
       side: THREE.DoubleSide,
     });
+    this.peelReceiverMat = new THREE.MeshPhysicalMaterial({
+      color: 0x475973,
+      metalness: 0.78,
+      roughness: 0.14,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.peelCarrierMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7c8ea6,
+      metalness: 0.88,
+      roughness: 0.14,
+      clearcoat: 1.0,
+      transparent: true,
+      opacity: 0.90,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
 
     this._buildBCGFromTemplate(steelBumpTex, steelRoughTex);
     this._buildCutawayUpperAndBarrel();
@@ -432,8 +500,11 @@ export class ARLiveCycle3D {
     this._buildBallisticProxies();
     this._buildCncCutterAndSwarf();
     this._buildStudioAccents();
+    this._loadSculptedMagwellKit();
+    this._buildTacticalScopeHandguardAndEtches();
 
     this.setVariant('speedtac');
+    this.setFinish('st3');
     this.setMagazine('usgi_30');
   }
 
@@ -478,17 +549,20 @@ export class ARLiveCycle3D {
       'SM_M4_Bolt_Extractor',
     ]);
     const applyCncWear = (mesh) => {
-      if (!mesh.material || typeof mesh.material.clone !== 'function') return;
-      const cloned = mesh.material.clone();
-      if (cloned.color) cloned.color.setHex(0x8e96a2);
-      cloned.bumpMap = steelBumpTex;
-      cloned.bumpScale = 0.026;
-      cloned.roughnessMap = steelRoughTex;
-      cloned.roughness = 0.62;
-      cloned.metalness = 0.83;
-      cloned.envMapIntensity = 1.08;
-      cloned.needsUpdate = true;
-      mesh.material = cloned;
+      // Build a clean horological MeshPhysicalMaterial WITHOUT the GLB's dark phosphate albedo map
+      // so ST3 NP3+ gleams true electroless nickel-PTFE silver and ST2 renders velvet Blacknitride+!
+      const cleanMat = new THREE.MeshPhysicalMaterial({
+        color: 0xe6edf5,
+        normalMap: this._cncNormalTex || null,
+        normalScale: new THREE.Vector2(0.06, 0.06),
+        roughnessMap: this._cncRoughTex || steelRoughTex,
+        roughness: 0.31,
+        metalness: 0.80,
+        clearcoat: 0.18,
+        clearcoatRoughness: 0.36,
+        envMapIntensity: 2.15,
+      });
+      mesh.material = cleanMat;
     };
 
     const bcgClone = this.bcgCadTemplate ? this.bcgCadTemplate.clone(true) : null;
@@ -510,6 +584,7 @@ export class ARLiveCycle3D {
         const boltBox = new THREE.Box3().setFromObject(boltMesh);
         const rawCarrierLen = Math.max(0.1, carrierBox.max.z - carrierBox.min.z);
         const normScale = 3.05 / rawCarrierLen; // normalize to 18x real-life (~3.05m carrier)
+        this._normScale = normScale;
         const boltCenterRaw = boltBox.getCenter(new THREE.Vector3());
         const boltFrontZRaw = boltBox.max.z;
 
@@ -545,6 +620,11 @@ export class ARLiveCycle3D {
             this.carrierShellMeshes.push(m);
             this.originalShellMats.set(m, m.material);
           }
+          if (nm === 'SM_M4_Bolt_Carrier' || nm === 'SM_M4_Bolt_Carrier_Key') {
+            if (m.material && !this.carrierFinishMats.includes(m.material)) {
+              this.carrierFinishMats.push(m.material);
+            }
+          }
         }
         for (const nm of boltNames) {
           const m = findMesh(nm);
@@ -561,6 +641,13 @@ export class ARLiveCycle3D {
         this.extractorMesh = this.cadParts.get('SM_M4_Bolt_Extractor') || null;
         this.ejectorMesh = this.cadParts.get('SM_M4_Bolt_Ejector') || null;
         this.firingPinMesh = this.cadParts.get('SM_M4_Firing_Pin') || null;
+        if (this.firingPinMesh) {
+          this.firingPinBaseLocal = this.firingPinMesh.position.clone();
+        }
+        this.camPinMesh = this.cadParts.get('SM_M4_Bolt_Cam_Pin') || null;
+        if (this.camPinMesh) {
+          this.camPinBaseLocal = this.camPinMesh.position.clone();
+        }
         this.cotterPinMesh = this.cadParts.get('SM_M4_Bolt_Carrier_Retaining_Pin') || null;
         if (this.cotterPinMesh) {
           this.cotterPinBaseLocal = this.cotterPinMesh.position.clone();
@@ -625,35 +712,37 @@ export class ARLiveCycle3D {
       this.cadParts.set('SM_M4_Bolt', fbBolt);
     }
 
-    // Carrier Underside Variants:
-    // 1) Standard Flat Carrier Underside (0.00mm relief -> blocks 30th round!)
+    // Carrier Underside Variants (Fused flush into carrier steel so it reads as part of the carrier body, never a separate floating bar!):
+    // 1) Standard Flat Carrier Underside (blocks 30th round on a closed bolt)
     const magLocalZ = this.magZ - this.boltFaceZ; // ~ -1.07
-    const underY = -0.215;
+    const underY = -0.198;
     this._magLocalZ = magLocalZ;
     this._underY = underY;
 
     this.flatBlockPlate = new THREE.Group();
     this.flatBlockPlate.name = 'BCG_StandardFlatUnderside';
     const flatMat = new THREE.MeshStandardMaterial({
-      color: 0x525c6b,
-      bumpMap: steelBumpTex,
-      bumpScale: 0.022,
-      roughnessMap: steelRoughTex,
-      metalness: 0.84,
-      roughness: 0.42,
+      color: 0xc2ccd8,
+      normalMap: this._cncNormalTex || null,
+      normalScale: new THREE.Vector2(0.30, 0.30),
+      roughnessMap: this._cncRoughTex || steelRoughTex,
+      metalness: 0.92,
+      roughness: 0.28,
+      envMapIntensity: 1.80,
     });
+    this.carrierFinishMats.push(flatMat);
 
-    // Chamfered cylindrical-chord flat carrier plate (replaces BoxGeometry brick)
+    // Contoured flush carrier bottom chord (seamless continuation of SM_M4_Bolt_Carrier)
     const flatShape = new THREE.Shape();
-    flatShape.moveTo(-0.145, underY - 0.022);
-    flatShape.lineTo(0.145, underY - 0.022);
-    flatShape.lineTo(0.175, underY + 0.008);
-    flatShape.lineTo(0.165, underY + 0.028);
-    flatShape.lineTo(-0.165, underY + 0.028);
-    flatShape.lineTo(-0.175, underY + 0.008);
+    flatShape.moveTo(-0.142, underY - 0.012);
+    flatShape.lineTo(0.142, underY - 0.012);
+    flatShape.lineTo(0.168, underY + 0.012);
+    flatShape.lineTo(0.158, underY + 0.042);
+    flatShape.lineTo(-0.158, underY + 0.042);
+    flatShape.lineTo(-0.168, underY + 0.012);
     flatShape.closePath();
-    const flatCenterGeo = extrudeProfile(flatShape, 1.12, 0.010, 3);
-    flatCenterGeo.translate(0, 0, -0.56);
+    const flatCenterGeo = extrudeProfile(flatShape, 1.08, 0.008, 3);
+    flatCenterGeo.translate(0, 0, -0.54);
     this.flatCenterBar = new THREE.Mesh(flatCenterGeo, flatMat);
     this.flatCenterBar.position.set(0, 0, magLocalZ);
     this.flatBlockPlate.add(this.flatCenterBar);
@@ -662,13 +751,13 @@ export class ARLiveCycle3D {
     const makeStockStrip = (sx) => {
       const grp = new THREE.Group();
       const sShape = new THREE.Shape();
-      sShape.moveTo(-0.056, underY - 0.021);
-      sShape.lineTo(0.056, underY - 0.021);
-      sShape.lineTo(0.058, underY + 0.025);
-      sShape.lineTo(-0.058, underY + 0.025);
+      sShape.moveTo(-0.054, underY - 0.011);
+      sShape.lineTo(0.054, underY - 0.011);
+      sShape.lineTo(0.056, underY + 0.036);
+      sShape.lineTo(-0.056, underY + 0.036);
       sShape.closePath();
-      const geo = extrudeProfile(sShape, 1.04, 0.007, 2);
-      geo.translate(0, 0, -0.52);
+      const geo = extrudeProfile(sShape, 1.02, 0.006, 2);
+      geo.translate(0, 0, -0.51);
       const m = new THREE.Mesh(geo, flatMat);
       grp.add(m);
       grp.position.set(sx * 0.088, 0, magLocalZ);
@@ -680,7 +769,7 @@ export class ARLiveCycle3D {
     this.flatBlockPlate.add(this.stockStripL, this.stockStripR);
     this.carrierPivot.add(this.flatBlockPlate);
 
-    // 2) Speed-Tac Dual-Relief (-0.100" / -2.54mm true recessed twin relief pockets along L/R underside rails)
+    // 2) Speed-Tac Dual-Relief (True recessed twin relief pockets along L/R underside rails — zero dimensions printed)
     this.twinPocketGroup = new THREE.Group();
     this.twinPocketGroup.name = 'BCG_SpeedTacTwinReliefPockets';
     const pocketFloorMat = new THREE.MeshStandardMaterial({
@@ -691,20 +780,20 @@ export class ARLiveCycle3D {
     const chamferGoldMat = new THREE.MeshStandardMaterial({
       color: 0xd9a848,
       emissive: 0x784b0a,
-      emissiveIntensity: 0.14,
-      roughness: 0.32,
+      emissiveIntensity: 0.18,
+      roughness: 0.30,
       metalness: 0.88,
     });
 
     // Center guide rib between twin relief pockets
     const ribShape = new THREE.Shape();
-    ribShape.moveTo(-0.020, underY - 0.022);
-    ribShape.lineTo(0.020, underY - 0.022);
-    ribShape.lineTo(0.024, underY + 0.028);
-    ribShape.lineTo(-0.024, underY + 0.028);
+    ribShape.moveTo(-0.018, underY - 0.012);
+    ribShape.lineTo(0.018, underY - 0.012);
+    ribShape.lineTo(0.022, underY + 0.040);
+    ribShape.lineTo(-0.022, underY + 0.040);
     ribShape.closePath();
-    const ribGeo = extrudeProfile(ribShape, 1.12, 0.006, 2);
-    ribGeo.translate(0, 0, -0.56);
+    const ribGeo = extrudeProfile(ribShape, 1.08, 0.006, 2);
+    ribGeo.translate(0, 0, -0.54);
     const centerGuideRib = new THREE.Mesh(ribGeo, flatMat);
     centerGuideRib.position.set(0, 0, magLocalZ);
     this.twinPocketGroup.add(centerGuideRib);
@@ -713,45 +802,42 @@ export class ARLiveCycle3D {
       const unit = new THREE.Group();
       unit.position.set(0, 0, magLocalZ);
 
-      // Chamfered recessed ceiling (+0.046m = -0.100" at 18x scale)
       const ceilShape = new THREE.Shape();
-      ceilShape.moveTo(sx * 0.030, underY + 0.036);
-      ceilShape.lineTo(sx * 0.146, underY + 0.036);
-      ceilShape.lineTo(sx * 0.152, underY + 0.052);
-      ceilShape.lineTo(sx * 0.024, underY + 0.052);
+      ceilShape.moveTo(sx * 0.030, underY + 0.038);
+      ceilShape.lineTo(sx * 0.146, underY + 0.038);
+      ceilShape.lineTo(sx * 0.152, underY + 0.054);
+      ceilShape.lineTo(sx * 0.024, underY + 0.054);
       ceilShape.closePath();
-      const ceilGeo = extrudeProfile(ceilShape, 1.04, 0.005, 2);
-      ceilGeo.translate(0, 0, -0.52);
+      const ceilGeo = extrudeProfile(ceilShape, 1.02, 0.005, 2);
+      ceilGeo.translate(0, 0, -0.51);
       const ceilMesh = new THREE.Mesh(ceilGeo, pocketFloorMat);
       ceilMesh.name = 'PocketCeiling';
       unit.add(ceilMesh);
 
-      // Outer contoured skirt wall & inner 45-deg chamfered rib
       const outerShape = new THREE.Shape();
-      outerShape.moveTo(sx * 0.140, underY - 0.002);
-      outerShape.lineTo(sx * 0.162, underY + 0.002);
-      outerShape.lineTo(sx * 0.168, underY + 0.046);
-      outerShape.lineTo(sx * 0.142, underY + 0.046);
+      outerShape.moveTo(sx * 0.140, underY + 0.002);
+      outerShape.lineTo(sx * 0.160, underY + 0.006);
+      outerShape.lineTo(sx * 0.166, underY + 0.048);
+      outerShape.lineTo(sx * 0.142, underY + 0.048);
       outerShape.closePath();
-      const outerGeo = extrudeProfile(outerShape, 1.04, 0.005, 2);
-      outerGeo.translate(0, 0, -0.52);
+      const outerGeo = extrudeProfile(outerShape, 1.02, 0.005, 2);
+      outerGeo.translate(0, 0, -0.51);
       unit.add(new THREE.Mesh(outerGeo, chamferGoldMat));
 
       const innerShape = new THREE.Shape();
-      innerShape.moveTo(sx * 0.022, underY - 0.002);
-      innerShape.lineTo(sx * 0.036, underY - 0.002);
-      innerShape.lineTo(sx * 0.036, underY + 0.046);
-      innerShape.lineTo(sx * 0.020, underY + 0.046);
+      innerShape.moveTo(sx * 0.022, underY + 0.002);
+      innerShape.lineTo(sx * 0.036, underY + 0.002);
+      innerShape.lineTo(sx * 0.036, underY + 0.048);
+      innerShape.lineTo(sx * 0.020, underY + 0.048);
       innerShape.closePath();
-      const innerGeo = extrudeProfile(innerShape, 1.04, 0.004, 2);
-      innerGeo.translate(0, 0, -0.52);
+      const innerGeo = extrudeProfile(innerShape, 1.02, 0.004, 2);
+      innerGeo.translate(0, 0, -0.51);
       unit.add(new THREE.Mesh(innerGeo, chamferGoldMat));
 
-      // End-mill radiused corner fillets at front/rear of pocket
-      const capGeo = new THREE.CylinderGeometry(0.058, 0.062, 0.046, 16);
-      for (const sz of [-0.52, 0.52]) {
+      const capGeo = new THREE.CylinderGeometry(0.056, 0.060, 0.044, 16);
+      for (const sz of [-0.51, 0.51]) {
         const cap = new THREE.Mesh(capGeo, chamferGoldMat);
-        cap.position.set(sx * 0.088, underY + 0.022, sz);
+        cap.position.set(sx * 0.088, underY + 0.024, sz);
         unit.add(cap);
       }
       return unit;
@@ -762,42 +848,150 @@ export class ARLiveCycle3D {
     this.twinPocketGroup.add(this.pocketUnitL, this.pocketUnitR);
     this.carrierPivot.add(this.twinPocketGroup);
 
-    // Fiber-laser engraved carrier flank patent marking plate
+    // Load smooth-filleted Blender 5.3 sculpted concave dual-relief pockets & center spine (.glb)
+    new GLTFLoader().load(
+      './assets/models/speedtac_sculpted_relief_v2.glb?v=20261203d',
+      (gltf) => {
+        if (!gltf?.scene || !this.twinPocketGroup) return;
+        const scRoot = gltf.scene;
+        scRoot.name = 'Blender_SculptedDualReliefV2';
+        let scLeft = null;
+        let scRight = null;
+        let scSpine = null;
+        scRoot.traverse((node) => {
+          if (!node.isMesh) return;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          if (node.name.includes('CenterGuideRib')) {
+            node.material = flatMat;
+            scSpine = node;
+          } else if (node.name.includes('DualReliefPocket_Left')) {
+            scLeft = node;
+          } else if (node.name.includes('DualReliefPocket_Right')) {
+            scRight = node;
+          }
+        });
+        if (scLeft && scRight) {
+          // Detach and promote sculpted concave pockets so live CNC cut scaling animates them!
+          if (this.pocketUnitL) this.pocketUnitL.visible = false;
+          if (this.pocketUnitR) this.pocketUnitR.visible = false;
+          centerGuideRib.visible = false;
+
+          const wrapL = new THREE.Group();
+          wrapL.name = 'SculptedPocketUnit_L';
+          wrapL.position.set(0, 0, magLocalZ);
+          wrapL.add(scLeft);
+
+          const wrapR = new THREE.Group();
+          wrapR.name = 'SculptedPocketUnit_R';
+          wrapR.position.set(0, 0, magLocalZ);
+          wrapR.add(scRight);
+
+          this.pocketUnitL = wrapL;
+          this.pocketUnitR = wrapR;
+          this.twinPocketGroup.add(wrapL, wrapR);
+          if (scSpine) {
+            scSpine.position.z += magLocalZ;
+            this.twinPocketGroup.add(scSpine);
+          }
+        } else {
+          scRoot.position.set(0, 0, magLocalZ);
+          centerGuideRib.visible = false;
+          this.twinPocketGroup.add(scRoot);
+        }
+      },
+      undefined,
+      () => { /* keep procedural fallback if offline */ }
+    );
+
+    // Fiber-laser engraved carrier flank patent marking plates on BOTH right (-X) and left (+X) flanks (zero dimensions!)
     const etchCanvas = document.createElement('canvas');
     etchCanvas.width = 1024; etchCanvas.height = 192;
     const ec = etchCanvas.getContext('2d');
-    ec.clearRect(0, 0, 1024, 192);
-    ec.fillStyle = 'rgba(18, 22, 28, 0.65)';
-    ec.fillRect(0, 24, 1024, 144);
+    ec.fillStyle = '#0b0f17';
+    ec.fillRect(0, 0, 1024, 192);
     ec.strokeStyle = '#f4c45a';
-    ec.lineWidth = 4;
-    ec.strokeRect(4, 28, 1016, 136);
+    ec.lineWidth = 6;
+    ec.strokeRect(6, 6, 1012, 180);
     ec.fillStyle = '#f4c45a';
     ec.font = '800 42px ui-monospace, SFMono-Regular, Menlo, monospace';
     ec.textAlign = 'center';
     ec.textBaseline = 'middle';
-    ec.fillText('SPEED-TAC · U.S. PAT. 11,204,208 B1', 512, 74);
+    ec.fillText('SPEED-TAC · U.S. PAT. 11,204,208 B1', 512, 68);
     ec.fillStyle = '#e2e8f0';
     ec.font = '700 28px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ec.fillText('TWIN -0.100" (-2.54mm) CLOSED-BOLT RELIEF', 512, 128);
+    ec.fillText('PATENTED DUAL-RELIEF BOLT CARRIER', 512, 130);
     const etchTex = new THREE.CanvasTexture(etchCanvas);
     etchTex.colorSpace = THREE.SRGBColorSpace;
-    const etchPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.65, 0.28),
-      new THREE.MeshStandardMaterial({
-        map: etchTex,
-        emissiveMap: etchTex,
-        emissive: 0xf4c45a,
-        emissiveIntensity: 0.32,
-        transparent: true,
-        roughness: 0.26,
-        metalness: 0.85,
-        depthWrite: false,
-      })
-    );
-    etchPlane.rotation.y = Math.PI * 0.5;
-    etchPlane.position.set(0.228, 0.04, -1.35);
-    this.carrierPivot.add(etchPlane);
+    const etchMat = new THREE.MeshStandardMaterial({
+      map: etchTex,
+      emissiveMap: etchTex,
+      emissive: 0xf4c45a,
+      emissiveIntensity: 0.30,
+      transparent: false,
+      roughness: 0.68,
+      metalness: 0.18,
+    });
+    const etchPlaneRight = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 0.23), etchMat);
+    etchPlaneRight.rotation.y = -Math.PI * 0.5;
+    etchPlaneRight.position.set(-0.228, 0.04, -1.35);
+    const etchPlaneLeft = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.28), etchMat);
+    etchPlaneLeft.rotation.y = Math.PI * 0.5;
+    etchPlaneLeft.position.set(0.228, 0.04, -1.35);
+    this.carrierEtchMat = etchMat;
+    this.etchPlaneRight = etchPlaneRight;
+    this.etchPlaneLeft = etchPlaneLeft;
+    this.carrierPivot.add(etchPlaneRight, etchPlaneLeft);
+
+    // 3D Datum Guide Lines & Labels for "Transfer Your Own Parts" Exploded Assembly View
+    this.explodeDatumGroup = new THREE.Group();
+    this.explodeDatumGroup.name = 'BCG_ExplodeDatumGuides';
+    this.explodeDatumGroup.visible = false;
+    const datumCyanMat = new THREE.LineBasicMaterial({ color: 0x38d6f5, transparent: true, opacity: 0.85 });
+    const datumAmberMat = new THREE.LineBasicMaterial({ color: 0xf4c45a, transparent: true, opacity: 0.85 });
+    const addDatumLine = (p0, p1, mat) => {
+      const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...p0), new THREE.Vector3(...p1)]);
+      this.explodeDatumGroup.add(new THREE.Line(g, mat));
+    };
+    // +Z Bolt + Gas Rings axis, +Y Cam Pin axis, -Z Firing Pin axis, -X Retaining Pin axis
+    addDatumLine([0, 0, -0.35], [0, 0, 1.35], datumCyanMat);
+    addDatumLine([0, 0.14, -0.58], [0, 0.86, -0.58], datumAmberMat);
+    addDatumLine([0, 0, -2.55], [0, 0, -4.15], datumCyanMat);
+    addDatumLine([-0.16, 0.05, -1.52], [-1.05, 0.05, -1.52], datumAmberMat);
+
+    const makeTransferSprite = (title, sub, hexBorder = '#38d6f5') => {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = 'rgba(8, 12, 20, 0.90)';
+      g.strokeStyle = hexBorder;
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(6, 10, 500, 108, 16);
+      g.fill();
+      g.stroke();
+      g.fillStyle = hexBorder;
+      g.font = '800 22px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText(title, 24, 48);
+      g.fillStyle = '#f1f5f9';
+      g.font = '600 20px -apple-system, BlinkMacSystemFont, sans-serif';
+      g.fillText(sub, 24, 86);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+      sp.scale.set(0.95, 0.24, 1);
+      return sp;
+    };
+    const spCarrier = makeTransferSprite('INCLUDED IN BOX', 'Stripped Speed-Tac Carrier + Staked Key', '#f4c45a');
+    spCarrier.position.set(0, 0.44, -1.52);
+    const spBolt = makeTransferSprite('TRANSFER YOUR PART', '7-Lug Bolt, Extractor & Gas Rings', '#38d6f5');
+    spBolt.position.set(0, 0.34, 0.58);
+    const spCam = makeTransferSprite('TRANSFER YOUR PART', 'Cam Pin (Drops Into Helical Slot)', '#38d6f5');
+    spCam.position.set(0, 0.66, -0.58);
+    const spFp = makeTransferSprite('TRANSFER YOUR PARTS', 'Firing Pin + Retaining Cotter Pin', '#38d6f5');
+    spFp.position.set(-0.10, 0.34, -2.58);
+    this.explodeDatumGroup.add(spCarrier, spBolt, spCam, spFp);
+    this.carrierPivot.add(this.explodeDatumGroup);
   }
 
   _buildCutawayUpperAndBarrel() {
@@ -819,74 +1013,50 @@ export class ARLiveCycle3D {
       return mesh;
     };
 
-    // Forged Cutaway Upper Receiver Half-Shell (Right +X wall & arched top spine intact; Left -X cleanly cutaway!)
-    const upperArchProfile = (includeRightLower) => {
+    // TRUE RIGHT-HANDED AR-15 ORIENTATION (Muzzle = +Z, Buttstock = -Z, Up = +Y):
+    //   +X = Shooter's LEFT side (solid closed forged wall, bolt catch paddle, zero left-hand ejection port!)
+    //   -X = Shooter's RIGHT side (ejection port, open dust cover, swept brass deflector, forward assist & cutaway window!)
+    const upperSolidLeftProfile = () => {
       const s = new THREE.Shape();
       s.moveTo(-0.238, 0.32);
       s.lineTo(-0.238, 0.39);
       s.lineTo(-0.115, 0.465);
       s.lineTo(0.115, 0.465);
       s.lineTo(0.285, 0.36);
-      if (includeRightLower) {
-        s.lineTo(0.295, -0.26);
-        s.lineTo(0.220, -0.26);
-        // Inner bore arc around +X side from -0.20 up to +0.238
-        for (let i = 0; i <= 10; i++) {
-          const ang = -Math.PI * 0.35 + (i / 10) * Math.PI * 0.85;
-          s.lineTo(Math.cos(ang) * 0.238, Math.sin(ang) * 0.238);
-        }
-      } else {
-        s.lineTo(0.295, 0.24);
-        s.lineTo(0.228, 0.24);
-        for (let i = 0; i <= 6; i++) {
-          const ang = Math.PI * 0.20 + (i / 6) * Math.PI * 0.30;
-          s.lineTo(Math.cos(ang) * 0.238, Math.sin(ang) * 0.238);
-        }
+      s.lineTo(0.295, -0.26);
+      s.lineTo(0.220, -0.26);
+      for (let i = 0; i <= 10; i++) {
+        const ang = -Math.PI * 0.35 + (i / 10) * Math.PI * 0.85;
+        s.lineTo(Math.cos(ang) * 0.238, Math.sin(ang) * 0.238);
       }
       s.quadraticCurveTo(-0.12, 0.29, -0.238, 0.32);
       s.closePath();
       return s;
     };
 
-    // Rear solid upper section (boltFaceZ - 3.44 .. -1.74)
-    const rearUpperGeo = extrudeProfile(upperArchProfile(true), 1.70, 0.014, 3);
-    rearUpperGeo.translate(0, this.boreY, this.boltFaceZ - 3.44);
-    addShell(new THREE.Mesh(rearUpperGeo, this.darkAnodizedMat), 'UpperReceiver_RightRear');
+    const procUpperGroup = new THREE.Group();
+    procUpperGroup.name = 'AR15_ProceduralUpperFallback';
+    upperGroup.add(procUpperGroup);
 
-    // Ejection-port arch section (boltFaceZ - 1.74 .. -0.24)
-    const ejArchGeo = extrudeProfile(upperArchProfile(false), 1.50, 0.012, 3);
-    ejArchGeo.translate(0, this.boreY, this.boltFaceZ - 1.74);
-    addShell(new THREE.Mesh(ejArchGeo, this.darkAnodizedMat), 'UpperReceiver_Spine');
+    const addProcUpperShell = (mesh, name) => {
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      if (name) {
+        mesh.name = name;
+        this.cadParts.set(name, mesh);
+      }
+      this.receiverShellMeshes.push(mesh);
+      this.originalShellMats.set(mesh, mesh.material);
+      procUpperGroup.add(mesh);
+      return mesh;
+    };
 
-    // Ejection-port lower L-flange rail
-    const ejLowShape = new THREE.Shape();
-    ejLowShape.moveTo(0.215, -0.26);
-    ejLowShape.lineTo(0.295, -0.26);
-    ejLowShape.lineTo(0.295, -0.14);
-    ejLowShape.lineTo(0.225, -0.14);
-    ejLowShape.closePath();
-    const ejLowGeo = extrudeProfile(ejLowShape, 1.50, 0.010, 2);
-    ejLowGeo.translate(0, this.boreY, this.boltFaceZ - 1.74);
-    addShell(new THREE.Mesh(ejLowGeo, this.darkAnodizedMat));
+    // Continuous solid forged Left (+X) wall & arched Picatinny spine across entire upper receiver!
+    const fullUpperGeo = extrudeProfile(upperSolidLeftProfile(), 3.46, 0.014, 3);
+    fullUpperGeo.translate(0, this.boreY, this.boltFaceZ - 3.44);
+    addProcUpperShell(new THREE.Mesh(fullUpperGeo, this.darkAnodizedMat), 'UpperReceiver_LeftForgedShell');
 
-    // Front receiver bridge (boltFaceZ - 0.24 .. +0.02)
-    const frontBridgeGeo = extrudeProfile(upperArchProfile(true), 0.26, 0.012, 3);
-    frontBridgeGeo.translate(0, this.boreY, this.boltFaceZ - 0.24);
-    addShell(new THREE.Mesh(frontBridgeGeo, this.darkAnodizedMat));
-
-    // Swept 35-deg Brass Deflector Wedge behind ejection port on +X side
-    const deflShape = new THREE.Shape();
-    deflShape.moveTo(0.26, 0.0);
-    deflShape.lineTo(0.46, 0.02);
-    deflShape.lineTo(0.32, 0.22);
-    deflShape.lineTo(0.26, 0.20);
-    deflShape.closePath();
-    const deflGeo = extrudeProfile(deflShape, 0.24, 0.012, 3);
-    deflGeo.rotateX(Math.PI * 0.5);
-    deflGeo.translate(0, this.boreY + 0.14, this.boltFaceZ - 1.92);
-    addShell(new THREE.Mesh(deflGeo, this.darkAnodizedMat), 'UpperReceiver_BrassDeflector');
-
-    // Left (-X) Cutaway Cam-Pin Relief Track L-Rail
+    // Right-Side (-X) Cam-Pin Relief Track L-Rail
     const camShape = new THREE.Shape();
     camShape.moveTo(-0.275, 0.30);
     camShape.lineTo(-0.205, 0.30);
@@ -895,7 +1065,46 @@ export class ARLiveCycle3D {
     camShape.closePath();
     const camGeo = extrudeProfile(camShape, 3.40, 0.008, 2);
     camGeo.translate(0, this.boreY, this.boltFaceZ - 3.42);
-    addShell(new THREE.Mesh(camGeo, this.gunmetalMat), 'UpperReceiver_CamTrackRail');
+    addProcUpperShell(new THREE.Mesh(camGeo, this.gunmetalMat), 'UpperReceiver_CamTrackRail');
+
+    // Open Hinged Spring-Loaded Dust Cover folded neatly down on Right (-X) side below ejection port!
+    const dustCover = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.16, 1.36), this.gunmetalMat);
+    dustCover.position.set(-0.275, this.boreY - 0.22, this.boltFaceZ - 0.98);
+    dustCover.rotation.z = 0.14;
+    addProcUpperShell(dustCover, 'UpperReceiver_DustCover');
+    const hingeRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.48, 12), this.chromeRampMat);
+    hingeRod.rotation.x = Math.PI * 0.5;
+    hingeRod.position.set(-0.265, this.boreY - 0.14, this.boltFaceZ - 0.98);
+    procUpperGroup.add(hingeRod);
+
+    // Swept 35-deg Brass Deflector Wedge behind ejection port on RIGHT (-X) side!
+    const deflShape = new THREE.Shape();
+    deflShape.moveTo(-0.24, 0.0);
+    deflShape.lineTo(-0.44, 0.02);
+    deflShape.lineTo(-0.31, 0.22);
+    deflShape.lineTo(-0.24, 0.20);
+    deflShape.closePath();
+    const deflGeo = extrudeProfile(deflShape, 0.24, 0.012, 3);
+    deflGeo.rotateX(Math.PI * 0.5);
+    deflGeo.translate(0, this.boreY + 0.14, this.boltFaceZ - 2.38);
+    addProcUpperShell(new THREE.Mesh(deflGeo, this.darkAnodizedMat), 'UpperReceiver_BrassDeflector');
+
+    // Angled Forward Assist Housing & Plunger behind Brass Deflector on RIGHT (-X) side!
+    const faGroup = new THREE.Group();
+    faGroup.position.set(-0.30, this.boreY + 0.02, this.boltFaceZ - 2.78);
+    faGroup.rotation.y = 0.26;
+    const faBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 0.34, 18), this.darkAnodizedMat);
+    faBoss.rotation.x = Math.PI * 0.5;
+    const faButton = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.12, 18), this.gunmetalMat);
+    faButton.rotation.x = Math.PI * 0.5;
+    faButton.position.z = -0.20;
+    faGroup.add(faBoss, faButton);
+    procUpperGroup.add(faGroup);
+
+    // Left-Side (+X) Bolt Catch Paddle
+    const boltCatchPaddle = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.14), this.gunmetalMat);
+    boltCatchPaddle.position.set(0.285, this.boreY - 0.14, this.boltFaceZ - 1.52);
+    upperGroup.add(boltCatchPaddle);
 
     // Ergonomic Charging Handle T-Latch at rear of upper receiver
     const chShape = new THREE.Shape();
@@ -911,7 +1120,7 @@ export class ARLiveCycle3D {
     const chGeo = extrudeProfile(chShape, 0.075, 0.008, 2);
     chGeo.rotateX(Math.PI * 0.5);
     chGeo.translate(0, this.boreY + 0.38, this.boltFaceZ - 3.52);
-    upperGroup.add(new THREE.Mesh(chGeo, this.gunmetalMat));
+    procUpperGroup.add(new THREE.Mesh(chGeo, this.gunmetalMat));
 
     // True 45-deg Dovetail MIL-STD-1913 Picatinny Top Rail (Base + 12 beveled cross-lugs)
     const picBaseShape = new THREE.Shape();
@@ -922,7 +1131,7 @@ export class ARLiveCycle3D {
     picBaseShape.closePath();
     const picBaseGeo = extrudeProfile(picBaseShape, 3.32, 0.008, 2);
     picBaseGeo.translate(0, this.boreY, this.boltFaceZ - 3.36);
-    addShell(new THREE.Mesh(picBaseGeo, this.darkAnodizedMat), 'UpperReceiver_PicatinnyBase');
+    addProcUpperShell(new THREE.Mesh(picBaseGeo, this.darkAnodizedMat), 'UpperReceiver_PicatinnyBase');
 
     const picLugShape = new THREE.Shape();
     picLugShape.moveTo(-0.145, 0.515);
@@ -937,23 +1146,50 @@ export class ARLiveCycle3D {
     for (let i = 0; i < 12; i++) {
       const lug = new THREE.Mesh(picLugGeo, this.darkAnodizedMat);
       lug.position.z = (this.boltFaceZ - 3.22) + i * 0.275;
-      addShell(lug);
+      addProcUpperShell(lug);
     }
+
+    // Load Blender 5.3 sculpted Forged Cutaway Upper Receiver & Billet Ambidextrous Charging Handle!
+    new GLTFLoader().load(
+      './assets/models/ar15_sculpted_upper_receiver.glb?v=20261203d',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const su = gltf.scene;
+        su.name = 'Blender_SculptedUpperReceiver';
+        su.position.set(0, this.boreY, this.boltFaceZ);
+        su.traverse((node) => {
+          if (!node.isMesh) return;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          if (node.name.includes('UpperShell') || node.name.includes('PicLug')) {
+            this.receiverShellMeshes.push(node);
+            this.originalShellMats.set(node, node.material);
+          }
+        });
+        procUpperGroup.visible = false;
+        upperGroup.add(su);
+      },
+      undefined,
+      () => { /* keep procedural upper fallback */ }
+    );
+
+    // Procedural Barrel / Chamber fallback group (replaced by Blender 5.3 sculpted -X cutaway CAD GLB!)
+    const procBarrelGroup = new THREE.Group();
+    procBarrelGroup.name = 'AR15_ProceduralBarrelFallback';
+    upperGroup.add(procBarrelGroup);
 
     // Barrel Extension with 7 Radial Locking-Lug Mortises (22.5 deg engagement!)
     const extGroup = new THREE.Group();
     extGroup.name = 'AR15_BarrelExtension';
     extGroup.position.set(0, this.boreY, this.boltFaceZ + 0.22);
-    upperGroup.add(extGroup);
+    procBarrelGroup.add(extGroup);
     this.cadParts.set('AR15_BarrelExtension', extGroup);
 
-    // Cutaway outer collar (open on -X side theta = 2.1..4.2 rad so locking lugs are visible!)
     const extOuterGeo = new THREE.CylinderGeometry(0.265, 0.265, 0.48, 32, 1, false, -Math.PI * 0.65, Math.PI * 1.42);
     extOuterGeo.rotateX(Math.PI * 0.5);
     const extOuter = new THREE.Mesh(extOuterGeo, this.gunmetalMat);
     extGroup.add(extOuter);
 
-    // 7 Trapezoidal Radial Locking Lugs (forming 7 mortise recesses at 45 deg intervals)
     const lugToothShape = new THREE.Shape();
     lugToothShape.moveTo(-0.042, -0.048);
     lugToothShape.lineTo(0.042, -0.048);
@@ -963,7 +1199,7 @@ export class ARLiveCycle3D {
     const lugToothGeo = extrudeProfile(lugToothShape, 0.175, 0.005, 2);
     lugToothGeo.translate(0, 0, -0.0875);
     for (let li = 0; li < 7; li++) {
-      const ang = (li - 3) * (Math.PI / 4); // -135, -90, -45, 0 (top), +45, +90, +135 deg
+      const ang = (li - 3) * (Math.PI / 4);
       const lug = new THREE.Mesh(lugToothGeo, this.chromeRampMat);
       lug.position.set(Math.sin(ang) * 0.195, Math.cos(ang) * 0.195, -0.06);
       lug.rotation.z = -ang;
@@ -983,31 +1219,74 @@ export class ARLiveCycle3D {
       const ramp = new THREE.Mesh(rampGeo, this.chromeRampMat);
       ramp.name = sx < 0 ? 'UpperReceiver_M4FeedRamp_L' : 'UpperReceiver_M4FeedRamp_R';
       ramp.position.set(sx * 0.058, this.boreY - 0.145, this.boltFaceZ - 0.24);
-      ramp.rotation.x = -0.36; // angled upward toward chamber centerline (+Z, +Y)
+      ramp.rotation.x = -0.36;
       ramp.rotation.z = sx * 0.24;
       upperGroup.add(ramp);
     }
 
-    // Cutaway Chamber & Fluted Barrel Stub (Z = boltFaceZ + 0.44 .. +2.95)
-    const chamberGeo = new THREE.CylinderGeometry(0.22, 0.24, 1.10, 32, 1, false, -Math.PI * 0.62, Math.PI * 1.38);
+    // Cutaway Chamber (fallback)
+    const chamberGeo = new THREE.CylinderGeometry(0.22, 0.24, 1.06, 32, 1, false, -Math.PI * 0.16, Math.PI * 1.32);
     chamberGeo.rotateX(Math.PI * 0.5);
     const chamberWall = new THREE.Mesh(chamberGeo, this.gunmetalMat);
-    chamberWall.position.set(0, this.boreY, this.boltFaceZ + 0.98);
-    addShell(chamberWall, 'AR15_CutawayChamber');
+    chamberWall.position.set(0, this.boreY, this.boltFaceZ + 0.96);
+    procBarrelGroup.add(chamberWall);
 
-    // Internal brass-burnished chamber liner arc
-    const linerGeo = new THREE.CylinderGeometry(0.118, 0.132, 1.04, 28, 1, true, -Math.PI * 0.60, Math.PI * 1.34);
+    const linerGeo = new THREE.CylinderGeometry(0.118, 0.132, 1.02, 28, 1, true, -Math.PI * 0.14, Math.PI * 1.28);
     linerGeo.rotateX(Math.PI * 0.5);
     const liner = new THREE.Mesh(linerGeo, this.chromeRampMat);
     liner.position.set(0, this.boreY, this.boltFaceZ + 0.96);
-    upperGroup.add(liner);
+    procBarrelGroup.add(liner);
 
-    // Fluted Barrel Stub + Keyhole Low-Profile Gas Block + Stainless Gas Tube
-    const barrelStub = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.165, 1.65, 24), this.darkAnodizedMat);
-    barrelStub.rotation.x = Math.PI * 0.5;
-    barrelStub.position.set(0, this.boreY, this.boltFaceZ + 2.34);
-    upperGroup.add(barrelStub);
+    // EXTENDED CUTAWAY HELICAL RIFLED BARREL (Muzzle at Z = 11.57m!)
+    const barrelLen = 2.44;
+    const barrelStartZ = this.boltFaceZ + 1.48;
+    this.muzzleZ = barrelStartZ + barrelLen;
+    const barrelCutGeo = new THREE.CylinderGeometry(0.155, 0.185, barrelLen, 32, 1, false, -Math.PI * 0.16, Math.PI * 1.32);
+    barrelCutGeo.rotateX(Math.PI * 0.5);
+    const barrelCutMesh = new THREE.Mesh(barrelCutGeo, this.darkAnodizedMat);
+    barrelCutMesh.position.set(0, this.boreY, barrelStartZ + barrelLen * 0.5);
+    procBarrelGroup.add(barrelCutMesh);
 
+    const boreLinerGeo = new THREE.CylinderGeometry(0.088, 0.088, barrelLen - 0.04, 28, 1, true, -Math.PI * 0.14, Math.PI * 1.28);
+    boreLinerGeo.rotateX(Math.PI * 0.5);
+    const boreLiner = new THREE.Mesh(boreLinerGeo, this.chromeRampMat);
+    boreLiner.position.set(0, this.boreY, barrelStartZ + barrelLen * 0.5);
+    procBarrelGroup.add(boreLiner);
+
+    // 6 Helical 1:7" Right-Hand Rifling Lands spiraling down the cutaway barrel!
+    const riflingMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.94, roughness: 0.18 });
+    for (let rl = 0; rl < 6; rl++) {
+      const rPts = [];
+      for (let s = 0; s <= 32; s++) {
+        const u = s / 32;
+        const twistAng = (rl / 6) * Math.PI * 2 - u * Math.PI * 3.5;
+        rPts.push(new THREE.Vector3(
+          Math.sin(twistAng) * 0.080,
+          this.boreY + Math.cos(twistAng) * 0.080,
+          barrelStartZ + 0.04 + u * (barrelLen - 0.08)
+        ));
+      }
+      const landTube = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rPts), 36, 0.0055, 5, false),
+        riflingMat
+      );
+      procBarrelGroup.add(landTube);
+    }
+
+    // Machined 3-Prong Flash Suppressor at Muzzle
+    const fhBase = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.12, 24), this.gunmetalMat);
+    fhBase.rotation.x = Math.PI * 0.5;
+    fhBase.position.set(0, this.boreY, this.muzzleZ + 0.06);
+    procBarrelGroup.add(fhBase);
+    for (let pi = 0; pi < 3; pi++) {
+      const pAng = (pi / 3) * Math.PI * 2 + 0.52;
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.042, 0.28), this.gunmetalMat);
+      prong.position.set(Math.cos(pAng) * 0.125, this.boreY + Math.sin(pAng) * 0.125, this.muzzleZ + 0.24);
+      procBarrelGroup.add(prong);
+    }
+
+    // Low-Profile Gas Block + Translucent Stainless Gas Tube (so you can see the Direct-Impingement Gas Pulse!)
+    this.gasPortZ = this.boltFaceZ + 2.30;
     const gbShape = new THREE.Shape();
     gbShape.absarc(0, 0, 0.195, -Math.PI * 1.15, Math.PI * 0.15, false);
     gbShape.lineTo(0.075, 0.27);
@@ -1015,13 +1294,71 @@ export class ARLiveCycle3D {
     gbShape.lineTo(-0.185, 0.08);
     gbShape.closePath();
     const gbGeo = extrudeProfile(gbShape, 0.24, 0.010, 3);
-    gbGeo.translate(0, this.boreY, this.boltFaceZ + 2.26);
-    upperGroup.add(new THREE.Mesh(gbGeo, this.gunmetalMat));
+    gbGeo.translate(0, this.boreY, this.gasPortZ - 0.12);
+    procBarrelGroup.add(new THREE.Mesh(gbGeo, this.gunmetalMat));
 
-    const gasTube = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 2.78, 12), this.chromeRampMat);
+    const gasTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.024, 0.024, 2.78, 12),
+      new THREE.MeshPhysicalMaterial({ color: 0xcbd5e1, metalness: 0.65, roughness: 0.18, transparent: true, opacity: 0.62 })
+    );
     gasTube.rotation.x = Math.PI * 0.5;
     gasTube.position.set(0, this.boreY + 0.24, this.boltFaceZ + 1.00);
-    upperGroup.add(gasTube);
+    procBarrelGroup.add(gasTube);
+
+    // Load Blender 5.3 sculpted thick-walled -X cutaway Barrel Extension, Chamber, Stepped M4 Barrel & Flash Suppressor!
+    new GLTFLoader().load(
+      './assets/models/ar15_sculpted_chamber_barrel.glb?v=20261203d',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const sb = gltf.scene;
+        sb.name = 'Blender_SculptedChamberBarrel';
+        sb.position.set(0, this.boreY, this.boltFaceZ);
+        sb.traverse((node) => {
+          if (!node.isMesh) return;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          if (node.name.includes('StainlessGasTube')) {
+            node.material = new THREE.MeshPhysicalMaterial({
+              color: 0xdbeafe,
+              metalness: 0.65,
+              roughness: 0.16,
+              transparent: true,
+              opacity: 0.68,
+            });
+          } else if (node.name.includes('SculptedCutawayBarrel')) {
+            this.receiverShellMeshes.push(node);
+            this.originalShellMats.set(node, node.material);
+          }
+        });
+        procBarrelGroup.visible = false;
+        upperGroup.add(sb);
+      },
+      undefined,
+      () => { /* keep procedural fallback */ }
+    );
+
+    // Downrange West-Spine Armored Ballistic Bullet Trap & Target (Z = 14.35m)
+    this.targetTrapZ = 14.35;
+    const trapGrp = new THREE.Group();
+    trapGrp.name = 'WestSpine_BallisticBulletTrap';
+    trapGrp.position.set(0, 0, this.targetTrapZ);
+    const trapCol = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.95, 0.28), this.darkAnodizedMat);
+    trapCol.position.y = 0.975;
+    const trapHood = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.92, 0.58), this.gunmetalMat);
+    trapHood.position.set(0, this.boreY, 0.18);
+    const strikePlate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.04, 32),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.35 })
+    );
+    strikePlate.rotation.x = Math.PI * 0.5;
+    strikePlate.position.set(0, this.boreY, -0.11);
+    const bullseye = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.014, 10, 32),
+      new THREE.MeshStandardMaterial({ color: 0xd9a441, emissive: 0x92400e, emissiveIntensity: 0.55 })
+    );
+    bullseye.position.set(0, this.boreY, -0.132);
+    trapGrp.add(trapCol, trapHood, strikePlate, bullseye);
+    this.group.add(trapGrp);
   }
 
   _buildCutawayBufferTube() {
@@ -1034,8 +1371,8 @@ export class ARLiveCycle3D {
     const tubeBackZ = tubeFrontZ - 2.78;      // 1.43m
     const tubeLen = tubeFrontZ - tubeBackZ;
 
-    // Cutaway Receiver Extension (open on -X side so buffer weight + 11-coil spring stay visible!)
-    const tubeGeo = new THREE.CylinderGeometry(0.28, 0.28, tubeLen, 32, 1, true, -Math.PI * 0.64, Math.PI * 1.42);
+    // Cutaway Receiver Extension (open directly toward -X viewing side so H2 buffer + 11-coil spring stay 100% visible!)
+    const tubeGeo = new THREE.CylinderGeometry(0.28, 0.28, tubeLen, 32, 1, true, -Math.PI * 0.16, Math.PI * 1.32);
     tubeGeo.rotateX(Math.PI * 0.5);
     const tubeMesh = new THREE.Mesh(tubeGeo, this.darkAnodizedMat);
     tubeMesh.position.set(0, this.boreY, (tubeFrontZ + tubeBackZ) * 0.5);
@@ -1066,16 +1403,73 @@ export class ARLiveCycle3D {
     posRailGeo.translate(0, this.boreY - 0.31, tubeBackZ + 0.09);
     bufGroup.add(new THREE.Mesh(posRailGeo, this.darkAnodizedMat));
 
-    // Reciprocating H2 Buffer Weight + Delrin Bumper (strictly behind carrier tail!)
+    // Reciprocating See-Through H2 Dead-Blow Buffer + 3 Sliding Tungsten/Steel Anti-Bounce Weights!
     this.bufferWeightMesh = new THREE.Group();
     this.bufferWeightMesh.name = 'AR15_BufferWeight';
-    const bufBody = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.38, 24), this.chromeRampMat);
-    bufBody.rotation.x = Math.PI * 0.5;
-    const bufBumper = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.08, 20), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 }));
+
+    // Cutaway gold-anodized buffer collar + crystal sapphire inspection window so internal sliding pucks shine!
+    const bufFrontCollar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.185, 0.185, 0.075, 24),
+      new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.88, roughness: 0.26 })
+    );
+    bufFrontCollar.rotation.x = Math.PI * 0.5;
+    bufFrontCollar.position.z = 0.165;
+
+    const bufBackShellGeo = new THREE.CylinderGeometry(0.185, 0.185, 0.36, 28, 1, true, Math.PI * 0.12, Math.PI * 1.15);
+    bufBackShellGeo.rotateX(Math.PI * 0.5);
+    const bufBackShell = new THREE.Mesh(bufBackShellGeo, this.chromeRampMat);
+
+    const bufGlassSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.182, 0.182, 0.34, 24, 1, true),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xe0f2fe,
+        roughness: 0.06,
+        metalness: 0.05,
+        clearcoat: 1.0,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    bufGlassSleeve.rotation.x = Math.PI * 0.5;
+
+    const bufBumper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.172, 0.162, 0.09, 20),
+      new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.52, metalness: 0.12 })
+    );
     bufBumper.rotation.x = Math.PI * 0.5;
-    bufBumper.position.z = -0.22;
-    this.bufferWeightMesh.add(bufBody, bufBumper);
-    // Carrier tail at battery is ~ boltFaceZ - 3.28 (= 4.37); buffer center at battery = 4.14 (rear = 3.92)
+    bufBumper.position.z = -0.225;
+
+    // 3 Internal Sliding Dead-Blow Weights (2 Heavy Dark Sintered Tungsten 'W' + 1 Bright Steel 'S' + Urethane Pads!)
+    this.h2WeightStack = new THREE.Group();
+    this.h2SlidingWeights = [];
+    const tungstenMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.94, roughness: 0.24 });
+    const steelPuckMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.20 });
+    const padRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.55, metalness: 0.08 });
+    const puckSpecs = [
+      { zBase: -0.095, mat: tungstenMat }, // Tungsten 1
+      { zBase:  0.000, mat: tungstenMat }, // Tungsten 2 (H2 = 2 Tungsten + 1 Steel!)
+      { zBase:  0.095, mat: steelPuckMat }, // Steel 3
+    ];
+    puckSpecs.forEach((sp) => {
+      const puckGrp = new THREE.Group();
+      const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.068, 22), sp.mat);
+      puck.rotation.x = Math.PI * 0.5;
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.144, 0.014, 18), padRedMat);
+      pad.rotation.x = Math.PI * 0.5;
+      pad.position.z = 0.041;
+      puckGrp.add(puck, pad);
+      puckGrp.position.z = sp.zBase;
+      puckGrp.userData.baseZ = sp.zBase;
+      this.h2WeightStack.add(puckGrp);
+      this.h2SlidingWeights.push(puckGrp);
+    });
+    this._h2SlideOffset = 0.0;
+    this._h2SlideVel = 0.0;
+    this._prevRearDisp = 0.0;
+
+    this.bufferWeightMesh.add(bufFrontCollar, bufBackShell, bufGlassSleeve, bufBumper, this.h2WeightStack);
     this._bufWeightBatteryZ = this.boltFaceZ - 3.52;
     this.bufferWeightMesh.position.set(0, this.boreY, this._bufWeightBatteryZ);
     bufGroup.add(this.bufferWeightMesh);
@@ -1085,14 +1479,14 @@ export class ARLiveCycle3D {
     this._bufSpringAnchorZ = tubeBackZ + 0.08; // 1.51m
     this._bufSpringLenBattery = (this._bufWeightBatteryZ - 0.22) - this._bufSpringAnchorZ; // ~2.40m
     const pts = [];
-    for (let k = 0; k <= 110; k++) {
-      const u = k / 110;
+    for (let k = 0; k <= 352; k++) {
+      const u = k / 352;
       const ang = u * Math.PI * 2 * 11.0;
       pts.push(new THREE.Vector3(Math.cos(ang) * 0.145, Math.sin(ang) * 0.145, u * this._bufSpringLenBattery));
     }
     this.bufferSpringMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 160, 0.017, 8, false),
-      new THREE.MeshStandardMaterial({ color: 0xb0bac8, metalness: 0.90, roughness: 0.32 })
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 352, 0.017, 14, false),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.86, roughness: 0.28 })
     );
     this.bufferSpringMesh.name = 'AR15_BufferSpring_11Coil';
     this.bufferSpringMesh.position.set(0, this.boreY, this._bufSpringAnchorZ);
@@ -1106,6 +1500,10 @@ export class ARLiveCycle3D {
     this.cadParts.set('AR15_CutawayLowerReceiver', lowerGroup);
 
     const splitY = this.boreY - 0.26; // 2.14m
+
+    const procLowerShellGroup = new THREE.Group();
+    procLowerShellGroup.name = 'AR15_ProceduralLowerFallback';
+    lowerGroup.add(procLowerShellGroup);
 
     // Continuous Forged Lower Receiver Right Shell (+X wall from buffer tower tang to magwell ear)
     const lowerShellShape = new THREE.Shape();
@@ -1123,7 +1521,7 @@ export class ARLiveCycle3D {
     const lowerRightWall = new THREE.Mesh(lowerShellGeo, this.darkAnodizedMat);
     lowerRightWall.name = 'LowerReceiver_RightShell';
     lowerRightWall.castShadow = true;
-    lowerGroup.add(lowerRightWall);
+    procLowerShellGroup.add(lowerRightWall);
 
     // Beveled FCG Pocket Floor & Cutaway Left (-X) Lower Pin-Bore Rim
     const floorShape = new THREE.Shape();
@@ -1134,7 +1532,7 @@ export class ARLiveCycle3D {
     floorShape.closePath();
     const floorGeo = extrudeProfile(floorShape, 1.52, 0.010, 2);
     floorGeo.translate(0, 0, this.boltFaceZ - 3.04);
-    lowerGroup.add(new THREE.Mesh(floorGeo, this.darkAnodizedMat));
+    procLowerShellGroup.add(new THREE.Mesh(floorGeo, this.darkAnodizedMat));
 
     const rimShape = new THREE.Shape();
     rimShape.moveTo(-0.25, splitY - 0.74);
@@ -1144,7 +1542,7 @@ export class ARLiveCycle3D {
     rimShape.closePath();
     const rimGeo = extrudeProfile(rimShape, 1.54, 0.008, 2);
     rimGeo.translate(0, 0, this.boltFaceZ - 3.05);
-    lowerGroup.add(new THREE.Mesh(rimGeo, this.gunmetalMat));
+    procLowerShellGroup.add(new THREE.Mesh(rimGeo, this.gunmetalMat));
 
     // Integral Arched Forged Trigger Guard (bottom Y >= 1.02m, safely >= 0.45m above floor!)
     const tgShape = new THREE.Shape();
@@ -1160,7 +1558,7 @@ export class ARLiveCycle3D {
     const tgGeo = extrudeProfile(tgShape, 0.21, 0.012, 3);
     tgGeo.rotateY(-Math.PI * 0.5);
     tgGeo.translate(0.105, 0, 0);
-    lowerGroup.add(new THREE.Mesh(tgGeo, this.darkAnodizedMat));
+    procLowerShellGroup.add(new THREE.Mesh(tgGeo, this.darkAnodizedMat));
 
     // Ergonomic Swept Pistol Grip with Beavertail Tang & Palm Swell (Y >= 0.74m)
     const gripShape = new THREE.Shape();
@@ -1181,7 +1579,7 @@ export class ARLiveCycle3D {
     });
     gripGeo.rotateY(-Math.PI * 0.5);
     gripGeo.translate(0.085, 0, 0);
-    lowerGroup.add(new THREE.Mesh(gripGeo, this.gunmetalMat));
+    procLowerShellGroup.add(new THREE.Mesh(gripGeo, this.gunmetalMat));
 
     // Flared Cutaway Magwell Throat (12-deg flared skirt, >= 0.055m Z clearance from 0.72x curved mags!)
     const mwFrontShape = new THREE.Shape();
@@ -1193,7 +1591,7 @@ export class ARLiveCycle3D {
     const mwFrontGeo = extrudeProfile(mwFrontShape, 0.46, 0.012, 3);
     mwFrontGeo.rotateY(-Math.PI * 0.5);
     mwFrontGeo.translate(0.23, 0, 0);
-    lowerGroup.add(new THREE.Mesh(mwFrontGeo, this.darkAnodizedMat));
+    procLowerShellGroup.add(new THREE.Mesh(mwFrontGeo, this.darkAnodizedMat));
 
     const mwRearShape = new THREE.Shape();
     mwRearShape.moveTo(this.magZ - 0.705, splitY);
@@ -1204,7 +1602,7 @@ export class ARLiveCycle3D {
     const mwRearGeo = extrudeProfile(mwRearShape, 0.46, 0.012, 3);
     mwRearGeo.rotateY(-Math.PI * 0.5);
     mwRearGeo.translate(0.23, 0, 0);
-    lowerGroup.add(new THREE.Mesh(mwRearGeo, this.darkAnodizedMat));
+    procLowerShellGroup.add(new THREE.Mesh(mwRearGeo, this.darkAnodizedMat));
 
     const mwRightShape = new THREE.Shape();
     mwRightShape.moveTo(0.195, splitY);
@@ -1214,7 +1612,7 @@ export class ARLiveCycle3D {
     mwRightShape.closePath();
     const mwRightGeo = extrudeProfile(mwRightShape, 1.38, 0.012, 3);
     mwRightGeo.translate(0, 0, this.magZ - 0.69);
-    lowerGroup.add(new THREE.Mesh(mwRightGeo, this.darkAnodizedMat));
+    procLowerShellGroup.add(new THREE.Mesh(mwRightGeo, this.darkAnodizedMat));
 
     // Spring-Loaded Receiver Magazine Catch Latch Bar (-X magwell wall)
     this.magCatchBar = new THREE.Mesh(
@@ -1283,14 +1681,16 @@ export class ARLiveCycle3D {
     const hGeo = new THREE.ExtrudeGeometry(hShape, { depth: 0.14, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.01, bevelSegments: 3 });
     hGeo.rotateY(Math.PI * 0.5);
     hGeo.translate(-0.07, 0, 0);
+    const procHammerVis = new THREE.Group();
     const hMesh = new THREE.Mesh(hGeo, fcgSteel);
+    procHammerVis.add(hMesh);
     for (const sx of [-0.11, 0.11]) {
       const hCoil = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.014, 10, 24), fcgWireMat);
       hCoil.rotation.y = Math.PI * 0.5;
       hCoil.position.set(sx, 0, 0);
-      this.hammerPivot.add(hCoil);
+      procHammerVis.add(hCoil);
     }
-    this.hammerPivot.add(hMesh);
+    this.hammerPivot.add(procHammerVis);
     this.fcgGroup.add(this.hammerPivot);
 
     this.hammerPinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.52, 20), fcgGoldPin);
@@ -1315,7 +1715,7 @@ export class ARLiveCycle3D {
     const tGeo = new THREE.ExtrudeGeometry(tShape, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.011, bevelSize: 0.009, bevelSegments: 3 });
     tGeo.rotateY(Math.PI * 0.5);
     tGeo.translate(-0.06, 0, 0);
-    const tMesh = new THREE.Mesh(tGeo, fcgGoldPin);
+    const procTriggerVis = new THREE.Mesh(tGeo, fcgGoldPin);
 
     const dShape = new THREE.Shape();
     dShape.moveTo(-0.16, 0.03);
@@ -1328,8 +1728,10 @@ export class ARLiveCycle3D {
     const dGeo = new THREE.ExtrudeGeometry(dShape, { depth: 0.075, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.007, bevelSegments: 2 });
     dGeo.rotateY(Math.PI * 0.5);
     dGeo.translate(-0.038, 0.04, 0.06);
-    this.disconnectorHook = new THREE.Mesh(dGeo, fcgRedSear);
-    this.triggerPivot.add(tMesh, this.disconnectorHook);
+    const procDiscVis = new THREE.Mesh(dGeo, fcgRedSear);
+    this.disconnectorHook = new THREE.Group();
+    this.disconnectorHook.add(procDiscVis);
+    this.triggerPivot.add(procTriggerVis, this.disconnectorHook);
     this.fcgGroup.add(this.triggerPivot);
 
     this.triggerPinMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.52, 20), fcgGoldPin);
@@ -1337,13 +1739,15 @@ export class ARLiveCycle3D {
     this.triggerPinMesh.position.set(0, triggerY, triggerZ);
     this.fcgGroup.add(this.triggerPinMesh);
 
-    // Anti-Walk Pin Tie-Bar Clips (-X and +X exterior FCG lock bars)
-    const buildAntiWalkClip = () => {
+    // Anti-Walk Pin Caps (-X cutaway side shows clean gold hex pin caps without diagonal bar blocking sear; +X solid wall keeps full tie-bar!)
+    const buildAntiWalkClip = (includeTieBar = true) => {
       const grp = new THREE.Group();
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.065, 0.62), this.darkAnodizedMat);
-      bar.position.set(0, (hammerY + triggerY) * 0.5, (hammerZ + triggerZ) * 0.5);
-      bar.rotation.x = Math.atan2(hammerY - triggerY, hammerZ - triggerZ);
-      grp.add(bar);
+      if (includeTieBar) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.065, 0.62), this.darkAnodizedMat);
+        bar.position.set(0, (hammerY + triggerY) * 0.5, (hammerZ + triggerZ) * 0.5);
+        bar.rotation.x = Math.atan2(hammerY - triggerY, hammerZ - triggerZ);
+        grp.add(bar);
+      }
       for (const [pz, py] of [[hammerZ, hammerY], [triggerZ, triggerY]]) {
         const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.032, 6), fcgGoldPin);
         cap.rotation.z = Math.PI * 0.5;
@@ -1352,21 +1756,82 @@ export class ARLiveCycle3D {
       }
       return grp;
     };
-    this.antiWalkClipL = buildAntiWalkClip();
+    this.antiWalkClipL = buildAntiWalkClip(false);
     this.antiWalkClipL.position.x = -0.265;
-    this.antiWalkClipR = buildAntiWalkClip();
+    this.antiWalkClipR = buildAntiWalkClip(true);
     this.antiWalkClipR.position.x = 0.265;
     this.fcgGroup.add(this.antiWalkClipL, this.antiWalkClipR);
 
-    // Fluted Safety Selector Drum + Lever
+    // Fluted Safety Selector Drum + Thumb Levers
     this.selectorDrum = new THREE.Group();
     this.selectorDrum.position.set(0, selY, selZ);
+    const procSelVis = new THREE.Group();
     const selBody = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.062, 0.54, 20), fcgSteel);
     selBody.rotation.z = Math.PI * 0.5;
     const selLever = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.22, 0.08), fcgSteel);
-    selLever.position.set(-0.27, 0.08, 0);
-    this.selectorDrum.add(selBody, selLever);
+    selLever.position.set(0.27, 0.08, 0);
+    procSelVis.add(selBody, selLever);
+    this.selectorDrum.add(procSelVis);
     this.fcgGroup.add(this.selectorDrum);
+
+    // Load Blender 5.3 Sculpted Cutaway Lower Receiver + Horological FCG (Hammer, Trigger, Disconnector, Selector)!
+    new GLTFLoader().load(
+      './assets/models/ar15_sculpted_lower_fcg.glb?v=20261203f',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const root = gltf.scene;
+        const lowerMeshes = [];
+        const hammerMeshes = [];
+        const triggerMeshes = [];
+        const discMeshes = [];
+        const selMeshes = [];
+        root.traverse((node) => {
+          if (!node.isMesh) return;
+          const nm = node.name || '';
+          node.castShadow = true;
+          // Disable shadow-map self-acne on micro-beveled FCG parts so 25:1 Joyride macro views stay 100% smooth!
+          node.receiveShadow = nm.includes('LowerBody_');
+          if (nm.includes('LowerBody_')) lowerMeshes.push(node);
+          else if (nm.includes('FCG_SculptedHammer')) hammerMeshes.push(node);
+          else if (nm.includes('FCG_SculptedTrigger')) triggerMeshes.push(node);
+          else if (nm.includes('FCG_SculptedDisconnector')) discMeshes.push(node);
+          else if (nm.includes('FCG_SculptedSelector')) selMeshes.push(node);
+        });
+        if (lowerMeshes.length > 0) {
+          const scLower = new THREE.Group();
+          scLower.name = 'Blender_SculptedLowerBody';
+          scLower.position.set(0, this.boreY, this.boltFaceZ);
+          for (const m of lowerMeshes) {
+            scLower.add(m);
+            this.receiverShellMeshes.push(m);
+            this.originalShellMats.set(m, m.material);
+          }
+          procLowerShellGroup.visible = false;
+          lowerGroup.add(scLower);
+        }
+        if (hammerMeshes.length > 0) {
+          procHammerVis.visible = false;
+          for (const m of hammerMeshes) this.hammerPivot.add(m);
+        }
+        if (triggerMeshes.length > 0) {
+          procTriggerVis.visible = false;
+          for (const m of triggerMeshes) this.triggerPivot.add(m);
+        }
+        if (discMeshes.length > 0) {
+          procDiscVis.visible = false;
+          for (const m of discMeshes) {
+            m.position.z += 0.04;
+            this.disconnectorHook.add(m);
+          }
+        }
+        if (selMeshes.length > 0) {
+          procSelVis.visible = false;
+          for (const m of selMeshes) this.selectorDrum.add(m);
+        }
+      },
+      undefined,
+      () => { /* keep procedural lower & FCG fallback */ }
+    );
   }
 
   _buildMagIndexingRailAndMags() {
@@ -1676,28 +2141,238 @@ export class ARLiveCycle3D {
   _buildBallisticProxies() {
     const rndScale = 0.72; // matches 18x normalized BCG
 
-    // Chambering Feed Round (nose pointing +Z toward M4 feed ramps & chamber!)
+    // 0) Always-Seated Cutaway 30-Round Magazine during Live 8-Cycle Mode (so rounds NEVER feed from thin air!)
+    this.seatedCycleMagGroup = new THREE.Group();
+    this.seatedCycleMagGroup.name = 'AR15_SeatedCycleMagazine';
+    this.seatedCycleMagGroup.scale.setScalar(rndScale);
+    // Seated position matching magRailGroup deployed (y=0.88) + elevator (0.11) + lift (0.502) = 1.492
+    this.seatedCycleMagGroup.position.set(0, 1.488, this.magZ);
+    const cycMagShellMat = new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.44, metalness: 0.28 });
+    const cycMagGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdadce0, roughness: 0.06, metalness: 0.04, clearcoat: 1.0,
+      transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false,
+    });
+    const Wd = 0.46, Hh = 0.78, Ln = 1.66;
+    const curveFwd = 0.16;
+    const dzAt = (y) => (y >= 0.44 ? 0 : curveFwd * Math.pow(1 - y / 0.44, 1.65));
+    const rightSideShape = makeCurvedMagSideShape(curveFwd, 0.045, 0.045 + Hh, Ln * 0.5);
+    const rightSideGeo = extrudeProfile(rightSideShape, 0.032, 0.006, 2);
+    rightSideGeo.rotateY(-Math.PI * 0.5);
+    rightSideGeo.translate(Wd * 0.5, 0, 0);
+    this.seatedCycleMagGroup.add(new THREE.Mesh(rightSideGeo, cycMagShellMat));
+
+    const glassShape = makeCurvedMagSideShape(curveFwd, 0.095, 0.045 + Hh - 0.045, Ln * 0.5 - 0.03);
+    const glassGeo = extrudeProfile(glassShape, 0.010, 0, 1);
+    glassGeo.rotateY(-Math.PI * 0.5);
+    glassGeo.translate(-Wd * 0.5 + 0.015, 0, 0);
+    const cycGlass = new THREE.Mesh(glassGeo, cycMagGlassMat);
+    cycGlass.renderOrder = 3;
+    this.seatedCycleMagGroup.add(cycGlass);
+
+    // Front/rear walls & floorplate on seated cycle magazine
+    const frontSpine = new THREE.Mesh(new THREE.BoxGeometry(Wd, Hh, 0.03), cycMagShellMat);
+    frontSpine.position.set(0, 0.435, Ln * 0.48);
+    const rearSpine = new THREE.Mesh(new THREE.BoxGeometry(Wd, Hh, 0.03), cycMagShellMat);
+    rearSpine.position.set(0, 0.435, -Ln * 0.48);
+    const basePlate = new THREE.Mesh(new THREE.BoxGeometry(Wd + 0.05, 0.04, Ln + 0.05), cycMagShellMat);
+    basePlate.position.set(0, 0.025, curveFwd * 0.8);
+    this.seatedCycleMagGroup.add(frontSpine, rearSpine, basePlate);
+
+    this.seatedCycleRounds = [];
+    const topY = 0.045 + Hh + 0.045;
+    for (let ri = 0; ri < 4; ri++) {
+      const rnd = this.ballistics.createCartridgeMesh();
+      rnd.position.set((ri % 2 === 0 ? 1 : -1) * this.ballistics.DX, topY - ri * this.ballistics.DY, -0.02);
+      rnd.userData.baseY = rnd.position.y;
+      this.seatedCycleMagGroup.add(rnd);
+      this.seatedCycleRounds.push(rnd);
+    }
+    const cycFollower = new THREE.Mesh(
+      new THREE.BoxGeometry(Wd - 0.09, 0.04, Ln - 0.12),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.45 })
+    );
+    cycFollower.position.set(0, topY - 3 * this.ballistics.DY - 0.14, 0);
+    cycFollower.rotation.z = 0.14;
+    this.seatedCycleFollower = cycFollower;
+    this.seatedCycleFollowerBaseY = cycFollower.position.y;
+    this.seatedCycleMagGroup.add(cycFollower);
+    this.group.add(this.seatedCycleMagGroup);
+
+    // 1) Chambering Feed Round (nose pointing +Z toward M4 feed ramps & chamber!)
     this.feedRoundProxy = this.ballistics.createCartridgeMesh();
     this.feedRoundProxy.scale.setScalar(rndScale);
     this.feedRoundProxy.visible = false;
     this.group.add(this.feedRoundProxy);
 
-    // Chambered / Firing Round inside Cutaway Chamber
+    // 2) Intact Chambered Round (Locking & pre-ignition)
     this.chamberRoundProxy = this.ballistics.createCartridgeMesh();
     this.chamberRoundProxy.scale.setScalar(rndScale);
     this.chamberRoundProxy.position.set(0, this.boreY, this.boltFaceZ + 0.52);
     this.chamberRoundProxy.visible = false;
     this.group.add(this.chamberRoundProxy);
 
+    // 3) Spent Brass Case in Chamber / Extracting (AFTER copper bullet separates on Firing!)
+    this.spentChamberCaseMesh = new THREE.Mesh(this.ballistics.caseGeo, this.ballistics.brassMat);
+    this.spentChamberCaseMesh.scale.setScalar(rndScale);
+    this.spentChamberCaseMesh.position.set(0, this.boreY, this.boltFaceZ + 0.52);
+    this.spentChamberCaseMesh.visible = false;
+    this.group.add(this.spentChamberCaseMesh);
+
+    // 4) LIVE FIRED COPPER PROJECTILE (62gr FMJ Bullet separating & streaking down rifled bore & out muzzle!)
+    this.firedBulletGroup = new THREE.Group();
+    this.firedBulletGroup.name = 'AR15_FiredCopperProjectile';
+    this.firedBulletGroup.visible = false;
+    this.firedBulletMesh = new THREE.Mesh(this.ballistics.noseGeo, this.ballistics.copperMat);
+    this.firedBulletMesh.scale.setScalar(rndScale);
+    // Offset so local z=0 centers on the copper bullet itself (noseGeo sits at +0.39*LEN in cartridge space)
+    this.firedBulletMesh.position.z = -0.39 * this.ballistics.LEN * rndScale;
+    this.firedBulletGroup.add(this.firedBulletMesh);
+
+    // Incandescent propellant plasma tail & supersonic tracer wake behind bullet base!
+    const wakeGeo = new THREE.ConeGeometry(0.052, 0.72, 16, 1, true);
+    wakeGeo.rotateX(Math.PI * 0.5);
+    wakeGeo.translate(0, 0, -0.42);
+    this.bulletWakeMesh = new THREE.Mesh(
+      wakeGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffb03a,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.firedBulletGroup.add(this.bulletWakeMesh);
+
+    // Supersonic Prandtl-Glauert Optical Mach Shockwave Cone + Precursor Air-Compression Ring!
+    this.supersonicShockGroup = new THREE.Group();
+    const machConeGeo = new THREE.ConeGeometry(0.38, 0.92, 28, 1, true);
+    machConeGeo.rotateX(Math.PI * 0.5); // Apex at nose (+Z), flaring aft (-Z) at Mach angle!
+    machConeGeo.translate(0, 0, -0.34);
+    this.machConeMat = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const machConeOuter = new THREE.Mesh(machConeGeo, this.machConeMat);
+    const bowRingGeo = new THREE.RingGeometry(0.08, 0.16, 28);
+    this.bowShockMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const bowShockRing = new THREE.Mesh(bowRingGeo, this.bowShockMat);
+    bowShockRing.position.z = 0.12;
+    this.supersonicShockGroup.add(machConeOuter, bowShockRing);
+    this.firedBulletGroup.add(this.supersonicShockGroup);
+
+    this.group.add(this.firedBulletGroup);
+
+    // Coaxial Carrier Side Exhaust Gas-Vent Shock Puffs (shooting out -X carrier exhaust ports as bolt unlocks!)
+    this.carrierSideVentGroup = new THREE.Group();
+    this.carrierSideVentMat = new THREE.MeshBasicMaterial({
+      color: 0x38d6f5,
+      transparent: true,
+      opacity: 0.0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    for (const dz of [-0.62, -0.78]) {
+      const ventCone = new THREE.ConeGeometry(0.085, 0.42, 14, 1, true);
+      ventCone.rotateZ(Math.PI * 0.5); // Apex at carrier port, flaring outward toward -X!
+      ventCone.translate(-0.22, 0, dz);
+      this.carrierSideVentGroup.add(new THREE.Mesh(ventCone, this.carrierSideVentMat));
+    }
+    this.carrierSideVentGroup.visible = false;
+    this.carrierPivot.add(this.carrierSideVentGroup);
+
+    // 5) Direct-Impingement Gas Pulse (glowing slug racing BACKWARD up gas port & stainless gas tube into carrier key!)
+    this.gasTubePulseMesh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.026, 0.28, 8, 12),
+      new THREE.MeshBasicMaterial({
+        color: 0x38d6f5,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.gasTubePulseMesh.rotation.x = Math.PI * 0.5;
+    this.gasTubePulseMesh.visible = false;
+    this.group.add(this.gasTubePulseMesh);
+
+    // 6) 3-Prong Muzzle Flash Star + Supersonic Mach Shock Ring at Muzzle!
+    this.muzzleFlashGroup = new THREE.Group();
+    this.muzzleFlashGroup.position.set(0, this.boreY, (this.muzzleZ || (this.boltFaceZ + 3.92)) + 0.30);
+    this.muzzleFlashGroup.visible = false;
+    const flashMat = new THREE.MeshBasicMaterial({
+      color: 0xffb84d,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const coreFlameGeo = new THREE.ConeGeometry(0.11, 0.75, 14);
+    coreFlameGeo.rotateX(Math.PI * 0.5);
+    coreFlameGeo.translate(0, 0, 0.36);
+    this.muzzleFlashGroup.add(new THREE.Mesh(coreFlameGeo, flashMat));
+    for (let lobe = 0; lobe < 3; lobe++) {
+      const lAng = (lobe / 3) * Math.PI * 2 + 0.52 + Math.PI / 3;
+      const lobeGeo = new THREE.ConeGeometry(0.055, 0.46, 10);
+      lobeGeo.rotateX(Math.PI * 0.5);
+      lobeGeo.translate(0, 0, 0.22);
+      const lm = new THREE.Mesh(lobeGeo, flashMat);
+      lm.rotation.z = lAng;
+      lm.rotation.x = 0.42;
+      this.muzzleFlashGroup.add(lm);
+    }
+    this.machShockRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.22, 0.016, 10, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xe0f2fe,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.muzzleFlashGroup.add(this.machShockRing);
+    this.muzzleFlashLight = new THREE.PointLight(0xffa938, 0.0, 9.0, 1.5);
+    this.muzzleFlashGroup.add(this.muzzleFlashLight);
+    this.group.add(this.muzzleFlashGroup);
+
+    // 7) Downrange Bullet Trap Impact Halo
+    this.targetImpactRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.12, 0.018, 10, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    this.targetImpactRing.position.set(0, this.boreY, (this.targetTrapZ || 14.35) - 0.14);
+    this.group.add(this.targetImpactRing);
+
     // Bolt-Over-Base Jammed Cartridge (pmag_30 pre-cut malfunction)
     this.boltOverBaseRound = this.ballistics.createCartridgeMesh();
     this.boltOverBaseRound.scale.setScalar(rndScale);
-    this.boltOverBaseRound.position.set(0.03, this.boreY - 0.06, this.magZ + 0.36);
-    this.boltOverBaseRound.rotation.set(-0.42, 0.14, 0.12);
+    this.boltOverBaseRound.position.set(-0.03, this.boreY - 0.06, this.magZ + 0.36);
+    this.boltOverBaseRound.rotation.set(-0.42, -0.14, -0.12);
     this.boltOverBaseRound.visible = false;
     this.group.add(this.boltOverBaseRound);
 
-    // Double-Feed Jam Pair (lancer_30 pre-cut malfunction — two cartridges visibly wedged in ejection port/feedway)
+    // Double-Feed Jam Pair (lancer_30 malfunction)
     this.doubleFeedRoundA = this.ballistics.createCartridgeMesh();
     this.doubleFeedRoundA.scale.setScalar(rndScale);
     this.doubleFeedRoundA.position.set(-0.045, this.boreY + 0.02, this.magZ + 0.44);
@@ -1712,7 +2387,7 @@ export class ARLiveCycle3D {
     this.doubleFeedRoundB.visible = false;
     this.group.add(this.doubleFeedRoundB);
 
-    // Spinning Ejected Spent Brass Case (arcs rightward +X out of ejection port)
+    // 8) Spinning Ejected Spent Brass Case (arcs out RIGHT-HAND -X ejection port!)
     this.ejectedBrassMesh = new THREE.Mesh(
       this.ballistics.caseGeo,
       this.ballistics.brassMat
@@ -1839,10 +2514,10 @@ export class ARLiveCycle3D {
     this.group.add(this.primerFlashLight);
 
     this.gasJetRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.20, 0.018, 10, 28),
-      new THREE.MeshBasicMaterial({ color: 0x38d6f5, transparent: true, opacity: 0.0 })
+      new THREE.TorusGeometry(0.048, 0.009, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffb84d, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false })
     );
-    this.gasJetRing.position.set(0, this.boreY + 0.36, this.boltFaceZ - 0.85);
+    this.gasJetRing.position.set(0, this.boreY + 0.24, this.boltFaceZ - 0.36);
     this.group.add(this.gasJetRing);
 
     this.bcgStudioLight = new THREE.PointLight(0xfff4e0, 1.45, 8.5, 1.5);
@@ -1874,6 +2549,340 @@ export class ARLiveCycle3D {
     this.group.add(this.rearReceiverFillLight);
   }
 
+  _loadSculptedMagwellKit() {
+    new GLTFLoader().load(
+      './assets/models/ar15_sculpted_magwell_kit.glb',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const kit = gltf.scene;
+        kit.name = 'Blender_SculptedMagwellCollar';
+        kit.position.set(0, 1.46, this.magZ);
+        kit.traverse((node) => {
+          if (!node.isMesh) return;
+          // Hide legacy misplaced Sculpted_OctagonalBarrelNut (now properly built into ar15_sculpted_chamber_barrel.glb!)
+          if (node.name && node.name.includes('OctagonalBarrelNut')) {
+            node.visible = false;
+            return;
+          }
+          node.material = this.darkAnodizedMat;
+          node.castShadow = true;
+          node.receiveShadow = true;
+          this.receiverShellMeshes.push(node);
+          this.originalShellMats.set(node, this.darkAnodizedMat);
+        });
+        this.group.add(kit);
+      },
+      undefined,
+      () => { /* optional sculpted kit */ }
+    );
+
+    // Upgrade flat box magazine followers to Blender 5.3 sculpted 4-way Anti-Tilt Followers!
+    new GLTFLoader().load(
+      './assets/models/cnc_atc_and_follower_kit.glb?v=20261203d',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        let folTemplate = null;
+        gltf.scene.traverse((node) => {
+          if (node.isMesh && node.name.includes('Mag_SculptedAntiTiltFollower')) {
+            folTemplate = node;
+          }
+        });
+        if (!folTemplate) return;
+        for (const [id, unit] of this.magUnits.entries()) {
+          const def = MAG_DEFS[id];
+          if (!unit?.follower || !def) continue;
+          const scFol = folTemplate.clone();
+          scFol.material = new THREE.MeshStandardMaterial({
+            color: def.followerColor,
+            roughness: 0.42,
+            metalness: 0.14,
+          });
+          scFol.position.copy(unit.follower.position);
+          scFol.rotation.copy(unit.follower.rotation);
+          unit.follower.visible = false;
+          unit.group.add(scFol);
+          unit.follower = scFol;
+        }
+        if (this.seatedCycleFollower && this.seatedCycleMagGroup) {
+          const cycFol = folTemplate.clone();
+          cycFol.material = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.40, metalness: 0.14 });
+          cycFol.position.copy(this.seatedCycleFollower.position);
+          cycFol.rotation.copy(this.seatedCycleFollower.rotation);
+          this.seatedCycleFollower.visible = false;
+          this.seatedCycleMagGroup.add(cycFol);
+          this.seatedCycleFollower = cycFol;
+        }
+      },
+      undefined,
+      () => { /* keep box follower fallback */ }
+    );
+  }
+
+  _buildTacticalScopeHandguardAndEtches() {
+    this.scopeAndHandguardGroup = new THREE.Group();
+    this.scopeAndHandguardGroup.name = 'AR15_TacticalLPVO_And_MLOK';
+    this.scopeAndHandguardGroup.position.set(0, this.boreY, this.boltFaceZ);
+    this.group.add(this.scopeAndHandguardGroup);
+
+    this.scopeOpticGroup = new THREE.Group();
+    this.scopeOpticGroup.name = 'AR15_LPVO_ScopeAssembly';
+    this.scopeAndHandguardGroup.add(this.scopeOpticGroup);
+    this.cadParts.set('AR15_LPVO_ScopeAssembly', this.scopeOpticGroup);
+
+    this.handguardGroup = new THREE.Group();
+    this.handguardGroup.name = 'AR15_CutawayMLOKHandguard';
+    this.scopeAndHandguardGroup.add(this.handguardGroup);
+    this.cadParts.set('AR15_CutawayMLOKHandguard', this.handguardGroup);
+
+    new GLTFLoader().load(
+      './assets/models/ar15_lpvo_and_mlok_kit.glb?v=20261203m',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const meshes = [];
+        gltf.scene.traverse((n) => {
+          if (n.isMesh) meshes.push(n);
+        });
+        for (const m of meshes) {
+          m.castShadow = true;
+          m.receiveShadow = true;
+          const nm = m.name || '';
+          if (nm.startsWith('Handguard_')) {
+            this.handguardGroup.add(m);
+            this.receiverShellMeshes.push(m);
+            this.originalShellMats.set(m, m.material);
+          } else {
+            this.scopeOpticGroup.add(m);
+          }
+        }
+      },
+      undefined,
+      () => { /* optional tactical optic kit */ }
+    );
+
+    // 1) Illuminated First-Focal-Plane 1-8x24 BDC / MRAD Etched Glass Reticle inside hollow LPVO tube!
+    const retCanvas = document.createElement('canvas');
+    retCanvas.width = 1024;
+    retCanvas.height = 1024;
+    const rc = retCanvas.getContext('2d');
+    rc.clearRect(0, 0, 1024, 1024);
+
+    // Outer optical field ring & mil-spec stadia posts
+    rc.strokeStyle = 'rgba(15, 23, 42, 0.92)';
+    rc.lineWidth = 26;
+    rc.beginPath();
+    rc.arc(512, 512, 488, 0, Math.PI * 2);
+    rc.stroke();
+
+    // Heavy 3 / 6 / 9 o'clock outer posts
+    rc.strokeStyle = 'rgba(226, 232, 240, 0.92)';
+    rc.lineWidth = 8;
+    for (const [x0, y0, x1, y1] of [[38, 512, 220, 512], [804, 512, 986, 512], [512, 804, 512, 986]]) {
+      rc.beginPath(); rc.moveTo(x0, y0); rc.lineTo(x1, y1); rc.stroke();
+    }
+    // Fine etched MRAD horizontal & vertical stadia
+    rc.lineWidth = 3;
+    rc.strokeStyle = 'rgba(226, 232, 240, 0.80)';
+    rc.beginPath();
+    rc.moveTo(220, 512); rc.lineTo(466, 512);
+    rc.moveTo(558, 512); rc.lineTo(804, 512);
+    rc.moveTo(512, 140); rc.lineTo(512, 466);
+    rc.moveTo(512, 558); rc.lineTo(512, 804);
+    rc.stroke();
+
+    // Windage hashmarks & BDC Christmas-Tree Holdover Dots (300m, 400m, 500m, 600m)
+    rc.font = '700 22px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rc.fillStyle = 'rgba(56, 214, 245, 0.90)';
+    rc.textAlign = 'left';
+    rc.textBaseline = 'middle';
+    for (let m = 1; m <= 5; m++) {
+      const dx = m * 52;
+      const tick = m % 2 === 0 ? 14 : 8;
+      for (const sgn of [-1, 1]) {
+        rc.beginPath();
+        rc.moveTo(512 + sgn * dx, 512 - tick);
+        rc.lineTo(512 + sgn * dx, 512 + tick);
+        rc.stroke();
+      }
+      const dy = m * 52;
+      const wSpan = 12 + m * 14;
+      rc.strokeStyle = 'rgba(248, 113, 113, 0.88)';
+      rc.beginPath();
+      rc.moveTo(512 - wSpan, 512 + dy);
+      rc.lineTo(512 + wSpan, 512 + dy);
+      rc.stroke();
+      if (m <= 4) {
+        rc.fillText(`${m + 2}`, 512 + wSpan + 10, 512 + dy);
+      }
+    }
+
+    // Illuminated Crimson/Amber Daylight-Bright Horseshoe & 1-MOA Center Chevron!
+    rc.strokeStyle = '#ef4444';
+    rc.shadowColor = '#ef4444';
+    rc.shadowBlur = 14;
+    rc.lineWidth = 9;
+    rc.beginPath();
+    rc.arc(512, 512, 38, Math.PI * 0.72, Math.PI * 2.28);
+    rc.stroke();
+
+    rc.fillStyle = '#fef08a';
+    rc.beginPath();
+    rc.arc(512, 512, 5.5, 0, Math.PI * 2);
+    rc.fill();
+    rc.shadowBlur = 0;
+
+    rc.fillStyle = 'rgba(244, 196, 90, 0.92)';
+    rc.font = '800 24px ui-monospace, SFMono-Regular, Menlo, monospace';
+    rc.textAlign = 'center';
+    rc.fillText('ST-OPTICS 1-8x24 FFP • 5.56 BDC', 512, 108);
+
+    const retTex = new THREE.CanvasTexture(retCanvas);
+    retTex.colorSpace = THREE.SRGBColorSpace;
+    this.scopeReticleMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.168, 40),
+      new THREE.MeshBasicMaterial({
+        map: retTex,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.scopeReticleMesh.position.set(0, 0.96, -2.58);
+    this.scopeReticleMesh.rotation.y = Math.PI; // Faces shooter looking downrange (+Z)!
+    this.scopeOpticGroup.add(this.scopeReticleMesh);
+
+    // 2) Authentic Deep Laser-Etched Receiver Rollmarks, Selector Witness Arcs, Picatinny T-Slots & Barrel Proofs!
+    const makeLaserStencilPlane = (wWorld, hWorld, drawFn, cw = 1024, ch = 256) => {
+      const c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      const g = c.getContext('2d');
+      g.clearRect(0, 0, cw, ch);
+      drawFn(g, cw, ch);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      const mat = new THREE.MeshStandardMaterial({
+        map: tex,
+        transparent: true,
+        alphaTest: 0.04,
+        roughness: 0.42,
+        metalness: 0.35,
+        emissive: 0x94a3b8,
+        emissiveMap: tex,
+        emissiveIntensity: 0.16,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      });
+      return new THREE.Mesh(new THREE.PlaneGeometry(wWorld, hWorld), mat);
+    };
+
+    // A) Picatinny T-Slot Laser Numbers along Upper Receiver (-X bevel edge: T2..T12) & Handguard (R14..R22)
+    const upperTSlots = makeLaserStencilPlane(3.05, 0.075, (g, w, h) => {
+      g.fillStyle = '#e2e8f0';
+      g.font = '800 54px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const slots = ['T2', 'T4', 'T6', 'T8', 'T10', 'T12'];
+      slots.forEach((lbl, i) => {
+        g.fillText(lbl, (w * (i + 0.5)) / slots.length, h * 0.52);
+      });
+    }, 1024, 96);
+    upperTSlots.position.set(-0.176, 0.548, -1.72);
+    upperTSlots.rotation.y = -Math.PI * 0.5;
+    upperTSlots.rotation.z = 0.0;
+    this.scopeAndHandguardGroup.add(upperTSlots);
+
+    const hgTSlots = makeLaserStencilPlane(2.65, 0.070, (g, w, h) => {
+      g.fillStyle = '#cbd5e1';
+      g.font = '800 50px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      const slots = ['R14', 'R16', 'R18', 'R20', 'R22'];
+      slots.forEach((lbl, i) => {
+        g.fillText(lbl, (w * (i + 0.5)) / slots.length, h * 0.52);
+      });
+    }, 1024, 96);
+    hgTSlots.position.set(-0.174, 0.556, 1.96);
+    hgTSlots.rotation.y = -Math.PI * 0.5;
+    this.handguardGroup.add(hgTSlots);
+
+    // B) LPVO Scope Tube & Cantilever Mount Laser Etchings (-X right-hand camera side!)
+    const scopeEtch = makeLaserStencilPlane(1.18, 0.13, (g, w, h) => {
+      g.fillStyle = '#f4c45a';
+      g.font = '800 44px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.textAlign = 'left';
+      g.fillText('ST-OPTICS  1-8x24 FFP', 24, 68);
+      g.fillStyle = '#cbd5e1';
+      g.font = '700 30px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('0.1 MRAD  •  ZERO-STOP  •  N2 PURGED', 24, 126);
+    }, 1024, 160);
+    scopeEtch.position.set(-0.208, 0.96, -0.22);
+    scopeEtch.rotation.y = -Math.PI * 0.5;
+    this.scopeOpticGroup.add(scopeEtch);
+
+    // C) Barrel Caliber, Twist & Magnetic-Particle Proof Stamp (top-right barrel shoulder)
+    const bblStamp = makeLaserStencilPlane(1.05, 0.085, (g) => {
+      g.fillStyle = '#cbd5e1';
+      g.font = '800 44px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('5.56 NATO  1/7  MP  4150 CrMoV', 20, 56);
+    }, 1024, 96);
+    bblStamp.position.set(-0.162, 0.08, 2.92);
+    bblStamp.rotation.y = -Math.PI * 0.5;
+    this.scopeAndHandguardGroup.add(bblStamp);
+
+    // D) Lower Receiver SAFE / FIRE Selector Markings & Flared Magwell Rollmark (+X wall & -X bevel rim!)
+    const selEtchRight = makeLaserStencilPlane(0.46, 0.36, (g) => {
+      g.strokeStyle = 'rgba(226, 232, 240, 0.78)';
+      g.lineWidth = 6;
+      g.beginPath();
+      g.arc(256, 210, 92, -Math.PI * 0.98, -Math.PI * 0.48);
+      g.stroke();
+      g.fillStyle = '#f8fafc';
+      g.font = '900 42px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('SAFE', 18, 218);
+      g.fillStyle = '#ef4444';
+      g.fillText('FIRE', 198, 72);
+    }, 512, 384);
+    selEtchRight.position.set(-0.252, -0.68, -2.86);
+    selEtchRight.rotation.y = -Math.PI * 0.5;
+    this.scopeAndHandguardGroup.add(selEtchRight);
+
+    const magwellRollmarkLeft = makeLaserStencilPlane(1.12, 0.42, (g) => {
+      g.strokeStyle = 'rgba(244, 196, 90, 0.65)';
+      g.lineWidth = 4;
+      g.strokeRect(18, 18, 988, 220);
+      g.fillStyle = '#f4c45a';
+      g.font = '900 44px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('SPEED-TAC ENGINEERING', 44, 76);
+      g.fillStyle = '#e2e8f0';
+      g.font = '700 32px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('MOD. ST-15 DIGITAL TWIN  •  CAL. 5.56 MM', 44, 134);
+      g.fillStyle = '#94a3b8';
+      g.font = '700 28px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('U.S. PAT. 11,204,208 B1  •  SER. ST-011204208', 44, 190);
+    }, 1024, 256);
+    magwellRollmarkLeft.position.set(0.292, -0.52, -1.07);
+    magwellRollmarkLeft.rotation.y = Math.PI * 0.5;
+    this.scopeAndHandguardGroup.add(magwellRollmarkLeft);
+
+    // Front Magwell Strap Etching (visible from angled Right-Hand Hero Preset 1 & 4!)
+    const magwellFrontEtch = makeLaserStencilPlane(0.42, 0.36, (g) => {
+      g.fillStyle = '#f4c45a';
+      g.font = '900 44px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.textAlign = 'center';
+      g.fillText('CAL. 5.56', 256, 84);
+      g.fillStyle = '#e2e8f0';
+      g.font = '800 34px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('MOD. ST-15', 256, 146);
+      g.fillStyle = '#38d6f5';
+      g.font = '700 28px ui-monospace, SFMono-Regular, Menlo, monospace';
+      g.fillText('PAT. 11,204,208', 256, 206);
+    }, 512, 256);
+    magwellFrontEtch.position.set(0.0, -0.50, -0.34);
+    this.scopeAndHandguardGroup.add(magwellFrontEtch);
+  }
+
   // ---------------------------------------------------------------------------
   // Interface Contract 2 Public Control API
   // ---------------------------------------------------------------------------
@@ -1898,7 +2907,7 @@ export class ARLiveCycle3D {
       this.pocketUnitR.position.z = this._magLocalZ;
     }
     if (changed && this._showcaseTime === null && this.mode === 'mag_test') {
-      this._magTestPhase = 0.28;
+      this._magTestPhase = 0.0;
       this._lastClickBeep = false;
     }
     this._refreshMagTelemetry();
@@ -1924,12 +2933,13 @@ export class ARLiveCycle3D {
       if (this._showcaseTime === null) {
         if (this.magRailGroup) this.magRailGroup.visible = true;
         if (prevMode !== 'mag_test') {
-          this._magTestPhase = 0.28;
+          this._magTestPhase = 0.0;
           this._lastClickBeep = false;
         }
       }
     } else if (prevMode === 'mag_test' && this.mode === 'cycle') {
       this._lastClickBeep = false;
+      this._manualMagLift = null;
     }
   }
 
@@ -1941,17 +2951,18 @@ export class ARLiveCycle3D {
     } else if (typeof magIdOrIdx === 'string' && MAG_DEFS[magIdOrIdx]) {
       nextId = magIdOrIdx;
     }
-    if (nextId !== this.magId) {
+    const changed = nextId !== this.magId;
+    if (changed) {
       this._prevMagIdx = MAG_ORDER.indexOf(this.magId);
       this._curMagIdx = MAG_ORDER.indexOf(nextId);
       this._magSwapFrac = 0.0;
       this.magId = nextId;
       const def = MAG_DEFS[nextId];
       this.roundCount = def.roundCount;
+    }
+    if (this._showcaseTime === null && this.mode === 'mag_test') {
+      this._magTestPhase = 0.0;
       this._lastClickBeep = false;
-      if (this._showcaseTime === null && this.mode === 'mag_test') {
-        this._magTestPhase = 0.28;
-      }
     }
     this._refreshMagTelemetry();
   }
@@ -1973,6 +2984,7 @@ export class ARLiveCycle3D {
     this._showcaseSnapPending = false;
     this._lastClickBeep = false;
     if (phaseIdxOrName === null || phaseIdxOrName === undefined || phaseIdxOrName === 'auto') {
+      this._manualExactFrac = null;
       this._manualCycleIdx = null;
       this.mode = 'cycle';
       this.cyclePaused = false;
@@ -1986,10 +2998,26 @@ export class ARLiveCycle3D {
       idx = CYCLE_NAMES.findIndex((nm) => nm.toLowerCase() === low || low.includes(nm.toLowerCase()));
     }
     if (idx >= 0) {
+      this._manualExactFrac = null;
       this._manualCycleIdx = idx;
       this._manualScrubFrac = clamp01(Number.isFinite(scrubFrac) ? scrubFrac : 0.5);
       this.mode = 'cycle';
     }
+  }
+
+  setExactCycleFraction(fracOrNull) {
+    this._showcaseTime = null;
+    this._showcaseSnapPending = false;
+    if (fracOrNull === null || fracOrNull === undefined) {
+      this._manualExactFrac = null;
+      this.cyclePaused = false;
+      return null;
+    }
+    this._manualCycleIdx = null;
+    this._manualExactFrac = ((Number(fracOrNull) % 1) + 1) % 1;
+    this.mode = 'cycle';
+    this.cyclePaused = true;
+    return this._manualExactFrac;
   }
 
   setPinInsertionProgress(t01) {
@@ -2022,17 +3050,137 @@ export class ARLiveCycle3D {
     return this._manualCncProgress;
   }
 
+  setFinish(finishId) {
+    const f = String(finishId || '').toLowerCase() === 'st2' ? 'st2' : 'st3';
+    this.finish = f;
+    // ST2 = H&M Blacknitride+ (deep velvet obsidian-gunmetal nitride with dimensional rim highlights)
+    // ST3 = Coating Technologies NP3 (satin electroless nickel-PTFE silver-platinum — 0.78 metalness models sub-micron PTFE matrix so flanks gleam silver from every angle!)
+    const cfg = f === 'st2'
+      ? { color: 0x202734, roughness: 0.32, metalness: 0.85, env: 1.75, etchInt: 0.46 }
+      : { color: 0xc5d0de, roughness: 0.36, metalness: 0.78, env: 1.48, etchInt: 0.34 };
+    for (const mat of this.carrierFinishMats) {
+      if (!mat) continue;
+      if (mat.color) mat.color.setHex(cfg.color);
+      mat.roughness = cfg.roughness;
+      mat.metalness = cfg.metalness;
+      mat.envMapIntensity = cfg.env;
+      mat.needsUpdate = true;
+    }
+    if (this.carrierEtchMat) {
+      this.carrierEtchMat.emissiveIntensity = cfg.etchInt;
+    }
+    return this.finish;
+  }
+
+  setManualMagPush(u01) {
+    if (u01 === null || u01 === undefined) {
+      this._manualMagLift = null;
+      return null;
+    }
+    const val = clamp01(Number(u01));
+    if (this.mode !== 'mag_test') {
+      this.setMode('mag_test');
+    }
+    this._manualMagLift = val;
+    return val;
+  }
+
+  setClassroomDummyMode(enabled) {
+    this.classroomDummyMode = Boolean(enabled);
+    const bm = this.ballistics?.brassMat;
+    const cm = this.ballistics?.copperMat;
+    if (bm && this._origBrassProps) {
+      if (this.classroomDummyMode) {
+        bm.color.setHex(0x0284c7); // Anodized Safety-Blue classroom dummy body
+        bm.roughness = 0.28;
+        bm.metalness = 0.72;
+        bm.map = null;
+      } else {
+        bm.color.setHex(this._origBrassProps.colorHex);
+        bm.roughness = this._origBrassProps.roughness;
+        bm.metalness = this._origBrassProps.metalness;
+        bm.map = this._origBrassProps.map;
+      }
+      bm.needsUpdate = true;
+    }
+    if (cm && this._origCopperProps) {
+      if (this.classroomDummyMode) {
+        cm.color.setHex(0xf97316); // Blaze-Orange inert classroom dummy tip
+        cm.roughness = 0.34;
+        cm.metalness = 0.22;
+        cm.map = null;
+      } else {
+        cm.color.setHex(this._origCopperProps.colorHex);
+        cm.roughness = this._origCopperProps.roughness;
+        cm.metalness = this._origCopperProps.metalness;
+        cm.map = this._origCopperProps.map;
+      }
+      cm.needsUpdate = true;
+    }
+    return this.classroomDummyMode;
+  }
+
+  setPartsTransferExplode(t01) {
+    if (t01 === null || t01 === undefined) {
+      this._manualExplodeProgress = null;
+    } else {
+      this._manualExplodeProgress = clamp01(Number(t01));
+    }
+    return this._manualExplodeProgress;
+  }
+
   restartMagTestCycle() {
-    this._magTestPhase = 0.28;
+    this._magTestPhase = 0.0;
     this._lastClickBeep = false;
   }
 
   setXRay(enabled) {
     this.xray = Boolean(enabled);
+    this.peelDepth = this.xray ? 0.85 : 0.0;
     for (const m of [...this.carrierShellMeshes, ...this.receiverShellMeshes]) {
       const orig = this.originalShellMats.get(m);
       if (orig) m.material = this.xray ? this.xrayShellMat : orig;
     }
+  }
+
+  // Ciechanowski Mechanical-Watch 4-Layer Progressive Peel (0.0 = Solid -> 0.45 = Receiver Ghosted -> 0.85 = Carrier Ghosted -> 1.0 = Floating Split!)
+  setPeelDepth(u01) {
+    const u = clamp01(Number(u01) || 0);
+    this.peelDepth = u;
+    if (u <= 0.015) {
+      this.xray = false;
+      for (const m of [...this.carrierShellMeshes, ...this.receiverShellMeshes]) {
+        const orig = this.originalShellMats.get(m);
+        if (orig) m.material = orig;
+        if (m.userData._peelBaseY !== undefined) m.position.y = m.userData._peelBaseY;
+      }
+      return 0;
+    }
+    this.xray = u >= 0.45;
+    // Stage 1 (0.015..0.48): Dissolve outer receiver, handguard, buffer shell
+    const recK = smoothstep(0.015, 0.48, u);
+    this.peelReceiverMat.opacity = 0.86 - recK * 0.76; // 0.86 -> 0.10
+    for (const m of this.receiverShellMeshes) {
+      m.material = this.peelReceiverMat;
+      if (m.userData._peelBaseY === undefined) m.userData._peelBaseY = m.position.y;
+      const spread = smoothstep(0.70, 1.0, u);
+      const dirY = /Lower/i.test(m.name || m.parent?.name || '') ? -0.09 : 0.09;
+      m.position.y = m.userData._peelBaseY + spread * dirY;
+    }
+    // Stage 2 (0.42..0.90): Dissolve outer 8620 carrier body to expose 7-lug bolt, gas rings, cam pin & firing pin!
+    if (u <= 0.42) {
+      for (const m of this.carrierShellMeshes) {
+        const orig = this.originalShellMats.get(m);
+        if (orig) m.material = orig;
+      }
+    } else {
+      const carK = smoothstep(0.42, 0.90, u);
+      this.peelCarrierMat.opacity = 0.88 - carK * 0.75; // 0.88 -> 0.13
+      for (const m of this.carrierShellMeshes) {
+        m.material = this.peelCarrierMat;
+      }
+    }
+    return u;
   }
 
   setShowcaseTime(tSec) {
@@ -2058,7 +3206,7 @@ export class ARLiveCycle3D {
       return 'Testing Closed-Bolt Magazine Compatibility vs Standard Flat Carrier...';
     } else if (this.mode === 'mag_test' && this.variant === 'flat') {
       this.setVariant('speedtac');
-      return 'Testing Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief (-0.100")...';
+      return 'Testing Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Pockets...';
     }
     this.setMode('cycle');
     this.setVariant('speedtac');
@@ -2067,7 +3215,7 @@ export class ARLiveCycle3D {
 
   _refreshMagTelemetry() {
     const def = MAG_DEFS[this.magId] || MAG_DEFS.usgi_30;
-    const works = this.variant === 'speedtac' || def.flatWorks;
+    const works = this.variant === 'speedtac' ? Boolean(def.speedtacWorks) : Boolean(def.flatWorks);
     this._seatingForceLbs = this.variant === 'speedtac' ? def.speedtacForceLbs : def.flatForceLbs;
     this._magCompatStatus = this.variant === 'speedtac' ? def.speedtacStatus : def.flatStatus;
     if (this.onMagStateChange) {
@@ -2088,6 +3236,9 @@ export class ARLiveCycle3D {
       : this.mode;
     return {
       variant: this.variant,
+      finish: this.finish,
+      classroomDummyMode: this.classroomDummyMode,
+      explodeProgress: this._explodeFrac,
       mode: this.mode,
       effectiveMode,
       magId: this.magId,
@@ -2096,6 +3247,7 @@ export class ARLiveCycle3D {
       cycleIdx: this._cycleIdx,
       manualCycleIdx: this._manualCycleIdx,
       xray: Boolean(this.xray),
+      peelDepth: this.peelDepth,
       showcaseActive: sc !== null,
       fcgPinsSeated: this._fcgPinsSeated,
       seatingForceLbs: this._seatingForceLbs,
@@ -2350,19 +3502,26 @@ export class ARLiveCycle3D {
       if (this.magRailGroup) this.magRailGroup.visible = railActive;
     } else {
       // Interactive mode
-      if (this._manualCycleIdx !== null) {
+      if (this._manualExactFrac !== null) {
+        activeCycleFrac = this._manualExactFrac;
+      } else if (this._manualCycleIdx !== null) {
         const starts = [0.0, 0.14, 0.28, 0.38, 0.50, 0.60, 0.72, 0.85];
         const spans = [0.14, 0.14, 0.10, 0.12, 0.10, 0.12, 0.13, 0.15];
         activeCycleFrac = starts[this._manualCycleIdx] + this._manualScrubFrac * spans[this._manualCycleIdx];
       }
       if (this.mode === 'mag_test') {
         forceClosedBolt = true;
-        this._magTestPhase = (this._magTestPhase + sdt * 0.48) % 1.0;
+        // Advance cleanly to 1.0 and HOLD so the magazine seats (or blocks) once cleanly without endless bobbing!
+        this._magTestPhase = Math.min(1.0, this._magTestPhase + sdt * 0.72);
       }
       if (this.mode === 'cnc_cut') {
         forceClosedBolt = true;
         cncCutting = true;
         cncProg = this._manualCncProgress !== null ? this._manualCncProgress : (elapsed * 0.45) % 1.0;
+      }
+      if (this.mode === 'parts_transfer') {
+        forceClosedBolt = true;
+        this._explodePhase = (this._explodePhase + sdt * 0.34) % 1.0;
       }
     }
 
@@ -2424,57 +3583,111 @@ export class ARLiveCycle3D {
 
     // Magazine Seating & Differential Malfunction Logic
     const def = MAG_DEFS[this.magId] || MAG_DEFS.usgi_30;
-    const magWorks = (this.variant === 'speedtac') || def.flatWorks;
+    const magWorks = this.variant === 'speedtac' ? Boolean(def.speedtacWorks) : Boolean(def.flatWorks);
+    const inShowcase = this._showcaseTime !== null;
 
-    if (forceClosedBolt && !cncCutting) {
-      const mt = this._magTestPhase;
-      if (magWorks) {
-        // Cleanly rises to 1.0 and latches with 1-finger click!
-        if (mt < 0.42) {
-          magLift = smoothstep(0, 0.42, mt);
+    // Show dedicated stationary seated magazine whenever rifle is actively cycling!
+    const partsTransferActive = (this._showcaseTime === null && this.mode === 'parts_transfer');
+    if (this.seatedCycleMagGroup) {
+      const showSeatedCycMag = !forceClosedBolt && !cncCutting && !partsTransferActive && this._railDeployFrac < 0.25;
+      this.seatedCycleMagGroup.visible = showSeatedCycMag;
+      if (showSeatedCycMag && this.seatedCycleRounds) {
+        // Animate top round stripping & stack advancing during Feeding/Chambering!
+        const stripHide = kin.feedVis && kin.feedU > 0.08;
+        const pushUp = kin.phaseIdx >= 5 ? smoothstep(0.60, 0.95, activeCycleFrac) : 1.0;
+        this.seatedCycleRounds.forEach((rnd, rIdx) => {
+          if (rIdx === 0) {
+            rnd.visible = !stripHide;
+          } else {
+            rnd.visible = true;
+            const adv = stripHide ? (1.0 - pushUp) * 0.0 : (kin.feedVis ? kin.feedU * this.ballistics.DY : 0.0);
+            rnd.position.y = rnd.userData.baseY + adv * 0.65;
+          }
+        });
+      }
+    }
+
+    if (forceClosedBolt && !cncCutting && !partsTransferActive) {
+      if (this._manualMagLift !== null && !inShowcase) {
+        // Direct Tactile Finger/Mouse Magazine Push Physics!
+        const u = this._manualMagLift;
+        if (magWorks) {
+          magLift = u >= 0.94 ? 1.0 : (u / 0.94);
           roundSquash = magLift * 0.014;
-        } else if (mt < 0.86) {
-          magLift = 1.0;
-          const k = (mt - 0.42) / 0.44;
-          latchFlash = Math.exp(-k * 3.5);
-          if (!this._lastClickBeep) {
-            this._lastClickBeep = true;
-            // During 6-Act Showcase, SpatialAudioEngine._sync6ActFoley is the single source of truth for cues
-            if (this._showcaseTime === null) {
-              if (this.audio?.playMagSeat) this.audio.playMagSeat(true);
-              else if (this.audio?.playGiantMagSeatClick) this.audio.playGiantMagSeatClick(this.group.position);
+          if (u >= 0.94) {
+            latchFlash = 0.85;
+            if (!this._lastClickBeep) {
+              this._lastClickBeep = true;
+              this.audio?.playMagSeat?.(true);
             }
+          } else if (u < 0.86) {
+            this._lastClickBeep = false;
           }
         } else {
-          magLift = 1.0 - smoothstep(0.86, 1.0, mt) * 0.72;
-          this._lastClickBeep = false;
+          // Physical brick-wall stop at 0.845 against Standard Flat steel underside!
+          if (u <= 0.82) {
+            magLift = (u / 0.82) * 0.84;
+            roundSquash = magLift * 0.010;
+            this._lastClickBeep = false;
+          } else {
+            const over = (u - 0.82) / 0.18;
+            magLift = 0.84 + over * 0.014;
+            roundSquash = 0.012 + over * 0.018;
+            bindFlash = 0.35 + over * 0.65;
+            if (!this._lastClickBeep) {
+              this._lastClickBeep = true;
+              this.audio?.playMagSeat?.(false);
+            }
+          }
         }
       } else {
-        // Pre-Cut Malfunctions differentiated per magazine!
-        if (mt < 0.36) {
-          magLift = smoothstep(0, 0.36, mt) * 0.86;
-        } else if (mt < 0.74) {
-          const k = (mt - 0.36) / 0.38;
-          const impact = Math.sin(k * Math.PI);
-          magLift = def.failMode === 'bolt_over_base' ? (0.85 - k * 0.28) : (0.86 + impact * 0.015);
-          roundSquash = 0.014 * impact;
-          bindFlash = impact;
-          if (!this._lastClickBeep && k > 0.12) {
-            this._lastClickBeep = true;
-            if (this._showcaseTime === null) {
-              if (this.audio?.playMagSeat) this.audio.playMagSeat(false);
-              else if (this.audio?.playCutawayClick) this.audio.playCutawayClick(false);
+        const mt = this._magTestPhase;
+        if (magWorks) {
+          // Rises smoothly to 1.0, latches with crisp click, and HOLDS seated in interactive mode!
+          if (mt < 0.48) {
+            magLift = smoothstep(0, 0.48, mt);
+            roundSquash = magLift * 0.012;
+          } else if (!inShowcase || mt < 0.88) {
+            magLift = 1.0;
+            const k = Math.min(1.0, (mt - 0.48) / 0.40);
+            latchFlash = Math.exp(-k * 3.2);
+            if (!this._lastClickBeep) {
+              this._lastClickBeep = true;
+              if (!inShowcase) {
+                if (this.audio?.playMagSeat) this.audio.playMagSeat(true);
+                else if (this.audio?.playGiantMagSeatClick) this.audio.playGiantMagSeatClick(this.group.position);
+              }
             }
+          } else {
+            magLift = 1.0 - smoothstep(0.88, 1.0, mt) * 0.72;
+            this._lastClickBeep = false;
           }
         } else {
-          magLift = 0.86 - smoothstep(0.74, 1.0, mt) * 0.52;
-          this._lastClickBeep = false;
+          // Blocked against flat steel underside (or out-of-spec mag): rises, impacts at 0.85, and HOLDS short of catch!
+          if (mt < 0.42) {
+            magLift = smoothstep(0, 0.42, mt) * 0.86;
+          } else if (!inShowcase || mt < 0.78) {
+            const k = Math.min(1.0, (mt - 0.42) / 0.36);
+            const impact = Math.sin(k * Math.PI);
+            magLift = 0.84 + impact * 0.025;
+            roundSquash = 0.015 * Math.max(0.35, impact);
+            bindFlash = inShowcase ? impact : Math.max(0.42, impact);
+            if (!this._lastClickBeep && k > 0.08) {
+              this._lastClickBeep = true;
+              if (!inShowcase) {
+                if (this.audio?.playMagSeat) this.audio.playMagSeat(false);
+                else if (this.audio?.playCutawayClick) this.audio.playCutawayClick(false);
+              }
+            }
+          } else {
+            magLift = 0.85 - smoothstep(0.78, 1.0, mt) * 0.52;
+            this._lastClickBeep = false;
+          }
         }
       }
     } else if (cncCutting) {
-      magLift = 0.05; // lowered clear of the 5-axis end-mill!
+      magLift = 0.05;
     } else {
-      // Cycling mode: active magazine stays seated cleanly inside magwell!
       magLift = this._railDeployFrac > 0.4 ? 0.98 : 0.0;
     }
 
@@ -2511,19 +3724,68 @@ export class ARLiveCycle3D {
     // Apply BCG, Bolt 22.5 deg Rotation, Firing Pin, Extractor, Ejector & Buffer!
     // -------------------------------------------------------------------------
     const base = this.carrierPivot.userData.basePos;
-    if (cncCutting) {
-      // Present carrier rolled open clear of upper receiver & lowered mag for upright 5-axis milling
-      this.carrierPivot.position.set(-0.58, 2.12, 7.55);
-      this.carrierPivot.rotation.z = -Math.PI * 0.84;
+    if (partsTransferActive) {
+      this._cycleName = 'Parts Transfer';
+      const exp = this._manualExplodeProgress !== null
+        ? this._manualExplodeProgress
+        : (0.14 + 0.86 * (0.5 - 0.5 * Math.cos(this._explodePhase * Math.PI * 2)));
+      this._explodeFrac = exp;
+      // Float stripped Speed-Tac carrier out in clear studio space (-X side) for full-span uncropped 360 inspection
+      this.carrierPivot.position.set(-1.15, this.boreY + 0.14, 6.85);
+      this.carrierPivot.rotation.set(0.04, 0.12, 0.0);
+      this.boltSpinPivot.position.set(0, 0, exp * 1.18);
+      this.boltSpinPivot.rotation.z = exp * 0.3927;
+      const invS = 1.0 / Math.max(0.02, this._normScale || 1.0);
+      if (this.camPinMesh && this.camPinBaseLocal) {
+        this.camPinMesh.position.set(
+          this.camPinBaseLocal.x,
+          this.camPinBaseLocal.y + exp * 0.52 * invS,
+          this.camPinBaseLocal.z
+        );
+      }
+      if (this.firingPinMesh && this.firingPinBaseLocal) {
+        this.firingPinMesh.position.set(
+          this.firingPinBaseLocal.x,
+          this.firingPinBaseLocal.y,
+          this.firingPinBaseLocal.z - exp * 1.38 * invS
+        );
+      }
+      if (this.cotterPinMesh && this.cotterPinBaseLocal) {
+        this.cotterPinMesh.position.set(
+          this.cotterPinBaseLocal.x - exp * 0.85 * invS,
+          this.cotterPinBaseLocal.y,
+          this.cotterPinBaseLocal.z
+        );
+      }
+      if (this.explodeDatumGroup) this.explodeDatumGroup.visible = true;
     } else {
-      this.carrierPivot.position.set(
-        base.x,
-        base.y + bindFlash * 0.016 * Math.sin(elapsed * 52),
-        base.z - kin.strokeFrac * this.maxStroke
-      );
-      this.carrierPivot.rotation.z = 0;
+      this._explodeFrac = 0;
+      if (this.explodeDatumGroup) this.explodeDatumGroup.visible = false;
+      this.boltSpinPivot.position.set(0, 0, 0);
+      if (this.camPinMesh && this.camPinBaseLocal) {
+        this.camPinMesh.position.copy(this.camPinBaseLocal);
+      }
+      if (this.firingPinMesh && this.firingPinBaseLocal) {
+        this.firingPinMesh.position.copy(this.firingPinBaseLocal);
+      }
+      if (cncCutting) {
+        // Present carrier rolled open in clear studio space (-0.92, 2.28, 7.55) so zero lower-receiver parts cross behind plaque!
+        this.carrierPivot.position.set(-0.92, 2.28, 7.55);
+        this.carrierPivot.rotation.set(0, 0, -Math.PI * 0.84);
+        if (this.etchPlaneRight) this.etchPlaneRight.rotation.z = Math.PI;
+        if (this.etchPlaneLeft) this.etchPlaneLeft.rotation.z = Math.PI;
+      } else {
+        this.carrierPivot.position.set(
+          base.x,
+          base.y + bindFlash * 0.016 * Math.sin(elapsed * 52),
+          base.z - kin.strokeFrac * this.maxStroke
+        );
+        this.carrierPivot.rotation.set(0, 0, 0);
+        if (this.etchPlaneRight) this.etchPlaneRight.rotation.z = 0;
+        if (this.etchPlaneLeft) this.etchPlaneLeft.rotation.z = 0;
+      }
+      this.boltSpinPivot.rotation.z = kin.boltSpin * 0.3927; // 22.5 deg radial lug lockup!
     }
-    this.boltSpinPivot.rotation.z = kin.boltSpin * 0.3927; // 22.5 deg radial lug lockup!
 
     if (this.extractorPivot) {
       this.extractorPivot.rotation.y = Math.sin(kin.boltSpin * Math.PI) * 0.09;
@@ -2532,7 +3794,7 @@ export class ARLiveCycle3D {
       if (this.ejectorMesh.userData.baseZ === undefined) this.ejectorMesh.userData.baseZ = this.ejectorMesh.position.z;
       this.ejectorMesh.position.z = this.ejectorMesh.userData.baseZ - (kin.strokeFrac < 0.2 ? 0.12 * (1 - kin.strokeFrac * 5) : 0);
     }
-    if (this.firingPinMesh) {
+    if (this.firingPinMesh && !partsTransferActive) {
       if (this.firingPinMesh.userData.baseZ === undefined) this.firingPinMesh.userData.baseZ = this.firingPinMesh.position.z;
       this.firingPinMesh.position.z = this.firingPinMesh.userData.baseZ + kin.fpStrike * 0.24;
     }
@@ -2542,14 +3804,41 @@ export class ARLiveCycle3D {
       });
     }
 
-    // Buffer Weight & 11-Coil Buffer Spring strictly behind carrier!
+    // Buffer Weight, Sliding H2 Dead-Blow Tungsten/Steel Weights & 11-Coil Buffer Spring!
     const rearDisp = kin.strokeFrac * this.maxStroke;
     if (this.bufferWeightMesh) {
       this.bufferWeightMesh.position.z = this._bufWeightBatteryZ - rearDisp;
+      // Deterministic + inertial sliding of the 3 internal H2 dead-blow weights (+0.048m forward at battery slam, -0.048m at rear impact!)
+      if (this.h2SlidingWeights && this.h2SlidingWeights.length > 0) {
+        const pCyc = ((activeCycleFrac % 1) + 1) % 1;
+        // Phase-lagged dead-blow trajectory: lags forward (+Z) during initial rearward unlock, slams aft (-Z) at full stroke,
+        // lags aft during return, then SLAMS FORWARD (+Z) right after bolt lockup (p=0.34..0.44) to cancel bolt bounce!
+        let targetSlide = 0.0;
+        if (pCyc >= 0.50 && pCyc < 0.76) targetSlide = +0.044;        // Carrier accelerating rearward -> weights lag forward
+        else if (pCyc >= 0.76 && pCyc < 0.94) targetSlide = -0.046;   // Rear buffer bumper impact -> weights slam back
+        else if (pCyc >= 0.94 || pCyc < 0.30) targetSlide = -0.038;   // Carrier accelerating forward -> weights trail behind
+        else targetSlide = +0.046 * Math.exp(-Math.max(0, pCyc - 0.32) * 8.0); // Dead-blow anti-bounce forward slam at battery!
+
+        if (this._manualExactFrac !== null || this._manualCycleIdx !== null || this.cyclePaused) {
+          this._h2SlideOffset = targetSlide;
+        } else {
+          this._h2SlideOffset += (targetSlide - this._h2SlideOffset) * Math.min(1.0, sdt * 20.0);
+        }
+        this.h2SlidingWeights.forEach((pw, wi) => {
+          const stagger = 1.0 - wi * 0.14;
+          pw.position.z = pw.userData.baseZ + this._h2SlideOffset * stagger;
+        });
+      }
     }
     if (this.bufferSpringMesh) {
       const compressedLen = Math.max(0.55, this._bufSpringLenBattery - rearDisp);
       this.bufferSpringMesh.scale.set(1, 1, compressedLen / this._bufSpringLenBattery);
+    }
+
+    // Subtle LPVO Optic Recoil Micro-Impulse at Ignition
+    if (this.scopeOpticGroup) {
+      this.scopeOpticGroup.position.z = -kin.fireFlash * 0.018;
+      this.scopeOpticGroup.rotation.x = -kin.fireFlash * 0.0045;
     }
 
     // FCG Hammer, Curved Trigger Bow & Disconnector Hook Kinematics
@@ -2558,34 +3847,152 @@ export class ARLiveCycle3D {
     if (this.disconnectorHook) this.disconnectorHook.rotation.x = -kin.hammerCock * 0.16;
 
     // -------------------------------------------------------------------------
-    // Ballistic Feed, Chambering, Ejection & Differential Jam Visualization
+    // Ballistic Feed, Chambering, Live Projectile Separation, Gas Pulse & Right-Hand Ejection!
     // -------------------------------------------------------------------------
+    const pNorm = ((activeCycleFrac % 1) + 1) % 1;
+    const isLiveCycle = !forceClosedBolt && !cncCutting;
+    this._activeCycleFrac = pNorm;
+    this._lastKin = kin;
+
     if (this.feedRoundProxy) {
-      this.feedRoundProxy.visible = kin.feedVis && !forceClosedBolt;
+      this.feedRoundProxy.visible = kin.feedVis && isLiveCycle;
       if (this.feedRoundProxy.visible) {
         const fu = kin.feedU;
-        // Smoothly rises nose-first (+Z) from magwell feed lips (Z=6.58, Y=2.16) up twin M4 ramps into chamber (Z=7.95, Y=2.40)
         this.feedRoundProxy.position.set(
-          0.03 * (1 - fu),
+          -0.025 * (1 - fu),
           (this.boreY - 0.24) + fu * 0.24,
           this.magZ + fu * (this.boltFaceZ + 0.52 - this.magZ)
         );
         this.feedRoundProxy.rotation.set(-0.22 * Math.sin(fu * Math.PI), 0, 0);
       }
     }
+
+    // Intact round in chamber BEFORE primer ignition (pNorm < 0.425)
+    const preIgnitionChamber = isLiveCycle && kin.chamberVis && pNorm < 0.425;
     if (this.chamberRoundProxy) {
-      this.chamberRoundProxy.visible = kin.chamberVis && !forceClosedBolt;
+      this.chamberRoundProxy.visible = preIgnitionChamber;
     }
+
+    // Spent empty brass case in chamber / extracting AFTER bullet separates (0.425 <= pNorm < 0.72)
+    if (this.spentChamberCaseMesh) {
+      const showSpentCase = isLiveCycle && pNorm >= 0.425 && pNorm < 0.72;
+      this.spentChamberCaseMesh.visible = showSpentCase;
+      if (showSpentCase) {
+        // Pulls straight rearward with the bolt face during Unlocking & Extracting!
+        const caseZ = (this.boltFaceZ + 0.52) - kin.strokeFrac * this.maxStroke;
+        this.spentChamberCaseMesh.position.set(0, this.boreY, caseZ);
+      }
+    }
+
+    // LIVE COPPER PROJECTILE SEPARATION, RIFLED BORE FLIGHT, MUZZLE FLASH & TARGET IMPACT!
+    const muzzleZ = this.muzzleZ || (this.boltFaceZ + 3.92);
+    const trapZ = (this.targetTrapZ || 14.35) - 0.16;
+    const bulletStartZ = this.boltFaceZ + 0.92;
+
+    if (this.firedBulletGroup) {
+      const bulletActive = isLiveCycle && pNorm >= 0.425 && pNorm <= 0.62;
+      this.firedBulletGroup.visible = bulletActive;
+      if (bulletActive) {
+        const bu = clamp01((pNorm - 0.425) / 0.195);
+        // 0..0.52: Accelerates down cutaway 1:7" rifled barrel; 0.52..1.0: Supersonic free flight to downrange bullet trap!
+        let bz;
+        if (bu <= 0.52) {
+          const k = Math.pow(bu / 0.52, 1.35);
+          bz = bulletStartZ + k * (muzzleZ + 0.25 - bulletStartZ);
+        } else {
+          const k = (bu - 0.52) / 0.48;
+          bz = (muzzleZ + 0.25) + k * (trapZ - (muzzleZ + 0.25));
+        }
+        this.firedBulletGroup.position.set(0, this.boreY, bz);
+        // Rapid right-hand 1:7" axial gyroscopic spin!
+        this.firedBulletMesh.rotation.z = -bu * Math.PI * 14.0;
+        if (this.bulletWakeMesh) {
+          this.bulletWakeMesh.visible = !this.classroomDummyMode;
+          this.bulletWakeMesh.scale.set(1, 1, 0.6 + bu * 1.1);
+          this.bulletWakeMesh.material.opacity = (1.0 - smoothstep(0.78, 1.0, bu)) * 0.82;
+        }
+        if (this.supersonicShockGroup) {
+          const showShock = Boolean(this.shockwavesEnabled && !this.classroomDummyMode);
+          this.supersonicShockGroup.visible = showShock;
+          if (showShock) {
+            const freeAir = smoothstep(0.42, 0.56, bu); // Blossoms into full Mach cone as projectile clears muzzle!
+            const fadeEnd = 1.0 - smoothstep(0.84, 1.0, bu);
+            this.supersonicShockGroup.scale.set(0.45 + freeAir * 0.95, 0.45 + freeAir * 0.95, 0.6 + freeAir * 0.85);
+            this.machConeMat.opacity = (0.16 + freeAir * 0.36) * fadeEnd;
+            this.bowShockMat.opacity = (0.35 + freeAir * 0.45) * fadeEnd;
+          }
+        }
+      }
+    }
+
+    // Coaxial Carrier Side Exhaust Gas-Vent Shock Puffs (pNorm 0.50..0.58 as internal piston vents!)
+    if (this.carrierSideVentGroup) {
+      const ventOn = isLiveCycle && this.shockwavesEnabled && !this.classroomDummyMode && pNorm >= 0.495 && pNorm <= 0.585;
+      this.carrierSideVentGroup.visible = ventOn;
+      if (ventOn) {
+        const vu = clamp01((pNorm - 0.495) / 0.090);
+        const vBell = Math.sin(vu * Math.PI);
+        this.carrierSideVentGroup.scale.set(0.6 + vu * 0.85, 0.7 + vBell * 0.5, 0.7 + vBell * 0.5);
+        this.carrierSideVentMat.opacity = vBell * 0.55;
+      }
+    }
+
+    // Direct-Impingement Gas Pulse racing BACKWARD through stainless gas tube (pNorm 0.465..0.525)!
+    if (this.gasTubePulseMesh) {
+      const gasActive = isLiveCycle && !this.classroomDummyMode && pNorm >= 0.465 && pNorm <= 0.525;
+      this.gasTubePulseMesh.visible = gasActive;
+      if (gasActive) {
+        const gu = clamp01((pNorm - 0.465) / 0.060);
+        const gzStart = this.gasPortZ || (this.boltFaceZ + 2.30);
+        const gzEnd = this.boltFaceZ - 0.65;
+        this.gasTubePulseMesh.position.set(0, this.boreY + 0.24, gzStart + (gzEnd - gzStart) * gu);
+        this.gasTubePulseMesh.material.opacity = Math.sin(gu * Math.PI) * 0.92;
+      }
+    }
+
+    // 3-Prong Muzzle Flash & Supersonic Mach Shock Ring as bullet clears muzzle (pNorm ~ 0.515..0.575)
+    if (this.muzzleFlashGroup) {
+      const mfActive = isLiveCycle && !this.classroomDummyMode && pNorm >= 0.515 && pNorm <= 0.585;
+      this.muzzleFlashGroup.visible = mfActive;
+      if (mfActive) {
+        const mu = clamp01((pNorm - 0.515) / 0.070);
+        const flare = Math.sin(mu * Math.PI);
+        const sc = 0.55 + flare * 0.95;
+        this.muzzleFlashGroup.scale.setScalar(sc);
+        this.muzzleFlashGroup.rotation.z = elapsed * 24.0;
+        if (this.muzzleFlashLight) this.muzzleFlashLight.intensity = flare * 7.5;
+        if (this.machShockRing) {
+          this.machShockRing.scale.setScalar(0.8 + mu * 2.8);
+          this.machShockRing.position.z = mu * 0.45;
+          this.machShockRing.material.opacity = (1.0 - mu) * 0.72;
+        }
+      } else if (this.muzzleFlashLight) {
+        this.muzzleFlashLight.intensity = 0;
+      }
+    }
+
+    // Downrange Target Trap Spark Halo on bullet impact (pNorm ~ 0.61..0.68)
+    if (this.targetImpactRing) {
+      const impActive = isLiveCycle && !this.classroomDummyMode && pNorm >= 0.61 && pNorm <= 0.69;
+      this.targetImpactRing.visible = impActive;
+      if (impActive) {
+        const iu = clamp01((pNorm - 0.61) / 0.08);
+        this.targetImpactRing.scale.setScalar(0.7 + iu * 2.4);
+        this.targetImpactRing.material.opacity = (1.0 - iu) * 0.85;
+      }
+    }
+
+    // Spent Brass Ejection — arcs cleanly out RIGHT-HAND (-X) ejection port off swept brass deflector!
     if (this.ejectedBrassMesh) {
-      this.ejectedBrassMesh.visible = kin.ejectVis && !forceClosedBolt;
+      this.ejectedBrassMesh.visible = kin.ejectVis && isLiveCycle;
       if (this.ejectedBrassMesh.visible) {
         const eu = kin.ejectU;
         this.ejectedBrassMesh.position.set(
-          0.32 + eu * 1.85,
-          this.boreY + 0.14 + Math.sin(Math.min(1, eu) * Math.PI) * 0.65 - eu * eu * 0.72,
+          -0.32 - eu * 1.55,
+          this.boreY + 0.14 + Math.sin(Math.min(1, eu) * Math.PI) * 0.58 - eu * eu * 0.68,
           this.boltFaceZ - 0.55 - eu * 0.85
         );
-        this.ejectedBrassMesh.rotation.set(eu * 12.0, eu * 8.5, eu * 15.0);
+        this.ejectedBrassMesh.rotation.set(eu * 12.0, -eu * 8.5, -eu * 15.0);
       }
     }
 
@@ -2604,9 +4011,10 @@ export class ARLiveCycle3D {
     }
 
     // Primer Flash & Gas-Key Impulse Ring
-    if (this.primerFlashLight) this.primerFlashLight.intensity = kin.fireFlash * 5.8;
+    const flashSuppress = this.classroomDummyMode ? 0.0 : 1.0;
+    if (this.primerFlashLight) this.primerFlashLight.intensity = kin.fireFlash * 5.8 * flashSuppress;
     if (this.gasJetRing) {
-      this.gasJetRing.material.opacity = kin.fireFlash * 0.75;
+      this.gasJetRing.material.opacity = kin.fireFlash * 0.75 * flashSuppress;
       this.gasJetRing.scale.setScalar(0.8 + kin.fireFlash * 0.85);
     }
 
@@ -2630,10 +4038,10 @@ export class ARLiveCycle3D {
     // Live 5-Axis Carbide End-Mill Cutting Twin -0.100" Pockets + Progressive Reveal!
     // -------------------------------------------------------------------------
     if (this.cncWorkLight) {
-      this.cncWorkLight.intensity = cncCutting ? 3.60 : 0.0;
+      this.cncWorkLight.intensity = cncCutting ? 1.35 : 0.0;
     }
     if (this.cncPedestalBounce) {
-      this.cncPedestalBounce.intensity = cncCutting ? 2.15 : 0.0;
+      this.cncPedestalBounce.intensity = cncCutting ? 1.15 : 0.0;
     }
     if (this.cncCutterRig && this.endMillFlute) {
       this.cncCutterRig.visible = cncCutting;
@@ -2665,8 +4073,8 @@ export class ARLiveCycle3D {
           lift = uFin > 0.7 ? ((uFin - 0.7) / 0.3) * 0.16 : 0;
         }
 
-        // Progressive twin -0.100" pocket reveal (NOT pre-swapped at t=16.5s)
-        if (this.flatBlockPlate) this.flatBlockPlate.visible = true;
+        // Progressive twin -0.104" concave pocket reveal (flatBlockPlate hidden so concave valleys shine!)
+        if (this.flatBlockPlate) this.flatBlockPlate.visible = false;
         if (this.flatCenterBar) this.flatCenterBar.visible = false;
         if (this.twinPocketGroup) this.twinPocketGroup.visible = true;
         if (this.pocketUnitL) {

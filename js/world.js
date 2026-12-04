@@ -4,8 +4,8 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
-import { ARLiveCycle3D } from './ar_live_cycle_3d.js';
-import { EastManufacturingSpine } from './east_manufacturing_spine.js';
+import { ARLiveCycle3D } from './ar_live_cycle_3d.js?v=20261203m';
+import { EastManufacturingSpine } from './east_manufacturing_spine.js?v=20261203m';
 
 export const HALL_BOUNDS = {
   minX: -16.0,
@@ -78,8 +78,8 @@ function makeHonedObsidianFloorTextures() {
   gB.fillStyle = '#808080';
   gB.fillRect(0, 0, sz, sz);
 
-  // Target floor roughness ~0.24 (byte ~61) with subtle stone honing variation
-  gR.fillStyle = '#3d3d3d';
+  // Target floor roughness ~0.36 (byte ~92) for silky satin honed-obsidian sheen without harsh glare hotspots
+  gR.fillStyle = '#5c5c5c';
   gR.fillRect(0, 0, sz, sz);
 
   // Subtle mineral veining & micro-polish zones
@@ -284,6 +284,105 @@ function makePedestalPlaqueTexture() {
   return tex;
 }
 
+function parseRadianceHDR(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const len = bytes.length;
+  let pos = 0;
+  const readLine = () => {
+    let s = '';
+    while (pos < len) {
+      const c = bytes[pos++];
+      if (c === 10) break;
+      if (c !== 13) s += String.fromCharCode(c);
+    }
+    return s;
+  };
+  // Header lines until blank line
+  while (pos < len) {
+    const line = readLine();
+    if (line.length === 0) break;
+  }
+  const resLine = readLine();
+  const m = resLine.match(/-Y\s+(\d+)\s+\+X\s+(\d+)/i) || resLine.match(/\+Y\s+(\d+)\s+\+X\s+(\d+)/i);
+  if (!m) return null;
+  const height = parseInt(m[1], 10);
+  const width = parseInt(m[2], 10);
+  if (!(width > 0 && height > 0)) return null;
+
+  const rgbe = new Uint8Array(width * height * 4);
+  const scanline = new Uint8Array(width * 4);
+  let dstOff = 0;
+
+  for (let y = 0; y < height; y++) {
+    if (pos + 4 > len) break;
+    const b0 = bytes[pos], b1 = bytes[pos + 1], b2 = bytes[pos + 2], b3 = bytes[pos + 3];
+    if (b0 === 2 && b1 === 2 && (b2 & 0x80) === 0 && width >= 8 && width <= 32767) {
+      const scanW = (b2 << 8) | b3;
+      pos += 4;
+      if (scanW !== width) return null;
+      for (let ch = 0; ch < 4; ch++) {
+        let x = 0;
+        while (x < width && pos < len) {
+          const code = bytes[pos++];
+          if (code > 128) {
+            const run = code & 0x7f;
+            const val = bytes[pos++];
+            for (let k = 0; k < run && x < width; k++) {
+              scanline[ch * width + x++] = val;
+            }
+          } else {
+            for (let k = 0; k < code && x < width; k++) {
+              scanline[ch * width + x++] = bytes[pos++];
+            }
+          }
+        }
+      }
+      // Flip Y so Three.js DataTexture bottom-up matches EquirectangularReflectionMapping
+      const rowStart = (height - 1 - y) * width * 4;
+      for (let x = 0; x < width; x++) {
+        const idx = rowStart + x * 4;
+        rgbe[idx] = scanline[x];
+        rgbe[idx + 1] = scanline[width + x];
+        rgbe[idx + 2] = scanline[2 * width + x];
+        rgbe[idx + 3] = scanline[3 * width + x];
+      }
+    } else {
+      for (let x = 0; x < width && pos + 4 <= len; x++) {
+        rgbe[dstOff++] = bytes[pos++];
+        rgbe[dstOff++] = bytes[pos++];
+        rgbe[dstOff++] = bytes[pos++];
+        rgbe[dstOff++] = bytes[pos++];
+      }
+    }
+  }
+
+  const halfData = new Uint16Array(width * height * 4);
+  const toHalf = THREE.DataUtils.toHalfFloat;
+  const oneHalf = toHalf(1.0);
+  for (let i = 0, n = width * height * 4; i < n; i += 4) {
+    const e = rgbe[i + 3];
+    if (e > 0) {
+      const f = Math.pow(2.0, e - 128.0 - 8.0);
+      halfData[i] = toHalf(Math.min(65000, rgbe[i] * f));
+      halfData[i + 1] = toHalf(Math.min(65000, rgbe[i + 1] * f));
+      halfData[i + 2] = toHalf(Math.min(65000, rgbe[i + 2] * f));
+      halfData[i + 3] = oneHalf;
+    } else {
+      halfData[i] = 0;
+      halfData[i + 1] = 0;
+      halfData[i + 2] = 0;
+      halfData[i + 3] = oneHalf;
+    }
+  }
+  const tex = new THREE.DataTexture(halfData, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 export class Bay02World {
   constructor(scene, renderer, audioEngine = null, options = {}) {
     this.scene = scene;
@@ -318,7 +417,7 @@ export class Bay02World {
     this.coveMats = [];
     this.envRenderTarget = null;
     this.lightingPresetIdx = 0;
-    this.lightingPresets = ['Obsidian Studio', 'Inspection High-Key', 'Amber Forge Contrast'];
+    this.lightingPresets = ['Pixar Spotlight Studio', 'Obsidian Studio', 'Inspection High-Key'];
 
     this._lastMagState = null;
   }
@@ -359,20 +458,21 @@ export class Bay02World {
   }
 
   _setupStudioAtmosphere() {
-    this.scene.background = new THREE.Color(0x181e28);
-    this.scene.fog = new THREE.FogExp2(0x181e28, 0.0036);
+    // Pixar 80/20 Low-Key Velvet Obsidian Atmosphere: 80% rich dark falloff, 20% sculpted hero rim & key!
+    this.scene.background = new THREE.Color(0x070a10);
+    this.scene.fog = new THREE.FogExp2(0x070a10, 0.0105);
     if (this.renderer) {
-      this.renderer.toneMappingExposure = 1.30;
+      this.renderer.toneMappingExposure = 1.24;
     }
 
-    // Balanced neutral-studio hemisphere so shadows never crush to black on East Spine
-    this.hemiLight = new THREE.HemisphereLight(0xf4f8ff, 0x8ea0ba, 2.85);
+    // Subtle dark-studio hemisphere so distant walls stay moody while 32-bit HDRI lights the metal
+    this.hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x1e2636, 0.62);
     this.scene.add(this.hemiLight);
 
-    // Broad Hall Key Light covering both West Spine (X=0) and East Spine (X=+7.5)
-    this.keyLight = new THREE.DirectionalLight(0xfff5e6, 1.55);
+    // Sculpted Warm Tungsten Hero Key Light
+    this.keyLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
     this.keyLight.position.set(-7.5, 11.5, 13.5);
-    this.keyLight.target.position.set(3.5, 1.5, 2.0);
+    this.keyLight.target.position.set(1.5, 2.0, 5.8);
     this.keyLight.castShadow = true;
     this.keyLight.shadow.mapSize.set(1024, 1024);
     this.keyLight.shadow.camera.near = 1.5;
@@ -384,8 +484,8 @@ export class Bay02World {
     this.keyLight.shadow.bias = -0.0004;
     this.scene.add(this.keyLight, this.keyLight.target);
 
-    // Tight West Proving Spine Shadow Key (POL-2: 9.0m / 2048 = 4.39 mm/texel!)
-    this.westShadowKey = new THREE.DirectionalLight(0xfff5e6, 0.95);
+    // Tight West Proving Spine Shadow Key (2048px = 4.39 mm/texel razor micro-shadows!)
+    this.westShadowKey = new THREE.DirectionalLight(0xfff0d8, 1.55);
     this.westShadowKey.position.set(-4.2, 6.2, 8.8);
     this.westShadowKey.target.position.set(0.0, 2.2, 6.2);
     this.westShadowKey.castShadow = true;
@@ -400,49 +500,48 @@ export class Bay02World {
     this.westShadowKey.shadow.normalBias = 0.012;
     this.scene.add(this.westShadowKey, this.westShadowKey.target);
 
-    // Dedicated East Spine Rim/Fill Directional Light so Cells E1-E4 (X=+7.5) have crisp metallic readability
-    this.eastFillLight = new THREE.DirectionalLight(0xe6f1ff, 1.38);
-    this.eastFillLight.position.set(17.5, 9.5, -8.5);
-    this.eastFillLight.target.position.set(7.5, 1.4, 0.0);
+    // Cool Anodized Titanium Rim Kicker (separates dark ST2 nitride steel cleanly from dark hall!)
+    this.eastFillLight = new THREE.DirectionalLight(0x9ec5ff, 1.15);
+    this.eastFillLight.position.set(14.5, 7.5, -5.5);
+    this.eastFillLight.target.position.set(2.0, 2.0, 4.5);
     this.eastFillLight.castShadow = false;
     this.scene.add(this.eastFillLight, this.eastFillLight.target);
 
-    // West Proving Spine cutaway spotlight & -X fill light (lifts macro & FCG pocket lumas without specular blowout)
-    this.westSpot = new THREE.SpotLight(0xfff4e2, 3.15, 20.0, Math.PI * 0.38, 0.85, 1.0);
-    this.westSpot.position.set(-2.8, 5.2, 6.4);
-    this.westSpot.target.position.set(0.0, 2.0, 6.3);
+    // Hero Pixar Spotlight right onto Speed-Tac BCG, Magwell & Cutaway Bore!
+    this.westSpot = new THREE.SpotLight(0xfff2de, 5.60, 18.0, Math.PI * 0.30, 0.88, 1.15);
+    this.westSpot.position.set(-2.9, 5.4, 7.1);
+    this.westSpot.target.position.set(0.0, 2.15, 6.55);
     this.westSpot.castShadow = false;
     this.scene.add(this.westSpot, this.westSpot.target);
 
-    this.westFillLight = new THREE.DirectionalLight(0xeaf2ff, 1.60);
+    this.westFillLight = new THREE.DirectionalLight(0xdbeafe, 0.95);
     this.westFillLight.position.set(-10.5, 4.5, 7.5);
     this.westFillLight.target.position.set(0.0, 1.9, 6.2);
     this.westFillLight.castShadow = false;
     this.scene.add(this.westFillLight, this.westFillLight.target);
 
-    // Soft upward bounce into West FCG pocket & Act 4 CNC underside + high pedestal fill (no floor specular glare)
-    this.westCutawayBounce = new THREE.PointLight(0xdce8fa, 2.65, 9.5, 1.15);
-    this.westCutawayBounce.position.set(-1.6, 1.35, 6.3);
+    // Warm upward bounce into Speed-Tac Dual-Relief underside pockets!
+    this.westCutawayBounce = new THREE.PointLight(0xffdfb0, 2.35, 8.5, 1.25);
+    this.westCutawayBounce.position.set(-1.5, 1.35, 6.5);
     this.scene.add(this.westCutawayBounce);
 
-    const westPedestalFill = new THREE.PointLight(0xe6f0ff, 0.95, 12.0, 1.0);
-    westPedestalFill.position.set(2.4, 4.4, 7.0);
+    const westPedestalFill = new THREE.PointLight(0xdbe8ff, 0.65, 10.0, 1.1);
+    westPedestalFill.position.set(2.2, 4.2, 7.0);
     this.scene.add(westPedestalFill);
 
-    // Overhead East Spine cell fill lights (preventing any dark East Spine drop-off)
+    // Restrained East Spine accent pools (mysterious silhouettes in background until visited!)
     for (const zPos of [7.8, 2.6, -2.6, -7.8]) {
-      const pLight = new THREE.PointLight(0xf4f8ff, 1.55, 20.0, 1.05);
-      pLight.position.set(6.2, 5.2, zPos);
+      const pLight = new THREE.PointLight(0xdbe8ff, 0.72, 16.0, 1.25);
+      pLight.position.set(6.4, 4.8, zPos);
       this.scene.add(pLight);
       this.eastLights.push(pLight);
     }
 
-    // Center aisle architectural bounce lights (North cool + South warm-amber)
-    this.aisleNorth = new THREE.PointLight(0xe8f0ff, 3.05, 36.0, 1.0);
+    this.aisleNorth = new THREE.PointLight(0xc8dcff, 0.75, 28.0, 1.2);
     this.aisleNorth.position.set(3.8, 3.2, -5.0);
     this.scene.add(this.aisleNorth);
 
-    this.aisleSouth = new THREE.PointLight(0xf7dcb0, 2.85, 36.0, 1.0);
+    this.aisleSouth = new THREE.PointLight(0xf7cfa0, 0.85, 28.0, 1.2);
     this.aisleSouth.position.set(3.8, 3.4, 8.5);
     this.scene.add(this.aisleSouth);
   }
@@ -452,7 +551,8 @@ export class Bay02World {
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     pmrem.compileEquirectangularShader();
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(0x2b3446);
+    // Deep horological darkbox fallback while 32-bit Blender Cycles .hdr streams in
+    envScene.background = new THREE.Color(0x090c13);
 
     const disposables = [];
     const addPanel = (w, h, color, x, y, z, rx = 0, ry = 0) => {
@@ -465,21 +565,16 @@ export class Bay02World {
       disposables.push({ geo, mat });
     };
 
-    // Overhead linear softbox strips aligned over West Spine (0), Center Aisle (+3.8), East Spine (+7.5) & flanking bays
-    for (const [sx, col] of [[-5.0, 0xdbe6f5], [0.0, 0xfff5e4], [3.8, 0xf4f8ff], [7.5, 0xf6faff], [12.5, 0xdbe6f5]]) {
-      addPanel(1.85, 30, col, sx, 12.2, 0, Math.PI * 0.5, 0);
+    for (const [sx, col] of [[-5.0, 0xfff0d6], [0.0, 0xffffff], [5.5, 0x9ec5ff]]) {
+      addPanel(1.6, 28, col, sx, 11.8, 0, Math.PI * 0.5, 0);
     }
-    // Perimeter architectural wall bounce panels (balanced cool titanium + brushed amber accents, no sky/sun)
-    addPanel(30, 8.0, 0x8899b4, 0, 3.6, -18, 0, 0);
-    addPanel(30, 8.0, 0x7c8ea8, 0, 3.6, 18, 0, Math.PI);
-    addPanel(30, 7.5, 0xd6a25a, -16, 3.2, 0, 0, Math.PI * 0.5);
-    addPanel(30, 7.5, 0x8ea9cc, 18, 3.4, 0, 0, -Math.PI * 0.5);
-    addPanel(38, 38, 0x424e63, 0, -10, 0, -Math.PI * 0.5, 0);
+    addPanel(24, 5.5, 0xf4c45a, -15, 2.8, 0, 0, Math.PI * 0.5);
+    addPanel(24, 5.5, 0x6ea4e8, 16, 3.2, 0, 0, -Math.PI * 0.5);
 
-    this.envRenderTarget = pmrem.fromScene(envScene, 0.035);
+    this.envRenderTarget = pmrem.fromScene(envScene, 0.03);
     this.scene.environment = this.envRenderTarget.texture;
     if ('environmentIntensity' in this.scene) {
-      this.scene.environmentIntensity = 1.60;
+      this.scene.environmentIntensity = 1.95;
     }
 
     for (const d of disposables) {
@@ -487,6 +582,28 @@ export class Bay02World {
       d.mat.dispose();
     }
     pmrem.dispose();
+
+    // Load genuine 32-bit Radiance .HDR rendered in Blender 5.3 Cycles!
+    fetch('./assets/hdr/studio_horology_obsidian.hdr')
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf || !this.renderer) return;
+        const hdrTex = parseRadianceHDR(buf);
+        if (!hdrTex) return;
+        const hdrPmrem = new THREE.PMREMGenerator(this.renderer);
+        hdrPmrem.compileEquirectangularShader();
+        const hdrRT = hdrPmrem.fromEquirectangular(hdrTex);
+        const prevRT = this.envRenderTarget;
+        this.envRenderTarget = hdrRT;
+        this.scene.environment = hdrRT.texture;
+        if ('environmentIntensity' in this.scene) {
+          this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 2.05 : 1.65;
+        }
+        hdrTex.dispose();
+        hdrPmrem.dispose();
+        if (prevRT) prevRT.dispose();
+      })
+      .catch(() => { /* keep procedural studio fallback */ });
   }
 
   _createSharedMaterials() {
@@ -500,37 +617,37 @@ export class Bay02World {
         bumpMap: floorTex.bumpTex,
         bumpScale: 0.018,
         roughnessMap: floorTex.roughTex,
-        color: 0xffffff,
-        roughness: 0.28,
-        metalness: 0.14,
-        envMapIntensity: 1.30,
+        color: 0x6b778d,
+        roughness: 0.24,
+        metalness: 0.22,
+        envMapIntensity: 1.05,
       }),
       obsidianPlinth: new THREE.MeshStandardMaterial({
-        color: 0x354052,
-        roughness: 0.28,
-        metalness: 0.26,
-        envMapIntensity: 1.30,
+        color: 0x161b24,
+        roughness: 0.24,
+        metalness: 0.42,
+        envMapIntensity: 1.35,
       }),
       anodizedFrame: new THREE.MeshStandardMaterial({
-        color: 0x2c3442,
-        roughness: 0.42,
-        metalness: 0.70,
-        envMapIntensity: 1.25,
+        color: 0x181e28,
+        roughness: 0.40,
+        metalness: 0.76,
+        envMapIntensity: 1.15,
       }),
       ceilingDeck: new THREE.MeshStandardMaterial({
-        color: 0x3e495c,
-        roughness: 0.56,
-        metalness: 0.22,
-        envMapIntensity: 1.45,
+        color: 0x151a24,
+        roughness: 0.62,
+        metalness: 0.25,
+        envMapIntensity: 0.85,
       }),
       acousticWall: new THREE.MeshStandardMaterial({
         map: wallTex.mapTex,
         bumpMap: wallTex.bumpTex,
         bumpScale: 0.036,
-        color: 0xe6eef9,
-        roughness: 0.48,
-        metalness: 0.28,
-        envMapIntensity: 1.12,
+        color: 0x6e7b91,
+        roughness: 0.52,
+        metalness: 0.34,
+        envMapIntensity: 0.88,
       }),
       titaniumRail: new THREE.MeshStandardMaterial({
         color: 0x8b98ab,
@@ -668,6 +785,28 @@ export class Bay02World {
       hE.rotation.z = -Math.PI * 0.25;
       pf.add(hE);
 
+      // Swept Monumental Parabolic Vault Arch Rib + Warm Gold Reveal Spine ("Vault of Negative Space")
+      const archPts = [];
+      for (let ai = 0; ai <= 24; ai++) {
+        const u = ai / 24;
+        const ax = THREE.MathUtils.lerp(HALL_BOUNDS.minX + 0.55, HALL_BOUNDS.maxX - 0.55, u);
+        const norm = (u - 0.5) * 2.0; // -1..+1
+        const ay = (H - 0.36) - (norm * norm) * 2.35;
+        archPts.push(new THREE.Vector3(ax, ay, fz));
+      }
+      const archCurve = new THREE.CatmullRomCurve3(archPts);
+      const archRib = new THREE.Mesh(
+        new THREE.TubeGeometry(archCurve, 28, 0.13, 8, false),
+        this.sharedMats.anodizedFrame
+      );
+      pf.add(archRib);
+      const archGoldTrim = new THREE.Mesh(
+        new THREE.TubeGeometry(archCurve, 28, 0.028, 6, false),
+        this.sharedMats.brushedAmber
+      );
+      archGoldTrim.position.y = -0.11;
+      pf.add(archGoldTrim);
+
       // Recessed vertical studio wall light coves between portal frames
       if (idx < frameZs.length - 1) {
         const midZ = fz + 2.6;
@@ -767,6 +906,11 @@ export class Bay02World {
     ped.add(deck);
 
     // Dual-Column Structural Stanchions (Front z=-1.95 -> Z_world=4.25, Rear z=+1.95 -> Z_world=8.15)
+    // Procedural fallback replaced by Blender 5.3 CNC-milled billet I-beam & V-block cradle GLB!
+    const procStanchions = new THREE.Group();
+    procStanchions.name = 'Pedestal_ProceduralFallback';
+    ped.add(procStanchions);
+
     const colGeo = new THREE.BoxGeometry(0.38, 2.02, 0.42);
     const flangeGeo = new THREE.BoxGeometry(0.46, 0.08, 0.50);
     const saddleGeo = new THREE.BoxGeometry(0.56, 0.14, 0.48);
@@ -776,24 +920,42 @@ export class Bay02World {
       col.position.set(0, 1.20, zOff);
       col.castShadow = true;
       col.receiveShadow = true;
-      ped.add(col);
+      procStanchions.add(col);
 
       const foot = new THREE.Mesh(flangeGeo, this.sharedMats.titaniumRail);
       foot.position.set(0, 0.24, zOff);
-      ped.add(foot);
+      procStanchions.add(foot);
 
       const cap = new THREE.Mesh(saddleGeo, this.sharedMats.titaniumRail);
       cap.position.set(0, 2.24, zOff);
       cap.castShadow = true;
-      ped.add(cap);
+      procStanchions.add(cap);
 
       const amberBand = new THREE.Mesh(
         new THREE.BoxGeometry(0.40, 0.03, 0.44),
         this.sharedMats.brushedAmber
       );
       amberBand.position.set(0, 2.16, zOff);
-      ped.add(amberBand);
+      procStanchions.add(amberBand);
     }
+
+    new GLTFLoader().load(
+      './assets/models/ar15_precision_cradle.glb?v=20261203d',
+      (gltf) => {
+        if (!gltf?.scene) return;
+        const cradle = gltf.scene;
+        cradle.name = 'Blender_PrecisionBilletCradle';
+        cradle.traverse((node) => {
+          if (!node.isMesh) return;
+          node.castShadow = true;
+          node.receiveShadow = true;
+        });
+        procStanchions.visible = false;
+        ped.add(cradle);
+      },
+      undefined,
+      () => { /* keep procedural fallback */ }
+    );
 
     // Spec Plaque facing Center Aisle (+X) & South-East overview
     const plaqueTex = makePedestalPlaqueTexture();
@@ -811,6 +973,70 @@ export class Bay02World {
     plaque.rotation.set(0, Math.PI * 0.5, 0);
     plaque.position.set(1.21, 0.22, 0);
     ped.add(plaque);
+
+    // Monumental Horological Compass Rose & 360-Tick Precision Floor Dais around West Proving Pedestal
+    const daisCanvas = document.createElement('canvas');
+    daisCanvas.width = 1024;
+    daisCanvas.height = 1024;
+    const dc = daisCanvas.getContext('2d');
+    dc.clearRect(0, 0, 1024, 1024);
+    const cx = 512, cy = 512;
+    for (const [rad, lw, stroke] of [
+      [488, 3.0, 'rgba(244, 196, 90, 0.52)'],
+      [462, 1.5, 'rgba(56, 214, 245, 0.34)'],
+      [388, 2.0, 'rgba(244, 196, 90, 0.30)'],
+      [300, 1.2, 'rgba(148, 163, 184, 0.24)'],
+    ]) {
+      dc.beginPath();
+      dc.arc(cx, cy, rad, 0, Math.PI * 2);
+      dc.lineWidth = lw;
+      dc.strokeStyle = stroke;
+      dc.stroke();
+    }
+    for (let deg = 0; deg < 360; deg += 3) {
+      const a = (deg * Math.PI) / 180;
+      const major = deg % 30 === 0;
+      const med = deg % 15 === 0;
+      const r0 = major ? 442 : (med ? 452 : 464);
+      const r1 = 484;
+      dc.beginPath();
+      dc.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      dc.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      dc.lineWidth = major ? 3.0 : 1.3;
+      dc.strokeStyle = major ? 'rgba(244, 196, 90, 0.72)' : 'rgba(203, 213, 225, 0.28)';
+      dc.stroke();
+    }
+    const daisTex = new THREE.CanvasTexture(daisCanvas);
+    daisTex.colorSpace = THREE.SRGBColorSpace;
+    const daisRing = new THREE.Mesh(
+      new THREE.PlaneGeometry(7.6, 7.6),
+      new THREE.MeshBasicMaterial({
+        map: daisTex,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      })
+    );
+    daisRing.name = 'ObsidianHall_HorologicalDais';
+    daisRing.rotation.x = -Math.PI * 0.5;
+    daisRing.position.set(0, 0.011, 0);
+    ped.add(daisRing);
+
+    // Distant North & South Sanctuary Monolith Pylons with Warm Amber Slits (Sightline Depth)
+    for (const [pz, pName] of [[-16.4, 'ObsidianHall_NorthSanctuaryMonolith'], [26.8, 'ObsidianHall_SouthSanctuaryMonolith']]) {
+      const mono = new THREE.Group();
+      mono.name = pName;
+      mono.position.set(3.8, 0, pz);
+      for (const sx of [-2.4, 2.4]) {
+        const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.95, 7.8, 0.95), this.sharedMats.obsidianPlinth);
+        pylon.position.set(sx, 3.9, 0);
+        mono.add(pylon);
+        const slit = new THREE.Mesh(new THREE.BoxGeometry(0.07, 6.2, 1.00), this.sharedMats.coveLinearAmber);
+        slit.position.set(sx, 3.9, 0);
+        mono.add(slit);
+      }
+      this.hallGroup.add(mono);
+    }
 
     this.hallGroup.add(ped);
   }
@@ -902,31 +1128,36 @@ export class Bay02World {
     const name = this.lightingPresets[this.lightingPresetIdx];
     const presets = [
       {
-        hemiSky: 0xf4f8ff, hemiGnd: 0x8ea0ba, hemiInt: 2.85,
-        keyCol: 0xfff5e6, keyInt: 1.55, westShadowInt: 0.95,
-        eastCol: 0xe6f1ff, eastInt: 1.38,
-        westFillInt: 1.60, westBounceInt: 2.65,
-        spotInt: 3.15, eastPtInt: 1.55, aisleNInt: 3.05, aisleSInt: 2.85,
-        envInt: 1.60, exposure: 1.30, coveEmit: 1.65,
+        hemiSky: 0xdbe8ff, hemiGnd: 0x1e2636, hemiInt: 0.62,
+        keyCol: 0xfff1dc, keyInt: 1.85, westShadowInt: 1.55,
+        eastCol: 0x9ec5ff, eastInt: 1.15,
+        westFillInt: 0.95, westBounceInt: 2.35,
+        spotInt: 5.60, eastPtInt: 0.72, aisleNInt: 0.75, aisleSInt: 0.85,
+        envInt: 2.05, exposure: 1.24, coveEmit: 0.95, bgHex: 0x070a10, fogD: 0.0105,
       },
       {
-        hemiSky: 0xf8fbff, hemiGnd: 0x7e8fa8, hemiInt: 2.75,
+        hemiSky: 0xf4f8ff, hemiGnd: 0x8ea0ba, hemiInt: 1.85,
+        keyCol: 0xfff5e6, keyInt: 1.55, westShadowInt: 1.15,
+        eastCol: 0xe6f1ff, eastInt: 1.45,
+        westFillInt: 1.40, westBounceInt: 2.45,
+        spotInt: 3.85, eastPtInt: 1.45, aisleNInt: 2.10, aisleSInt: 2.00,
+        envInt: 1.75, exposure: 1.28, coveEmit: 1.45, bgHex: 0x111620, fogD: 0.0055,
+      },
+      {
+        hemiSky: 0xf8fbff, hemiGnd: 0x7e8fa8, hemiInt: 2.65,
         keyCol: 0xffffff, keyInt: 1.80, westShadowInt: 1.35,
-        eastCol: 0xf0f6ff, eastInt: 2.20,
-        westFillInt: 1.95, westBounceInt: 2.6,
-        spotInt: 5.8, eastPtInt: 2.10, aisleNInt: 3.0, aisleSInt: 2.8,
-        envInt: 1.68, exposure: 1.32, coveEmit: 1.85,
-      },
-      {
-        hemiSky: 0xdfd2be, hemiGnd: 0x454f60, hemiInt: 1.95,
-        keyCol: 0xffd29c, keyInt: 1.50, westShadowInt: 1.15,
-        eastCol: 0xc8ddf8, eastInt: 1.80,
-        westFillInt: 1.60, westBounceInt: 2.0,
-        spotInt: 6.0, eastPtInt: 1.80, aisleNInt: 2.2, aisleSInt: 2.4,
-        envInt: 1.50, exposure: 1.20, coveEmit: 1.40,
+        eastCol: 0xf0f6ff, eastInt: 2.10,
+        westFillInt: 1.85, westBounceInt: 2.60,
+        spotInt: 5.40, eastPtInt: 2.00, aisleNInt: 2.80, aisleSInt: 2.60,
+        envInt: 1.80, exposure: 1.32, coveEmit: 1.75, bgHex: 0x181e28, fogD: 0.0036,
       },
     ];
     const p = presets[this.lightingPresetIdx];
+    if (this.scene.background && p.bgHex !== undefined) this.scene.background.setHex(p.bgHex);
+    if (this.scene.fog && p.fogD !== undefined) {
+      this.scene.fog.color.setHex(p.bgHex);
+      this.scene.fog.density = p.fogD;
+    }
     if (this.hemiLight) {
       this.hemiLight.color.setHex(p.hemiSky);
       this.hemiLight.groundColor.setHex(p.hemiGnd);
