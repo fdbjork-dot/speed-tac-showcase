@@ -612,10 +612,10 @@ export const TARGET_LANES = [
 // 5.56 M193, 50/200 yd zero, 2.6 in sight height, sea level. Computed with a point-mass G1 model.
 // path_in: bullet position relative to line of sight (negative = low). Rows by muzzle velocity.
 export const BALLISTICS_TABLE = {
-  distancesYd: [25, 50, 100, 200, 300],
+  distancesYd: [25, 50, 100, 200, 300, 350],
   rows: [
-    { muzzle_fps: 3000, path_in: [-1.17, 0.0, 1.49, 0.43, -7.55], tof_ms: [25.4, 51.8, 107.3, 231.1, 375.3] },
-    { muzzle_fps: 3100, path_in: [-1.18, 0.0, 1.56, 0.92, -6.16], tof_ms: [24.6, 50.1, 103.7, 223.2, 362.1] },
+    { muzzle_fps: 3000, path_in: [-1.17, 0.0, 1.49, 0.43, -7.55, -14.9], tof_ms: [25.4, 51.8, 107.3, 231.1, 375.3, 456.0] },
+    { muzzle_fps: 3100, path_in: [-1.18, 0.0, 1.56, 0.92, -6.16, -12.8], tof_ms: [24.6, 50.1, 103.7, 223.2, 362.1, 440.0] },
   ],
 };
 
@@ -645,3 +645,90 @@ export const ZERO_SCHEMES = {
   combat_50_200:   { id: 'combat_50_200',   name: '50/200 Zero',          shortName: '50/200', poa_poi_yd: 50 },
 };
 export const DEFAULT_ZERO_SCHEME = 'combat_50_200';
+
+// =============================================================================
+// SHOOTER (the person behind the rifle). Everything here is MODELED.
+// A field the profile does not set means the default: right-handed, vertical breathing, slick, calm.
+// =============================================================================
+export const SHOOTER = {
+  label: 'MODELED',
+  hands: ['right', 'left'],
+  // How the reticle travels with each breath. The shooter picks the one that matches what they see.
+  breath_patterns: {
+    vertical: { id: 'vertical', name: 'Up and down' },
+    diagonal: { id: 'diagonal', name: 'Diagonal' },
+    figure8:  { id: 'figure8',  name: 'Figure 8' },
+  },
+  diagonal_x_share: 0.6,          // sideways share of the breath travel on a diagonal
+  figure8_x_share: 0.35,
+  // Default diagonal lean by firing hand; the shooter can override it (breathLean).
+  default_lean: { left: 'up_left', right: 'up_right' },
+  // Wobble relative to standing unsupported.
+  positions: {
+    standing_unsupported: { id: 'standing_unsupported', name: 'Standing unsupported', sway_mult: 1.00 },
+    standing_supported:   { id: 'standing_supported',   name: 'Standing supported',   sway_mult: 0.60 },
+    kneeling_supported:   { id: 'kneeling_supported',   name: 'Kneeling supported',   sway_mult: 0.50 },
+    prone_unsupported:    { id: 'prone_unsupported',    name: 'Prone unsupported',    sway_mult: 0.40 },
+    prone_supported:      { id: 'prone_supported',      name: 'Prone supported',      sway_mult: 0.22 },
+  },
+  // Shooting slick vs in full kit (plate carrier, helmet): the stock sits differently and you tire faster.
+  kits: {
+    slick:    { id: 'slick',    name: 'Slick',    sway_mult: 1.00, transition_add_s: 0.0, reload_add_s: 0.0 },
+    full_kit: { id: 'full_kit', name: 'Full kit', sway_mult: 1.12, transition_add_s: 1.5, reload_add_s: 0.4 },
+  },
+  // Nerves 0..1: more wobble and a rougher trigger press. Supports (magazine on the deck, sandbag) are in the position.
+  nerves_sway_gain: 0.5,
+  nerves_trigger_gain: 0.4,
+};
+
+// =============================================================================
+// COACH (reading a group the way a line coach does). MODELED.
+// =============================================================================
+export const COACH = {
+  label: 'MODELED',
+  tight_group_moa: 4.0,           // a group this tight is good enough to move sights on
+  string_ratio: 1.7,              // spread in one axis this many times the other = stringing
+  flyer_shrink: 0.45,             // dropping one shot shrinks the group by this share = one flyer
+};
+
+// =============================================================================
+// QUALIFICATION (40 pop-up targets, four 10-round magazines, shooter-managed position changes).
+// Modeled on the publicly described Army rifle qualification. The target sequence and exposure
+// times are representative, not the official table. Not an official training product.
+// =============================================================================
+export const QUAL = {
+  label: 'MODELED',
+  rounds_per_mag: 10,
+  ratings: [
+    { id: 'expert',       name: 'Expert',       min: 36 },
+    { id: 'sharpshooter', name: 'Sharpshooter', min: 30 },
+    { id: 'marksman',     name: 'Marksman',     min: 23 },
+    { id: 'unqualified',  name: 'Unqualified',  min: 0 },
+  ],
+  yd_per_m: 1.0936,
+  // Silhouette sizes in inches (width x height). Small = head and shoulders, full = torso.
+  targets: {
+    small: { id: 'small', width_in: 26.0, height_in: 21.0 },
+    full:  { id: 'full',  width_in: 19.5, height_in: 40.0 },
+  },
+  target_type_by_m: { 50: 'small', 100: 'small', 150: 'full', 200: 'full', 250: 'full', 300: 'full' },
+  // Seconds a target stays up, by distance; a pair stays up for the longer time plus pair_add_s.
+  exposure_s: { 50: 3.0, 100: 4.0, 150: 5.0, 200: 6.0, 250: 7.0, 300: 8.0 },
+  pair_add_s: 3.0,
+  gap_s: 2.0,                     // down time between exposures
+  transition_s: 8.0,              // time to change magazine and position before the next phase starts
+  reload_s: 3.2,                  // empty-magazine reload
+  // The modeled shooter used for squad mates and tests (skill 0..1).
+  sim_wobble_gain: 3.0, sim_rush_moa: 18.0, sim_pace_gain: 3.2,
+  // Four phases. Each list is the exposures in order; an entry with two distances is a pair.
+  phases: [
+    { position: 'prone_unsupported', first_shot_position: 'standing_unsupported',
+      exposures: [[50], [150], [100, 200], [250], [50, 150], [300], [100], [200]] },
+    { position: 'prone_supported',
+      exposures: [[100], [200], [150, 300], [250], [50, 200], [300], [150], [100]] },
+    { position: 'kneeling_supported',
+      exposures: [[50], [100], [150, 200], [50], [100, 250], [150], [200], [100]] },
+    { position: 'standing_supported',
+      exposures: [[50], [100], [50, 150], [200], [100, 150], [50], [250], [100]] },
+  ],
+};

@@ -50,3 +50,13 @@ a calm, beautiful outdoor range is out there. This is world work (`js/world.js`,
 | C3 | Lighting on the targets | Plates and the 25 m paper must be clearly lit and readable at 1x and at 8x. No fog on the lanes. |
 | C4 | Keep the geometry contract | Do not move the targets. Lane positions come from `js/live_range.js` (`LANE_VISUALS`: z distance from eye 19.8 / 54.0 / 126.0, yaw +5.6 / 0 / -5.6 degrees; 25 m paper at z 21.0, yaw 0). Eye point is `(0, boreY + 0.96, boltFaceZ - 3.36)`. Build the scenery around those. |
 | C5 | Ambient sound | Wind, distant birds, flag rope tapping. Quiet between shots. |
+
+## D. Qualification range (requested by Claude, 4 Dec 2026, not started)
+
+The engine side is done (`js/engine/qual.js`, see `docs/ENGINE_HOOKS_v2_1.md`). Needed to put it on screen:
+
+- **D1. Pop-up silhouettes on lifters.** Two sizes: small (26 x 21 in, head and shoulders) and full (19.5 x 40 in, torso). Olive drab, hinge at the base, lifter box in front. Origin at the hinge, face toward -Z. Same 1 in = 0.4572 units as the AR500 set. Up and down animation about 0.4 s. A hit knocks it down.
+- **D2. One lane with targets at 50, 100, 150, 200, 250 and 300 m**, left and right of the lane centerline, so pairs come up on different sides.
+- **D3. Firing point:** foxhole or prone mat with a sandbag, plus a barricade for kneeling and standing supported.
+- **D4. Camera heights** for the five positions in `SHOOTER.positions`, and a short get-down / get-up move between them.
+- **D5. Sound:** tower voice bed (no official wording until Fernandez supplies it), neighboring lanes firing, the quiet of ear pro.

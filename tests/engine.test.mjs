@@ -574,3 +574,110 @@ test('trajectory: the round starts below the sights, crosses the line of sight, 
   const up = E.trajectoryPath({ stats: s, distanceYd: 300, zeroShift: { x: 0, y: 2 } });
   assert.ok(Math.abs((up.atTarget.heightIn - t.atTarget.heightIn) - 6.28) < 0.05);
 });
+
+// ---------------------------------------------------------------- shooter, coach, qualification
+const restBreath = { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 };
+
+test('shooter: no profile changes nothing; positions, kit and nerves order the wobble', () => {
+  const s = stats(base);
+  const plain = E.computeSwayAndBreathMoa(1.3, s, restBreath);
+  const dflt = E.computeSwayAndBreathMoa(1.3, s, { ...restBreath, shooter: E.DEFAULT_SHOOTER });
+  assert.ok(Math.abs(plain.swayXMoa - dflt.swayXMoa) < 1e-9 && Math.abs(plain.swayYMoa - dflt.swayYMoa) < 1e-9);
+  const amp = (position, shooter) => E.computeSwayAndBreathMoa(1, s, { ...restBreath, position, shooter }).baseAmpMoa;
+  const order = ['prone_supported', 'prone_unsupported', 'kneeling_supported', 'standing_supported', 'standing_unsupported'];
+  for (let i = 1; i < order.length; i++) assert.ok(amp(order[i]) > amp(order[i - 1]), `${order[i]} wobbles more than ${order[i - 1]}`);
+  assert.equal(E.positionSwayMult('prone_supported'), E.ZERO.supported_sway_mult);
+  assert.ok(amp('prone_supported', { kit: 'full_kit' }) > amp('prone_supported', { kit: 'slick' }));
+  assert.ok(amp('prone_supported', { nerves: 1 }) > amp('prone_supported', { nerves: 0 }) * 1.3);
+});
+
+test('shooter: breathing pattern and firing hand move the reticle and the shot the right way', () => {
+  const s = stats(base);
+  const at = (shooter, t) => E.computeSwayAndBreathMoa(t, s, { ...restBreath, shooter });
+  let sawLeft = false, sawRight = false;
+  for (let t = 0.1; t < 2.9; t += 0.1) {
+    assert.equal(at({ breathPattern: 'vertical' }, t).breathXMoa, 0);
+    const lefty = at({ hand: 'left', breathPattern: 'diagonal' }, t), righty = at({ hand: 'right', breathPattern: 'diagonal' }, t);
+    assert.ok(lefty.breathYMoa > 0 && lefty.breathXMoa > 0, 'left hand default: up and to the left');
+    assert.ok(righty.breathXMoa < 0, 'right hand default mirrors it');
+    assert.ok(at({ hand: 'left', breathPattern: 'diagonal', breathLean: 'up_right' }, t).breathXMoa < 0, 'the shooter can override the lean');
+    const f8 = at({ breathPattern: 'figure8' }, t).breathXMoa;
+    if (f8 > 0.05) sawLeft = true; if (f8 < -0.05) sawRight = true;
+  }
+  assert.ok(sawLeft && sawRight, 'figure 8 crosses over');
+  const lane = E.getLane('yd100');
+  const meanX = (shooter) => { const rng = E.createSeededRng(3); let x = 0; for (let i = 0; i < 3000; i++) x += E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng, shooter }).impactXMoa; return x / 3000; };
+  const r = meanX({ hand: 'right' }), l = meanX({ hand: 'left' });
+  assert.ok(Math.abs(r - meanX(null)) < 1e-9, 'right-handed is the default');
+  assert.ok(Math.abs((l - r) - 1.1 * s.triggerDisturbanceMoa) < 1e-6, `trigger push mirrors: ${r} vs ${l}`);
+});
+
+test('coach: tight groups move the sights, loose groups fix the shooter', () => {
+  const s = stats(base), zero = E.perfectZero(s);
+  const mark = E.zeroTargetMarkMoa(zero, s);
+  const grp = (pts) => pts.map(([x, y]) => ({ impactXMoa: mark.x + x, impactYMoa: mark.y + y }));
+  const read = (pts) => { const shots = grp(pts); return E.coachGroup(E.analyzeZeroGroup(shots, zero, s), shots); };
+  const tightOff = read([[5, 3], [5.5, 3.4], [4.6, 2.7], [5.2, 3.1], [4.9, 2.8]]);
+  assert.equal(tightOff.call, 'adjust_sights'); assert.ok(tightOff.touchSights && /right/.test(tightOff.detail) && /down/.test(tightOff.detail));
+  assert.equal(read([[0.2, 0.3], [-0.4, 0.1], [0.3, -0.5], [0, 0.4], [-0.2, -0.3]]).call, 'zeroed');
+  const vert = read([[0.2, -5], [-0.3, -2.4], [0.1, 0.3], [0.3, 2.8], [-0.2, 5.1]]);
+  assert.equal(vert.focus, 'breathing'); assert.equal(vert.touchSights, false);
+  assert.equal(read([[-5, 0.2], [-2.5, -0.3], [0.2, 0.1], [2.7, 0.3], [5.2, -0.2]]).focus, 'trigger');
+  assert.equal(read([[0.3, 0.2], [-0.4, 0.5], [0.5, -0.3], [-0.2, -0.4], [7.5, 6.5]]).focus, 'flyer');
+  assert.equal(read([[4, 4], [-4, 3.5], [3.6, -4.2], [-3.8, -3.9], [0.3, 0.2]]).focus, 'position');
+  const off = read([[40, 40], [45, 38], [-50, 2], [1, 1], [60, 0]]);
+  assert.equal(off.call, 'off_paper'); assert.equal(off.touchSights, false);
+  const A = (pts) => E.analyzeZeroGroup(grp(pts), zero, s);
+  assert.deepEqual(E.coachingOrder([
+    { id: 'tight', analysis: A([[5, 3], [5.5, 3.4], [4.6, 2.7], [5.2, 3.1], [4.9, 2.8]]) },
+    { id: 'lost', analysis: A([[40, 40], [45, 38], [-50, 2], [1, 1], [60, 0]]) },
+    { id: 'loose', analysis: A([[4, 4], [-4, 3.5], [3.6, -4.2], [-3.8, -3.9], [0.3, 0.2]]) },
+  ]), ['lost', 'loose', 'tight'], 'the coach walks to the weakest shooter first');
+});
+
+test('qualification: 40 targets, four magazines of ten, 23 / 30 / 36', () => {
+  const c = E.qualCourse();
+  assert.equal(c.totalTargets, 40); assert.equal(c.totalRounds, 40); assert.equal(c.phases.length, 4);
+  for (const ph of c.phases) assert.equal(ph.exposureIds.reduce((a, id) => a + c.exposures.find((e) => e.id === id).targets.length, 0), 10);
+  assert.ok(c.durationS > 200 && c.durationS < 330, `course runs ${c.durationS}s`);
+  assert.equal(c.exposures[0].position, 'standing_unsupported');
+  assert.deepEqual(c.phases.map((p) => p.position), ['prone_unsupported', 'prone_supported', 'kneeling_supported', 'standing_supported']);
+  for (let i = 1; i < c.exposures.length; i++) assert.ok(c.exposures[i].upS > c.exposures[i - 1].downS, 'targets come up one exposure at a time');
+  assert.ok(E.qualCourse({ kit: 'full_kit' }).durationS > c.durationS, 'full kit makes the transitions slower');
+  assert.deepEqual([22, 23, 29, 30, 35, 36, 40].map((h) => E.rateQual(h).id),
+    ['unqualified', 'marksman', 'marksman', 'sharpshooter', 'sharpshooter', 'expert', 'expert']);
+  assert.ok(E.qualTarget(300).halfWidthMoa < E.qualTarget(150).halfWidthMoa);
+});
+
+test('qualification: the run keeps rounds and scoring honest', () => {
+  const c = E.qualCourse(), run = E.createQualRun(), e = c.exposures[0];
+  assert.equal(E.qualRecordShot(run, c, { tSec: e.upS + 1, exposureId: e.id, targetIndex: 0, hit: true }).reason, 'hit');
+  assert.equal(E.qualRecordShot(run, c, { tSec: e.upS + 1.5, exposureId: e.id, targetIndex: 0, hit: true }).reason, 'already_down');
+  assert.equal(E.qualRecordShot(run, c, { tSec: e.downS + 1, exposureId: e.id, targetIndex: 0, hit: true }).reason, 'target_down');
+  for (let i = 0; i < 7; i++) E.qualRecordShot(run, c, { tSec: 0, exposureId: 'none', targetIndex: 0, hit: false });
+  assert.equal(E.qualRecordShot(run, c, { tSec: 0, exposureId: e.id, targetIndex: 0, hit: true }).reason, 'empty');
+  assert.ok(E.qualReload(run, { kit: 'full_kit' }) > E.QUAL.reload_s);
+  E.qualReload(run); E.qualReload(run);
+  assert.equal(E.qualReload(run), null, 'four magazines, no more');
+  const sum = E.qualSummary(run, c);
+  assert.equal(sum.hits, 1); assert.equal(sum.rating.id, 'unqualified'); assert.equal(sum.toNext.need, 22);
+});
+
+test('qualification: skill, zero, kit and nerves all show up in the score; the carrier does not', () => {
+  const s = stats(base);
+  const avg = (o) => { let h = 0; for (let seed = 1; seed <= 40; seed++) h += E.simulateQual({ stats: s, seed, ...o }).hits; return h / 40; };
+  const novice = avg({ skill: 0.15 }), mid = avg({ skill: 0.5 }), pro = avg({ skill: 0.95 });
+  assert.ok(novice < mid && mid < pro, `skill ladder ${novice} ${mid} ${pro}`);
+  assert.ok(pro >= 36, `a top shooter averages expert: ${pro}`);
+  assert.ok(novice < 26, `a new shooter fights to qualify: ${novice}`);
+  assert.ok(mid >= 27 && mid <= 33, `an average shooter lands around sharpshooter: ${mid}`);
+  assert.ok(avg({ skill: 0.5, zeroShift: { x: 5, y: -4 } }) < mid - 2, 'a bad zero costs targets');
+  assert.ok(avg({ skill: 0.5, shooter: { kit: 'full_kit', nerves: 0.8 } }) < mid, 'kit and nerves cost targets');
+  assert.equal(E.simulateQual({ stats: s, seed: 9 }).hits, E.simulateQual({ stats: s, seed: 9 }).hits, 'same seed, same score');
+  const std = E.simulateQual({ stats: stats({ ...base, carrier: 'carrier_standard' }), seed: 4, skill: 0.5 }).hits;
+  const st = E.simulateQual({ stats: stats({ ...base, carrier: 'carrier_speedtac' }), seed: 4, skill: 0.5 }).hits;
+  assert.equal(std, st, 'Speed-Tac does not change a qualification score');
+  const sum = E.simulateQual({ stats: s, seed: 2, skill: 0.4 });
+  assert.equal(sum.byDistance.reduce((a, d) => a + d.targets, 0), 40);
+  assert.ok(sum.debrief.length > 10);
+});

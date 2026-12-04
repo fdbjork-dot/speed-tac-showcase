@@ -144,7 +144,7 @@ export function scoreZero(zero) {
 // zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for the table's 50/200 alignment.
 export function trajectoryPath({ stats, distanceYd, zeroShift = null, stepYd = 5 }) {
   const mv = stats.muzzleVelFps;
-  const maxYd = clamp(distanceYd, 10, 300);
+  const maxYd = clamp(distanceYd, 10, 350);
   const shiftY = zeroShift ? zeroShift.y : 0;
   const p25 = evaluateExternalBallistics(25, mv), p50 = evaluateExternalBallistics(50, mv);
   const heightAt = (d) => {

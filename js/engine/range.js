@@ -2,6 +2,7 @@
 // Pure functions. The Live Range controller owns the camera, DOM and audio and calls these.
 import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES } from './catalog.js';
 import { clamp, smoothstep, lerp, sampleGaussianPair } from './util.js';
+import { shooterSwayMods, shooterTriggerMods, breathTravelMoa } from './shooter.js';
 
 export const MOA_PER_INCH_AT_100YD = 1 / 1.047;
 
@@ -30,6 +31,9 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   let kBreath = 1.0;
   let breathVerticalMoa = 0.0;
   let shakeMoa = 0.0;
+  let cyc = 0;
+  // Optional shooter profile (hand, breathing pattern, kit, nerves) and position. Absent = old behavior.
+  const mods = shooterSwayMods(breathInfo.shooter, breathInfo.position);
 
   if (breathInfo.holding && breathInfo.exhausted <= 0.01) {
     if (breathInfo.holdElapsed <= RANGE.breath_hold_steady_s) {
@@ -41,7 +45,7 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
     }
   } else {
     // Natural respiratory cycle with a quiet pause at the bottom of the exhale.
-    const cyc = (tSec % RANGE.breath_cycle_s) / RANGE.breath_cycle_s;
+    cyc = (tSec % RANGE.breath_cycle_s) / RANGE.breath_cycle_s;
     const respWave = cyc < 0.64
       ? Math.sin((cyc / 0.64) * Math.PI)
       : 0.04 * Math.sin(((cyc - 0.64) / 0.36) * Math.PI);
@@ -53,18 +57,20 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   }
 
   // stanceMult: 1 = standing unsupported. A supported position is far steadier.
-  const stance = breathInfo.stanceMult ?? 1.0;
+  const stance = (breathInfo.stanceMult ?? mods.positionMult) * mods.swayMult;
   breathVerticalMoa *= stance;
+  const breath = breathTravelMoa(breathInfo.shooter, cyc, breathVerticalMoa * fatigueMult);
   const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance;
   const swayX =
+    breath.x +
     baseAmpMoa * (0.58 * Math.sin(tSec * 1.17 + 0.4) + 0.31 * Math.sin(tSec * 2.43 + 1.7) + 0.14 * Math.cos(tSec * 4.11)) +
     shakeMoa * Math.sin(tSec * 23.0 + 0.8);
   const swayY =
-    breathVerticalMoa * fatigueMult +
+    breath.y +
     baseAmpMoa * (0.52 * Math.cos(tSec * 0.93 + 1.1) + 0.28 * Math.sin(tSec * 2.09 + 2.6)) +
     shakeMoa * Math.cos(tSec * 27.5);
 
-  return { swayXMoa: swayX, swayYMoa: swayY, kBreath, shakeMoa, baseAmpMoa };
+  return { swayXMoa: swayX, swayYMoa: swayY, kBreath, shakeMoa, baseAmpMoa, breathXMoa: breath.x, breathYMoa: breath.y };
 }
 
 // Barrel heat: H decays with time, each shot adds heat, a hot barrel spreads shots wider.
@@ -102,12 +108,14 @@ export function evaluateExternalBallistics(distanceYd, muzzleVelFps = 2970) {
 // One shot. theta_shot = aim (player + sway + recoil) + trigger nudge + dispersion + drop.
 // aimOffset is where the reticle sits relative to the plate center when the sear breaks.
 // zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for a perfectly zeroed rifle.
-export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null }) {
+export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null }) {
   const [gxTrig, gyTrig] = sampleGaussianPair(rng);
   const [gxDisp, gyDisp] = sampleGaussianPair(rng);
 
-  const trigMag = stats.triggerDisturbanceMoa;
-  const trigXMoa = trigMag * (-0.55 + gxTrig * 0.45);
+  // A left-handed shooter pushes the shot the other way; nerves make the press rougher.
+  const trig = shooterTriggerMods(shooter);
+  const trigMag = stats.triggerDisturbanceMoa * trig.magMult;
+  const trigXMoa = trigMag * (-0.55 * trig.handSign + gxTrig * 0.45);
   const trigYMoa = trigMag * (-0.35 + gyTrig * 0.45);
 
   const sigmaMoa = currentBarrelSpreadMoa(stats, barrelHeat) * RANGE.dispersion_sigma_factor;

@@ -8,4 +8,7 @@ export * from './cycle.js';
 export * from './stats.js';
 export * from './range.js';
 export * from './zero.js';
-export const ENGINE_VERSION = '2.0.0';
+export * from './shooter.js';
+export * from './coach.js';
+export * from './qual.js';
+export const ENGINE_VERSION = '2.1.0';
