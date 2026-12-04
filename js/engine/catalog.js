@@ -591,8 +591,8 @@ export const RANGE = {
   heat_per_shot: 0.05,           // 30 rapid rounds roughly doubles the spread of a standard barrel
   heat_tau_s: 14.0,
   sway_base_moa: 1.55,
-  breath_cycle_s: 4.6,
-  breath_active_share: 0.64,     // inhale and exhale; the rest of the cycle is the natural pause
+  breath_cycle_s: 6.5,           // about 4 s of breathing, then a natural pause of about 2.5 s
+  breath_active_share: 0.615,    // inhale and exhale; the rest of the cycle is the natural pause
   breath_full_lung_penalty: 0.6, // holding on full lungs steadies the sights this much less than holding at the pause
   breath_drift_moa: 2.35,
   breath_hold_steady_s: 3.0,

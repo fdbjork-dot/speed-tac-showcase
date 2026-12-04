@@ -12,41 +12,44 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-#app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
-header{display:flex;gap:5px;align-items:center;padding:8px 16px 6px}
+#app{height:100%;display:grid;grid-template:"view" 1fr "hands" auto / 1fr;max-width:560px;margin:0 auto}
+
 
 .chips{display:flex;gap:5px}
-.chip{font:600 15px var(--display);letter-spacing:.03em;min-width:40px;min-height:44px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
+.chip{font:600 16px var(--display);letter-spacing:.03em;min-width:56px;min-height:56px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
 .chip[aria-pressed="true"]{color:var(--bg);background:var(--amber);border-color:var(--amber)}
 #snd[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
-#sheet{position:absolute;left:0;right:0;top:58px;z-index:5;margin:0 16px;padding:14px;border-radius:12px;background:#22271d;border:1px solid var(--line);box-shadow:0 12px 30px #000a;display:grid;gap:10px}
+#sheet{position:absolute;left:0;right:0;top:72px;z-index:5;margin:0 12px;max-height:calc(100% - 84px);overflow:auto;touch-action:pan-y;padding:14px;border-radius:12px;background:#22271d;border:1px solid var(--line);box-shadow:0 12px 30px #000a;display:grid;gap:10px}
 #sheet[hidden]{display:none}
 #sheet label{display:grid;gap:4px;font:500 12px var(--body);color:var(--dim)}
 #app{position:relative}
-select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--body);padding:0 6px}
+select{flex:1;min-width:0;min-height:56px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--body);padding:0 6px}
 #explain{font-size:14px;line-height:1.35;color:var(--dim);min-height:38px}
 #explain b{color:var(--ink);font-weight:600}
-#view{flex:1;min-height:140px;position:relative;margin:0 16px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#20261c}
+#view{grid-area:view;min-height:120px;position:relative;overflow:hidden;background:#20261c}
+#setupBtn{position:absolute;right:8px;top:8px;min-width:76px;min-height:56px;background:rgba(28,32,24,.86)}
 #scope{position:absolute;inset:0;width:100%;height:100%;display:block}
-#tally{position:absolute;left:10px;top:8px;font:600 14px var(--display);letter-spacing:.05em;color:var(--steel);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 2px #000}
-#hint{position:absolute;right:10px;bottom:8px;font:500 12px var(--body);color:var(--steel);pointer-events:none;text-shadow:0 1px 2px #000}
-#coach{margin:8px 16px 0;padding:8px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--line);min-height:62px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tally{position:absolute;left:12px;top:24px;font:600 17px var(--display);letter-spacing:.05em;color:var(--steel);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 2px #000}
+#hint{position:absolute;left:12px;top:50px;font:500 12px var(--body);color:var(--steel);pointer-events:none;text-shadow:0 1px 2px #000}
+#coach{position:absolute;left:8px;right:8px;bottom:8px;padding:8px 12px;border-radius:10px;background:rgba(28,32,24,.88);border-left:4px solid var(--line);min-height:56px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #ctext{flex:1;min-width:0}
 #score{width:64px;text-align:center}
 #score b{display:block;font:700 26px/1 var(--display);font-variant-numeric:tabular-nums}
 #score i{display:block;font:500 10px var(--body);color:var(--dim);font-style:normal;letter-spacing:.08em;text-transform:uppercase}
 #coach b{display:block;font:600 18px/1.15 var(--display);letter-spacing:.02em}
 #coach span{display:block;font-size:13px;color:var(--dim);margin-top:2px}
+u[data-term]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
 #coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--bad)}#coach.mid{border-left-color:var(--amber)}
 #zbtns{display:none;gap:8px;width:100%}
-#zbtns button{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:#262b20;color:var(--ink);font:600 15px var(--display);letter-spacing:.04em}
+#zbtns button{flex:1;min-height:48px;border-radius:8px;border:1px solid var(--line);background:#262b20;color:var(--ink);font:600 15px var(--display);letter-spacing:.04em}
 #zbtns button.rec{border-color:var(--amber);color:var(--amber)}
 #meters{display:flex;gap:6px;margin:6px 16px 0}
 .m{flex:1;background:var(--panel);border-radius:8px;padding:5px 8px;min-width:0}
 .m i{display:block;font:500 11px var(--body);color:var(--dim);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m b{font:700 19px/1.1 var(--display);font-variant-numeric:tabular-nums}
 #trace{display:block;width:100%;height:16px;margin-top:2px}
-#hands{display:flex;gap:10px;padding:8px 16px 40px;align-items:stretch;height:262px}
+#hands{grid-area:hands;display:flex;gap:10px;padding:8px 12px 34px;align-items:stretch;height:232px}
+@media (orientation:landscape) and (max-height:520px){#app{grid-template:"breath view trig" 1fr / 150px 1fr 132px;max-width:none}#hands{display:contents}#breath{grid-area:breath;margin:8px}#trig{grid-area:trig;margin:8px;width:auto}#sheet{left:150px;right:132px;top:8px;max-height:calc(100% - 16px)}#coach{min-height:0;padding:6px 10px}#coach span{display:none}}
 #breath{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 17px var(--display);letter-spacing:.05em;text-transform:uppercase;position:relative;overflow:hidden;padding-left:44px}
 #breath small{display:block;font:400 12px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;margin-top:4px}
 #lungs{position:absolute;left:12px;top:14px;bottom:14px;width:22px;border-radius:11px;background:#262b20;overflow:hidden}
@@ -61,39 +64,35 @@ select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var
 #knob{will-change:transform;position:absolute;left:50%;top:34px;width:76px;height:56px;margin:-10px 0 0 -38px;border-radius:12px;background:linear-gradient(#d8dde3,#8e969e);box-shadow:0 3px 0 #50575e;display:grid;place-items:center;color:#2a2f33;font:700 13px var(--display);letter-spacing:.08em}
 #trig.live #knob{background:linear-gradient(#f6c46f,#d98f1e);box-shadow:0 2px 0 #7a4f0c}
 #trig.hold #knob{background:linear-gradient(#a9e3b1,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
-#hx{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+#hxl{position:absolute;left:-99px;top:0;width:1px;height:1px;overflow:hidden}
+#hx{opacity:0;pointer-events:none;width:1px;height:1px}
 </style>
 </head>
 <body>
 <div id="app">
-  <header>
-    <div class="chips" id="lanes">
+  <div id="view">
+    <canvas id="scope"></canvas>
+    <div id="tally"></div>
+    <button class="chip" id="setupBtn" aria-expanded="false">Setup</button>
+    <div id="hint">aim here</div>
+    <div id="coach"><div id="ctext"><b></b><span></span></div>
+      <div id="score"><b id="mQual">0</b><i>press</i><canvas id="trace" aria-label="Speed of your last press: flat is good"></canvas></div>
+      <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
+  </div>
+  <div id="sheet" hidden>
+    <label>Range<div class="chips" id="lanes">
       <button class="chip" data-lane="zero" aria-pressed="true">ZERO</button>
       <button class="chip" data-lane="yd25" aria-pressed="false">25</button>
       <button class="chip" data-lane="yd100" aria-pressed="false">100</button>
-      <button class="chip" data-lane="yd300" aria-pressed="false">300</button>
-    </div>
-    <span style="flex:1"></span>
-    <button class="chip" id="snd" aria-pressed="false">Sound</button>
-    <button class="chip" id="setupBtn" aria-expanded="false">Setup</button>
-  </header>
-  <div id="sheet" hidden>
+      <button class="chip" data-lane="yd300" aria-pressed="false">300</button></div></label>
     <label>Trigger<select id="selTrig"></select></label>
     <label>Position<select id="selPos"></select></label>
     <label>Breathing<select id="selBreath"></select></label>
     <div id="explain"></div>
-    <button class="chip" id="sheetDone" aria-pressed="true">Done</button>
+    <div class="chips"><button class="chip" id="snd" aria-pressed="true">Sound on</button><button class="chip" id="sheetDone" aria-pressed="true" style="flex:1">Done</button></div>
   </div>
-  <div id="view">
-    <canvas id="scope"></canvas>
-    <div id="tally"></div>
-    <div id="hint">drag here to aim</div>
-  </div>
-  <div id="coach"><div id="ctext"><b>Breathe out. In the pause, slide the trigger down and hold it.</b><span>Slow and straight. The shot breaks near the bottom, and you will not see exactly where.</span></div>
-    <div id="score"><b id="mQual">0</b><i>press</i><canvas id="trace" aria-label="Speed of your last press: flat is good"></canvas></div>
-    <div id="zbtns"><button id="zAdjust">Make the adjustment</button><button id="zLeave">Leave the sights</button></div></div>
   <div id="hands">
-    <button id="breath"><div id="lungs"><div id="lung"></div></div><span id="bLabel">Breathing in</span><small id="bSub">press and hold to stop your breath</small></button>
+    <button id="breath" aria-label="Hold breath"><div id="lungs"><div id="lung"></div></div><span id="bLabel">Breathing in</span><small id="bSub">hold to stop</small></button>
     <div id="trig" role="slider" aria-label="Trigger slide"><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div></div>
   </div>
   <label for="hx" id="hxl" aria-hidden="true"><input type="checkbox" id="hx" switch tabindex="-1"></label>
@@ -103,10 +102,10 @@ import * as E from './engine/index.js';
 const $ = (id) => document.getElementById(id);
 const scope = $('scope'), ctx = scope.getContext('2d'), view = $('view');
 const S = { lane: 'zero', trigger: 'trig_milspec', position: 'prone_supported', breathPattern: 'vertical',
-  aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [], swing: -9, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
+  aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [], swing: -9, heat: 0, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
   breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
   track: null, mustLift: false, ft: null, zero: null, group: [], groupNo: 1, pending: null,
-  rng: E.createSeededRng((Date.now() & 0xffffff) | 1) };
+  rng: E.createSeededRng((Number(new URLSearchParams(location.search).get('seed')) || (Date.now() & 0xffffff)) | 1) };
 let stats, lane, ppm = 4;
 const isZero = () => S.lane === 'zero';
 
@@ -122,10 +121,27 @@ const BREATH_TXT = {
   diagonal: 'Your sights travel on a slant with each breath.',
   figure8: 'Your sights trace a figure 8 with each breath.' };
 const LANE_TXT = {
-  zero: '25 m zero sheet. Each square is 1 MOA. Fire 5, read the group, then decide: adjust the sights, or leave them and fix your shooting.',
-  yd25: '25 yd steel. Big and close. The round lands a little low this close, so use the small hold mark.',
-  yd100: '100 yd steel. The round is slightly high here. Hold dead center.',
-  yd300: '300 yd steel. The round has dropped about 7 in. Put the hold mark on the plate, not the dot.' };
+  zero: 'Each square is 1 MOA. Fire 5, read the group, then decide: adjust the sights, or leave them.',
+  yd25: 'Big and close. The round lands an inch low here: hold a touch high.',
+  yd100: 'The round is slightly high here. Hold dead center.',
+  yd300: 'The round drops about 7 in. Hold the dot on the top edge of the plate.' };
+const TERMS = {
+  'moa': 'MOA: minute of angle. About 1 inch at 100 yards, a quarter inch at 25 meters. One square on the zero sheet.',
+  'zero': 'Zero: adjusting the sights so the round lands where you aim.',
+  'group': 'Group: the cluster your 5 rounds make. A tight group means you are consistent, even if it is off center.',
+  'click': 'Click: one notch on the sight adjustment. Each click moves the group a fixed amount.',
+  'hold': 'Hold: keeping the trigger pressed back after the shot, or aiming a little high or low to allow for distance.',
+  'press': 'Press: how you squeeze the trigger. Slow, even and straight back.',
+  'follow-through': 'Follow-through: staying on the trigger and on the sights for a moment after the shot breaks.',
+  'pause': 'Pause: the still moment after you breathe out, before the next breath. Shoot there.',
+  'prone': 'Prone: lying on your stomach. The steadiest position.',
+  'two-stage': 'Two-stage: a trigger with light take-up, then a firm wall you press through.',
+  'boresight': 'Boresight: lining the sights up with the barrel before shooting, so the first rounds land on paper.',
+  'sight': 'Sight: what you aim with. Here, a red dot: put the dot where you want the round to go.' };
+const termRe = new RegExp('\\b(' + Object.keys(TERMS).join('|') + ')(s|ed|ing)?\\b', 'gi');
+const withTerms = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(termRe, (m, k) => `<u data-term="${k.toLowerCase()}">${m}</u>`);
+document.addEventListener('click', (e) => { const u = e.target.closest('u[data-term]'); if (u) { $('ctext').querySelector('span').textContent = TERMS[u.dataset.term]; return; }
+  if (e.target.closest('#ctext') && S.detail) $('ctext').querySelector('span').innerHTML = withTerms(S.detail); });
 const explain = (title, text) => { $('explain').innerHTML = `<b>${title}.</b> ${text}`; };
 const sheet = $('sheet'), toggleSheet = (open) => { sheet.hidden = !open; $('setupBtn').setAttribute('aria-expanded', open); };
 $('setupBtn').onclick = () => toggleSheet(sheet.hidden); $('sheetDone').onclick = () => toggleSheet(false);
@@ -139,8 +155,9 @@ $('selTrig').onchange = (e) => { S.trigger = e.target.value; rebuild(); const p 
   explain(p.shortName, `${p.pull_weight} lb pull${p.stages === 2 ? ', two stages: slide to the gold line, pause, then press through' : ''}. A heavier trigger is a longer slide and punishes a bad press more.`); };
 $('selPos').onchange = (e) => { S.position = e.target.value; explain(E.SHOOTER.positions[S.position].name, POS_TXT[S.position]); };
 $('selBreath').onchange = (e) => { S.breathPattern = e.target.value; explain('Breathing', BREATH_TXT[S.breathPattern] + ' Pick the one that looks like yours.'); };
-$('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (!b) return;
-  S.lane = b.dataset.lane; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); rebuild(); $('coach').className = ''; setCoach(b.textContent === 'ZERO' ? '25 m zero sheet' : b.textContent + ' yd steel', LANE_TXT[S.lane]); };
+function setLane(id) { S.lane = id; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.lane === id)); rebuild(); $('coach').className = '';
+  setCoach(id === 'zero' ? '25 m zero sheet' : id.slice(2) + ' yd steel', LANE_TXT[id]); }
+$('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (b) setLane(b.dataset.lane); };
 
 function rebuild() {
   stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger });
@@ -149,7 +166,7 @@ function rebuild() {
   S.zero = E.applyBoresight(E.unzeroedState(stats, 'combat_50_200', 'lab' + Math.floor(S.rng() * 1e6)));
   $('zbtns').style.display = 'none'; tally(); newTrack(); resize();
 }
-function tally() { $('tally').textContent = isZero() ? `GROUP ${S.groupNo} · ROUND ${S.group.length} / 5 · ${S.zero.roundsFired} of 25 USED` : `${S.hits} HITS / ${S.shots}`; }
+function tally() { const n = Math.min(5, S.group.length); $('tally').textContent = isZero() ? `${'●'.repeat(n)}${'○'.repeat(5 - n)}  ${S.zero.roundsFired}/25` : `${S.hits}/${S.shots}`; }
 function newTrack() {
   S.track = E.triggerTrack(stats, S.rng);
   const len = S.track.lengthPx; $('rail').style.height = len + 'px';
@@ -172,7 +189,7 @@ addEventListener('resize', resize);
 
 // ---- aim: drag on the sight picture (relative, never jumps to the finger)
 let aimPtr = null, aimLast = null;
-view.addEventListener('pointerdown', (e) => { aimPtr = e.pointerId; aimLast = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); $('hint').style.display = 'none'; });
+view.addEventListener('pointerdown', (e) => { if (e.target !== scope) return; aimPtr = e.pointerId; aimLast = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); $('hint').style.display = 'none'; });
 view.addEventListener('pointermove', (e) => { if (e.pointerId !== aimPtr) return;
   S.aim.x -= (e.clientX - aimLast[0]) / ppm * 0.45; S.aim.y -= (e.clientY - aimLast[1]) / ppm * 0.45; aimLast = [e.clientX, e.clientY]; });
 const aimEnd = (e) => { if (e.pointerId === aimPtr) aimPtr = null; };
@@ -188,24 +205,30 @@ bBtn.addEventListener('pointerup', bEnd); bBtn.addEventListener('pointercancel',
 const trig = $('trig');
 let tp = null;
 trig.addEventListener('pointerdown', (e) => {
-  if (S.pending) { $('ctext').querySelector('b').textContent = 'Decide first: adjust, or leave the sights.'; $('zbtns').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 250); buzz(12); return; }
+  if (S.pending) { $('ctext').querySelector('b').innerHTML = withTerms('Decide first: adjust, or leave the sights.'); $('zbtns').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 250); buzz(12); return; }
   if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
   S.mustLift = false; trig.classList.remove('hold'); $('knob').textContent = 'PRESS';
-  tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false };
+  tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false, len: slideLen(e.clientY) };
   trig.setPointerCapture(e.pointerId); trig.classList.add('live'); });
 trig.addEventListener('pointermove', (e) => { if (tp && e.pointerId === tp.id) { tp.x = e.clientX; tp.y = e.clientY; tp.moved = true; } });
 const tEnd = (e) => {
   if (!tp && !S.mustLift) return;
+  if (tp && Math.abs(tp.y - tp.y0) < 14 && !S.pending) { $('coach').className = 'mid'; setCoach('Slide it down. Do not tap.', ''); }
   if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
   if (tp && e.pointerId === tp.id) tp = null;
   S.mustLift = false; trig.classList.remove('live', 'hold'); $('knob').textContent = S.pending ? 'DECIDE' : 'PRESS'; setKnob(0, 0); };
 trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd); trig.addEventListener('lostpointercapture', tEnd);
 // Keep the phone from treating a slide as a scroll or a swipe-to-close.
-for (const el of [trig, view, bBtn]) for (const ev of ['touchstart', 'touchmove']) el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+for (const el of [trig, scope, bBtn]) for (const ev of ['touchstart', 'touchmove']) el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+// Thumb travel for a full press: about 80 to 105 px, shortened when the thumb starts low so the
+// press can always be finished before the screen ends.
+function slideNeed() { const st = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), b = 0.97;
+  return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + (S.track.wallAt != null ? 0.14 : 0); }
+function slideLen(startY) { const want = S.track.lengthPx * 0.48, room = (window.innerHeight - startY - 10) / slideNeed(); return Math.max(46, Math.min(want, room)); }
 function pressProgress() {
   // Thumb travel to trigger travel. The trigger stiffens toward the break (more for a heavier pull),
   // and a two-stage stops dead at the wall until you push through it.
-  const len = S.track.lengthPx * 0.72, wall = S.track.wallAt, stop = 0.2, stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1);   // about 85 to 110 px of thumb
+  const wall = S.track.wallAt, stop = 0.14, stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), len = tp.len;
   let raw = Math.max(0, (tp.y - tp.y0) / len), squash = 0;
   if (wall != null) { const rw = (1 - Math.sqrt(1 - 4 * stiff * wall)) / (2 * stiff);      // thumb travel that reaches the wall
     if (raw >= rw && raw < rw + stop) { squash = (raw - rw) / stop; raw = rw; if (!tp.walled) { tp.walled = true; tick(900, 0.05); buzz(10); } }
@@ -216,16 +239,18 @@ function pressProgress() {
 
 // ---- sound and buzz. Sound needs one tap on the Sound button. iPhones only buzz through a system switch trick.
 let ac = null;
-let rub = null;
-$('snd').addEventListener('click', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); tick(660, 0.12); $('snd').setAttribute('aria-pressed', 'true');
+let rub = null, soundOn = true;
+function initAudio() { if (!soundOn) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume();
   if (!rub) { const n = ac.sampleRate, buf = ac.createBuffer(1, n, n), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const src = ac.createBufferSource(), f = ac.createBiquadFilter(); rub = ac.createGain(); src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2;
-    rub.gain.value = 0; src.connect(f).connect(rub).connect(ac.destination); src.start(); } } catch (_) {} });
+    rub.gain.value = 0; src.connect(f).connect(rub).connect(ac.destination); src.start(); } } catch (_) {} }
+for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, initAudio, { passive: true });
+$('snd').addEventListener('click', () => { soundOn = !soundOn; $('snd').setAttribute('aria-pressed', soundOn); $('snd').textContent = soundOn ? 'Sound on' : 'Sound off'; if (soundOn) { initAudio(); tick(660, 0.12); } });
 // The faint scrape of the trigger taking up: louder the faster it moves.
-function takeup(speed) { if (rub) try { rub.gain.setTargetAtTime(Math.min(0.05, speed * 0.035), ac.currentTime, 0.03); } catch (_) {} }
-function tick(freq, dur) { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = freq;
+function takeup(speed) { if (rub) try { if (!soundOn) speed = 0; rub.gain.setTargetAtTime(Math.min(0.05, speed * 0.035), ac.currentTime, 0.03); } catch (_) {} }
+function tick(freq, dur) { if (!ac || !soundOn) return; try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = freq;
   g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); } catch (_) {} }
-function bang(hit, delay) { if (!ac) return; try {
+function bang(hit, delay) { if (!ac || !soundOn) return; try {
   takeup(0); const t = ac.currentTime, n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
   const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.9; src.connect(g).connect(ac.destination); src.start(t);
@@ -247,14 +272,15 @@ let lastPress = null;
 function fire(samples) {
   const press = E.evaluatePress(samples, S.track), at = sightOffset(), bs = E.breathState(S.phase);
   const zeroShift = isZero() ? E.zeroShiftMoa(S.zero, stats) : null;
-  const shot = E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: 0, rng: S.rng, press, zeroShift });
+  const shot = E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift });
+  S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock });
   const why = E.explainShot(shot, press);
   lastPress = press;
   const peak = 5 + stats.recoilIndex * 4; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7; S.flash = 1; S.mustLift = true; S.ft = { t0: performance.now(), done: false };
   trig.classList.remove('live'); trig.classList.add('hold'); $('knob').textContent = 'HOLD'; tp = null; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
   $('mQual').textContent = press.quality;
   drawTrace(samples); buzz(40);
-  const breathNote = bs.inPause ? '' : (S.breath.holding ? ' You held on full lungs: let it out first.' : ' That broke mid-breath: wait for the pause.');
+  const breathNote = bs.inPause ? '' : (S.breath.holding ? 'Lungs were full. Breathe out first.' : 'Mid-breath. Wait for the pause.');
   const c = $('coach'), tof = shot.tofSec, ringAt = tof + lane.distanceYd * 3 / 1125;
   bang(!isZero() && shot.hit, ringAt);
   if (isZero()) S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
@@ -263,23 +289,23 @@ function fire(samples) {
     if (isZero()) {
       S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
       S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
-      c.className = press.quality >= 80 && bs.inPause ? 'good' : 'mid'; setCoach(press.line, `Round ${S.group.length} of 5.${breathNote}`);
+      c.className = press.quality >= 80 && bs.inPause ? 'good' : 'mid'; setCoach(press.line, breathNote);
       if (S.group.length >= 5) readGroup();
     } else {
       S.shots++; if (shot.hit) { S.hits++; S.swing = S.t; buzz(15); }
       S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
       S.fx.push({ kind: shot.hit ? 'spall' : 'dust', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
       c.className = shot.hit ? (press.quality >= 80 ? 'good' : 'mid') : 'bad';
-      setCoach(press.line, (shot.hit ? `Hit, ${shot.missInches.toFixed(1)} in from center.` : why.line) + breathNote);
+      setCoach(shot.hit ? press.line : why.line, shot.hit ? breathNote : press.line);
     }
     tally(); } });
   tally(); newTrack();
 }
-function setCoach(head, sub) { const c = $('ctext'); c.querySelector('b').textContent = head; c.querySelector('span').textContent = sub; }
+function setCoach(head, sub) { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); }
 function finishFollowThrough(held) {
   S.ft.done = true; const f = E.evaluateFollowThrough(held);
   if (!f.ok) { S.kick.vy *= f.recoveryMult; S.kick.vx *= f.recoveryMult; S.kick.vy += 40; $('mQual').textContent = Math.max(0, lastPress.quality - f.qualityPenalty);
-    if (!S.pending) { $('coach').className = 'mid'; $('ctext').querySelector('b').textContent = f.line; } }
+    if (!S.pending) { $('coach').className = 'mid'; $('ctext').querySelector('b').innerHTML = withTerms(f.line); } }
   else tick(520, 0.05);
 }
 
@@ -288,19 +314,20 @@ function readGroup() {
   const a = E.analyzeZeroGroup(S.group, S.zero, stats), c = E.coachGroup(a, S.group);
   S.pending = { a, c };
   $('coach').className = c.call === 'zeroed' ? 'good' : c.call === 'adjust_sights' ? 'mid' : 'bad';
-  const size = a.readable ? ` Group ${a.groupMoa} MOA, center ${Math.abs(a.offXMoa)} MOA ${a.offXMoa > 0 ? 'left' : 'right'} and ${Math.abs(a.offYMoa)} MOA ${a.offYMoa > 0 ? 'high' : 'low'}.` : '';
-  setCoach(c.line, c.detail + size);
+  S.detail = a.readable ? `Group ${a.groupMoa} MOA. Center ${Math.abs(a.offXMoa)} MOA ${a.offXMoa > 0 ? 'left' : 'right'}, ${Math.abs(a.offYMoa)} MOA ${a.offYMoa > 0 ? 'high' : 'low'}. ${c.detail}` : c.detail;
+  setCoach(c.line, '');
   $('zbtns').style.display = 'flex'; $('knob').textContent = 'DECIDE';
   $('zAdjust').classList.toggle('rec', c.touchSights); $('zLeave').classList.toggle('rec', !c.touchSights && c.call !== 'zeroed');
   $('zAdjust').textContent = a.readable ? `Adjust: ${Math.abs(a.recommend.clicksX)} ${a.recommend.clicksX >= 0 ? 'L' : 'R'}, ${Math.abs(a.recommend.clicksY)} ${a.recommend.clicksY >= 0 ? 'up' : 'down'}` : 'Adjust';
-  $('zLeave').textContent = c.call === 'zeroed' ? 'Shoot another group' : 'Leave the sights';
+  $('zLeave').textContent = c.call === 'zeroed' ? 'Another group' : 'Leave the sights';
+  if (c.call === 'zeroed') { $('zAdjust').textContent = 'Take it to 100 yd'; $('zAdjust').classList.add('rec'); }
 }
 function nextGroup(adjust) {
-  const { a, c } = S.pending; S.pending = null; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS';
+  const { a, c } = S.pending; S.pending = null; S.detail = ''; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS';
+  if (adjust && c.call === 'zeroed') { setLane('yd100'); return; }
   if (adjust && a.readable) S.zero = E.applyClicks(S.zero, a.recommend.clicksX, a.recommend.clicksY);
   S.group = []; S.groupNo++; S.aim = { x: 0, y: 0 }; $('coach').className = '';
-  setCoach(adjust ? (c.touchSights ? 'Sights moved. Fire 5 to confirm.' : 'You moved the sights on a loose group. Watch where this one goes.')
-                  : 'Sights left alone. Same aim point, 5 more.', 'Breathe out. In the pause, slide and hold.');
+  setCoach(adjust ? (c.touchSights ? 'Sights moved. Fire 5 to confirm.' : 'Sights moved on a loose group. Watch this one.') : 'Sights left alone. 5 more.', '');
   tally();
 }
 $('zAdjust').onclick = () => nextGroup(true); $('zLeave').onclick = () => nextGroup(false);
@@ -324,12 +351,12 @@ function frame(now) {
   S.phase = E.breathPhaseStep(S.phase, dt * (b.exhausted > 0.01 ? 1.8 : 1), canHold);
   const bs = E.breathState(S.phase);
   { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
-  S.flash = Math.max(0, S.flash - dt * 9);
+  S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
   while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
   bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
   $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
   $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause ? 'Holding at the pause' : 'Holding, lungs full') : bs.inPause ? 'Pause: press now' : bs.inhaling ? 'Breathing in' : 'Breathing out';
-  $('bSub').textContent = canHold ? `steady for ${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s more` : 'press and hold to stop your breath';
+  $('bSub').textContent = canHold ? `${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s steady` : 'hold to stop';
   if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } setKnob(p.y, p.xPx, p.squash); takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
     if (p.y >= S.track.breakAt) fire(tp.samples); } else takeup(0);
   drawKnob(dt);
@@ -375,21 +402,34 @@ function draw() {
   // Effects where the round landed: a punch in paper, a flash on steel, dust on a miss.
   S.fx = S.fx.filter((f) => S.t - f.t0 < 0.7);
   for (const f of S.fx) { const a = (S.t - f.t0) / 0.7, fx = cx - f.x * ppm, fy = cy - f.y * ppm;
+    if (f.kind === 'brass') { const bx = w * 0.72 + a * w * 0.4, by = h * 0.86 - Math.sin(a * Math.PI) * h * 0.2 + (f.clock - 3) * a * 40;   // out the right side, by the ejection clock
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(a * 9); ctx.fillStyle = '#c9a24a'; ctx.fillRect(-7, -2.5, 14, 5); ctx.restore(); continue; }
     if (f.kind === 'dust') { ctx.fillStyle = `rgba(190,165,120,${0.55 * (1 - a)})`; ctx.beginPath(); ctx.arc(fx, fy - a * 14, 6 + a * 26, 0, 6.283); ctx.fill(); }
     else if (f.kind === 'spall') { ctx.strokeStyle = `rgba(255,236,170,${1 - a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, 3 + a * 22, 0, 6.283); ctx.stroke(); }
     else { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); } }
-  const s = sightOffset(), rx = cx - s.x * ppm, ry = cy - s.y * ppm;
-  ctx.strokeStyle = '#e23b2e'; ctx.fillStyle = '#e23b2e'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(rx, ry, Math.max(2, 1 * ppm), 0, 6.283); ctx.fill();
-  const g = Math.max(14, 6 * ppm), L = Math.max(60, w * 0.3);
-  ctx.beginPath(); ctx.moveTo(rx - L, ry); ctx.lineTo(rx - g, ry); ctx.moveTo(rx + g, ry); ctx.lineTo(rx + L, ry); ctx.moveTo(rx, ry - L); ctx.lineTo(rx, ry - g); ctx.moveTo(rx, ry + g); ctx.lineTo(rx, ry + L); ctx.stroke();
-  if (!isZero()) { const hold = E.holdMarksMoa(stats).find((m) => m.laneId === lane.id);
-    if (hold && hold.belowAimMoa > 0.6) { const hy = ry + hold.belowAimMoa * ppm; ctx.beginPath(); ctx.moveTo(rx - 9, hy); ctx.lineTo(rx + 9, hy); ctx.stroke();
-      ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.fillText(lane.distanceYd + ' hold', rx + 13, hy + 4); } }
+  // The sight: a red dot seen through its housing. The housing and the rifle move with the dot;
+  // the range outside the tube is what your other eye sees.
+  const s = sightOffset(), rx = cx - s.x * ppm, ry = cy - s.y * ppm, HR = Math.min(w, h) * 0.4, hx = cx + (rx - cx) * 0.85, hy = cy + (ry - cy) * 0.85;
+  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = 'rgba(9,11,8,0.42)'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(120,175,195,0.06)'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();                 // lens tint
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip();                                              // front sight, soft, low in the glass
+  ctx.fillStyle = 'rgba(14,15,13,0.5)'; ctx.beginPath(); ctx.moveTo(hx - HR * 0.2, hy + HR); ctx.lineTo(hx - HR * 0.03, hy + HR * 0.66); ctx.lineTo(hx - HR * 0.018, hy + HR * 0.5);
+  ctx.lineTo(hx + HR * 0.018, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.03, hy + HR * 0.66); ctx.lineTo(hx + HR * 0.2, hy + HR); ctx.closePath(); ctx.fill(); ctx.restore();
+  ctx.lineWidth = HR * 0.17; ctx.strokeStyle = '#0a0b09'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();   // tube wall
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#41453d'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = '#0a0b09'; ctx.fillRect(hx - HR * 0.3, hy + HR * 1.15, HR * 0.6, h); ctx.fillRect(hx - HR * 0.55, hy + HR * 1.5, HR * 1.1, h);  // mount and receiver
+  const dotR = Math.max(2.4, ppm), bloom = ctx.createRadialGradient(rx, ry, 0, rx, ry, dotR * 3.2);
+  bloom.addColorStop(0, 'rgba(255,70,50,0.55)'); bloom.addColorStop(1, 'rgba(255,70,50,0)'); ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(rx, ry, dotR * 3.2, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#ff3b2b'; ctx.beginPath(); ctx.arc(rx, ry, dotR, 0, 6.283); ctx.fill();
   ctx.restore();
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.28 * S.flash})`; ctx.fillRect(0, 0, w, h); }
 }
-rebuild(); explain('Prone supported', POS_TXT.prone_supported); requestAnimationFrame(frame);
+rebuild(); explain('Prone supported', POS_TXT.prone_supported); setCoach('Breathe out. Pause. Slide and hold.', ''); requestAnimationFrame(frame);
+// Test hooks for the panel gate (tools/trigger_lab/panel_gate.py).
+window.__LAB = { S, E, setLane, features: { reticle: 'reddot_housing', rifleLayer: true, soundDelay: true, heat: true, brass: true, recoilScales: true, tapHint: true, glossary: Object.keys(TERMS) },
+  info: () => { return { ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), distanceYd: lane.distanceYd, tof: E.evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps).tofSec,
+      inPause: E.breathState(S.phase).inPause, lastPress: lastPress, pending: S.pending ? S.pending.c.call : null, rounds: S.zero.roundsFired, kick: Math.hypot(S.kick.x, S.kick.y), flash: S.flash,
+      holes: S.holes.length, shots: S.shots, group: S.group.length, swing: S.t - S.swing, pauseS: E.RANGE.breath_cycle_s * (1 - E.RANGE.breath_active_share) }; } };
 </script>
 </body>
 </html>
