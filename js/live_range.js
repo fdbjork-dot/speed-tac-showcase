@@ -28,7 +28,9 @@ import {
   viewFovDeg,
   pixelsPerMoa,
   reticleSpec,
+  ZERO,
 } from './engine/index.js';
+import { ZeroRangeUI } from './range/zero_range_ui.js';
 
 const MOA_TO_RAD = (Math.PI / 180) / 60; // 0.0002908882 rad per MOA
 const RAD_TO_MOA = 1.0 / MOA_TO_RAD;
@@ -133,6 +135,8 @@ export class LiveRangeController {
     this._injectStyles();
     this._build3DRangeCorridor();
     this._mountHudAndModal();
+    // Zero Range (25 m group and zero). Owns its own target, cards and saved zeros.
+    this.zeroUI = new ZeroRangeUI(this);
   }
 
   _injectStyles() {
@@ -542,6 +546,8 @@ export class LiveRangeController {
         <button class="lr-lane-btn" data-lr-lane="0">[1] 25 YD</button>
         <button class="lr-lane-btn active" data-lr-lane="1">[2] 100 YD</button>
         <button class="lr-lane-btn" data-lr-lane="2">[3] 300 YD</button>
+        <button class="lr-lane-btn" id="lr-btn-zero" title="Boresight, group and zero at 25 meters, then confirm at distance">[Z] ZERO 25 M</button>
+        <span class="lr-metric">Zero: <b id="lr-lbl-zero">Factory</b></span>
         <span class="lr-metric">Optic: <b id="lr-lbl-optic">LPVO 4.0x</b></span>
         <span class="lr-metric">Shots: <b id="lr-lbl-shots">0 / 5</b></span>
         <span class="lr-metric">Timer: <b id="lr-lbl-timer">0.00s</b></span>
@@ -604,6 +610,7 @@ export class LiveRangeController {
     this.hudEl.querySelectorAll('[data-lr-lane]').forEach((btn) => {
       btn.addEventListener('click', () => this.selectTargetLane(Number(btn.dataset.lrLane)));
     });
+    this.hudEl.querySelector('#lr-btn-zero')?.addEventListener('click', () => this.zeroUI.open());
     this.hudEl.querySelector('#lr-btn-fire')?.addEventListener('click', () => this.fireShot());
 
     const breathBtn = this.hudEl.querySelector('#lr-btn-breath');
@@ -711,6 +718,7 @@ export class LiveRangeController {
 
   exit() {
     if (!this.active) return;
+    this.zeroUI?.leave();
     this.active = false;
     this.breathHolding = false;
     this._shiftKeyDown = false;
@@ -782,6 +790,7 @@ export class LiveRangeController {
   }
 
   selectTargetLane(idx, addAcquisitionOffset = false) {
+    this.zeroUI?.leave();
     this.selectedLaneIdx = THREE.MathUtils.clamp(idx, 0, TARGET_LANES.length - 1);
     const node = this.targetNodes[this.selectedLaneIdx];
     if (node) {
@@ -820,13 +829,18 @@ export class LiveRangeController {
   }
 
   handlePointerAim(dxPx, dyPx) {
-    if (!this.active || !this.resultsModalEl?.classList.contains('hidden')) return;
+    if (!this.active || this._cardOpen()) return;
     const { stats } = this.getBuildAndStats();
     // One pixel of mouse travel moves the aim about half a pixel of sight picture, at any zoom.
     const ppm = pixelsPerMoa(window.innerHeight, viewFovDeg(stats));
     const sens = (MOA_TO_RAD / ppm) * 0.5;
     this.userYawRad = THREE.MathUtils.clamp(this.userYawRad - dxPx * sens, -0.10, 0.10);
     this.userPitchRad = THREE.MathUtils.clamp(this.userPitchRad - dyPx * sens, -0.06, 0.06);
+  }
+
+  // True while a results card or a zero card is covering the range.
+  _cardOpen() {
+    return !this.resultsModalEl?.classList.contains('hidden') || (this.zeroUI && !this.zeroUI.modal.classList.contains('hidden'));
   }
 
   setShiftBreathHold(holding) {
@@ -888,7 +902,7 @@ export class LiveRangeController {
   }
 
   fireShot() {
-    if (!this.active || !this.resultsModalEl?.classList.contains('hidden')) return;
+    if (!this.active || this._cardOpen()) return;
     const { stats } = this.getBuildAndStats();
 
     // 1. Trigger single-shot mechanical pulse & foley!
@@ -901,17 +915,22 @@ export class LiveRangeController {
     const totalAimYawRad = this.userYawRad + this.recoilYawRad + curSway.swayXMoa * MOA_TO_RAD;
     const totalAimPitchRad = this.userPitchRad + this.recoilPitchRad + curSway.swayYMoa * MOA_TO_RAD;
 
-    // Find nearest target lane by yaw
+    // Zero Range shoots the 25 m paper; otherwise pick the nearest lane by yaw.
     let bestNode = this.targetNodes[this.selectedLaneIdx];
-    let minYawDiff = Infinity;
-    this.targetNodes.forEach((n, idx) => {
-      const d = Math.abs(totalAimYawRad - n.yawRad);
-      if (d < minYawDiff) {
-        minYawDiff = d;
-        bestNode = n;
-        this.selectedLaneIdx = idx;
-      }
-    });
+    const zeroing = Boolean(this.zeroUI?.active);
+    if (zeroing) {
+      bestNode = this.zeroUI.node;
+    } else {
+      let minYawDiff = Infinity;
+      this.targetNodes.forEach((n, idx) => {
+        const d = Math.abs(totalAimYawRad - n.yawRad);
+        if (d < minYawDiff) {
+          minYawDiff = d;
+          bestNode = n;
+          this.selectedLaneIdx = idx;
+        }
+      });
+    }
 
     // 3. Resolve the shot in the engine: aim (player + sway + recoil) + trigger nudge + dispersion + drop.
     const shot = resolveShot({
@@ -921,6 +940,7 @@ export class LiveRangeController {
       aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
       barrelHeat: this.barrelHeat,
       rng: this._rng,
+      zeroShift: this.zeroUI.shiftFor(stats),   // the rifle's zero moves every shot
     });
     const { hit, impactXMoa, impactYMoa, missInches } = shot;
 
@@ -944,7 +964,9 @@ export class LiveRangeController {
     );
     this.splatterGroup.add(splatMesh);
 
-    if (hit) {
+    if (zeroing) {
+      this._showShotBanner(`ZERO GROUP · ROUND ${this.shots.length + 1} OF ${ZERO.rounds_per_group}`, true);
+    } else if (hit) {
       bestNode.swingVel = 0.85;
       const soundDelay = shot.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
       this._playDownrangeSteelPing(soundDelay);
@@ -984,7 +1006,8 @@ export class LiveRangeController {
     if (this.shots.length >= this.targetShotsPerString) {
       setTimeout(() => {
         if (this.active && this.shots.length >= this.targetShotsPerString) {
-          this.showResultsCard();
+          if (this.zeroUI.active) this.zeroUI.showGroupCard();
+          else this.showResultsCard();
         }
       }, 650);
     }
@@ -1030,6 +1053,12 @@ export class LiveRangeController {
       splitEl.textContent = grp.shots > 1 ? `${this.shots[grp.shots - 1].splitSec.toFixed(2)}s` : '—';
     }
 
+    const zeroEl = this.hudEl.querySelector('#lr-lbl-zero');
+    if (zeroEl) {
+      zeroEl.textContent = this.zeroUI.statusText(stats);
+      zeroEl.style.color = this.zeroUI.zeroFor(stats).confirmed ? '' : '#fca5a5';
+    }
+
     const grpEl = this.hudEl.querySelector('#lr-lbl-group');
     if (grpEl) {
       grpEl.textContent = grp.shots >= 2 ? `${grp.groupMoa.toFixed(2)} MOA` : (grp.shots === 1 ? `${grp.hits}/1 HIT` : '— MOA');
@@ -1046,7 +1075,8 @@ export class LiveRangeController {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}`;
+    const schemeShiftY = this.zeroUI ? this.zeroUI.idealShiftY(stats) : 0;
+    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}|${schemeShiftY.toFixed(2)}`;
     if (key === this._reticleKey) return;
     this._reticleKey = key;
 
@@ -1056,7 +1086,7 @@ export class LiveRangeController {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    const spec = reticleSpec(stats);
+    const spec = reticleSpec(stats, schemeShiftY);
     const ppm = pixelsPerMoa(h, fovDeg);
     const cx = w / 2;
     const cy = h / 2;
@@ -1243,6 +1273,7 @@ export class LiveRangeController {
     deltaLines.push(
       `🕒 <b>Cycle:</b> ${stats.cycle.cyclicRpm} RPM · brass at ${stats.cycle.ejectionClockText} (${stats.cycle.ejectionLabel.toLowerCase()}) · ${stats.parts.buffer.shortName} buffer, ${stats.parts.gasSystem.shortName.toLowerCase()}.`
     );
+    deltaLines.push(`🎯 <b>Zero:</b> ${this.zeroUI.statusText(stats)}.${this.zeroUI.zeroFor(stats).confirmed ? '' : ' Shots are landing off your point of aim until you zero this optic.'}`);
     if (build.carrier === 'carrier_speedtac') {
       deltaLines.push(
         `★ <b>Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1):</b> ${stats.seating.statusText} — zero closed-bolt reload penalty.`
@@ -1365,6 +1396,7 @@ export class LiveRangeController {
       holdElapsed: this.holdElapsed,
       exhausted: this.exhaustedTimer,
       fatigueAccum: this.fatigueAccum,
+      stanceMult: this.zeroUI.active ? ZERO.supported_sway_mult : 1.0, // prone supported on the zero range
     });
     this._lastSway = sway;
 
@@ -1402,7 +1434,7 @@ export class LiveRangeController {
     const sightY = boreY + 0.96;
 
     // Field of view comes from the engine: 1x base view divided by magnification.
-    const eyeOffsetZ = -3.22;
+    const eyeOffsetZ = -3.36; // same eye point the corridor and targets are built from
     const targetFov = viewFovDeg(stats);
 
     if (Math.abs(this.camera.fov - targetFov) > 0.04) {

@@ -7,4 +7,5 @@ export * from './seating.js';
 export * from './cycle.js';
 export * from './stats.js';
 export * from './range.js';
+export * from './zero.js';
 export const ENGINE_VERSION = '2.0.0';

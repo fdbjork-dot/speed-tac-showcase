@@ -446,3 +446,111 @@ test('sight picture: holding the reticle mark for the distance beats a dead-cent
   assert.equal(E.reticleSpec(stats({ ...base, optic: 'optic_reddot' })).kind, 'dot');
   assert.equal(E.reticleSpec(stats({ ...base, optic: 'optic_irons' })).kind, 'irons');
 });
+
+// ----------------------------------------------------------------------------
+// Zeroing
+// ----------------------------------------------------------------------------
+function fireZeroGroup(build, zero, { seed = 1, n = E.ZERO.rounds_per_group } = {}) {
+  const s = stats(build);
+  const lane = { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 4 };
+  const rng = E.createSeededRng(seed);
+  const shift = E.zeroShiftMoa(zero, s);
+  const shots = [];
+  for (let i = 0; i < n; i++) shots.push(E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng, zeroShift: shift }));
+  return shots;
+}
+
+test('zero: every optic has a click value; a factory zero changes nothing', () => {
+  for (const optic of OPTICS) {
+    const s = stats({ ...base, optic });
+    assert.ok(s.parts.optic.click_moa > 0.1 && s.parts.optic.click_moa < 1.5, `${optic} click value`);
+    const z = E.perfectZero(s);
+    assert.deepEqual(E.zeroShiftMoa(z, s), { x: 0, y: 0 });
+    assert.equal(E.zeroErrorMoa(z), 0);
+  }
+});
+
+test('zero: a 300 battlesight zero puts point of aim on point of impact at 300 yd', () => {
+  const s = stats(E.MILSPEC_BASELINE_BUILD);
+  const z = E.perfectZero(s, 'battlesight_300');
+  const shift = E.zeroShiftMoa(z, s);
+  const drop300 = E.evaluateExternalBallistics(300, s.muzzleVelFps).dropMoa;
+  assert.ok(Math.abs(drop300 + shift.y) < 0.02, 'no holdover needed at 300');
+  const mark = E.zeroTargetMarkMoa(z, s);
+  assert.ok(mark.y < -0.5 && mark.y > -4, `25 m mark ${mark.y} MOA: bullet still below the line of sight`);
+  const mark50 = E.zeroTargetMarkMoa(E.perfectZero(s, 'combat_50_200'), s);
+  assert.ok(mark50.y < mark.y, 'a 50/200 zero prints lower at 25 m than a 300 zero');
+});
+
+test('zero: an un-boresighted rifle can miss the paper; boresight gets it on paper', () => {
+  let missedPaper = 0, readableAfter = 0, N = 40;
+  for (let i = 0; i < N; i++) {
+    const build = { ...E.MILSPEC_BASELINE_BUILD, optic: OPTICS[i % OPTICS.length] };
+    const s = stats(build);
+    const raw = E.unzeroedState(s, 'battlesight_300', `t${i}`);
+    assert.ok(!raw.boresighted && !raw.confirmed && E.zeroErrorMoa(raw) > 10);
+    if (!E.analyzeZeroGroup(fireZeroGroup(build, raw, { seed: i + 1 }), raw, s).readable) missedPaper++;
+    const bs = E.applyBoresight(raw);
+    assert.ok(E.zeroErrorMoa(bs) <= E.ZERO.boresighted_error_moa);
+    if (E.analyzeZeroGroup(fireZeroGroup(build, bs, { seed: i + 1 }), bs, s).readable) readableAfter++;
+  }
+  assert.ok(missedPaper > N * 0.3, `skipping the boresight should often miss paper (${missedPaper}/${N})`);
+  assert.equal(readableAfter, N, 'a boresighted rifle is always on paper');
+});
+
+test('zero: following the recommended clicks zeroes any optic inside the 25-round budget', () => {
+  for (const optic of OPTICS) for (const scheme of Object.keys(E.ZERO_SCHEMES)) for (let k = 0; k < 6; k++) {
+    const build = { ...E.MILSPEC_BASELINE_BUILD, optic, trigger: 'trig_enhanced' };
+    const s = stats(build);
+    let z = E.applyBoresight(E.unzeroedState(s, scheme, `conv${k}`));
+    let rounds = 0, zeroed = false;
+    for (let g = 0; g < 5 && !zeroed; g++) {
+      const shots = fireZeroGroup(build, z, { seed: 100 * k + g + 1 });
+      rounds += shots.length;
+      const a = E.analyzeZeroGroup(shots, z, s);
+      assert.ok(a.readable);
+      if (a.zeroed) zeroed = true;
+      else z = E.applyClicks(z, a.recommend.clicksX, a.recommend.clicksY);
+    }
+    assert.ok(zeroed, `${optic} ${scheme} run ${k} never zeroed`);
+    assert.ok(rounds <= E.ZERO.round_budget);
+    assert.ok(E.zeroErrorMoa(z) < 2.0, `residual ${E.zeroErrorMoa(z)}`);
+  }
+});
+
+test('zero: clicks move the group the right way and by the right amount', () => {
+  const build = { ...E.MILSPEC_BASELINE_BUILD, optic: 'optic_reddot' };
+  const s = stats(build);
+  const z0 = E.perfectZero(s, 'battlesight_300');
+  const up = E.applyClicks(z0, 0, 8), right = E.applyClicks(z0, 6, 0);
+  assert.ok(Math.abs(E.zeroShiftMoa(up, s).y - E.zeroShiftMoa(z0, s).y - 8 * s.parts.optic.click_moa) < 1e-9);
+  assert.ok(Math.abs(E.zeroShiftMoa(right, s).x - 6 * s.parts.optic.click_moa) < 1e-9);
+  assert.ok(!up.confirmed, 'touching the sights means the zero must be confirmed again');
+  const a = E.analyzeZeroGroup(fireZeroGroup(build, up, { n: 200 }), up, s);
+  assert.ok(a.offYMoa > 2.5 && a.recommend.clicksY < 0, 'group prints high, recommendation is down');
+});
+
+test('zero: a bad zero costs hits at 300 yd, a good one does not', () => {
+  const build = { ...E.MILSPEC_BASELINE_BUILD, optic: 'optic_prism4x', trigger: 'trig_twostage' };
+  const s = stats(build), lane = E.getLane('yd300');
+  const rate = (zero) => {
+    const rng = E.createSeededRng(5), shift = E.zeroShiftMoa(zero, s);
+    let hits = 0;
+    for (let i = 0; i < 2000; i++) hits += E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng, zeroShift: shift }).hit ? 1 : 0;
+    return hits / 2000;
+  };
+  const good = rate(E.perfectZero(s, 'battlesight_300'));
+  const bad = rate({ ...E.perfectZero(s, 'battlesight_300'), errorXMoa: 4, errorYMoa: -3 });
+  assert.ok(good > 0.9, `good zero ${good}`);
+  assert.ok(bad < good - 0.3, `bad zero ${bad} must cost hits`);
+  assert.ok(E.scoreZero({ ...E.perfectZero(s), roundsFired: 10 }) > E.scoreZero({ ...E.perfectZero(s), roundsFired: 25 }));
+  assert.equal(E.scoreZero({ ...E.perfectZero(s), confirmed: false }), 0);
+});
+
+test('range: a supported position is steadier than standing', () => {
+  const s = stats(base);
+  const rest = { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 };
+  const a = E.computeSwayAndBreathMoa(1, s, rest).baseAmpMoa;
+  const b = E.computeSwayAndBreathMoa(1, s, { ...rest, stanceMult: E.ZERO.supported_sway_mult }).baseAmpMoa;
+  assert.ok(b < a * 0.3);
+});

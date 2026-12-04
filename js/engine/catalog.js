@@ -248,6 +248,7 @@ export const PARTS_LIST = [
   // ===========================================================================
   {
     id: 'optic_irons',
+    click_moa: 0.75,            // sight adjustment per click (front post / rear drum)
     slot: 'optic',
     type: 'iron_sights',
     name: 'Flip-Up Backup Iron Sights (BUIS)',
@@ -270,6 +271,7 @@ export const PARTS_LIST = [
   },
   {
     id: 'optic_reddot',
+    click_moa: 0.5,            // sight adjustment per click (1/2 MOA)
     slot: 'optic',
     type: 'red_dot',
     name: 'Micro Enclosed Red Dot (2 MOA)',
@@ -292,6 +294,7 @@ export const PARTS_LIST = [
   },
   {
     id: 'optic_prism4x',
+    click_moa: 0.5,            // sight adjustment per click (1/2 MOA)
     slot: 'optic',
     type: 'fixed_prism',
     name: 'Fixed 4x32 Combat Prism (BDC)',
@@ -314,6 +317,7 @@ export const PARTS_LIST = [
   },
   {
     id: 'optic_lpvo',
+    click_moa: 0.344,            // sight adjustment per click (0.1 MRAD)
     slot: 'optic',
     type: 'lpvo',
     name: 'Tactical 1-8x24 FFP LPVO Scope',
@@ -584,7 +588,7 @@ export const RANGE = {
   label: 'MODELED',
   shots_per_string: 5,
   reload_stall_penalty_s: 1.45,
-  heat_per_shot: 0.16,
+  heat_per_shot: 0.05,           // 30 rapid rounds roughly doubles the spread of a standard barrel
   heat_tau_s: 14.0,
   sway_base_moa: 1.55,
   breath_cycle_s: 4.6,
@@ -614,3 +618,30 @@ export const BALLISTICS_TABLE = {
     { muzzle_fps: 3100, path_in: [-1.18, 0.0, 1.56, 0.92, -6.16], tof_ms: [24.6, 50.1, 103.7, 223.2, 362.1] },
   ],
 };
+
+// =============================================================================
+// ZEROING (Table IV style: boresight, 25 m grouping and zeroing, confirm at distance).
+// Based on the publicly available Army process; not an official training product.
+// =============================================================================
+export const ZERO = {
+  label: 'MODELED',
+  distance_yd: 27.34,            // 25 meters
+  rounds_per_group: 5,
+  round_budget: 25,              // five 5-round groups
+  inner_ring_moa: 4.0,           // ring DIAMETERS on the zero target
+  outer_ring_moa: 6.0,
+  pass_hits_in_inner: 4,         // of 5, with the group center on the mark
+  center_tolerance_moa: 1.0,
+  paper_half_width_moa: 15.5,    // 8.5 x 11 in sheet at 25 m
+  paper_half_height_moa: 20.0,
+  unboresighted_error_moa: 30.0, // sights can be this far off before a boresight
+  boresighted_error_moa: 5.0,
+  supported_sway_mult: 0.22,     // prone supported on a zero range
+};
+
+// Where the sights SHOULD point. offset_from: the lane where point of aim = point of impact.
+export const ZERO_SCHEMES = {
+  battlesight_300: { id: 'battlesight_300', name: '300 Battlesight Zero', shortName: '25/300', poa_poi_yd: 300 },
+  combat_50_200:   { id: 'combat_50_200',   name: '50/200 Zero',          shortName: '50/200', poa_poi_yd: 50 },
+};
+export const DEFAULT_ZERO_SCHEME = 'combat_50_200';

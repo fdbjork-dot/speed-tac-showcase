@@ -52,7 +52,10 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
     }
   }
 
-  const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath;
+  // stanceMult: 1 = standing unsupported. A supported position is far steadier.
+  const stance = breathInfo.stanceMult ?? 1.0;
+  breathVerticalMoa *= stance;
+  const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance;
   const swayX =
     baseAmpMoa * (0.58 * Math.sin(tSec * 1.17 + 0.4) + 0.31 * Math.sin(tSec * 2.43 + 1.7) + 0.14 * Math.cos(tSec * 4.11)) +
     shakeMoa * Math.sin(tSec * 23.0 + 0.8);
@@ -98,7 +101,8 @@ export function evaluateExternalBallistics(distanceYd, muzzleVelFps = 2970) {
 
 // One shot. theta_shot = aim (player + sway + recoil) + trigger nudge + dispersion + drop.
 // aimOffset is where the reticle sits relative to the plate center when the sear breaks.
-export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng }) {
+// zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for a perfectly zeroed rifle.
+export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null }) {
   const [gxTrig, gyTrig] = sampleGaussianPair(rng);
   const [gxDisp, gyDisp] = sampleGaussianPair(rng);
 
@@ -111,8 +115,10 @@ export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelH
   const dispYMoa = gyDisp * sigmaMoa;
 
   const ballistics = evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps);
-  const impactXMoa = aimOffsetXMoa + trigXMoa + dispXMoa;
-  const impactYMoa = aimOffsetYMoa + trigYMoa + dispYMoa + ballistics.dropMoa;
+  const zx = zeroShift ? zeroShift.x : 0;
+  const zy = zeroShift ? zeroShift.y : 0;
+  const impactXMoa = aimOffsetXMoa + trigXMoa + dispXMoa + zx;
+  const impactYMoa = aimOffsetYMoa + trigYMoa + dispYMoa + ballistics.dropMoa + zy;
   const radialMissMoa = Math.hypot(impactXMoa, impactYMoa);
   const radiusMoa = plateRadiusMoa(lane);
 
@@ -241,17 +247,18 @@ export function pixelsPerMoa(viewportHeightPx, fovDeg) {
 
 // Where to hold for each lane: how far BELOW the aiming point the correct hold mark sits (MOA).
 // Positive = the bullet lands low at that distance, so hold that mark on the plate.
-export function holdMarksMoa(stats) {
+// idealShiftYMoa: the zero scheme's vertical shift (0 for the reference 50/200 zero).
+export function holdMarksMoa(stats, idealShiftYMoa = 0) {
   return TARGET_LANES.map((lane) => {
-    const drop = evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps).dropMoa;
+    const drop = evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps).dropMoa + idealShiftYMoa;
     return { laneId: lane.id, distanceYd: lane.distanceYd, belowAimMoa: Number((-drop).toFixed(2)) };
   });
 }
 
 // Reticle description for the equipped optic. Pure data: the UI draws it at pixelsPerMoa.
-export function reticleSpec(stats) {
+export function reticleSpec(stats, idealShiftYMoa = 0) {
   const type = stats.parts.optic.type;
-  const marks = holdMarksMoa(stats);
+  const marks = holdMarksMoa(stats, idealShiftYMoa);
   if (type === 'iron_sights') {
     return { kind: 'irons', postWidthMoa: 7.0, apertureRadiusMoa: 170, marks: [] };
   }

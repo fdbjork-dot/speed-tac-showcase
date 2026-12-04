@@ -37,11 +37,13 @@
   - `cycle.js` — internal cycle twin: carrier + buffer mass, gas system, gas port and barrel length drive launch velocity, unlock time, residual pressure, buffer impact, cycle time / RPM and the brass ejection clock. Also returns `display` (what the oscilloscope draws) and the hooks into recoil, reliability and bolt life.
   - `stats.js` — `evaluateBuildStats(build)`: weight, balance, reliability, durability, recoil, trigger, speed, precision, goal scores, per-stat credibility `labels`, plus `seating` and `cycle`.
   - `range.js` — sway and breath, barrel heat, external ballistics, `resolveShot`, `recordSplit`, `summarizeString`, `compareStrings`, `resolveTacReload`.
+  - `zero.js` — zeroing: zero schemes, unzeroed and boresighted states, sight clicks, `zeroShiftMoa` (the angle a zero adds to every shot), `analyzeZeroGroup`, `scoreZero`.
   - `index.js` — re-exports everything. UI code imports from here.
 - **`js/parts_catalog.js` & `js/sim_math.js`** — compatibility shims that re-export the engine. Do not add logic to them.
 - **`tests/engine.test.mjs`** — invariant / property tests over every part combination (about 110,000 builds). Run `npm test` (Node 20+, no dependencies) before every push. Add a test with every new rule.
 - **`js/build_bench_ui.js`** — Bottom `#build-bench-dock` UI controller. Reads stats and badges from the engine; contains no math.
 - **`js/live_range.js`** — Downrange shooting range & Results Card controller. Owns camera, 3D corridor, DOM and audio only; every shot, split, group and comparison is resolved by `js/engine/range.js`.
+- **`js/range/zero_range_ui.js`** — Zero Range (25 m group and zero): paper target, setup card, the "walk downrange" group card with sight dials, saved zeros per optic (`localStorage`, optional). Draws only; math is in `js/engine/zero.js`.
 - **`js/engineering_marvel.js`** — Stress/Gas/Heat Vision shaders, `68 ms` oscilloscope canvas, 3-axis MRI slicer, Blueprint force arrows, and 3D CNC toolpaths.
 - **`js/miniature_joyride.js`** — `ST-208` Tandem Starfighter with Foreman Tony & Carl Williams.
 
@@ -52,5 +54,6 @@
 - **Carrier recoil / stoppage / life effects come from the cycle twin**, not per-part constants. An untuned lightweight carrier is harsh because it unlocks early; a tuned one uses an adjustable gas block solved to a soft buffer impact.
 - **Range fairness:** plates are drawn and scored at the same size (`RANGE.target_scale`). Strings are compared shot-for-shot only at the same single distance; rifle capability is always compared.
 - **Sight picture:** in the Live Range the rifle rig is hidden and the reticle is a 2D canvas drawn at true angular size from `reticleSpec(stats)` and `pixelsPerMoa()`. Camera FOV is `viewFovDeg(stats)` (`RANGE.view_fov_1x_deg / magnification`). Hold marks come from the ballistics table. Do not add 3D reticle meshes to the range view.
-- **Browser checks:** `tests/browser_smoke.py` and `tests/browser_sight_picture.py` (Python Playwright + Chrome, serve on port 8640 first) load the app headless, fire strings and save screenshots.
+- **Zeroing:** a zero is an angle applied to every shot at every distance. The app starts with a perfect factory 50/200 zero so the bench-to-range loop works untouched. The Zero Range replaces it per optic with an unzeroed state the player must fix: boresight, 5-round groups at 25 m, clicks (`click_moa` per optic), pass = group center within 1 MOA of the zero mark and 4 of 5 inside the 4 MOA ring, 25-round budget. Reticle hold marks follow the zero scheme in use. Process is based on the public Army Table IV flow; never describe it as official or Army-approved.
+- **Browser checks:** `tests/browser_smoke.py`, `tests/browser_sight_picture.py` and `tests/browser_zero_range.py` (Python Playwright + Chrome, serve on port 8640 first) load the app headless, fire strings and save screenshots.
 - **Build fields added in v2:** `buffer` (`buffer_carbine|h1|h2|h3`), `gasSystem` (`gas_carbine|gas_mid`), `gasPort` (`standard|overgassed|undergassed`). Defaults reproduce the old rifle. They have no bench UI or meshes yet.
