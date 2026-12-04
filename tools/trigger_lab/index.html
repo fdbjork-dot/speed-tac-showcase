@@ -13,33 +13,40 @@
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #app{height:100%;display:flex;flex-direction:column;max-width:560px;margin:0 auto}
-header{display:flex;gap:6px;align-items:center;padding:8px 16px 6px;flex-wrap:wrap}
-h1{font:700 19px/1 var(--display);letter-spacing:.06em;text-transform:uppercase;margin:0 auto 0 0}
-.chips{display:flex;gap:6px}
-.chip{font:600 15px var(--display);letter-spacing:.04em;min-width:46px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
+header{display:flex;gap:5px;align-items:center;padding:8px 16px 6px}
+
+.chips{display:flex;gap:5px}
+.chip{font:600 15px var(--display);letter-spacing:.03em;min-width:40px;min-height:44px;padding:0 9px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
 .chip[aria-pressed="true"]{color:var(--bg);background:var(--amber);border-color:var(--amber)}
 #snd[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
-.row{display:flex;gap:6px;padding:0 16px 6px}
+#sheet{position:absolute;left:0;right:0;top:58px;z-index:5;margin:0 16px;padding:14px;border-radius:12px;background:#22271d;border:1px solid var(--line);box-shadow:0 12px 30px #000a;display:grid;gap:10px}
+#sheet[hidden]{display:none}
+#sheet label{display:grid;gap:4px;font:500 12px var(--body);color:var(--dim)}
+#app{position:relative}
 select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--body);padding:0 6px}
-#explain{margin:0 16px 6px;font-size:13px;line-height:1.3;color:var(--dim);min-height:34px}
+#explain{font-size:14px;line-height:1.35;color:var(--dim);min-height:38px}
 #explain b{color:var(--ink);font-weight:600}
 #view{flex:1;min-height:140px;position:relative;margin:0 16px;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#20261c}
 #scope{position:absolute;inset:0;width:100%;height:100%;display:block}
 #tally{position:absolute;left:10px;top:8px;font:600 14px var(--display);letter-spacing:.05em;color:var(--steel);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 2px #000}
 #hint{position:absolute;right:10px;bottom:8px;font:500 12px var(--body);color:var(--steel);pointer-events:none;text-shadow:0 1px 2px #000}
-#coach{margin:6px 16px 0;padding:8px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--line);min-height:58px}
+#coach{margin:8px 16px 0;padding:8px 12px;border-radius:10px;background:var(--panel);border-left:4px solid var(--line);min-height:62px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#ctext{flex:1;min-width:0}
+#score{width:64px;text-align:center}
+#score b{display:block;font:700 26px/1 var(--display);font-variant-numeric:tabular-nums}
+#score i{display:block;font:500 10px var(--body);color:var(--dim);font-style:normal;letter-spacing:.08em;text-transform:uppercase}
 #coach b{display:block;font:600 18px/1.15 var(--display);letter-spacing:.02em}
 #coach span{display:block;font-size:13px;color:var(--dim);margin-top:2px}
 #coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--bad)}#coach.mid{border-left-color:var(--amber)}
-#zbtns{display:none;gap:8px;margin-top:8px}
+#zbtns{display:none;gap:8px;width:100%}
 #zbtns button{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--line);background:#262b20;color:var(--ink);font:600 15px var(--display);letter-spacing:.04em}
 #zbtns button.rec{border-color:var(--amber);color:var(--amber)}
 #meters{display:flex;gap:6px;margin:6px 16px 0}
 .m{flex:1;background:var(--panel);border-radius:8px;padding:5px 8px;min-width:0}
 .m i{display:block;font:500 11px var(--body);color:var(--dim);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .m b{font:700 19px/1.1 var(--display);font-variant-numeric:tabular-nums}
-#trace{display:block;width:100%;height:24px}
-#hands{display:flex;gap:10px;padding:8px 16px 12px;align-items:stretch;height:236px}
+#trace{display:block;width:100%;height:16px;margin-top:2px}
+#hands{display:flex;gap:10px;padding:8px 16px 12px;align-items:stretch;height:226px}
 #breath{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 17px var(--display);letter-spacing:.05em;text-transform:uppercase;position:relative;overflow:hidden;padding-left:44px}
 #breath small{display:block;font:400 12px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;margin-top:4px}
 #lungs{position:absolute;left:12px;top:14px;bottom:14px;width:22px;border-radius:11px;background:#262b20;overflow:hidden}
@@ -50,7 +57,7 @@ select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var
 #trig::before{content:"TRIGGER";position:absolute;top:8px;left:0;right:0;text-align:center;font:600 13px var(--display);letter-spacing:.12em;color:var(--dim)}
 #rail{position:absolute;left:50%;top:34px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
 #wall{position:absolute;left:50%;width:34px;height:3px;margin-left:-17px;background:var(--amber);display:none}
-#knob{position:absolute;left:50%;top:34px;width:76px;height:56px;margin:-10px 0 0 -38px;border-radius:12px;background:linear-gradient(#d8dde3,#8e969e);box-shadow:0 3px 0 #50575e;display:grid;place-items:center;color:#2a2f33;font:700 13px var(--display);letter-spacing:.08em}
+#knob{will-change:transform;position:absolute;left:50%;top:34px;width:76px;height:56px;margin:-10px 0 0 -38px;border-radius:12px;background:linear-gradient(#d8dde3,#8e969e);box-shadow:0 3px 0 #50575e;display:grid;place-items:center;color:#2a2f33;font:700 13px var(--display);letter-spacing:.08em}
 #trig.live #knob{background:linear-gradient(#f6c46f,#d98f1e);box-shadow:0 2px 0 #7a4f0c}
 #trig.hold #knob{background:linear-gradient(#a9e3b1,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
 #hx{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
@@ -59,34 +66,31 @@ select{flex:1;min-width:0;min-height:44px;border-radius:8px;border:1px solid var
 <body>
 <div id="app">
   <header>
-    <h1>Trigger Lab</h1>
     <div class="chips" id="lanes">
       <button class="chip" data-lane="zero" aria-pressed="true">ZERO</button>
       <button class="chip" data-lane="yd25" aria-pressed="false">25</button>
       <button class="chip" data-lane="yd100" aria-pressed="false">100</button>
       <button class="chip" data-lane="yd300" aria-pressed="false">300</button>
     </div>
+    <span style="flex:1"></span>
     <button class="chip" id="snd" aria-pressed="false">Sound</button>
+    <button class="chip" id="setupBtn" aria-expanded="false">Setup</button>
   </header>
-  <div class="row">
-    <select id="selTrig" aria-label="Trigger"></select>
-    <select id="selPos" aria-label="Position"></select>
-    <select id="selBreath" aria-label="Breathing pattern"></select>
+  <div id="sheet" hidden>
+    <label>Trigger<select id="selTrig"></select></label>
+    <label>Position<select id="selPos"></select></label>
+    <label>Breathing<select id="selBreath"></select></label>
+    <div id="explain"></div>
+    <button class="chip" id="sheetDone" aria-pressed="true">Done</button>
   </div>
-  <div id="explain"></div>
   <div id="view">
     <canvas id="scope"></canvas>
     <div id="tally"></div>
     <div id="hint">drag here to aim</div>
   </div>
-  <div id="coach"><b>Breathe out. In the pause, slide the trigger down and hold it.</b><span>Slow and straight. The shot breaks near the bottom, and you will not see exactly where.</span>
+  <div id="coach"><div id="ctext"><b>Breathe out. In the pause, slide the trigger down and hold it.</b><span>Slow and straight. The shot breaks near the bottom, and you will not see exactly where.</span></div>
+    <div id="score"><b id="mQual">0</b><i>press</i><canvas id="trace" aria-label="Speed of your last press: flat is good"></canvas></div>
     <div id="zbtns"><button id="zAdjust">Make the adjustment</button><button id="zLeave">Leave the sights</button></div></div>
-  <div id="meters">
-    <div class="m"><i>Press time</i><b id="mTime">0.00 s</b></div>
-    <div class="m"><i>Evenness</i><b id="mEven">0</b></div>
-    <div class="m"><i>Press score</i><b id="mQual">0</b></div>
-    <div class="m" style="flex:1.5"><i>Press speed (flat is good)</i><canvas id="trace" aria-label="Speed of your last press"></canvas></div>
-  </div>
   <div id="hands">
     <button id="breath"><div id="lungs"><div id="lung"></div></div><span id="bLabel">Breathing in</span><small id="bSub">press and hold to stop your breath</small></button>
     <div id="trig" role="slider" aria-label="Trigger slide"><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div></div>
@@ -98,7 +102,7 @@ import * as E from './engine/index.js';
 const $ = (id) => document.getElementById(id);
 const scope = $('scope'), ctx = scope.getContext('2d'), view = $('view');
 const S = { lane: 'zero', trigger: 'trig_milspec', position: 'prone_supported', breathPattern: 'vertical',
-  aim: { x: 0, y: 0 }, kick: 0, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
+  aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [], swing: -9, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
   breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
   track: null, mustLift: false, ft: null, zero: null, group: [], groupNo: 1, pending: null,
   rng: E.createSeededRng((Date.now() & 0xffffff) | 1) };
@@ -122,18 +126,20 @@ const LANE_TXT = {
   yd100: '100 yd steel. The round is slightly high here. Hold dead center.',
   yd300: '300 yd steel. The round has dropped about 7 in. Put the hold mark on the plate, not the dot.' };
 const explain = (title, text) => { $('explain').innerHTML = `<b>${title}.</b> ${text}`; };
+const sheet = $('sheet'), toggleSheet = (open) => { sheet.hidden = !open; $('setupBtn').setAttribute('aria-expanded', open); };
+$('setupBtn').onclick = () => toggleSheet(sheet.hidden); $('sheetDone').onclick = () => toggleSheet(false);
 
 const fill = (sel, items, cur) => { sel.innerHTML = items.map(([v, n]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`).join(''); };
 const TRIGS = E.PARTS_LIST.filter((p) => p.slot === 'trigger');
 fill($('selTrig'), TRIGS.map((p) => [p.id, p.shortName]), S.trigger);
 fill($('selPos'), Object.values(E.SHOOTER.positions).map((p) => [p.id, p.name]), S.position);
-fill($('selBreath'), Object.values(E.SHOOTER.breath_patterns).map((p) => [p.id, 'Breath: ' + p.name]), S.breathPattern);
+fill($('selBreath'), Object.values(E.SHOOTER.breath_patterns).map((p) => [p.id, p.name]), S.breathPattern);
 $('selTrig').onchange = (e) => { S.trigger = e.target.value; rebuild(); const p = TRIGS.find((t) => t.id === S.trigger);
   explain(p.shortName, `${p.pull_weight} lb pull${p.stages === 2 ? ', two stages: slide to the gold line, pause, then press through' : ''}. A heavier trigger is a longer slide and punishes a bad press more.`); };
 $('selPos').onchange = (e) => { S.position = e.target.value; explain(E.SHOOTER.positions[S.position].name, POS_TXT[S.position]); };
 $('selBreath').onchange = (e) => { S.breathPattern = e.target.value; explain('Breathing', BREATH_TXT[S.breathPattern] + ' Pick the one that looks like yours.'); };
 $('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (!b) return;
-  S.lane = b.dataset.lane; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); rebuild(); explain(b.textContent === 'ZERO' ? 'Zero' : b.textContent + ' yd', LANE_TXT[S.lane]); };
+  S.lane = b.dataset.lane; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c === b)); rebuild(); $('coach').className = ''; setCoach(b.textContent === 'ZERO' ? '25 m zero sheet' : b.textContent + ' yd steel', LANE_TXT[S.lane]); };
 
 function rebuild() {
   stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger });
@@ -150,7 +156,11 @@ function newTrack() {
   if (S.track.wallAt) w.style.top = (34 + S.track.wallAt * len + 46) + 'px';
   setKnob(0, 0);
 }
-function setKnob(y, xPx) { $('knob').style.transform = `translate(${xPx}px, ${y * S.track.lengthPx}px)`; }
+// The knob trails the thumb a touch, so it reads as something with weight.
+const K = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
+function setKnob(y, xPx, squash = 0) { K.ty = y; K.tx = xPx; K.squash = squash; }
+function drawKnob(dt) { const a = Math.min(1, dt * (tp ? 26 : 14)); K.y += (K.ty - K.y) * a; K.x += (K.tx - K.x) * a;
+  $('knob').style.transform = `translate(${K.x.toFixed(1)}px, ${(K.y * S.track.lengthPx).toFixed(1)}px) scaleY(${(1 - K.squash * 0.12).toFixed(3)})`; }
 function resize() {
   const r = view.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
   scope.width = Math.round(r.width * d); scope.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -186,19 +196,30 @@ const tEnd = (e) => {
   S.mustLift = false; trig.classList.remove('live', 'hold'); $('knob').textContent = 'PRESS'; setKnob(0, 0); };
 trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd);
 function pressProgress() {
-  const len = S.track.lengthPx, raw = Math.max(0, (tp.y - tp.y0) / len), wall = S.track.wallAt, stop = 0.16;
-  let y = raw;
-  if (wall != null) { y = raw < wall ? raw : raw < wall + stop ? wall : raw - stop; if (raw >= wall && !tp.walled) { tp.walled = true; tick(900, 0.05); buzz(8); } }
-  return { y: Math.min(1, y), x: -(tp.x - tp.x0) / len, xPx: Math.max(-24, Math.min(24, tp.x - tp.x0)) };
+  // Thumb travel to trigger travel. The trigger stiffens toward the break (more for a heavier pull),
+  // and a two-stage stops dead at the wall until you push through it.
+  const len = S.track.lengthPx, wall = S.track.wallAt, stop = 0.22, stiff = 0.10 + 0.12 * (stats.parts.trigger.pull_rel ?? 1);
+  let raw = Math.max(0, (tp.y - tp.y0) / len), squash = 0;
+  if (wall != null) { const rw = (1 - Math.sqrt(1 - 4 * stiff * wall)) / (2 * stiff);      // thumb travel that reaches the wall
+    if (raw >= rw && raw < rw + stop) { squash = (raw - rw) / stop; raw = rw; if (!tp.walled) { tp.walled = true; tick(900, 0.05); buzz(10); } }
+    else if (raw >= rw + stop) { raw -= stop; if (!tp.through) { tp.through = true; tick(600, 0.04); } } }
+  const y = raw - stiff * raw * raw;
+  return { y: Math.min(1, Math.max(0, y)), x: -(tp.x - tp.x0) / len, xPx: Math.max(-24, Math.min(24, tp.x - tp.x0)), squash };
 }
 
 // ---- sound and buzz. Sound needs one tap on the Sound button. iPhones only buzz through a system switch trick.
 let ac = null;
-$('snd').addEventListener('click', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); tick(660, 0.12); $('snd').setAttribute('aria-pressed', 'true'); } catch (_) {} });
+let rub = null;
+$('snd').addEventListener('click', () => { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); tick(660, 0.12); $('snd').setAttribute('aria-pressed', 'true');
+  if (!rub) { const n = ac.sampleRate, buf = ac.createBuffer(1, n, n), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(); rub = ac.createGain(); src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2;
+    rub.gain.value = 0; src.connect(f).connect(rub).connect(ac.destination); src.start(); } } catch (_) {} });
+// The faint scrape of the trigger taking up: louder the faster it moves.
+function takeup(speed) { if (rub) try { rub.gain.setTargetAtTime(Math.min(0.05, speed * 0.035), ac.currentTime, 0.03); } catch (_) {} }
 function tick(freq, dur) { if (!ac) return; try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = freq;
   g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); } catch (_) {} }
 function bang(hit, delay) { if (!ac) return; try {
-  const t = ac.currentTime, n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  takeup(0); const t = ac.currentTime, n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
   const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.9; src.connect(g).connect(ac.destination); src.start(t);
   const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
@@ -213,7 +234,7 @@ function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('
 // ---- the shot
 function sightOffset() {
   const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, position: S.position, shooter: { breathPattern: S.breathPattern } });
-  return { x: S.aim.x + sw.swayXMoa, y: S.aim.y + sw.swayYMoa + S.kick };
+  return { x: S.aim.x + sw.swayXMoa + S.kick.x, y: S.aim.y + sw.swayYMoa + S.kick.y };
 }
 let lastPress = null;
 function fire(samples) {
@@ -222,31 +243,36 @@ function fire(samples) {
   const shot = E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: 0, rng: S.rng, press, zeroShift });
   const why = E.explainShot(shot, press);
   lastPress = press;
-  S.kick = 5 + stats.recoilIndex * 4; S.mustLift = true; S.ft = { t0: performance.now(), done: false };
-  trig.classList.remove('live'); trig.classList.add('hold'); $('knob').textContent = 'HOLD'; tp = null;
-  $('mTime').textContent = press.durationS.toFixed(2) + ' s'; $('mEven').textContent = Math.round(press.evenness * 100); $('mQual').textContent = press.quality;
+  const peak = 5 + stats.recoilIndex * 4; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7; S.flash = 1; S.mustLift = true; S.ft = { t0: performance.now(), done: false };
+  trig.classList.remove('live'); trig.classList.add('hold'); $('knob').textContent = 'HOLD'; tp = null; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
+  $('mQual').textContent = press.quality;
   drawTrace(samples); buzz(40);
   const breathNote = bs.inPause ? '' : (S.breath.holding ? ' You held on full lungs: let it out first.' : ' That broke mid-breath: wait for the pause.');
-  const c = $('coach');
-  if (isZero()) {
-    S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
-    S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
-    bang(false, 0); c.className = press.quality >= 80 && bs.inPause ? 'good' : 'mid'; setCoach(press.line, `Round ${S.group.length} of 5.${breathNote}`);
-    if (S.group.length >= 5) readGroup();
-  } else {
-    S.shots++; if (shot.hit) S.hits++;
-    S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
-    bang(shot.hit, shot.tofSec + lane.distanceYd * 3 / 1125);
-    c.className = shot.hit ? (press.quality >= 80 ? 'good' : 'mid') : 'bad';
-    setCoach(press.line, (shot.hit ? `Hit, ${shot.missInches.toFixed(1)} in from center.` : why.line) + breathNote);
-  }
+  const c = $('coach'), tof = shot.tofSec, ringAt = tof + lane.distanceYd * 3 / 1125;
+  bang(!isZero() && shot.hit, ringAt);
+  if (isZero()) S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
+  // Nothing is known until the round gets there: the hole, the ring and the coach all land together.
+  S.later.push({ at: S.t + tof, fn: () => {
+    if (isZero()) {
+      S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
+      S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
+      c.className = press.quality >= 80 && bs.inPause ? 'good' : 'mid'; setCoach(press.line, `Round ${S.group.length} of 5.${breathNote}`);
+      if (S.group.length >= 5) readGroup();
+    } else {
+      S.shots++; if (shot.hit) { S.hits++; S.swing = S.t; buzz(15); }
+      S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
+      S.fx.push({ kind: shot.hit ? 'spall' : 'dust', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
+      c.className = shot.hit ? (press.quality >= 80 ? 'good' : 'mid') : 'bad';
+      setCoach(press.line, (shot.hit ? `Hit, ${shot.missInches.toFixed(1)} in from center.` : why.line) + breathNote);
+    }
+    tally(); } });
   tally(); newTrack();
 }
-function setCoach(head, sub) { const c = $('coach'); c.querySelector('b').textContent = head; c.querySelector('span').textContent = sub; }
+function setCoach(head, sub) { const c = $('ctext'); c.querySelector('b').textContent = head; c.querySelector('span').textContent = sub; }
 function finishFollowThrough(held) {
   S.ft.done = true; const f = E.evaluateFollowThrough(held);
-  if (!f.ok) { S.kick *= f.recoveryMult; $('mQual').textContent = Math.max(0, lastPress.quality - f.qualityPenalty);
-    if (!S.pending) { const c = $('coach'); c.className = 'mid'; c.querySelector('b').textContent = f.line; } }
+  if (!f.ok) { S.kick.vy *= f.recoveryMult; S.kick.vx *= f.recoveryMult; S.kick.vy += 40; $('mQual').textContent = Math.max(0, lastPress.quality - f.qualityPenalty);
+    if (!S.pending) { $('coach').className = 'mid'; $('ctext').querySelector('b').textContent = f.line; } }
   else tick(520, 0.05);
 }
 
@@ -290,19 +316,23 @@ function frame(now) {
   else { b.holdElapsed = 0; if (b.exhausted > 0) b.exhausted = Math.max(0, b.exhausted - dt); }
   S.phase = E.breathPhaseStep(S.phase, dt * (b.exhausted > 0.01 ? 1.8 : 1), canHold);
   const bs = E.breathState(S.phase);
-  S.kick *= Math.pow(0.004, dt);
+  { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
+  S.flash = Math.max(0, S.flash - dt * 9);
+  while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
   bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
   $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
   $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause ? 'Holding at the pause' : 'Holding, lungs full') : bs.inPause ? 'Pause: press now' : bs.inhaling ? 'Breathing in' : 'Breathing out';
   $('bSub').textContent = canHold ? `steady for ${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s more` : 'press and hold to stop your breath';
-  if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } setKnob(p.y, p.xPx);
-    if (p.y >= S.track.breakAt) fire(tp.samples); }
+  if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } setKnob(p.y, p.xPx, p.squash); takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
+    if (p.y >= S.track.breakAt) fire(tp.samples); } else takeup(0);
+  drawKnob(dt);
   if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); $('knob').textContent = 'RESET'; }
   draw(); requestAnimationFrame(frame);
 }
 function draw() {
   const w = scope.clientWidth, h = scope.clientHeight, cx = w / 2, cy = h / 2;
   ctx.clearRect(0, 0, w, h);
+  ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 7 * S.flash, (Math.random() - 0.5) * 7 * S.flash);
   if (isZero()) {
     const hw = E.ZERO.paper_half_width_moa * ppm, hh = E.ZERO.paper_half_height_moa * ppm, mark = E.zeroTargetMarkMoa(S.zero, stats);
     ctx.fillStyle = '#3a3526'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#f1eee2'; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
@@ -323,11 +353,24 @@ function draw() {
   } else {
     const R = E.plateRadiusMoa(lane) * ppm;
     const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#39443a'); sky.addColorStop(0.55, '#4b4a37'); sky.addColorStop(0.56, '#3a3526'); sky.addColorStop(1, '#262318');
-    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#5b5a52'; ctx.fillRect(cx - 2, cy, 4, h);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+    // The plate hangs from a frame and swings when it is hit.
+    const top = cy - R * 1.55, sw = S.t - S.swing, ang = sw < 3 ? 0.16 * Math.sin(sw * 13) * Math.exp(-sw * 2.2) : 0;
+    ctx.strokeStyle = '#4a4a42'; ctx.lineWidth = Math.max(3, R * 0.08); ctx.beginPath();
+    ctx.moveTo(cx - R * 1.5, h); ctx.lineTo(cx - R * 1.5, top); ctx.lineTo(cx + R * 1.5, top); ctx.lineTo(cx + R * 1.5, h); ctx.stroke();
+    ctx.save(); ctx.translate(cx, top); ctx.rotate(ang); ctx.translate(-cx, -top);
+    ctx.strokeStyle = '#77756a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - R * 0.55, top); ctx.lineTo(cx - R * 0.55, cy - R * 0.8); ctx.moveTo(cx + R * 0.55, top); ctx.lineTo(cx + R * 0.55, cy - R * 0.8); ctx.stroke();
     ctx.fillStyle = '#e7e4d6'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill();
     ctx.strokeStyle = '#b9b5a2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, 6.283); ctx.stroke();
-    for (const o of S.holes) { ctx.fillStyle = o.hit ? '#3b3f44' : '#ef6a5b'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(2.5, 0.35 * ppm), 0, 6.283); ctx.fill(); }
+    for (const o of S.holes) if (o.hit) { ctx.fillStyle = '#4a4e52'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(2.5, 0.35 * ppm), 0, 6.283); ctx.fill(); }
+    ctx.restore();
   }
+  // Effects where the round landed: a punch in paper, a flash on steel, dust on a miss.
+  S.fx = S.fx.filter((f) => S.t - f.t0 < 0.7);
+  for (const f of S.fx) { const a = (S.t - f.t0) / 0.7, fx = cx - f.x * ppm, fy = cy - f.y * ppm;
+    if (f.kind === 'dust') { ctx.fillStyle = `rgba(190,165,120,${0.55 * (1 - a)})`; ctx.beginPath(); ctx.arc(fx, fy - a * 14, 6 + a * 26, 0, 6.283); ctx.fill(); }
+    else if (f.kind === 'spall') { ctx.strokeStyle = `rgba(255,236,170,${1 - a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, 3 + a * 22, 0, 6.283); ctx.stroke(); }
+    else { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); } }
   const s = sightOffset(), rx = cx - s.x * ppm, ry = cy - s.y * ppm;
   ctx.strokeStyle = '#e23b2e'; ctx.fillStyle = '#e23b2e'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(rx, ry, Math.max(2, 1 * ppm), 0, 6.283); ctx.fill();
@@ -336,8 +379,10 @@ function draw() {
   if (!isZero()) { const hold = E.holdMarksMoa(stats).find((m) => m.laneId === lane.id);
     if (hold && hold.belowAimMoa > 0.6) { const hy = ry + hold.belowAimMoa * ppm; ctx.beginPath(); ctx.moveTo(rx - 9, hy); ctx.lineTo(rx + 9, hy); ctx.stroke();
       ctx.font = '600 12px "Barlow Condensed", sans-serif'; ctx.fillText(lane.distanceYd + ' hold', rx + 13, hy + 4); } }
+  ctx.restore();
+  if (S.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.28 * S.flash})`; ctx.fillRect(0, 0, w, h); }
 }
-rebuild(); explain('Zero', LANE_TXT.zero); requestAnimationFrame(frame);
+rebuild(); explain('Prone supported', POS_TXT.prone_supported); requestAnimationFrame(frame);
 </script>
 </body>
 </html>
