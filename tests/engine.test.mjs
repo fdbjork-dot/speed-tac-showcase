@@ -940,7 +940,7 @@ test('daily run: center hits out-pay edge hits, difficulty sets heart rate and c
   assert.ok(e.heartRate < m.heartRate && m.heartRate < h.heartRate && e.center_share > m.center_share && m.center_share > h.center_share);
   assert.equal(E.dailyDifficulty('nope').id, E.DAILY.record_difficulty);
   const t = c.events[0].targets[0];
-  assert.equal(E.dailyZone(t, 0, 0), 'center'); assert.equal(E.dailyZone(t, t.halfWidthMoa * 0.9, 0), 'edge'); assert.equal(E.dailyZone(t, t.halfWidthMoa * 1.1, 0), 'miss');
+  assert.equal(E.dailyZone(t, 0, 0), 'center'); assert.equal(E.dailyZone(t, t.halfWidthMoa * 0.9, -t.halfHeightMoa * 0.6), 'edge'); assert.equal(E.dailyZone(t, t.halfWidthMoa * 1.1, 0), 'miss');
   const nar = Math.min(t.halfWidthMoa, t.halfHeightMoa); assert.equal(E.dailyZone(t, nar * 0.5, 0, 'easy'), 'center'); assert.equal(E.dailyZone(t, nar * 0.5, 0, 'hard'), 'edge');
   assert.ok(Math.abs(E.dailyCenterRadiusMoa(t, 'hard') - nar * h.center_share) < 1e-9); assert.equal(E.dailyZone(t, 0, nar * h.center_share * 1.05, 'hard'), 'edge', 'the center is round: breathing high costs you');
   // the field is centered on the sight line
@@ -1023,4 +1023,30 @@ test('weapon: magazines, bolt lock, dummy round, immediate and remedial action, 
   assert.equal(E.weaponAct(fl.w, 'tap').w.magSeated, true, 'a slap seats it');
   // carrier does not change the random stoppage rate input
   assert.equal(flat.mrbs, st.mrbs);
+});
+
+test('silhouettes: a round counts only on the outline, the head is narrower than the box', () => {
+  for (const type of ['small', 'full']) {
+    assert.ok(E.silhouetteContains(type, 0, 0.6), 'center of mass is on'); assert.ok(E.silhouetteContains(type, 0, 0.05), 'top of the head is on');
+    assert.ok(!E.silhouetteContains(type, 0.9, 0.05), 'beside the head is off'); assert.ok(E.silhouetteContains(type, 0.95, 0.95), 'bottom corner is on');
+  }
+  const t = E.qualTarget(300);
+  assert.ok(E.onSilhouette(t, 0, 0)); assert.ok(!E.onSilhouette(t, t.halfWidthMoa * 0.9, t.halfHeightMoa * 0.95), 'top corner of the box is a miss');
+  assert.equal(E.dailyZone({ ...t, xMoa: 0, yMoa: 0 }, t.halfWidthMoa * 0.9, t.halfHeightMoa * 0.95), 'miss');
+  // daily course targets carry their type
+  for (const e of E.dailyCourse('2026-12-05').events) for (const g of e.targets) assert.ok(g.type === 'small' || g.type === 'full');
+});
+
+test('wind: drift grows with distance and speed, no wind no change; the day has one wind and four positions', () => {
+  const mv = 2970; assert.equal(E.windDriftMoa(300, 0, mv), 0);
+  const d100 = E.windDriftMoa(109, 10, mv), d300 = E.windDriftMoa(328, 10, mv);
+  assert.ok(d100 > 0.3 && d100 < 2.5, `10 mph at 100 m: ${d100} MOA`); assert.ok(d300 > d100 * 1.5 && d300 < 8, `10 mph at 300 m: ${d300} MOA`);
+  assert.ok(Math.abs(E.windDriftMoa(328, -10, mv) + d300) < 1e-9, 'wind from the other side pushes the other way');
+  const st = E.evaluateBuildStats({ ...E.DEFAULT_BUILD }), lane = { id: 'x', distanceYd: 328, plateRadiusIn: 1 };
+  const a = E.resolveShot({ stats: st, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng: E.createSeededRng(5) });
+  const b = E.resolveShot({ stats: st, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng: E.createSeededRng(5), windMph: 10 });
+  assert.ok(Math.abs(b.impactXMoa - a.impactXMoa - d300) < 1e-9 && b.impactYMoa === a.impactYMoa);
+  const c = E.dailyCourse('2026-12-05'); assert.deepEqual(c.wind, E.dailyCourse('2026-12-05').wind); assert.deepEqual(c.positions, E.DAILY.mag_positions);
+  for (let t = 0; t < 120; t += 0.5) { const w = E.dailyWindAt(c.wind, t); assert.ok(Math.abs(w) <= E.DAILY.wind.max_base_mph + E.DAILY.wind.max_gust_mph + 1e-9); assert.ok(Math.sign(w) === Math.sign(c.wind.baseMph) || w === 0); }
+  assert.equal(E.dailyWindAt(null, 3), 0);
 });

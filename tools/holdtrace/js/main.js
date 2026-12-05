@@ -149,11 +149,14 @@ function doStep(gesture) {
   ({ drop: () => audio.magOut(), strip: () => audio.magOut(), insert: () => audio.magIn(r.w.magSeated), release: () => audio.boltRelease(), tap: () => audio.tap(), rack: () => audio.rack(), lock: () => audio.rack(), clear: () => audio.rack() })[s]();
   buzz(s === 'release' || s === 'rack' ? 30 : 15);
   if (s === 'insert' && r.event === 'out_of_magazines') { setPad('empty'); return; }
+  if (s === 'insert' && G.loadFor === 'run' && r.w.magIn != null) setPosition(G.course.positions[r.w.magIn] || G.course.position);
   if (s === 'insert' && !r.w.magSeated && !steps.includes('tap')) { steps.splice(stepIdx + 1, 0, 'tap'); setCoach('It did not lock.', 'Slap it home.', 'mid'); }
   if (s === 'rack' && r.event === 'still_jammed') { setCoach('Still down.', 'Remedial action: lock the bolt back, strip the mag, clear it, reload.', 'bad'); setPad('remedial', ['lock', 'strip', 'clear', 'insert', 'release']); return; }
   stepIdx++; renderAct();
   if (stepIdx >= steps.length) finishSteps();
 }
+const POS_NAME = { prone_supported: 'prone supported', prone_unsupported: 'prone unsupported', kneeling_supported: 'kneeling supported', standing_supported: 'standing supported', standing_unsupported: 'standing' };
+function setPosition(p) { if (S.position === p) return; S.position = p; banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
 function finishSteps() {
   const took = S.t - stepT0, mode = padMode;
   if (mode === 'reload') G.reloads.push(took); if (mode === 'ia' || mode === 'remedial') G.ia.push(took);
@@ -204,6 +207,7 @@ function sightOffset() {
 }
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
 let lastPress = null;
+const windNow = () => (G.course ? E.dailyWindAt(G.course.wind, S.t - (G.nbT0 || 0)) : 0);
 function pStop() { return G.record ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
 function fire(samples) {
   const press = E.evaluatePress(samples, S.track);
@@ -222,8 +226,9 @@ function fire(samples) {
   const zeroShift = E.zeroShiftMoa(S.zero, stats);
   const run = isRun() ? runShot(at) : null;
   if (run) lane = { id: 'run', distanceYd: run.tgt.distanceYd, plateRadiusIn: 1 };
-  const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press })
-                   : E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift });
+  const windMph = windNow();
+  const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press, windMph })
+                   : E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift, windMph });
   G.shots++;
   if (run) runScore(run, shot, at);
   S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock, dur: 0.7 });
@@ -292,6 +297,11 @@ function runScore(run, shot, at) {
   }
   G.score = E.scoreDailyRun(G.course, G.hits, G.shots, { crossLane: G.crossLane, afterCeaseFire: G.afterCease }).score;
 }
+// When the wind moved the round more than a minute, say so, and which way to hold.
+function windLine(shot) {
+  const wx = shot.parts && shot.parts.windX || 0; if (Math.abs(wx) < 1) return '';
+  return `The wind pushed it ${Math.abs(wx).toFixed(1)} MOA ${wx > 0 ? 'left' : 'right'}. Watch the flags and hold ${wx > 0 ? 'right' : 'left'}.`;
+}
 function spawnDirt(x, y, distM, layer) {
   const near = Math.max(0, Math.min(1, (300 - (distM || 150)) / 250)), parts = [];
   for (let i = 0; i < 9; i++) parts.push({ vx: (Math.random() - 0.5) * 2.4, vy: 1.2 + Math.random() * 2.6, r: 0.4 + Math.random() * 0.8 });
@@ -313,10 +323,10 @@ function runLand(run, shot, why) {
   if (hit) { G.down.set(run.tgt.id, S.t); buzz(15); const all = run.ev.targets.every((t) => G.scored.has(t.id));
     const dir = Math.abs(shot.impactYMoa) >= Math.abs(shot.impactXMoa) ? (shot.impactYMoa < 0 ? 'low' : 'high') : (shot.impactXMoa > 0 ? 'left' : 'right');
     setCoach(run.zone === 'edge' ? `Edge, ${dir}. ${run.tgt.distanceM} m.` : `Center. ${run.tgt.distanceM} m.`,
-      all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : run.zone === 'edge' ? `Half points.${shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : ''}` : '',
+      all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : run.zone === 'edge' ? `Half points.${shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : ''} ${windLine(shot)}` : '',
       run.zone === 'edge' ? 'mid' : 'good');
     if (all && run.ev.size > 1) banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} · ${run.ev.multiplier}x`, 800);
-  } else setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up.', run.real ? why.line : 'Round wasted. Wait for the target.', 'bad');
+  } else setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up.', run.real ? windLine(shot) || why.line : 'Round wasted. Wait for the target.', 'bad');
 }
 
 // ---------------------------------------------------------------- flow
@@ -392,15 +402,15 @@ function onLoaded() {
     say('Commence fire.', 'Zero: three groups of three. 60 seconds.', () => { G.mode = 'zero'; G.zeroT0 = S.t; setCoach('Zero. Fire three at the diamond.', 'Breathe out. In the pause, slide the trigger down and hold.', ''); });
   } else {
     G.mode = 'ready'; setCoach('Loaded. Watch your lane.', 'Targets come up between your red and white stakes.', '');
-    say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; });
+    say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', 'Read the flags for wind. Hold high at 250 and 300.', ''); });
   }
 }
 function endZero() {
   if (G.mode !== 'zero') return;
   G.mode = 'transition'; S.pending = null; $('zbtns').style.display = 'none'; setPad('off');
   say('Cease fire. Cease fire.'); say('Clear your weapons.', '', null, 200);
-  say('Firers, assume the kneeling supported position.', '', () => {
-    S.lane = 'run'; S.position = G.course.position; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
+  say(`Firers, assume the ${POS_NAME[G.course.positions[0]]} position.`, 'One position per magazine: prone supported, prone unsupported, kneeling, standing.', () => {
+    S.lane = 'run'; S.position = G.course.positions[0]; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
     S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0;
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
@@ -446,7 +456,7 @@ function debrief(r, rl, ia) {
 // ---------------------------------------------------------------- HUD
 function updateHud() {
   const zero = G.mode === 'zero' || (G.loadFor === 'zero' && G.mode !== 'run');
-  $('hPhase').textContent = `Lane ${E.DAILY.lane_number} · ${zero ? 'Zero' : 'Qualify'}`;
+  $('hPhase').textContent = `Lane ${E.DAILY.lane_number} · ${zero ? 'Zero' : POS_NAME[S.position] || 'Qualify'}`;
   if (zero) { const left = G.mode === 'zero' ? Math.max(0, DZ.seconds - (S.t - G.zeroT0)) : DZ.seconds; $('hScore').textContent = `Group ${Math.min(S.groupNo, DZ.groups)}/${DZ.groups}`; $('hSub').textContent = `${S.group.length}/3 rounds`;
     $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / DZ.seconds) + '%'; }
   else { const rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : 0, dur = G.course ? G.course.durationS : 1, left = Math.max(0, dur - rt);
@@ -532,9 +542,10 @@ function drawRange(w, h, cx, cy) {
   const v = { w, h, cx, cy, ppm }, rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : -1, nbt = S.t - (G.nbT0 || 0);
   scene.blitWorld(ctx, v, maxPanPx, dpr);
   drawFx(w, h, cx, cy, 'back');
+  scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t);
   scene.drawTargets(ctx, v, ownTargets(rt), G.mode === 'menu' ? S.t : nbt);
   drawSmoke(w, h);
-  scene.drawForeground(ctx, v, cx - w / 2);
+  scene.drawForeground(ctx, v, cx - w / 2, G.mode === 'menu' ? 'standing_supported' : S.position);
 }
 // The 4x: both eyes open. The wide eye keeps the range; the tube rides on the aim point and sharpens
 // as the rifle settles.
@@ -544,7 +555,7 @@ function drawFourPower(w, h, cx, cy, rx, ry, s) {
   ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
   ctx.globalAlpha = 0.25 + 0.75 * settle; ppm = p1 * mag;
   const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm, v4 = { w, h, cx: mcx, cy: mcy, ppm };
-  scene.drawWorld(ctx, v4); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
+  scene.drawWorld(ctx, v4); scene.drawFlags(ctx, v4, windNow(), S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
   ppm = p1; ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;
   ctx.restore();
   ctx.lineWidth = HR * 0.12; ctx.strokeStyle = 'rgba(8,9,7,0.94)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.06, 0, 6.283); ctx.stroke();
@@ -640,12 +651,27 @@ function drawRedDot(w, h, cx, cy, rx, ry) {
   ctx.lineWidth = HR * 0.17; const rg = ctx.createLinearGradient(hx - HR, hy - HR, hx + HR, hy + HR); rg.addColorStop(0, '#2a2c27'); rg.addColorStop(0.5, '#0b0c0a'); rg.addColorStop(1, '#1a1b18'); ctx.strokeStyle = rg; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();
   ctx.lineWidth = 1.5; ctx.strokeStyle = '#4a4e45'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
   ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.17, -2.6, -1.2); ctx.stroke();
-  ctx.fillStyle = '#0a0b09'; ctx.fillRect(hx - HR * 0.3, hy + HR * 1.15, HR * 0.6, h); ctx.fillRect(hx - HR * 0.55, hy + HR * 1.5, HR * 1.1, h);
+  drawRifleTop(hx, hy, HR, h);
   const pt = pulseTick(), baseR = Math.max(1.8, E.RETICLES.red_dot.dot_moa / 2 * ppm), dotR = baseR * (1 + pt * 0.42), ryT = ry - pt * 1.3;
   drawPauseRing(rx, ryT, baseR);
   const halo = ctx.createRadialGradient(rx, ryT, dotR * 0.7, rx, ryT, dotR * (1.8 + pt * 0.5)); halo.addColorStop(0, `rgba(255,60,40,${(0.45 + pt * 0.35).toFixed(2)})`); halo.addColorStop(1, 'rgba(255,60,40,0)');
   ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(rx, ryT, dotR * (1.8 + pt * 0.5), 0, 6.283); ctx.fill();
   ctx.fillStyle = pt > 0.25 ? '#ff5947' : '#ff3323'; ctx.beginPath(); ctx.arc(rx, ryT, dotR, 0, 6.283); ctx.fill();
+}
+// The top of the rifle under the optic: the mount, the rail running back to you, the charging handle.
+function drawRifleTop(hx, hy, HR, h) {
+  const y0 = hy + HR * 1.12, top = HR * 0.26, bot = HR * 0.62;
+  let g = ctx.createLinearGradient(hx - bot, 0, hx + bot, 0); g.addColorStop(0, '#15171a'); g.addColorStop(0.35, '#2a2e33'); g.addColorStop(0.5, '#3a3f45'); g.addColorStop(0.65, '#262a2e'); g.addColorStop(1, '#101214');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx - top, y0); ctx.lineTo(hx + top, y0); ctx.lineTo(hx + bot, h); ctx.lineTo(hx - bot, h); ctx.closePath(); ctx.fill();
+  // Picatinny slots, wider as they come toward you.
+  for (let i = 0; i < 14; i++) { const u = i / 14, y = y0 + (h - y0) * Math.pow(u, 1.3), wd = top + (bot - top) * Math.pow(u, 1.3); if (y > h) break;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(hx - wd * 0.7, y, wd * 1.4, Math.max(1, 2 + u * 7)); ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(hx - wd * 0.7, y - 1, wd * 1.4, 1); }
+  // Optic mount: a block under the tube with two cross bolts.
+  g = ctx.createLinearGradient(0, hy + HR * 0.95, 0, y0 + HR * 0.12); g.addColorStop(0, '#2c3035'); g.addColorStop(1, '#121417');
+  ctx.fillStyle = g; ctx.fillRect(hx - HR * 0.34, hy + HR * 0.98, HR * 0.68, HR * 0.24);
+  ctx.fillStyle = '#4a5058'; for (const sx of [-0.2, 0.2]) { ctx.beginPath(); ctx.arc(hx + sx * HR, hy + HR * 1.1, HR * 0.035, 0, 6.283); ctx.fill(); }
+  // Charging handle latch peeking out on the left, close to your face.
+  ctx.fillStyle = '#1a1c1f'; ctx.fillRect(hx - bot * 1.05, h - HR * 0.18, bot * 0.5, HR * 0.1);
 }
 const SCOPE = { on: false, hr: 0 };
 function drawChevronOptic(w, h, cx, cy, rx, ry) {
@@ -689,6 +715,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

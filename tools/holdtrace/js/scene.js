@@ -138,10 +138,6 @@ export function createScene(E) {
       ctx.fillStyle = '#3a3626'; ctx.fillRect(px - 0.25 * ppm, by, 0.5 * ppm, 2.2 * ppm);
       ctx.fillStyle = '#ece4cc'; ctx.fillRect(px - bw / 2, by - bh2, bw, bh2); ctx.strokeStyle = '#2b2a1e'; ctx.lineWidth = Math.max(1, 0.3 * ppm); ctx.strokeRect(px - bw / 2, by - bh2, bw, bh2);
       ctx.fillStyle = '#1d2418'; ctx.font = `800 ${Math.max(6, bh2 * 0.82)}px "Barlow Condensed", sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(String(D.lane_number + k), px, by - bh2 / 2 + 1); }
-    for (const sgn of [-1, 1]) for (const m of D.distances_m) { if (m < 150) continue; const x = sgn * (L + 7), px = X(x), sc = scaleAt(m) * ppm; if (px < -20 || px > w + 20) continue;
-      const bw = sc * 0.3, bh2 = sc * 0.15, by = Y(gy(m)) - sc * 0.45;
-      ctx.fillStyle = 'rgba(232,224,200,0.92)'; ctx.fillRect(px - bw / 2, by - bh2, bw, bh2);
-      ctx.fillStyle = '#2a2a1e'; ctx.font = `700 ${Math.max(5, bh2 * 0.8)}px "Barlow Condensed", sans-serif`; ctx.fillText(String(m), px, by - bh2 / 2 + 0.5); }
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
   }
 
@@ -189,21 +185,18 @@ export function createScene(E) {
   const ease = (u) => 1 - Math.pow(1 - u, 3);
   // One target: rises, stands, twitches when hit and falls back. state: { up01, fall01, twitch }
   function drawSilhouette(ctx, X, Y, ppm, tg, xOff, st, opts) {
-    const hw = tg.halfWidthMoa, hh = tg.halfHeightMoa, base = tg.yMoa - hh, sm = tg.distanceM <= 100;
+    const hw = tg.halfWidthMoa, hh = tg.halfHeightMoa, base = tg.yMoa - hh, sm = (tg.type || (tg.distanceM <= 100 ? 'small' : 'full')) === 'small';
     const shim = tg.distanceM >= 200 ? Math.sin(opts.t * 7.3 + tg.xMoa) * 0.12 * (tg.distanceM / 300) : 0;
     const x = tg.xMoa + xOff + shim + (st.twitch || 0) * Math.max(0.6, hw * 0.08);
     const rise = ease(Math.min(1, st.up01)), fall = st.fall01 || 0, ang = fall * Math.PI / 2;
     const k = rise * Math.cos(ang); if (k <= 0.01) return;
     const H = hh * 2 * k, top = base + H, px = X(x), pb = Y(base);
-    const nk = sm ? 0.32 : 0.42, sh = sm ? 0.6 : 0.42, ns = sm ? 0.36 : 0.26;
     const P = (fx, fy) => [px - fx * hw * ppm, Y(top - fy * H)];
     // Long golden-hour shadow, cast to the right and a little toward you.
     ctx.fillStyle = `rgba(40,26,12,${(0.32 * k).toFixed(3)})`; ctx.beginPath();
     ctx.moveTo(px - hw * ppm, pb); ctx.lineTo(px + hw * ppm, pb); ctx.lineTo(px + hw * ppm + H * ppm * 0.9, pb + H * ppm * 0.08); ctx.lineTo(px - hw * ppm + H * ppm * 0.9, pb + H * ppm * 0.08); ctx.closePath(); ctx.fill();
-    // The silhouette: olive drab plastic, lit from the left.
-    ctx.beginPath();
-    const pts = [[1, 1], [1, sh], [nk, ns], [nk, 0.08], [nk * 0.7, 0], [-nk * 0.7, 0], [-nk, 0.08], [-nk, ns], [-1, sh], [-1, 1]];
-    pts.forEach(([fx, fy], i) => { const [a, b] = P(fx, fy); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); }); ctx.closePath();
+    // The silhouette: head and shoulders up close, a full torso further out. Olive drab, lit from the left.
+    ctx.beginPath(); silhouettePath(ctx, P, sm);
     const shade = 1 - 0.45 * fall, lg = ctx.createLinearGradient(px + hw * ppm, 0, px - hw * ppm, 0);
     const c1 = st.flash > 0 ? [96, 112, 74] : [70, 84, 50], c2 = [44, 54, 32];
     lg.addColorStop(0, `rgb(${Math.round(c1[0] * shade + 30 * (st.flash || 0))},${Math.round(c1[1] * shade + 30 * (st.flash || 0))},${Math.round(c1[2] * shade)})`);
@@ -217,6 +210,11 @@ export function createScene(E) {
       ctx.beginPath(); ctx.arc(px, Y(tg.yMoa), opts.centerR * ppm, 0, 6.283); ctx.stroke();
       ctx.fillStyle = 'rgba(220,226,190,0.09)'; ctx.fill();
     }
+  }
+  // The outline is the engine's (E.SILHOUETTES), so what you see is exactly what scores.
+  function silhouettePath(ctx, P, small) {
+    const poly = E.SILHOUETTES[small ? 'small' : 'full'];
+    poly.forEach(([fx, fy], i) => { const [a, b] = P(fx, fy); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); }); ctx.closePath();
   }
   // The earth mound in front of an emplacement, covering the lifter.
   function drawMound(ctx, X, Y, ppm, e, xOff) {
@@ -244,19 +242,50 @@ export function createScene(E) {
     for (const o of own) { const e = EMPL.find((p) => p.id === o.tg.emplacement); if (e) drawMound(ctx, X, Y, ppm, e, 0); }
   }
 
+  // ---------------------------------------------------------------- wind flags
+  // Range flags on poles at 100, 200 and 300 m by each limit. They stream downwind: limp in no wind,
+  // straight out from about 12 mph. windMph > 0 blows right to left, so the flag points left.
+  function drawFlags(ctx, v, windMph, t) {
+    const { w, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm;
+    const str = Math.min(1, Math.abs(windMph) / 12), dir = windMph >= 0 ? 1 : -1;
+    for (const [m, inset] of [[150, 30], [300, 8]]) for (const sgn of [-1, 1]) {
+      const x = sgn * (L - inset), px = X(x); if (px < -40 || px > w + 40) continue;
+      const sc = scaleAt(m) * ppm, poleH = sc * 0.95, fw = sc * 0.42, fh = sc * 0.2, base = Y(gy(m)), topY = base - poleH;
+      ctx.strokeStyle = '#3b3a33'; ctx.lineWidth = Math.max(1, sc * 0.03); ctx.beginPath(); ctx.moveTo(px, base); ctx.lineTo(px, topY); ctx.stroke();
+      const ang = (1 - str) * 1.35;                        // 0 = straight out, 1.35 rad = hanging
+      const flap = (0.15 + 0.85 * str) * Math.sin(t * (4 + 6 * str) + m), pts = 8;
+      ctx.beginPath(); ctx.moveTo(px, topY);
+      for (let i = 1; i <= pts; i++) { const u = i / pts, ox = -dir * fw * u * Math.cos(ang), oy = fw * u * Math.sin(ang) + Math.sin(u * 3.2 + t * 7) * fh * 0.25 * flap * u; ctx.lineTo(px + ox, topY + oy); }
+      for (let i = pts; i >= 0; i--) { const u = i / pts, ox = -dir * fw * u * Math.cos(ang) - Math.sin(ang) * fh * 0 , oy = fw * u * Math.sin(ang) + fh * (1 - 0.35 * u) + Math.sin(u * 3.2 + t * 7 + 0.6) * fh * 0.25 * flap * u; ctx.lineTo(px + ox + (ang > 0.9 ? dir * fh * 0.2 : 0), topY + oy); }
+      ctx.closePath(); ctx.fillStyle = '#d0402a'; ctx.fill(); ctx.strokeStyle = 'rgba(80,20,10,0.6)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
   // ---------------------------------------------------------------- foreground and light
-  // Sandbags at the bottom of the view and the barricade post you rest on. Screen space, slight parallax.
-  function drawForeground(ctx, v, pan) {
-    const { w, h } = v, top = h - 64, sx = -pan * 0.35;
+  // What is right in front of you depends on the position: sandbags prone supported, dirt and grass
+  // prone unsupported, a barricade post kneeling, the barricade's top rail standing. Slight parallax.
+  function drawForeground(ctx, v, pan, position = 'kneeling_supported') {
+    const { w, h } = v, sx = -pan * 0.35;
     ctx.save();
-    const bagW = 74, bagH = 30;
-    for (let row = 0; row < 3; row++) {
-      const yy = top + row * (bagH - 8), off = (row % 2) * bagW / 2 + sx % bagW;
-      for (let x = -bagW * 2 + off; x < w + bagW; x += bagW - 6) {
-        const g = ctx.createLinearGradient(0, yy, 0, yy + bagH); g.addColorStop(0, row ? '#6e5c3e' : '#8a7550'); g.addColorStop(1, '#3f3322');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x + bagW / 2, yy + bagH / 2, bagW / 2, bagH / 2, 0, 0, 6.283); ctx.fill();
-        ctx.strokeStyle = 'rgba(30,22,12,0.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + bagW * 0.2, yy + bagH * 0.35); ctx.lineTo(x + bagW * 0.8, yy + bagH * 0.3); ctx.stroke();
-      }
+    if (position === 'prone_supported') {
+      const top = h - 70, bagW = 80, bagH = 34;
+      for (let row = 0; row < 3; row++) { const yy = top + row * (bagH - 10), off = (row % 2) * bagW / 2 + sx % bagW;
+        for (let x = -bagW * 2 + off; x < w + bagW; x += bagW - 6) { const g = ctx.createLinearGradient(0, yy, 0, yy + bagH); g.addColorStop(0, row ? '#6e5c3e' : '#8f7a52'); g.addColorStop(1, '#3f3322');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x + bagW / 2, yy + bagH / 2, bagW / 2, bagH / 2, 0, 0, 6.283); ctx.fill();
+          ctx.strokeStyle = 'rgba(30,22,12,0.45)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + bagW * 0.2, yy + bagH * 0.35); ctx.lineTo(x + bagW * 0.8, yy + bagH * 0.3); ctx.stroke(); } }
+    } else if (position === 'prone_unsupported') {
+      const g = ctx.createLinearGradient(0, h - 90, 0, h); g.addColorStop(0, 'rgba(90,70,40,0)'); g.addColorStop(0.4, '#6a5232'); g.addColorStop(1, '#3d2f1c'); ctx.fillStyle = g; ctx.fillRect(0, h - 90, w, 90);
+      ctx.strokeStyle = 'rgba(74,72,38,0.9)'; ctx.lineWidth = 2;
+      for (let i = 0; i < 40; i++) { const x = ((i * 37.7 + sx * 1.4) % (w + 40) + w + 40) % (w + 40) - 20, hh = 18 + (i * 13) % 26; ctx.beginPath(); ctx.moveTo(x, h); ctx.quadraticCurveTo(x + 4, h - hh * 0.6, x + 8 * Math.sin(i), h - hh); ctx.stroke(); }
+    } else if (position === 'kneeling_supported') {
+      const px = 18 + sx * 0.6, g = ctx.createLinearGradient(px - 40, 0, px + 40, 0); g.addColorStop(0, '#3a2c1a'); g.addColorStop(0.5, '#6b5232'); g.addColorStop(1, '#2e2314');
+      ctx.fillStyle = g; ctx.fillRect(px - 40, h * 0.45, 80, h); ctx.strokeStyle = 'rgba(20,14,6,0.5)'; ctx.lineWidth = 1;
+      for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(px - 40 + i * 14, h * 0.45); ctx.lineTo(px - 38 + i * 14, h); ctx.stroke(); }
+      ctx.fillStyle = '#7a6040'; ctx.fillRect(px - 44, h * 0.45 - 8, 88, 10);
+    } else {
+      const top = h - 54, g = ctx.createLinearGradient(0, top, 0, h); g.addColorStop(0, '#7d6141'); g.addColorStop(0.15, '#5e4729'); g.addColorStop(1, '#2c2114');
+      ctx.fillStyle = g; ctx.fillRect(0, top, w, 54); ctx.fillStyle = 'rgba(255,230,180,0.12)'; ctx.fillRect(0, top, w, 3);
+      ctx.strokeStyle = 'rgba(20,14,6,0.4)'; for (let x = (sx % 120) - 120; x < w; x += 120) { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, h); ctx.stroke(); }
     }
     ctx.restore();
   }
@@ -287,5 +316,5 @@ export function createScene(E) {
     ctx.drawImage(cache, ox, 0, cw, v.h);
   }
 
-  return { drawWorld, blitWorld, drawTargets, drawForeground, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { drawWorld, blitWorld, drawTargets, drawForeground, drawFlags, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

@@ -772,7 +772,7 @@ export const QUAL = {
   transition_s: 8.0,              // time to change magazine and position before the next phase starts
   reload_s: 3.2,                  // empty-magazine reload
   // The modeled shooter used for squad mates and tests (skill 0..1).
-  sim_wobble_gain: 3.0, sim_rush_moa: 18.0, sim_pace_gain: 3.2,
+  sim_wobble_gain: 2.7, sim_rush_moa: 15.0, sim_pace_gain: 3.2,
   // Four phases. Each list is the exposures in order; an entry with two distances is a pair.
   phases: [
     { position: 'prone_unsupported', first_shot_position: 'standing_unsupported',
@@ -891,6 +891,11 @@ export const DAILY = {
   mags: [10, 10, 10, 10],
   dummy_round: true,
   reload_gap_s: 3.0,                   // extra time after the event where a clean shooter's magazine runs dry
+  // One position per magazine, like the four positions of the qualification table (representative,
+  // not official). You change position during the reload.
+  mag_positions: ['prone_supported', 'prone_unsupported', 'kneeling_supported', 'standing_supported'],
+  // Wind: one day's wind, the same for everyone. Full-value crosswind in mph, gusting around a base.
+  wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14] },
   // Safety penalties, taken off the score.
   penalties: { cross_lane: 50, after_cease_fire: 100 },
 };

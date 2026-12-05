@@ -125,10 +125,20 @@ export function evaluateExternalBallistics(distanceYd, muzzleVelFps = 2970) {
   };
 }
 
+// Crosswind drift, by the lag-time rule: drift = crosswind x (time of flight - time in a vacuum).
+// windMph > 0 blows from right to left and pushes the round LEFT (+x, the engine's convention).
+// Full-value crosswind; pass the crosswind component.
+export function windDriftMoa(distanceYd, windMph, muzzleVelFps = 2970) {
+  if (!windMph || distanceYd <= 0) return 0;
+  const tof = evaluateExternalBallistics(distanceYd, muzzleVelFps).tofSec, vac = (distanceYd * 3) / muzzleVelFps;
+  const driftIn = windMph * 17.6 * Math.max(0, tof - vac);
+  return inchesToMoa(driftIn, distanceYd);
+}
+
 // One shot. theta_shot = aim (player + sway + recoil) + trigger nudge + dispersion + drop.
 // aimOffset is where the reticle sits relative to the plate center when the sear breaks.
 // zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for a perfectly zeroed rifle.
-export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null, press = null }) {
+export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null, press = null, windMph = 0 }) {
   const [gxTrig, gyTrig] = sampleGaussianPair(rng);
   const [gxDisp, gyDisp] = sampleGaussianPair(rng);
 
@@ -150,7 +160,8 @@ export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelH
   const ballistics = evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps);
   const zx = zeroShift ? zeroShift.x : 0;
   const zy = zeroShift ? zeroShift.y : 0;
-  const impactXMoa = aimOffsetXMoa + trigXMoa + dispXMoa + zx;
+  const windX = windDriftMoa(lane.distanceYd, windMph, stats.muzzleVelFps);
+  const impactXMoa = aimOffsetXMoa + trigXMoa + dispXMoa + zx + windX;
   const impactYMoa = aimOffsetYMoa + trigYMoa + dispYMoa + ballistics.dropMoa + zy;
   const radialMissMoa = Math.hypot(impactXMoa, impactYMoa);
   const radiusMoa = plateRadiusMoa(lane);
@@ -166,7 +177,7 @@ export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelH
     plateRadiusMoa: radiusMoa,
     // The parts of this shot, so the app can say why it landed where it did (see explainShot).
     parts: { aimX: aimOffsetXMoa, aimY: aimOffsetYMoa, pressX: trigXMoa, pressY: trigYMoa, rifleX: dispXMoa, rifleY: dispYMoa,
-             zeroX: zx, zeroY: zy, dropY: ballistics.dropMoa },
+             zeroX: zx, zeroY: zy, dropY: ballistics.dropMoa, windX },
     intrinsicXMoa: trigXMoa + dispXMoa,
     intrinsicYMoa: trigYMoa + dispYMoa,
     dropMoa: ballistics.dropMoa,

@@ -4,7 +4,7 @@
 // run can be re-scored from its shot log.
 import { DAILY } from './catalog.js';
 import { createSeededRng, hashString } from './util.js';
-import { qualTarget } from './qual.js';
+import { qualTarget, onSilhouette } from './qual.js';
 import { evaluateExternalBallistics } from './range.js';
 import { dailyDummy } from './weapon.js';
 
@@ -44,10 +44,23 @@ export function dailyEmplacements() {
     const tg = qualTarget(m), r = createSeededRng(hashString(`empl:${m}:${slot}`) || 1);
     const x = slot * third + (r() - 0.5) * Math.max(0, third - tg.halfWidthMoa * 2 - 8);
     const y = fieldY(m) + (r() - 0.5) * 6;
-    out.push({ id: `${m}:${slot}`, distanceM: m, slot, xMoa: Number(x.toFixed(1)), yMoa: Number(y.toFixed(1)),
+    out.push({ id: `${m}:${slot}`, type: tg.type, distanceM: m, slot, xMoa: Number(x.toFixed(1)), yMoa: Number(y.toFixed(1)),
                halfWidthMoa: tg.halfWidthMoa, halfHeightMoa: tg.halfHeightMoa, groundYMoa: Number((y - tg.halfHeightMoa).toFixed(2)) });
   }
   return out;
+}
+
+// The day's wind: a base crosswind and a gust on top, both seeded by the key.
+export function dailyWind(key) {
+  const W = DAILY.wind, r = createSeededRng(hashString('wind:' + key) || 1), dir = r() < 0.5 ? -1 : 1;
+  return { baseMph: Number((dir * W.max_base_mph * (0.15 + 0.85 * r())).toFixed(1)), gustMph: Number((W.max_gust_mph * r()).toFixed(1)),
+           periodS: Number((W.gust_period_s[0] + (W.gust_period_s[1] - W.gust_period_s[0]) * r()).toFixed(1)), phase: Number((r() * 6.283).toFixed(2)) };
+}
+// Crosswind (mph, + blows right to left) at a moment of the run.
+export function dailyWindAt(wind, tSec) {
+  if (!wind) return 0;
+  const g = Math.max(0, Math.sin((tSec / wind.periodS) * 6.283 + wind.phase)) ** 2;
+  return Number((wind.baseMph + Math.sign(wind.baseMph || 1) * wind.gustMph * g).toFixed(2));
 }
 
 // Safety: a round fired outside your left and right limits.
@@ -62,7 +75,7 @@ export function dailyCenterRadiusMoa(target, difficultyId = DAILY.record_difficu
 }
 // Which part of the target a round landed on. impactX/Y are measured from the target's center.
 export function dailyZone(target, impactXMoa, impactYMoa, difficultyId = DAILY.record_difficulty) {
-  if (Math.abs(impactXMoa) > target.halfWidthMoa || Math.abs(impactYMoa) > target.halfHeightMoa) return 'miss';
+  if (!onSilhouette({ type: target.type || qualTarget(target.distanceM).type, ...target }, impactXMoa, impactYMoa)) return 'miss';
   return Math.hypot(impactXMoa, impactYMoa) <= dailyCenterRadiusMoa(target, difficultyId) ? 'center' : 'edge';
 }
 
@@ -92,7 +105,7 @@ export function dailyCourse(key) {
     const targets = slots.map((slot) => {
       const m = pick(rng, D.distances_m, D.distance_weight), tg = qualTarget(m);
       const em = EMPL.find((e) => e.distanceM === m && e.slot === slot);
-      return { id: id++, emplacement: em.id, distanceM: m, distanceYd: tg.distanceYd, xMoa: em.xMoa, yMoa: em.yMoa,
+      return { id: id++, emplacement: em.id, type: tg.type, distanceM: m, distanceYd: tg.distanceYd, xMoa: em.xMoa, yMoa: em.yMoa,
                halfWidthMoa: tg.halfWidthMoa, halfHeightMoa: tg.halfHeightMoa, points: D.points[m] };
     });
     const up = Math.max(...targets.map((g) => D.exposure_s[g.distanceM])) + (size - 1) * D.extra_target_s;
@@ -105,7 +118,7 @@ export function dailyCourse(key) {
   const mags = D.mags.slice(); if (dummy) mags[dummy.mag] += 1;     // the dummy is an extra round: everyone still has 40 live rounds
   const maxScore = Math.round(events.reduce((a, e) => a + e.targets.reduce((b, g) => b + g.points, 0) * e.multiplier * (1 + D.speed_bonus_share), 0));
   return { label: D.label, key, events, targets: made, rounds: D.rounds, durationS: Number((t - D.gap_s).toFixed(1)), maxScore, position: D.position,
-           mags, dummy, emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
+           mags, dummy, positions: D.mag_positions.slice(0, mags.length), wind: dailyWind(key), emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
 }
 
 // Score a run. hits: [{ targetId, tSec, zone }] one entry per target that was hit, with when it was

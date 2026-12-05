@@ -10,6 +10,31 @@ import { clamp, createSeededRng, sampleGaussianPair } from './util.js';
 import { resolveShot, computeSwayAndBreathMoa, inchesToMoa } from './range.js';
 import { normalizeShooter, kitInfo } from './shooter.js';
 
+// Silhouette outlines, normalized: fx -1..1 across the width, fy 0 at the top to 1 at the base.
+// The UI draws exactly these points, and a round counts only inside them.
+const ell = (cx, cy, rx, ry, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [cx + rx * Math.cos(a), cy - ry * Math.sin(a)]; });
+const mirror = (half) => [...half, ...half.slice().reverse().map(([x, y]) => [-x, y])];
+export const SILHOUETTES = {
+  // Head and shoulders.
+  small: mirror([[1, 1], [1, 0.78], [0.94, 0.62], [0.78, 0.54], [0.3, 0.47], [0.25, 0.42], ...ell(0, 0.21, 0.31, 0.21, -0.55, Math.PI / 2, 8)]),
+  // Full torso.
+  full: mirror([[1, 1], [1, 0.42], [0.92, 0.32], [0.7, 0.27], [0.3, 0.235], [0.23, 0.205], ...ell(0, 0.1, 0.32, 0.1, -0.6, Math.PI / 2, 8)]),
+};
+export function silhouetteContains(type, fx, fy) {
+  const poly = SILHOUETTES[type] || SILHOUETTES.full; let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > fy) !== (yj > fy) && fx < ((xj - xi) * (fy - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// Is an impact (MOA from the target's center) on the target?
+export function onSilhouette(target, impactXMoa, impactYMoa) {
+  const fx = impactXMoa / target.halfWidthMoa, fy = 0.5 - impactYMoa / (2 * target.halfHeightMoa);
+  if (Math.abs(fx) > 1 || fy < 0 || fy > 1) return false;
+  return silhouetteContains(target.type, fx, fy);
+}
+
 export function qualTarget(distanceM) {
   const type = QUAL.target_type_by_m[distanceM] || 'full';
   const size = QUAL.targets[type];
@@ -56,10 +81,10 @@ export function rateQual(hits) {
 }
 
 // One round at a silhouette. aimOffset is where the sights sit relative to the target center.
-export function resolveQualShot({ stats, target, aimOffsetXMoa, aimOffsetYMoa, barrelHeat = 0, rng, zeroShift = null, shooter = null, press = null }) {
+export function resolveQualShot({ stats, target, aimOffsetXMoa, aimOffsetYMoa, barrelHeat = 0, rng, zeroShift = null, shooter = null, press = null, windMph = 0 }) {
   const lane = { id: `m${target.distanceM}`, distanceYd: target.distanceYd, plateRadiusIn: 1 };
-  const shot = resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift, shooter, press });
-  const hit = Math.abs(shot.impactXMoa) <= target.halfWidthMoa && Math.abs(shot.impactYMoa) <= target.halfHeightMoa;
+  const shot = resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift, shooter, press, windMph });
+  const hit = onSilhouette(target, shot.impactXMoa, shot.impactYMoa);
   return { ...shot, hit, distanceM: target.distanceM };
 }
 
