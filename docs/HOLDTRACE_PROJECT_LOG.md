@@ -1,6 +1,6 @@
 # Holdtrace / Trigger Lab project log
 
-Status as of 2026-12-04, late evening Phoenix time. Branch `engine-v2` at commit `285a492`. `main` is untouched.
+Status as of 2026-12-05, night shift (Phoenix time). Branch `engine-v2`. `main` is untouched. See section 10 for the night shift.
 Everything here is MODELED. It is a simulation and a game. Nothing in it is official or Army-approved, and it must never be described that way.
 
 ## 1. What exists
@@ -84,3 +84,26 @@ Left thumb holds your breath and drags the sight. Right thumb slides the trigger
 - No em dashes in anything published.
 - Never say official or Army-approved.
 - Patent is always U.S. Pat. 11,204,208 B1. Keep "Stripped carrier only" and "Fit depends on your magazine." Crew name is Carl Williams.
+
+## 10. Night shift, 2026-12-05 (Claude, about four hours)
+
+Asked for: make it gorgeous, realistic, worth paying for; malfunctions, reloads, range kit, left and right limits, looking left and right, hits that look good. Hourly updates.
+
+**Engine 2.8 and 2.9** (58 tests pass):
+- `weapon.js`: magazines, last-round bolt hold open, stoppages (click or dead trigger), immediate action (tap, rack) and remedial action (lock, strip, clear, insert, release), per TC 3-22.9 as published. Random stoppages come from `stats.mrbs`, so the carrier changes nothing; the record run has none. Closed-bolt seating of a full 30 uses `stats.seating.latched` only.
+- Daily run: fixed emplacements, left and right limits, four magazines of ten plus one dummy round (an extra round, the same place for everyone), reload windows, one position per magazine (prone supported, prone unsupported, kneeling, standing; representative, not official), one wind per day, safety penalties (cross-lane 50, after cease fire 100).
+- Targets score on their exact E-type and F-type outlines (`SILHOUETTES`, `onSilhouette`). This fixed a real bug: rounds beside the head used to count. Qualification sim recalibrated: novice 20, average 29, expert 40.
+- Crosswind by the lag-time rule (`windDriftMoa`): 10 mph at 300 m is about 4.8 MOA.
+
+**The page, rebuilt** (`tools/holdtrace/`, split into modules):
+- Flow: menu, kit check (eye pro, ear pro, helmet, plates, mags, weapon clear), tower commands (voice plus radio banner), load, zero, cease fire, position, load, commence fire, 40 targets with reloads and the dummy round, cease fire, results.
+- Look: desert range with time of day per date (dawn, midday, dusk, overcast), mountains, saguaros, backstop, target berms, lane numbers, red and white limit stakes, range flags that show the wind, neighbour lanes with their own targets and gunfire, muzzle flash, smoke, dirt clods, holes in targets, a rifle rail under the optic, magazine drop and insert, ejected rounds.
+- Sound: recorded 5.56 shots, echoes, mechanics, ambient wind, heartbeat; iPhone fixes (audio session playback, silent-audio unlock, resume on first touch). Tower uses the Claude voice in the artifact, the phone voice elsewhere.
+- Practice options: difficulty, optic, malfunction drills, hold-off drill (sights off and locked), spotter calls.
+- Results: 4:5 card for posting, qualification-style badge, personal best, where-your-rounds-went plot, debrief (wind cost, best and worst position, reload and malfunction times).
+
+**Checks**: robots played full record runs one at a time on a snapshot. Careful 1523 (36 center), fast 1353 (27), sloppy 1043 (18). Headless audio: context runs after a tap, all six recordings decode. 60 fps headless on both optics.
+
+**Not checked**: a real phone. Sound on a real iPhone, the Claude voice, the share button in the artifact, thumb feel of the new reload and tap/rack gestures, frame rate on an older phone.
+
+**Gestures on the right pad** when the rifle needs you: drop = swipe down, insert = swipe up, bolt catch = tap, tap mag = tap, rack = long swipe down, lock = press and hold.
