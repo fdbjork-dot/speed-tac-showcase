@@ -6,16 +6,16 @@
 // The day's light. Visual only; picked from the date so everyone sees the same range.
 export const THEMES = {
   dusk: { name: 'Dusk', sky: ['#2c4466', '#6f8aa3', '#c9b597', '#ecc58e'], sun: { x: 250, y: 64, c: '255,214,150', a: 0.75, r: 260 }, cloud: '255,232,205', clouds: 1,
-    far: ['#8f97ad', '#b8b3a8'], mid: ['#7b6f6d', '#a6927a'], near: ['#9c8160', '#b39770'], haze: ['240,210,165', 0.55], desert: ['#c8ab7c', '#a98b60'],
+    far: ['#6c7592', '#a7a198'], mid: ['#6a5f5f', '#9a8670'], near: ['#9c8160', '#b39770'], haze: ['240,210,165', 0.55], desert: ['#c8ab7c', '#a98b60'],
     berm: ['#c49a66', '#9f774c', '#7c5b3a'], floor: ['#b39567', '#9d8156', '#86693f', '#6b532f'], grade: 'rgba(255,170,90,0.05)', shadow: { dir: 1, len: 0.9, a: 0.32 }, vig: 0.42, motes: '255,232,190' },
   dawn: { name: 'Dawn', sky: ['#3b3f6e', '#8e8db5', '#e6b4a8', '#f7d2a6'], sun: { x: -260, y: 40, c: '255,200,170', a: 0.7, r: 240 }, cloud: '255,214,214', clouds: 1,
-    far: ['#7d7fa6', '#c2b2b6'], mid: ['#6e6474', '#a48e8c'], near: ['#94786a', '#ad927c'], haze: ['245,205,190', 0.6], desert: ['#c9a98a', '#a88a6c'],
+    far: ['#666892', '#b2a2a8'], mid: ['#5c5366', '#958082'], near: ['#94786a', '#ad927c'], haze: ['245,205,190', 0.6], desert: ['#c9a98a', '#a88a6c'],
     berm: ['#c09276', '#9a7258', '#77563e'], floor: ['#b0947a', '#9a7e62', '#82684a', '#665238'], grade: 'rgba(255,160,150,0.05)', shadow: { dir: -1, len: 1.1, a: 0.3 }, vig: 0.4, motes: '255,220,210' },
   midday: { name: 'Midday', sky: ['#2f6fb5', '#5d9ad6', '#a9c9e3', '#e3e6dc'], sun: { x: 40, y: 140, c: '255,255,240', a: 0.5, r: 180 }, cloud: '255,255,255', clouds: 0.8,
-    far: ['#8a9bb2', '#c9cfcf'], mid: ['#8a7e74', '#b9a58c'], near: ['#b0946c', '#c6aa80'], haze: ['235,235,225', 0.45], desert: ['#d8bf90', '#c2a474'],
+    far: ['#6f84a4', '#b9c2c6'], mid: ['#7a6e64', '#ab977e'], near: ['#b0946c', '#c6aa80'], haze: ['235,235,225', 0.45], desert: ['#d8bf90', '#c2a474'],
     berm: ['#d2ab76', '#b08656', '#8c6a42'], floor: ['#c9ab79', '#b39466', '#9a7b4f', '#7d6239'], grade: 'rgba(255,250,230,0.04)', shadow: { dir: 0.25, len: 0.18, a: 0.38 }, vig: 0.3, motes: '255,255,240' },
   overcast: { name: 'Overcast', sky: ['#59606a', '#7f868d', '#a7aaa8', '#c2c0b6'], sun: null, cloud: '215,215,212', clouds: 2.4,
-    far: ['#8c9096', '#b2b1aa'], mid: ['#77726e', '#9a9286'], near: ['#8f8068', '#a8977c'], haze: ['205,205,198', 0.6], desert: ['#b5a487', '#9f8e70'],
+    far: ['#767b83', '#a5a49d'], mid: ['#6a6561', '#8f8779'], near: ['#8f8068', '#a8977c'], haze: ['205,205,198', 0.6], desert: ['#b5a487', '#9f8e70'],
     berm: ['#a99073', '#8b7357', '#6c5940'], floor: ['#a3916f', '#8f7d5d', '#786749', '#5e5038'], grade: 'rgba(160,170,180,0.05)', shadow: { dir: 0, len: 0.05, a: 0.12 }, vig: 0.36, motes: '230,230,225' },
 };
 export function themeForKey(key) {
@@ -98,9 +98,9 @@ export function createScene(E) {
       ctx.lineTo(w + 2, Y(base)); ctx.closePath();
       const rg = ctx.createLinearGradient(0, Y(base + hi), 0, Y(base)); rg.addColorStop(0, colTop); rg.addColorStop(1, colBot); ctx.fillStyle = rg; ctx.fill();
     };
-    ridgeFill(nFar, 260, 6, 52, 1.5, T.far[0], T.far[1], HZ - 1);
-    ridgeFill(nMid, 140, 2, 24, 1.25, T.mid[0], T.mid[1], HZ - 1);
-    ridgeFill(nNear, 70, 0, 6, 1.0, T.near[0], T.near[1], HZ - 1.2);
+    ridgeFill(nFar, 95, 5, 58, 1.8, T.far[0], T.far[1], HZ - 1);
+    ridgeFill(nMid, 48, 1, 20, 1.6, T.mid[0], T.mid[1], HZ - 1);
+    ridgeFill(nNear, 26, 0, 6, 1.2, T.near[0], T.near[1], HZ - 1.2);
     // Haze band along the horizon.
     g = ctx.createLinearGradient(0, Y(HZ + 9), 0, Y(HZ - 2)); g.addColorStop(0, `rgba(${T.haze[0]},0)`); g.addColorStop(1, `rgba(${T.haze[0]},${T.haze[1]})`);
     ctx.fillStyle = g; ctx.fillRect(0, Y(HZ + 9), w, Y(HZ - 2) - Y(HZ + 9));
@@ -205,7 +205,7 @@ export function createScene(E) {
   // One target: rises, stands, twitches when hit and falls back. state: { up01, fall01, twitch }
   function drawSilhouette(ctx, X, Y, ppm, tg, xOff, st, opts) {
     const hw = tg.halfWidthMoa, hh = tg.halfHeightMoa, base = tg.yMoa - hh, sm = (tg.type || (tg.distanceM <= 100 ? 'small' : 'full')) === 'small';
-    const shim = tg.distanceM >= 200 ? Math.sin(opts.t * 7.3 + tg.xMoa) * 0.12 * (tg.distanceM / 300) : 0;
+    const shim = tg.distanceM >= 200 ? Math.sin(opts.t * 7.3 + tg.xMoa) * (T.name === 'Midday' ? 0.3 : 0.12) * (tg.distanceM / 300) : 0;
     const x = tg.xMoa + xOff + shim + (st.twitch || 0) * Math.max(0.6, hw * 0.08);
     const rise = ease(Math.min(1, st.up01)), fall = st.fall01 || 0, ang = fall * Math.PI / 2;
     const k = rise * Math.cos(ang); if (k <= 0.01) return;
@@ -260,6 +260,22 @@ export function createScene(E) {
     }
     // Re-draw the mound fronts for your own targets so they cover the lifters.
     for (const o of own) { const e = EMPL.find((p) => p.id === o.tg.emplacement); if (e) drawMound(ctx, X, Y, ppm, e, 0); }
+  }
+
+  // ---------------------------------------------------------------- life
+  // Birds crossing at dawn and dusk, a dust devil on the far desert at midday. windMph tilts the devil.
+  function drawLife(ctx, v, t, windMph = 0) {
+    const { w, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm;
+    if (T.name === 'Dawn' || T.name === 'Dusk') {
+      for (let i = 0; i < 5; i++) { const per = 70 + i * 11, u = ((t + i * 23) % per) / per, x = 420 - u * 840 + i * 9, y = 70 + i * 6 + Math.sin(u * 9 + i) * 3, px = X(x), py = Y(y);
+        if (px < -20 || px > w + 20) continue; const flap = Math.sin(t * 7 + i * 1.7), s = 3.2 + (i % 2);
+        ctx.strokeStyle = 'rgba(30,26,30,0.7)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(px - s * 1.6, py - flap * s); ctx.quadraticCurveTo(px - s * 0.6, py - s * 0.6, px, py); ctx.quadraticCurveTo(px + s * 0.6, py - s * 0.6, px + s * 1.6, py - flap * s); ctx.stroke(); }
+    }
+    if (T.name === 'Midday') {
+      const u = (t % 90) / 90, x = -380 + u * 760, base = BACK_TOP + (HZ - BACK_TOP) * 0.55, px = X(x); if (px > -60 && px < w + 60) {
+        for (let k = 0; k < 14; k++) { const hgt = k / 14, rr = (2 + hgt * 7) * ppm * 0.6, sw = Math.sin(t * 3 + k * 0.7) * rr * 0.4 + windMph * hgt * 1.2 * ppm;
+          ctx.fillStyle = `rgba(214,190,150,${0.11 * (1 - hgt * 0.6)})`; ctx.beginPath(); ctx.ellipse(px + sw, Y(base + hgt * 22), rr, rr * 0.45, 0, 0, 6.283); ctx.fill(); } }
+    }
   }
 
   // ---------------------------------------------------------------- wind flags
@@ -337,5 +353,5 @@ export function createScene(E) {
   }
 
   function setTheme(name) { T = THEMES[name] || THEMES.dusk; }
-  return { setTheme, get theme() { return T; }, drawWorld, blitWorld, drawTargets, drawForeground, drawFlags, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { setTheme, get theme() { return T; }, drawWorld, blitWorld, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

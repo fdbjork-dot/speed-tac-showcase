@@ -158,6 +158,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 #hxl{position:absolute;left:-99px;top:0;width:1px;height:1px;overflow:hidden}#hx{opacity:0;pointer-events:none;width:1px;height:1px}
 #app.menuing #hands{filter:saturate(.6) brightness(.7)}
+#app.lefty #hands{flex-direction:row-reverse}
+@media (orientation:landscape) and (max-height:520px){#app.lefty{grid-template:"trig view breath" 1fr / 136px 1fr 160px}}
 </style>
 </head>
 <body>
@@ -212,6 +214,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Limits.</b> Stay between the red and white stakes. A round outside your lane or after cease fire costs points.</li>
       <li><b>Hands.</b> Left side holds your breath and drags the sight. Right thumb slides the trigger. Press in the pause.</li></ol></details>
     <div class="board" id="mBoard"></div>
+    <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
     <div class="toggle"><span>Sound and range commands <small id="sndState" style="color:var(--mute)"></small></span><button class="sw" id="mSnd" aria-pressed="true" aria-label="Sound"></button></div>
     <p class="fine">A simulation and a game. Not official training and not affiliated with any military. One record run a day on this phone, honor system. Everyone gets the same rifle, sight error, dummy round and 40 targets each day.</p>
   </div></div>

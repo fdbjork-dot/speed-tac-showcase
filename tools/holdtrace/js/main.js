@@ -62,7 +62,8 @@ function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('
 
 // ---------------------------------------------------------------- rifle and view
 const breathRng = E.createSeededRng(977);
-const shooterNow = () => ({ breathPattern: S.breathPattern, heartRate: S.hr });
+let lefty = !!store.get('ht_lefty', false);
+const shooterNow = () => ({ breathPattern: S.breathPattern, heartRate: S.hr, hand: lefty ? 'left' : 'right' });
 function rebuild() {
   stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger, optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : S.optic === 'irons' ? 'optic_irons' : 'optic_reddot' });
   lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
@@ -105,7 +106,7 @@ function isLeftPad(e) {
   if (!live() && G.mode !== 'load') return false;
   if (e.target.closest('#trig, #zbtns, .ov, u[data-term]')) return false;
   if (e.target.closest('#breath')) return true;
-  const ar = app.getBoundingClientRect(); return e.clientX <= ar.left + ar.width * 0.5;
+  const ar = app.getBoundingClientRect(); return lefty ? e.clientX >= ar.left + ar.width * 0.5 : e.clientX <= ar.left + ar.width * 0.5;
 }
 app.addEventListener('pointerdown', (e) => {
   if (isLeftPad(e) && leftPtr === null) { leftPtr = e.pointerId; S.breath.holding = true; bLast = [e.clientX, e.clientY]; aimT = e.timeStamp; try { (e.target.closest('#breath') || app).setPointerCapture(e.pointerId); } catch (_) {} }
@@ -351,6 +352,7 @@ let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_
 function syncMenu() {
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
+  $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
   $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : audio.state === 'running' ? '' : '(tap anywhere to wake it)';
 }
@@ -359,6 +361,7 @@ $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
+$('mLefty').onclick = () => { lefty = !lefty; store.set('ht_lefty', lefty); syncMenu(); setTimeout(resize, 50); };
 $('mSnd').onclick = () => { audio.on = !audio.on; tower.enabled = audio.on; syncMenu(); if (audio.on) setTimeout(() => audio.tick(660, 0.1), 60); };
 const prevDayKey = (k) => new Date(Date.parse(k + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
 function recordDays() { const s = new Set(store.get('ht_streak_days_v1', [])); for (const r of store.get('ht_board_v1', [])) if (r && /^\d{4}-\d{2}-\d{2}$/.test(r.key)) s.add(r.key); return s; }
@@ -603,6 +606,7 @@ function drawRange(w, h, cx, cy) {
   const v = { w, h, cx, cy, ppm }, rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : -1, nbt = S.t - (G.nbT0 || 0);
   scene.blitWorld(ctx, v, maxPanPx, dpr);
   drawFx(w, h, cx, cy, 'back');
+  scene.drawLife(ctx, v, S.t, G.course ? windNow() : 2);
   scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t);
   scene.drawTargets(ctx, v, ownTargets(rt), G.mode === 'menu' ? S.t : nbt);
   drawSmoke(w, h);
