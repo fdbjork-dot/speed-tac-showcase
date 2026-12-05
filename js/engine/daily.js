@@ -101,16 +101,18 @@ export function dailyCourse(key) {
   while (made < D.targets) {
     let size = pick(rng, D.group_weight.map((g) => g[0]), D.group_weight.map((g) => g[1]));
     size = Math.min(size, D.targets - made);
-    const slots = [-1, 0, 1].sort(() => rng() - 0.5).slice(0, size);          // left, middle, right thirds: never stacked
+    const opening = D.opening && events.length === 0;
+    if (opening) size = 1;                                                    // the opening shot: one close target, standing
+    const slots = opening ? [0] : [-1, 0, 1].sort(() => rng() - 0.5).slice(0, size);          // left, middle, right thirds: never stacked
     const targets = slots.map((slot) => {
-      const m = pick(rng, D.distances_m, D.distance_weight), tg = qualTarget(m);
+      const m = opening ? D.opening.distance_m : pick(rng, D.distances_m, D.distance_weight), tg = qualTarget(m);
       const em = EMPL.find((e) => e.distanceM === m && e.slot === slot);
       return { id: id++, emplacement: em.id, type: tg.type, distanceM: m, distanceYd: tg.distanceYd, xMoa: em.xMoa, yMoa: em.yMoa,
                halfWidthMoa: tg.halfWidthMoa, halfHeightMoa: tg.halfHeightMoa, points: D.points[m] };
     });
     const up = Math.max(...targets.map((g) => D.exposure_s[g.distanceM])) + (size - 1) * D.extra_target_s;
     events.push({ index: events.length, upS: Number(t.toFixed(2)), downS: Number((t + up).toFixed(2)), size, multiplier: D.multiplier[size], targets });
-    t += up + D.gap_s;
+    t += up + D.gap_s + (opening ? D.opening.get_down_s : 0);
     if (Math.floor((made + size) / magSize) > Math.floor(made / magSize) && made + size < D.targets) t += D.reload_gap_s;   // a clean shooter reloads here
     made += size;
   }
@@ -118,7 +120,7 @@ export function dailyCourse(key) {
   const mags = D.mags.slice(); if (dummy) mags[dummy.mag] += 1;     // the dummy is an extra round: everyone still has 40 live rounds
   const maxScore = Math.round(events.reduce((a, e) => a + e.targets.reduce((b, g) => b + g.points, 0) * e.multiplier * (1 + D.speed_bonus_share), 0));
   return { label: D.label, key, events, targets: made, rounds: D.rounds, durationS: Number((t - D.gap_s).toFixed(1)), maxScore, position: D.position,
-           mags, dummy, positions: D.mag_positions.slice(0, mags.length), wind: dailyWind(key), emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
+           mags, dummy, positions: D.mag_positions.slice(0, mags.length), opening: D.opening ? { position: D.opening.position, eventIndex: 0 } : null, wind: dailyWind(key), emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
 }
 
 // Score a run. hits: [{ targetId, tSec, zone }] one entry per target that was hit, with when it was

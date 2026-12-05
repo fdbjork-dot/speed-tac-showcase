@@ -216,7 +216,7 @@ function doStep(gesture) {
   stepIdx++; renderAct();
   if (stepIdx >= steps.length) finishSteps();
 }
-const POS_NAME = { prone_supported: 'prone supported', prone_unsupported: 'prone unsupported', kneeling_supported: 'kneeling supported', standing_supported: 'standing supported', standing_unsupported: 'standing' };
+const POS_NAME = { prone_supported: 'prone supported', prone_unsupported: 'prone unsupported', kneeling_supported: 'kneeling supported', standing_supported: 'standing supported', standing_unsupported: 'standing unsupported' };
 function setPosition(p) { if (S.position === p) return; S.position = p; if (G.mode === 'run' || G.mode === 'load' || G.mode === 'ready') { const [a, ...b] = POS_NAME[p].split(' '); showCall('pos', a.toUpperCase(), `${b.join(' ') || 'position'} · mag ${(S.weapon && S.weapon.magIn != null ? S.weapon.magIn + 1 : 1)} of ${G.course ? G.course.mags.length : 4}${p !== 'prone_supported' ? ` · ${(E.positionSwayMult(p) / E.positionSwayMult('prone_supported')).toFixed(1)}x the wobble of prone` : ' · steadiest'}`); } else banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
 function finishSteps() {
   const took = S.t - stepT0, mode = padMode;
@@ -517,8 +517,10 @@ function endZero() {
   else goPositions();
 }
 function goPositions() {
-  say(`Firers, assume the ${POS_NAME[G.course.positions[0]]} position.`, 'One position per magazine: prone supported, prone unsupported, kneeling, standing.', () => {
-    S.lane = 'run'; S.position = G.course.positions[0]; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; tilt = null;
+  const op = G.course.opening, first = op ? op.position : G.course.positions[0];
+  if (op) say(`Firers, stand up. The first target is fired ${POS_NAME[op.position]}.`, `Then get down: ${G.course.positions.map((p) => POS_NAME[p]).join(', ')}. One position per magazine.`);
+  say(op ? 'Standing unsupported. Watch your lane.' : `Firers, assume the ${POS_NAME[first]} position.`, op ? 'One close target, then you get down.' : 'One position per magazine: prone unsupported, prone supported, kneeling, standing.', () => {
+    S.lane = 'run'; S.position = first; G.openDone = !op; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; tilt = null;
     S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = [];
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
@@ -676,6 +678,8 @@ function gameTick() {
   if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => { audio.neighbourShot(s.pan, s.lane); if (Math.abs(s.lane) === 1) S.nbFlash.push({ side: Math.sign(s.lane), t0: S.t }); });
   if (G.mode === 'zero') { const left = DZ.seconds - (S.t - G.zeroT0); G.zw ||= {}; for (const k of [30, 10]) if (left <= k && G.zw.t0 === G.zeroT0 && !G.zw[k]) { G.zw[k] = 1; banner(`${k} SECONDS`, 900); audio.tick(1200, 0.05, 0.1); } if (G.zw.t0 !== G.zeroT0) G.zw = { t0: G.zeroT0 }; }
   if (G.mode === 'zero' && S.t - G.zeroT0 >= DZ.seconds) { setCoach('Time.', 'Your zero is what it is.', 'mid'); endZero(); }
+  if (G.mode === 'run' && !G.openDone && G.course.opening) { const e0 = G.course.events[G.course.opening.eventIndex], rt0 = S.t - G.t0;
+    if (rt0 > e0.downS || e0.targets.every((t) => G.scored.has(t.id))) { G.openDone = true; later(() => setPosition(G.course.positions[0]), G.scored.has(e0.targets[0].id) ? 500 : 0); } }
   if (G.mode === 'run') { const rt = S.t - G.t0, c = G.course;
     if (rt < E.DAILY.lead_in_s) banner(String(Math.ceil(E.DAILY.lead_in_s - rt)), 300);
     const ev = c.events.find((e) => rt >= e.upS && rt <= e.downS);

@@ -317,10 +317,12 @@ export function createScene(E) {
       ctx.strokeStyle = 'rgba(74,72,38,0.9)'; ctx.lineWidth = 2;
       for (let i = 0; i < 40; i++) { const x = ((i * 37.7 + sx * 1.4) % (w + 40) + w + 40) % (w + 40) - 20, hh = 18 + (i * 13) % 26; ctx.beginPath(); ctx.moveTo(x, h); ctx.quadraticCurveTo(x + 4, h - hh * 0.6, x + 8 * Math.sin(i), h - hh); ctx.stroke(); }
     } else if (position === 'kneeling_supported') {
-      const px = 18 + sx * 0.6, g = ctx.createLinearGradient(px - 40, 0, px + 40, 0); g.addColorStop(0, '#3a2c1a'); g.addColorStop(0.5, '#6b5232'); g.addColorStop(1, '#2e2314');
-      ctx.fillStyle = g; ctx.fillRect(px - 40, h * 0.45, 80, h); ctx.strokeStyle = 'rgba(20,14,6,0.5)'; ctx.lineWidth = 1;
-      for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(px - 40 + i * 14, h * 0.45); ctx.lineTo(px - 38 + i * 14, h); ctx.stroke(); }
-      ctx.fillStyle = '#7a6040'; ctx.fillRect(px - 44, h * 0.45 - 8, 88, 10);
+      // The barricade post you are braced on: at the very edge of your eye, low, never in the picture.
+      const px = -10 + sx * 0.4, top = h * 0.7, g = ctx.createLinearGradient(px - 22, 0, px + 22, 0); g.addColorStop(0, '#2e2314'); g.addColorStop(0.6, '#5a4429'); g.addColorStop(1, '#2a2012');
+      ctx.globalAlpha = 0.85; ctx.fillStyle = g; ctx.fillRect(px - 22, top, 44, h - top); ctx.fillStyle = '#6a5236'; ctx.fillRect(px - 24, top - 6, 48, 7); ctx.globalAlpha = 1;
+    } else if (position === 'standing_unsupported') {
+      // Nothing to lean on: just the ground falling away in front of you.
+      const g = ctx.createLinearGradient(0, h - 40, 0, h); g.addColorStop(0, 'rgba(60,46,28,0)'); g.addColorStop(1, 'rgba(60,46,28,0.6)'); ctx.fillStyle = g; ctx.fillRect(0, h - 40, w, 40);
     } else {
       const top = h - 54, g = ctx.createLinearGradient(0, top, 0, h); g.addColorStop(0, '#7d6141'); g.addColorStop(0.15, '#5e4729'); g.addColorStop(1, '#2c2114');
       ctx.fillStyle = g; ctx.fillRect(0, top, w, 54); ctx.fillStyle = 'rgba(255,230,180,0.12)'; ctx.fillRect(0, top, w, 3);

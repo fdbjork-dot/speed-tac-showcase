@@ -937,7 +937,10 @@ export const DAILY = {
   reload_gap_s: 3.0,                   // extra time after the event where a clean shooter's magazine runs dry
   // One position per magazine, like the four positions of the qualification table (representative,
   // not official). You change position during the reload.
-  mag_positions: ['prone_supported', 'prone_unsupported', 'kneeling_supported', 'standing_supported'],
+  // Representative of the public qualification order: the first shot standing unsupported at a close
+  // target, then down to prone unsupported, prone supported, kneeling supported, standing supported.
+  mag_positions: ['prone_unsupported', 'prone_supported', 'kneeling_supported', 'standing_supported'],
+  opening: { position: 'standing_unsupported', distance_m: 50, get_down_s: 3.0 },
   // Wind: one day's wind, the same for everyone. Full-value crosswind in mph, gusting around a base.
   wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14] },
   // Safety penalties, taken off the score.

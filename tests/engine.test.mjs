@@ -973,7 +973,7 @@ test('daily run: fixed emplacements, reload windows, a dummy round for everyone,
   assert.ok(E.isOutsideLimits(E.DAILY.lane_limit_moa + 1) && !E.isOutsideLimits(0));
   assert.equal(a.mags.reduce((x, y) => x + y, 0), 41, '40 live rounds plus the dummy'); assert.equal(a.mags[a.dummy.mag], 11); assert.ok(a.dummy && a.dummy.mag >= 1 && a.dummy.mag <= 2 && a.dummy.round >= 2 && a.dummy.round <= 7);
   assert.deepEqual(E.dailyCourse('2026-12-05').dummy, a.dummy, 'same dummy for everyone that day');
-  let gaps = 0; for (let i = 1; i < a.events.length; i++) if (a.events[i].upS - a.events[i - 1].downS > E.DAILY.gap_s + 1) gaps++;
+  let gaps = 0; for (let i = 2; i < a.events.length; i++) if (a.events[i].upS - a.events[i - 1].downS > E.DAILY.gap_s + 1) gaps++;   // event 0 to 1 is the get-down after the opening shot
   assert.equal(gaps, 3, 'three reload windows for four magazines');
   // ground line climbs with distance
   let prev = -1e9; for (let m = 20; m <= 330; m += 5) { const y = E.dailyGroundYMoa(m); assert.ok(y >= prev - 1e-9); prev = y; }
@@ -1127,4 +1127,13 @@ test('weapon and daily: unload and show clear, or lose points', () => {
   assert.equal(w.shownClear, true);
   const c = E.dailyCourse('2026-12-05'), a = E.scoreDailyRun(c, [], 0, {}), b = E.scoreDailyRun(c, [], 0, { notCleared: true });
   assert.equal(b.penalty - a.penalty, E.DAILY.penalties.not_cleared);
+});
+
+test('daily: the opening shot is one 50 m target fired standing unsupported, then the magazines run prone unsupported first', () => {
+  for (const key of ['2026-12-05', '2027-01-01', '2026-07-04']) {
+    const c = E.dailyCourse(key);
+    assert.equal(c.events[0].size, 1); assert.equal(c.events[0].targets[0].distanceM, 50);
+    assert.equal(c.opening.position, 'standing_unsupported'); assert.equal(c.positions[0], 'prone_unsupported');
+    assert.ok(c.events[1].upS - c.events[0].downS >= E.DAILY.opening.get_down_s, 'time to get down');
+  }
 });
