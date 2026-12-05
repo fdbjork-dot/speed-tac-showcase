@@ -5,6 +5,16 @@
 import * as THREE from '../../vendor/three.module.js';
 import { GLTFLoader } from '../../vendor/GLTFLoader.js';
 import * as E from '../engine/index.js';
+import { createPulse } from '../../tools/holdtrace/js/pulse.js';
+import { renderCoach } from '../../tools/holdtrace/js/coachui.js';
+
+const POS_NAME = {
+  prone_supported: 'prone supported',
+  prone_unsupported: 'prone unsupported',
+  kneeling_supported: 'kneeling supported',
+  standing_supported: 'standing supported',
+  standing_unsupported: 'standing unsupported',
+};
 
 const MOA_TO_RAD = (Math.PI / 180) / 60;
 const Z_DIST_ZERO = 21.0;
@@ -68,6 +78,9 @@ export class DailyRunController {
       breathPattern: 'vertical',
       optic: 'red_dot',
       hr: 115,
+      body: null,
+      bv: null,
+      weapon: null,
       cycleS: E.RANGE.breath_cycle_s,
       nudge: 0,
       aim: { x: 0, y: 0 },
@@ -112,6 +125,16 @@ export class DailyRunController {
       score: 0,
       lastEv: -1,
       lastShotT: 0,
+      shots: 0,
+      crossLane: 0,
+      afterCease: 0,
+      notCleared: false,
+      unloadT0: 0,
+      reloads: [],
+      ia: [],
+      log: [],
+      openDone: true,
+      justReloaded: false,
       name: 'SHOOTER',
       result: null,
     };
@@ -124,11 +147,27 @@ export class DailyRunController {
     this._camPitchRad = 0;
     this._camFov = E.RANGE.view_fov_1x_deg;
 
-    // Practice preferences
+    // Practice preferences, Real Pulse & Tilt-to-Aim
     let phr = Number(store.get('ht_prac_hr', 95)) || 95;
     if (![70, 95, 115].includes(phr)) phr = 95;
     this._pracHr = phr;
     this._pracOptic = store.get('ht_prac_optic', 'red_dot') === 'chevron_bdc' ? 'chevron_bdc' : 'red_dot';
+    this._pracPulse = Boolean(store.get('ht_prac_pulse', false));
+    this._useRealPulse = false;
+    this._realBpm = null;
+    this._pulse = createPulse(E);
+    this._tiltOn = Boolean(store.get('ht_tilt', false));
+    this._tilt = null;
+    this._tiltSample = null;
+
+    // Weapon action pad state ('trigger' | 'reload' | 'ia' | 'remedial' | 'unload' | 'empty' | 'off')
+    this._padMode = 'off';
+    this._steps = [];
+    this._stepIdx = 0;
+    this._stepT0 = 0;
+    this._actStart = null;
+    this._callTimer = null;
+    this._hrShown = null;
 
     // Controls state
     this._tp = null;
@@ -220,6 +259,9 @@ export class DailyRunController {
       ['shot1', '../../assets/audio/foley/ar15_556_shot_1.wav'],
       ['shot2', '../../assets/audio/foley/ar15_556_shot_2.wav'],
       ['clink', '../../assets/audio/foley/brass_eject_clink.mp3'],
+      ['magseat', '../../assets/audio/foley/mag_seat_click.mp3'],
+      ['bolt', '../../assets/audio/foley/bolt_lug_lockup.mp3'],
+      ['hammer', '../../assets/audio/foley/sear_hammer_snap.mp3'],
     ];
     for (const [k, rel] of files) {
       const url = new URL(rel, import.meta.url).href;
@@ -488,6 +530,53 @@ export class DailyRunController {
       if (navigator.vibrate) navigator.vibrate(ms);
       else this._root?.querySelector('#dr-hxl')?.click();
     } catch (_) {}
+  }
+
+  _playBuffer(name, gain = 0.8, rate = 1.0, offset = 0) {
+    if (!this._soundOn) return false;
+    const ac = this._unlockAudio();
+    const b = this._sfxBuf[name];
+    if (!ac || !b) return false;
+    try {
+      const s = ac.createBufferSource();
+      const g = ac.createGain();
+      s.buffer = b;
+      s.playbackRate.value = rate;
+      g.gain.value = gain;
+      s.connect(g).connect(ac.destination);
+      s.start(ac.currentTime + offset);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _clickSfx() {
+    if (!this._playBuffer('hammer', 0.72, 1.0)) this._tick(2200, 0.03, 0.22);
+  }
+  _magOutSfx() {
+    if (!this._soundOn) return;
+    if (!this._playBuffer('hammer', 0.22, 1.5)) this._tick(2000, 0.02, 0.08);
+    this._tick(260, 0.09, 0.16);
+  }
+  _magInSfx(seated = true) {
+    if (!this._soundOn) return;
+    if (!this._playBuffer('magseat', seated ? 0.85 : 0.35, seated ? 1.0 : 0.85, 0.04)) {
+      this._tick(seated ? 1600 : 900, 0.04, 0.18);
+    }
+  }
+  _boltReleaseSfx() {
+    if (!this._soundOn) return;
+    if (!this._playBuffer('bolt', 0.92, 1.0)) this._tick(520, 0.06, 0.28);
+  }
+  _rackSfx() {
+    if (!this._soundOn) return;
+    if (!this._playBuffer('bolt', 0.95, 1.0, 0.16)) this._tick(620, 0.06, 0.28);
+  }
+  _tapSfx() {
+    if (!this._soundOn) return;
+    this._playBuffer('magseat', 0.35, 0.8, 0.01);
+    this._tick(180, 0.07, 0.28);
   }
 
   // ---- 3D World Builders (Zero 25m Paper + 18 Fixed Pop-Up Qualification Emplacements)
@@ -1010,10 +1099,111 @@ export class DailyRunController {
       }
       .dr-pill-btn.on { border-color: #7fd08a; color: #7fd08a; }
       .dr-pill-btn.exit { border-color: #f0a93b; color: #fef08a; }
+      #dr-tally-pips {
+        position: absolute;
+        left: 12px;
+        top: calc(58px + env(safe-area-inset-top, 0px));
+        display: flex;
+        gap: 1.5px;
+        max-width: calc(100% - 144px);
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        pointer-events: none;
+        z-index: 4;
+      }
+      #dr-tally-pips[hidden] { display: none !important; }
+      #dr-tally-pips i {
+        width: 4px;
+        height: 9px;
+        border-radius: 1.5px;
+        background: rgba(255, 255, 255, 0.18);
+        display: block;
+      }
+      #dr-tally-pips i.c { background: #8fe39a; }
+      #dr-tally-pips i.e { background: #f2c14b; }
+      #dr-tally-pips i.m { background: #ff6b55; }
+      #dr-tally-pips i.now { outline: 1.5px solid #fff; }
+      #dr-call {
+        position: absolute;
+        left: 50%;
+        top: calc(88px + env(safe-area-inset-top, 0px));
+        transform: translate(-50%, -6px) scale(0.92);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 5;
+        text-align: center;
+        transition: opacity 0.18s, transform 0.18s;
+      }
+      #dr-call.on { opacity: 1; transform: translate(-50%, 0) scale(1); }
+      #dr-call b {
+        display: block;
+        font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+        font-size: 40px;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: 0.06em;
+        text-shadow: 0 2px 14px rgba(0, 0, 0, 0.85);
+      }
+      #dr-call small {
+        display: block;
+        margin-top: 3px;
+        font-family: "Barlow Condensed", "Arial Narrow", sans-serif;
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: #f1ebdb;
+        text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+      }
+      #dr-call.pos b { color: #9fd2ff; }
+      #dr-call.hit b { color: #8fe39a; }
+      #dr-call.edge b { color: #f2c14b; }
+      #dr-call.miss b, #dr-call.pen b { color: #ff6b55; }
+      #dr-hud-sub {
+        position: absolute;
+        right: 12px;
+        top: calc(56px + env(safe-area-inset-top, 0px));
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 3px;
+        pointer-events: none;
+        z-index: 4;
+      }
+      #dr-mags {
+        display: flex;
+        gap: 3px;
+        align-items: center;
+      }
+      #dr-mags i {
+        width: 8px;
+        height: 15px;
+        border-radius: 2px;
+        background: linear-gradient(#d6c9a5, #8c7e5c);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+        display: block;
+      }
+      #dr-mags i.used { background: rgba(255, 255, 255, 0.16); box-shadow: none; }
+      #dr-mags i.in { outline: 1.5px solid #f2c14b; outline-offset: 1px; }
+      #dr-mags .mlab {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #cbd5e1;
+        margin-left: 4px;
+        text-shadow: 0 1px 2px #000;
+      }
+      #dr-wind {
+        font-size: 11.5px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #f2c14b;
+        text-shadow: 0 1px 3px #000;
+      }
       #dr-hint {
         position: absolute;
         left: 12px;
-        top: 58px;
+        right: 12px;
+        bottom: calc(266px + env(safe-area-inset-bottom, 0px));
         font-size: 12px;
         font-weight: 600;
         color: #cbd5e1;
@@ -1024,9 +1214,9 @@ export class DailyRunController {
         position: absolute;
         left: 0;
         right: 0;
-        top: 66px;
+        top: calc(146px + env(safe-area-inset-top, 0px));
         text-align: center;
-        font-size: 32px;
+        font-size: 30px;
         font-weight: 900;
         letter-spacing: 0.08em;
         color: #f0a93b;
@@ -1098,12 +1288,45 @@ export class DailyRunController {
         text-transform: uppercase;
         position: relative;
         overflow: hidden;
-        padding: 0 12px 0 44px;
+        padding: 0 12px 0 54px;
         text-align: left;
         pointer-events: auto;
         touch-action: none;
         -webkit-touch-callout: none;
       }
+      #dr-airbar {
+        position: absolute;
+        left: 38px;
+        top: 14px;
+        bottom: 14px;
+        width: 5px;
+        border-radius: 3px;
+        background: rgba(255, 255, 255, 0.08);
+        overflow: hidden;
+      }
+      #dr-air {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 100%;
+        background: #8fe39a;
+        transition: background 0.2s;
+      }
+      #dr-air.mid { background: #f2c14b; }
+      #dr-air.low { background: #ff6b55; }
+      #dr-hr {
+        position: absolute;
+        right: 11px;
+        top: 9px;
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.08em;
+        color: #9aa089;
+      }
+      #dr-hr b { color: #ef6a5b; font-size: 14px; }
+      #dr-hr.up { color: #f2c14b; }
+      #dr-hr.hi { color: #ff6b55; }
       #dr-breath small {
         display: block;
         font-size: 11.5px;
@@ -1195,6 +1418,96 @@ export class DailyRunController {
       }
       #dr-trig.live #dr-knob { background: linear-gradient(#f6c46f, #d98f1e); box-shadow: 0 2px 0 #7a4f0c; }
       #dr-trig.hold #dr-knob { background: linear-gradient(#a9e3b1, #5fae6b); box-shadow: 0 1px 0 #2f6a3a; }
+      #dr-act {
+        position: absolute;
+        inset: 0;
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        padding: 6px;
+        text-align: center;
+        background: radial-gradient(120% 90% at 50% 20%, #2a2416, #14120c);
+      }
+      #dr-trig.actmode #dr-act { display: flex; }
+      #dr-trig.actmode #dr-knob, #dr-trig.actmode #dr-rail, #dr-trig.actmode #dr-wall, #dr-trig.actmode::before { display: none; }
+      #dr-wpn { width: min(104px, 95%); height: auto; }
+      #dr-act .arrow { font-size: 32px; font-weight: 900; line-height: 1; color: #ffcf7a; }
+      #dr-act b { font-size: 14px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #f8fafc; }
+      #dr-act small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; color: #9aa089; text-transform: uppercase; }
+      #dr-act .dots { display: flex; gap: 4px; margin-top: 2px; }
+      #dr-act .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, 0.18); display: block; }
+      #dr-act .dots i.done { background: #7fd08a; }
+      #dr-act .dots i.now { background: #f0a93b; }
+      #dr-act.bad { animation: drShake 0.25s; }
+      @keyframes drShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+      .dr-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 13px;
+        color: #e9e6d8;
+        padding: 2px 0;
+      }
+      .dr-toggle small { display: block; font-size: 11px; color: #9aa089; margin-top: 2px; }
+      .dr-sw {
+        width: 48px;
+        height: 28px;
+        border-radius: 999px;
+        border: 1px solid #343a2c;
+        background: #141811;
+        position: relative;
+        flex: 0 0 auto;
+        cursor: pointer;
+      }
+      .dr-sw::after {
+        content: "";
+        position: absolute;
+        left: 3px;
+        top: 3px;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: #8a8a7a;
+        transition: transform 0.15s, background 0.15s;
+      }
+      .dr-sw[aria-pressed="true"] { border-color: rgba(127, 208, 138, 0.55); background: rgba(127, 208, 138, 0.18); }
+      .dr-sw[aria-pressed="true"]::after { transform: translateX(20px); background: #7fd08a; }
+      #dr-pulseBox {
+        border-radius: 12px;
+        border: 1px solid rgba(255, 107, 85, 0.4);
+        background: rgba(255, 107, 85, 0.08);
+        padding: 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .dr-puRead { display: flex; align-items: center; gap: 12px; }
+      .dr-puRead b { font-size: 42px; font-weight: 900; line-height: 1; color: #ff6b55; min-width: 78px; }
+      .dr-puRead span { font-size: 12.5px; color: #cbd5e1; }
+      .dr-puBtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+      .dr-puBtns .dr-chip { min-height: 44px; font-size: 12px; display: flex; align-items: center; justify-content: center; text-align: center; }
+      #dr-dCoach {
+        border-radius: 12px;
+        background: #1c2018;
+        border: 1px solid #343a2c;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      #dr-dCoach .lab { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #9aa089; }
+      #dr-dCoach .coachList { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.45; color: #e9e6d8; }
+      #dr-dCoach .coachList li { margin-bottom: 5px; }
+      #dr-dCoach .fine { margin: 0; font-size: 12.5px; color: #9aa089; }
+      #dr-dCoach .coachDrill { margin: 0; font-size: 13.5px; font-weight: 700; color: #f0a93b; }
+      #dr-dCoach .coachSay { display: none; margin: 0; font-size: 14px; color: #e9e6d8; border-left: 3px solid #f0a93b; padding-left: 10px; }
+      #dr-dCoach .coachSay.on { display: block; }
+      #dr-dCoach .tapeCv { display: block; width: 100%; height: auto; border-radius: 9px; background: #12140f; border: 1px solid #2d3326; }
+      #dr-dCoach .tapeCap { margin: 0; font-size: 12px; line-height: 1.4; color: #9aa089; }
+      #dr-dCoach .row { display: flex; gap: 6px; }
+      #dr-dCoach .row .ghost { flex: 1; min-height: 42px; border-radius: 8px; border: 1px solid #3c4333; background: #141811; color: #f0a93b; font-weight: 800; font-size: 13px; cursor: pointer; }
       #dr-hxl { position: absolute; left: -99px; top: 0; width: 1px; height: 1px; overflow: hidden; }
       #dr-hx { opacity: 0; pointer-events: none; width: 1px; height: 1px; }
 
@@ -1375,6 +1688,12 @@ export class DailyRunController {
             <button class="dr-pill-btn exit" id="dr-exit-btn">&times; Doors</button>
           </div>
         </div>
+        <div id="dr-tally-pips" hidden></div>
+        <div id="dr-hud-sub">
+          <div id="dr-mags"></div>
+          <div id="dr-wind"></div>
+        </div>
+        <div id="dr-call" aria-live="polite"><b></b><small></small></div>
         <div id="dr-hint">Left half: hold breath &amp; drag aim · Right: slide trigger</div>
         <div id="dr-banner"></div>
         <div id="dr-coach">
@@ -1387,13 +1706,22 @@ export class DailyRunController {
         <div id="dr-hands">
           <button id="dr-breath" aria-label="Hold breath">
             <div id="dr-lungs"><div id="dr-lung"></div></div>
+            <div id="dr-airbar"><div id="dr-air"></div></div>
             <span id="dr-bLabel">Breathing in</span>
             <small id="dr-bSub">hold to stop</small>
+            <span id="dr-hr"><b>&#9829;</b> <span id="dr-hrN">115</span></span>
           </button>
           <div id="dr-trig" role="slider" aria-label="Trigger slide">
             <div id="dr-rail"></div>
             <div id="dr-wall"></div>
             <div id="dr-knob">PRESS</div>
+            <div id="dr-act">
+              <canvas id="dr-wpn" width="360" height="132" aria-hidden="true"></canvas>
+              <div class="arrow" id="dr-aArrow">&#8595;</div>
+              <b id="dr-aLab">Drop mag</b>
+              <small id="dr-aHow">swipe down</small>
+              <div class="dots" id="dr-aDots"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1408,10 +1736,10 @@ export class DailyRunController {
           <div class="dr-chall" id="dr-mChall" hidden></div>
           <ol class="dr-how">
             <li id="dr-rule-zero"><b>Zero.</b> ${(() => { const dz = E.DAILY.zero; const w = ['', 'one', 'two', 'three', 'four', 'five', 'six'][dz.groups] || String(dz.groups); return `${dz.seconds} seconds, ${w} ${dz.groups === 1 ? 'group' : 'groups'} of ${dz.rounds_per_group}`; })()} at the 25 m paper. After each group: adjust the sights or leave them.</li>
-            <li><b>Run.</b> ${E.DAILY.targets} 3D pop-up targets, ${E.DAILY.rounds} rounds, 50 to 300 m. They rise, twitch on hits, and drop.</li>
+            <li><b>Run.</b> ${E.DAILY.targets} 3D pop-up targets, ${E.DAILY.rounds} rounds, 50 to 300 m. Opening shot standing unsupported, then four 10-round magazines across positions.</li>
             <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
             <li><b>Center circle pays full, edge pays half.</b> Breathing moves the sight: press in the pause. Hold high at 250 and 300 m.</li>
-            <li><b>Left half</b> holds your breath and drags aim. <b>Right thumb</b> slides the trigger. Do not tap it.</li>
+            <li><b>Left pad</b> holds your breath and drags aim. <b>Right thumb</b> slides the trigger, reloads, clears, and unloads on cease fire.</li>
           </ol>
           <label>Name on the board<input id="dr-nm" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="YOUR NAME"></label>
           <button class="dr-big" id="dr-goRec">Today's record run</button>
@@ -1429,7 +1757,15 @@ export class DailyRunController {
                 <button class="dr-chip" data-optic="chevron_bdc" aria-pressed="false">4x chevron</button>
               </div>
             </div>
+            <div class="dr-toggle">
+              <span>My real pulse<small>Stress shoot: measure pulse via camera, clip or tap along</small></span>
+              <button class="dr-sw" id="dr-pPulse" aria-pressed="false" aria-label="My real pulse"></button>
+            </div>
             <button class="dr-big ghost" id="dr-goPrac">Practice run</button>
+          </div>
+          <div class="dr-toggle">
+            <span>Tilt to aim <small id="dr-tiltState" style="display:inline;color:#9aa089"></small><small>Tip and turn phone like a rifle. Left pad still drags.</small></span>
+            <button class="dr-sw" id="dr-mTilt" aria-pressed="false" aria-label="Tilt to aim"></button>
           </div>
           <div class="dr-board" id="dr-mBoard"></div>
           <p class="dr-fine">Everyone gets the same modeled rifle, red dot, ${E.dailyDifficulty(E.DAILY.record_difficulty).heartRate} BPM heart rate, sight error and ${E.DAILY.targets} targets on the record run. One record run a day on this phone, honor system. MODELED simulation and game, not official or Army-approved.</p>
@@ -1440,9 +1776,29 @@ export class DailyRunController {
         </div>
       </div>
 
+      <div class="dr-ov" id="dr-pulseModal" hidden>
+        <div class="dr-card">
+          <h1>REAL PULSE</h1>
+          <p class="dr-tag">Practice stress shoot · Camera / Clip / Tap</p>
+          <div id="dr-pulseBox">
+            <p class="dr-fine">Do 15 push-ups, then read your pulse. Your heart rate drives breath cadence, pause length, and pulse bounce. Not a medical device.</p>
+            <div class="dr-puRead"><b id="dr-puBpm">--</b><span>beats per minute<br><small id="dr-puSrc">no reading yet</small></span></div>
+            <div class="dr-puBtns">
+              <button class="dr-chip" id="dr-puLive">Camera, live</button>
+              <label class="dr-chip" for="dr-puClip">Record 10 s clip<input type="file" id="dr-puClip" accept="video/*" capture="environment" hidden></label>
+              <button class="dr-chip" id="dr-puTap">Tap each beat</button>
+            </div>
+            <p class="dr-fine" id="dr-puStatus" style="min-height:1.3em"></p>
+          </div>
+          <button class="dr-big" id="dr-puGo">To the firing line</button>
+          <button class="dr-big ghost" id="dr-puBack">Back to menu</button>
+        </div>
+      </div>
+
       <div class="dr-ov" id="dr-done" hidden>
         <div class="dr-card">
           <div id="dr-dCardWrap"><canvas id="dr-dCard" width="840" height="560" aria-label="Holdtrace Daily Run result card"></canvas></div>
+          <div id="dr-dCoach"></div>
           <button class="dr-big" id="dr-dShare">Save / Share Picture</button>
           <button class="dr-big ghost" id="dr-dChallengeBtn">Beat My Score Link</button>
           <div class="dr-row">
@@ -1487,14 +1843,21 @@ export class DailyRunController {
       }
     }
 
-    // Left half breath-hold + drag-aim; right view drag-aim (copied from tools/holdtrace/index.html)
+    // Left half breath-hold + drag-aim; right view drag-aim (trackpad drag on breath pad keeps view clear)
     const isLeftPadZone = (e) => {
       if (this.G.mode !== 'zero' && this.G.mode !== 'run') return false;
-      if (e.target.closest('#dr-trig, #dr-zbtns, #dr-top, button, input')) return false;
+      if (e.target.closest('#dr-trig, #dr-zbtns, #dr-top, button, input')) {
+        return Boolean(e.target.closest('#dr-breath'));
+      }
       if (e.target.closest('#dr-breath')) return true;
       const ar = root.getBoundingClientRect();
       return e.clientX <= ar.left + ar.width * 0.5;
     };
+
+    window.addEventListener('deviceorientation', (e) => {
+      if (e.alpha == null || e.beta == null) return;
+      this._tiltSample = { xDeg: e.alpha, yDeg: e.beta };
+    });
 
     const aimMove = (dx, dy, ts) => {
       const S = this.S;
@@ -1506,13 +1869,13 @@ export class DailyRunController {
       const dtm = Math.max(4, Math.min(60, ts - this._aimT));
       this._aimT = ts;
       const v = Math.hypot(dx, dy) / dtm;
-      const flickMoa = Math.min(3.2, Math.pow(Math.max(0, v - 0.07), 1.2) * 6.9);
+      const flickMoa = Math.min(3.4, Math.pow(Math.max(0, v - 0.07), 1.2) * 7.2);
       const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;
-      const g = 0.6 / (this._ppm * fine) + flickMoa;
-      const F = E.DAILY.field_half_width_moa + 30;
+      const g = 0.75 / (this._ppm * fine) + flickMoa;
+      const F = E.DAILY.lane_limit_moa + 40;
       S.aimVel = Math.max(S.aimVel || 0, (Math.hypot(dx, dy) * g) / (dtm / 1000));
       S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g));
-      S.aim.y = Math.max(-30, Math.min(34, S.aim.y - dy * g));
+      S.aim.y = Math.max(-40, Math.min(34, S.aim.y - dy * g));
     };
 
     view.addEventListener('pointerdown', (e) => {
@@ -1561,14 +1924,16 @@ export class DailyRunController {
     window.addEventListener('pointerup', padEnd);
     window.addEventListener('pointercancel', padEnd);
 
-    // Trigger slide (copied from tools/holdtrace/index.html)
+    // Trigger slide & right-pad rifle action gestures (reload, malfunction, unload & show clear)
     trig.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
-      if (this.G.mode !== 'zero' && this.G.mode !== 'run') return;
-      if (this.isRun() && this.G.rounds <= 0) {
-        this._setCoach('Out of rounds.', '');
+      if (this._padMode === 'off') return;
+      try { trig.setPointerCapture(e.pointerId); } catch (_) {}
+      if (this._padMode !== 'trigger') {
+        this._actStart = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
         return;
       }
+      if (this.G.mode !== 'zero' && this.G.mode !== 'run' && this.G.mode !== 'cease') return;
       if (this.S.pending) {
         this.$('#dr-ctext b').textContent = 'Decide first: adjust, or leave the sights.';
         this.$('#dr-zbtns').animate?.([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 250);
@@ -1594,7 +1959,6 @@ export class DailyRunController {
         moved: false,
         len: this._slideLen(e.clientY),
       };
-      try { trig.setPointerCapture(e.pointerId); } catch (_) {}
       trig.classList.add('live');
     });
 
@@ -1607,9 +1971,15 @@ export class DailyRunController {
     });
 
     const tEnd = (e) => {
+      if (this._actStart && (!e || e.pointerId === undefined || e.pointerId === this._actStart.id)) {
+        const g = this._classify(this._actStart, { x: e?.clientX ?? this._actStart.x, y: e?.clientY ?? this._actStart.y }, performance.now() - this._actStart.t);
+        this._actStart = null;
+        if (this._padMode !== 'trigger') this.doStep(g);
+        return;
+      }
       if (!this._tp && !this.S.mustLift) return;
       if (this.S.brk && this.S.brk.released == null) this.S.brk.released = this.S.t;
-      if (this._tp && Math.abs(this._tp.y - this._tp.y0) < 14 && !this.S.pending) {
+      if (this._tp && Math.abs(this._tp.y - this._tp.y0) < 14 && !this.S.pending && this._padMode === 'trigger') {
         this.$('#dr-coach').className = 'mid';
         this._setCoach('Slide it down. Do not tap.', '');
       }
@@ -1621,7 +1991,7 @@ export class DailyRunController {
       }
       this.S.mustLift = false;
       trig.classList.remove('live', 'hold');
-      this.$('#dr-knob').textContent = this.S.pending ? 'DECIDE' : 'PRESS';
+      if (this._padMode === 'trigger') this.$('#dr-knob').textContent = this.S.pending ? 'DECIDE' : 'PRESS';
       this._setKnob(0, 0);
     };
     trig.addEventListener('pointerup', tEnd);
@@ -1636,9 +2006,9 @@ export class DailyRunController {
         this._shiftHeld = true;
         this.S.breath.holding = true;
       }
-      if ((e.code === 'Space' || e.key === ' ') && !e.repeat && (this.G.mode === 'zero' || this.G.mode === 'run')) {
+      if ((e.code === 'Space' || e.key === ' ') && !e.repeat && (this.G.mode === 'zero' || this.G.mode === 'run') && this._padMode === 'trigger') {
         e.preventDefault();
-        if (this.S.pending || (this.isRun() && this.G.rounds <= 0)) return;
+        if (this.S.pending) return;
         this._spaceSqueeze = { t0: performance.now(), samples: [], fired: false };
         trig.classList.add('live');
       }
@@ -1675,6 +2045,66 @@ export class DailyRunController {
       this._pracOptic = b.dataset.optic;
       store.set('ht_prac_optic', this._pracOptic);
       this._syncPracControls();
+    };
+
+    this.$('#dr-pPulse').onclick = () => {
+      this._pracPulse = !this._pracPulse;
+      store.set('ht_prac_pulse', this._pracPulse);
+      this._syncPracControls();
+    };
+    this.$('#dr-mTilt').onclick = async () => {
+      if (!this._tiltOn) {
+        let ok = true;
+        try {
+          if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            ok = (await DeviceOrientationEvent.requestPermission()) === 'granted';
+          }
+        } catch (_) { ok = false; }
+        if (!ok) {
+          this.$('#dr-tiltState').textContent = 'not allowed on this device';
+          return;
+        }
+      }
+      this._tiltOn = !this._tiltOn;
+      store.set('ht_tilt', this._tiltOn);
+      this._tilt = null;
+      this.$('#dr-tiltState').textContent = '';
+      this._syncPracControls();
+    };
+
+    // Real pulse modal handlers (tools/holdtrace/js/pulse.js)
+    this._pulse.onChange((p) => {
+      this.$('#dr-puBpm').textContent = p.bpm ? Math.round(p.bpm) : '--';
+      this.$('#dr-puSrc').textContent = p.bpm ? ({ live: 'live from camera', clip: 'from clip', tap: 'tapped' }[p.source] || '') : 'no reading yet';
+      this.$('#dr-puStatus').textContent = p.status || '';
+      this.$('#dr-puLive').textContent = p.live ? 'Stop camera' : 'Camera, live';
+    });
+    this.$('#dr-puLive').onclick = () => {
+      this._unlockAudio();
+      if (this._pulse.state.live) this._pulse.stopLive();
+      else this._pulse.startLive();
+    };
+    this.$('#dr-puClip').onchange = async (e) => {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      this.$('#dr-puStatus').textContent = 'Reading your clip.';
+      await this._pulse.analyzeClip(f, (u) => { this.$('#dr-puStatus').textContent = `Reading your clip: ${Math.round(u * 100)}%`; });
+      e.target.value = '';
+    };
+    this.$('#dr-puTap').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this._pulse.tap();
+      this._tick(700, 0.03, 0.06);
+    });
+    this.$('#dr-puGo').onclick = () => {
+      this._realBpm = this._pulse.state.bpm ? Math.round(this._pulse.state.bpm) : null;
+      this.$('#dr-pulseModal').hidden = true;
+      this.startGame(false, null, true);
+    };
+    this.$('#dr-puBack').onclick = () => {
+      if (this._pulse.state.live) this._pulse.stopLive();
+      this.$('#dr-pulseModal').hidden = true;
+      this.showMenu();
     };
 
     this.$('#dr-goRec').onclick = () => this.startGame(true);
@@ -1813,10 +2243,13 @@ export class DailyRunController {
     this._aimPtr = null;
     this._aimLast = null;
     this._tp = null;
+    this._actStart = null;
     this._spaceSqueeze = null;
     this.S.breath.holding = false;
     this.S.mustLift = false;
     this._takeup(0);
+    if (this._pulse?.state?.live) this._pulse.stopLive();
+    this._setPad('off');
 
     this.dailyGroup.visible = false;
     this.zeroGroup.visible = false;
@@ -1847,11 +2280,294 @@ export class DailyRunController {
   // ---- Helpers & State
   isZero() { return this.S.lane === 'zero'; }
   isRun() { return this.S.lane === 'run'; }
-  _shooterNow() { return { breathPattern: this.S.breathPattern, heartRate: this.S.hr }; }
+  _liveMode() { return this.G.mode === 'zero' || this.G.mode === 'run' || this.G.mode === 'cease'; }
+  _shooterNow() {
+    return {
+      breathPattern: this.S.breathPattern,
+      heartRate: this.S.bv ? this.S.bv.bpm : this.S.hr,
+      beatPhase: this.S.bv ? this.S.bv.beatPhase : null,
+    };
+  }
+  _windNow() {
+    const G = this.G;
+    if (!G.course?.wind || !E.dailyWindAt) return 0;
+    return E.dailyWindAt(G.course.wind, (G.mode === 'run' || G.mode === 'cease') ? (this.S.t - G.t0) : this.S.t);
+  }
 
   _syncPracControls() {
     [...this.$('#dr-pDiff').children].forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.hr) === this._pracHr)));
     [...this.$('#dr-pOptic').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.optic === this._pracOptic)));
+    this.$('#dr-pPulse')?.setAttribute('aria-pressed', String(this._pracPulse));
+    this.$('#dr-mTilt')?.setAttribute('aria-pressed', String(this._tiltOn));
+  }
+
+  _showCall(cls, big, small) {
+    const c = this.$('#dr-call');
+    if (!c) return;
+    c.className = 'on ' + cls;
+    c.firstElementChild.textContent = big;
+    c.lastElementChild.textContent = small || '';
+    clearTimeout(this._callTimer);
+    this._callTimer = setTimeout(() => c.classList.remove('on'), 1500);
+  }
+
+  // ---- Weapon Action Pad (Reloads, Dummy Round IA, Cease Fire Unload & Show Clear)
+  _setPad(mode, list = []) {
+    this._padMode = mode;
+    this._steps = list.slice();
+    this._stepIdx = 0;
+    this._stepT0 = this.S.t;
+    const trig = this.$('#dr-trig');
+    if (trig) trig.classList.toggle('actmode', mode !== 'trigger' && mode !== 'off');
+    if (mode === 'trigger') {
+      const knob = this.$('#dr-knob');
+      if (knob) knob.textContent = (this.S.zero && this.S.zero.roundsFired) ? 'PRESS' : 'SLIDE ↓';
+      this._setKnob(0, 0);
+    }
+    this._renderAct();
+  }
+
+  _drawWeaponState(focus) {
+    const cv = this.$('#dr-wpn');
+    const w = this.S.weapon;
+    if (!cv || !w) return;
+    const g = cv.getContext('2d');
+    const W = cv.width;
+    const H = cv.height;
+    g.clearRect(0, 0, W, H);
+    const amber = '#f2c14b';
+    const steel = '#5b5f58';
+    const dark = '#2a2c28';
+    const glow = (on) => { g.shadowColor = on ? amber : 'transparent'; g.shadowBlur = on ? 14 : 0; };
+
+    g.fillStyle = dark;
+    g.fillRect(8, 40, 64, 30);
+    g.fillRect(70, 46, 26, 22);
+    g.fillStyle = steel;
+    g.fillRect(96, 30, 150, 24);
+    g.fillRect(96, 54, 120, 26);
+    g.fillRect(246, 36, 100, 10);
+    g.fillStyle = dark;
+    g.fillRect(250, 26, 70, 30);
+
+    g.fillStyle = '#121310';
+    g.fillRect(150, 33, 70, 18);
+    const back = w.bolt === 'locked';
+    glow(focus === 'bolt');
+    g.fillStyle = focus === 'bolt' ? '#d7c39a' : '#9a9a90';
+    g.fillRect(back ? 132 : 158, 36, 52, 12);
+    glow(false);
+
+    glow(focus === 'chamber');
+    const cx = 226;
+    const cy = 42;
+    if (w.stoppage === 'double_feed' || w.stoppage === 'double_feed_stripped') {
+      g.fillStyle = '#c9a24a';
+      g.save();
+      g.translate(cx, cy);
+      g.rotate(-0.35);
+      g.fillRect(-14, -4, 26, 7);
+      g.rotate(0.6);
+      g.fillRect(-14, -1, 26, 7);
+      g.restore();
+    } else if (w.chamber !== 'empty') {
+      g.fillStyle = '#c9a24a';
+      g.fillRect(cx - 14, cy - 4, 22, 8);
+      g.fillStyle = w.chamber === 'dummy' ? '#e0602e' : '#b0703a';
+      g.beginPath();
+      g.moveTo(cx + 8, cy - 4);
+      g.lineTo(cx + 16, cy);
+      g.lineTo(cx + 8, cy + 4);
+      g.fill();
+    } else {
+      g.strokeStyle = focus === 'chamber' ? amber : 'rgba(255,255,255,0.28)';
+      g.lineWidth = 2;
+      g.strokeRect(cx - 14, cy - 5, 30, 10);
+    }
+    glow(false);
+
+    glow(focus === 'mag');
+    const mx = 150;
+    const my = 80;
+    const low = w.magIn != null && !w.magSeated ? 10 : 0;
+    if (w.magIn != null) {
+      g.fillStyle = focus === 'mag' ? '#8a8f7c' : '#6c7064';
+      g.beginPath();
+      g.moveTo(mx, my - 6 + low);
+      g.lineTo(mx + 34, my - 6 + low);
+      g.lineTo(mx + 40, my + 44 + low);
+      g.lineTo(mx + 6, my + 44 + low);
+      g.closePath();
+      g.fill();
+      const r = w.mags[w.magIn].rounds;
+      g.fillStyle = '#c9a24a';
+      for (let i = 0; i < Math.min(10, r); i++) {
+        g.fillRect(mx + 8 + (i % 2) * 6, my + 36 + low - i * 4, 14, 3);
+      }
+    } else {
+      g.setLineDash([5, 4]);
+      g.strokeStyle = focus === 'mag' ? amber : 'rgba(255,255,255,0.3)';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(mx, my - 6);
+      g.lineTo(mx + 34, my - 6);
+      g.lineTo(mx + 40, my + 44);
+      g.lineTo(mx + 6, my + 44);
+      g.closePath();
+      g.stroke();
+      g.setLineDash([]);
+    }
+    glow(false);
+    g.font = '700 15px "Barlow Condensed", sans-serif';
+    g.fillStyle = 'rgba(241,235,219,0.78)';
+    g.fillText(back ? 'BOLT BACK' : 'BOLT FWD', 104, 22);
+    g.fillText(w.magIn == null ? 'NO MAG' : w.magSeated ? 'MAG SEATED' : 'NOT SEATED', 200, 128);
+  }
+
+  _renderAct() {
+    const mode = this._padMode;
+    if (mode === 'empty') {
+      this.$('#dr-aArrow').textContent = '-';
+      this.$('#dr-aLab').textContent = 'Out of ammo';
+      this.$('#dr-aHow').textContent = 'wait for cease fire';
+      this.$('#dr-aDots').innerHTML = '';
+      this._drawWeaponState(null);
+      return;
+    }
+    if (!this._steps.length) return;
+    const META = {
+      drop: ['Drop mag', 'swipe down', '↓', 'mag'],
+      insert: ['Insert mag', 'swipe up', '↑', 'mag'],
+      release: ['Bolt catch', 'tap', '●', 'bolt'],
+      tap: ['Tap mag', 'tap', '●', 'mag'],
+      rack: ['Rack', 'pull down', '⇣', 'bolt'],
+      lock: ['Lock bolt', 'press & hold', '■', 'bolt'],
+      strip: ['Strip mag', 'swipe down', '↓', 'mag'],
+      clear: ['Clear', 'swipe down', '⇣', 'bolt'],
+      show: ['Show clear', 'tap', '●', 'chamber'],
+    };
+    const s = this._steps[Math.min(this._stepIdx, this._steps.length - 1)];
+    const [lab, how, arrow, focus] = META[s] || ['Action', '', '●', null];
+    this.$('#dr-aArrow').textContent = arrow;
+    this.$('#dr-aLab').textContent = lab;
+    this.$('#dr-aHow').textContent = how;
+    this.$('#dr-aDots').innerHTML = this._steps
+      .map((_, i) => `<i class="${i < this._stepIdx ? 'done' : i === this._stepIdx ? 'now' : ''}"></i>`)
+      .join('');
+    this._drawWeaponState(focus);
+  }
+
+  _classify(a, b, dt) {
+    const dy = b.y - a.y;
+    const dx = b.x - a.x;
+    if (Math.abs(dy) < 16 && Math.abs(dx) < 16) return dt > 520 ? 'hold' : 'tapg';
+    if (dy > 70) return 'downlong';
+    if (dy > 34) return 'down';
+    if (dy < -34) return 'up';
+    return 'none';
+  }
+
+  doStep(gesture) {
+    const s = this._steps[this._stepIdx];
+    if (!s) return false;
+    const WANT = {
+      drop: 'down', insert: 'up', release: 'tapg', tap: 'tapg',
+      rack: 'downlong', lock: 'hold', strip: 'down', clear: 'down', show: 'tapg',
+    };
+    const want = WANT[s];
+    const okG = gesture === want || (want === 'down' && gesture === 'downlong');
+    if (!okG) {
+      const act = this.$('#dr-act');
+      if (act) {
+        act.classList.remove('bad');
+        void act.offsetWidth;
+        act.classList.add('bad');
+      }
+      this._buzz(12);
+      return false;
+    }
+    const r = E.weaponAct(this.S.weapon, s, { seatingLatched: this._stats.seating.latched });
+    this.S.weapon = r.w;
+    ({
+      drop: () => this._magOutSfx(),
+      strip: () => this._magOutSfx(),
+      insert: () => this._magInSfx(r.w.magSeated),
+      release: () => this._boltReleaseSfx(),
+      tap: () => this._tapSfx(),
+      rack: () => this._rackSfx(),
+      lock: () => this._rackSfx(),
+      clear: () => this._rackSfx(),
+      show: () => this._tick(900, 0.03, 0.08),
+    })[s]?.();
+    this._buzz(s === 'release' || s === 'rack' ? 30 : 15);
+    if (s === 'insert' && r.event === 'out_of_magazines') {
+      this._setPad('empty');
+      return true;
+    }
+    if (s === 'insert' && this.isRun() && r.w.magIn != null && !r.reinserted && !(this.G.course?.opening && !this.G.openDone && r.w.magIn === 0)) {
+      const nextPos = this.G.course?.positions?.[r.w.magIn] || this.G.course?.position;
+      if (nextPos) this._setPosition(nextPos);
+    }
+    if (s === 'insert' && !r.w.magSeated && !this._steps.includes('tap')) {
+      this._steps.splice(this._stepIdx + 1, 0, 'tap');
+      this.$('#dr-coach').className = 'mid';
+      this._setCoach('It did not lock.', 'Slap it home.');
+    }
+    if (s === 'rack' && r.event === 'still_jammed') {
+      this.$('#dr-coach').className = 'bad';
+      this._setCoach('Still down.', 'Remedial action: lock bolt back, strip mag, clear, reload.');
+      this._setPad('remedial', ['lock', 'strip', 'clear', 'insert', 'release']);
+      return true;
+    }
+    this._stepIdx++;
+    this._renderAct();
+    if (this._stepIdx >= this._steps.length) this._finishSteps();
+    this._tally();
+    return true;
+  }
+
+  _finishSteps() {
+    const took = this.S.t - this._stepT0;
+    const mode = this._padMode;
+    if (mode === 'reload') {
+      this.G.reloads.push(took);
+      this.G.justReloaded = true;
+    }
+    if (mode === 'ia' || mode === 'remedial') {
+      this.G.ia.push(took);
+    }
+    if (this.S.body && (mode === 'reload' || mode === 'ia' || mode === 'remedial')) {
+      E.bodyEvent(this.S.body, mode === 'reload' ? 'reload' : 'malfunction');
+    }
+    this._setPad('trigger');
+    this._newTrack();
+    if (mode === 'unload') {
+      this._setPad('off');
+      this.G.notCleared = false;
+      this._showCall('hit', 'CLEAR', `shown in ${took.toFixed(1)} s`);
+      this.$('#dr-coach').className = 'good';
+      this._setCoach('Weapon clear.', 'Finishing your score card.');
+      this.finish();
+      return;
+    }
+    if (mode === 'reload') {
+      this.$('#dr-coach').className = took < 3 ? 'good' : 'mid';
+      this._setCoach(`Reloaded in ${took.toFixed(1)} s.`, 'Back on target.');
+    } else if (mode === 'ia' || mode === 'remedial') {
+      this.$('#dr-coach').className = took < 2.5 ? 'good' : 'mid';
+      this._setCoach(`Cleared in ${took.toFixed(1)} s.`, 'Reassess and press.');
+    }
+  }
+
+  _setPosition(p) {
+    if (!p || this.S.position === p) return;
+    this.S.position = p;
+    const parts = (POS_NAME[p] || p).split(' ');
+    const magN = this.S.weapon && this.S.weapon.magIn != null ? this.S.weapon.magIn + 1 : 1;
+    const mult = p !== 'prone_supported'
+      ? ` · ${(E.positionSwayMult(p) / E.positionSwayMult('prone_supported')).toFixed(1)}x wobble of prone`
+      : ' · steadiest';
+    this._showCall('pos', parts[0].toUpperCase(), `${parts.slice(1).join(' ') || 'position'} · mag ${magN}/${this.G.course?.mags?.length || 4}${mult}`);
   }
 
   _prevDayKey(k) {
@@ -1934,10 +2650,59 @@ export class DailyRunController {
     const G = this.G;
     const n = Math.min(this.DZ.rounds_per_group, S.group.length);
     const el = this.$('#dr-tally');
-    if (!el) return;
-    el.textContent = this.isZero()
-      ? `ZERO  ${'●'.repeat(n)}${'○'.repeat(this.DZ.rounds_per_group - n)}  group ${Math.min(S.groupNo, this.DZ.groups)}/${this.DZ.groups}  ${Math.max(0, Math.ceil(this.DZ.seconds - (S.t - G.zeroT0)))}s`
-      : `${G.rounds} rds   ${G.score} pts   ${Math.max(0, Math.ceil((G.course ? G.course.durationS : 0) - (S.t - G.t0)))}s`;
+    if (el) {
+      if (this.isZero()) {
+        el.textContent = `ZERO  ${'●'.repeat(n)}${'○'.repeat(this.DZ.rounds_per_group - n)}  group ${Math.min(S.groupNo, this.DZ.groups)}/${this.DZ.groups}  ${Math.max(0, Math.ceil(this.DZ.seconds - (S.t - G.zeroT0)))}s`;
+      } else if (G.mode === 'cease') {
+        const left = Math.max(0, Math.ceil(E.DAILY.clear_s - (S.t - G.unloadT0)));
+        el.textContent = `UNLOAD & CLEAR  ${left}s  |  ${G.score} pts`;
+      } else {
+        const w = S.weapon;
+        const rdsInMag = w && w.magIn != null ? w.mags[w.magIn].rounds : G.rounds;
+        el.textContent = `${rdsInMag} in mag · ${G.scored.size}/40 hits · ${G.score} pts · ${Math.max(0, Math.ceil((G.course ? G.course.durationS : 0) - (S.t - G.t0)))}s`;
+      }
+    }
+
+    const pips = this.$('#dr-tally-pips');
+    if (pips) {
+      if (!G.course || (G.mode !== 'run' && G.mode !== 'cease')) {
+        pips.hidden = true;
+      } else {
+        pips.hidden = false;
+        if (pips.childElementCount !== E.DAILY.targets) {
+          pips.innerHTML = '<i></i>'.repeat(E.DAILY.targets);
+        }
+        const rt = S.t - G.t0;
+        let k = 0;
+        for (const e of G.course.events) {
+          for (const t of e.targets) {
+            const node = pips.children[k++];
+            if (!node) continue;
+            const z = G.zoneOf.get(t.id);
+            const cls = z ? (z === 'edge' ? 'e' : 'c') : rt > e.downS ? 'm' : rt >= e.upS ? 'now' : '';
+            if (node.className !== cls) node.className = cls;
+          }
+        }
+      }
+    }
+
+    const magsEl = this.$('#dr-mags');
+    if (magsEl) {
+      const w = S.weapon;
+      if (w && (G.mode === 'run' || G.mode === 'cease')) {
+        magsEl.innerHTML = w.mags
+          .map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : i === w.magIn ? 'in' : ''}"></i>`)
+          .join('') + `<span class="mlab">${w.magIn != null ? `MAG ${w.magIn + 1}/${w.mags.length}` : 'NO MAG'}</span>`;
+      } else {
+        magsEl.innerHTML = '';
+      }
+    }
+
+    const windEl = this.$('#dr-wind');
+    if (windEl) {
+      const wm = G.course && !G.record && G.mode === 'run' ? this._windNow() : null;
+      windEl.textContent = wm == null ? '' : Math.abs(wm) < 1 ? 'WIND CALM' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`;
+    }
   }
 
   _newTrack() {
@@ -2064,6 +2829,9 @@ export class DailyRunController {
 
   // ---- Game Flow (Menu -> 60s Zero -> 40-Target 3D Run -> Result Card)
   showMenu() {
+    if (this._pulse?.state?.live) this._pulse.stopLive();
+    this._setPad('off');
+    this.S.body = null;
     this.G.mode = 'menu';
     this.zeroGroup.visible = false;
     this.targetsGroup.visible = false;
@@ -2088,24 +2856,35 @@ export class DailyRunController {
     goRec.disabled = Boolean(used);
     goRec.textContent = used ? 'Record run used today' : "Today's record run";
     this._boardHtml(this.$('#dr-mBoard'), key, null);
+    this.$('#dr-pulseModal').hidden = true;
     this.$('#dr-done').hidden = true;
     this.$('#dr-menu').hidden = false;
     this._banner('');
+    this._tally();
   }
 
-  startGame(record, forceKey = null) {
+  startGame(record, forceKey = null, bypassPulseModal = false) {
     const G = this.G;
     const S = this.S;
     G.record = Boolean(record);
+    if (!G.record && this._pracPulse && !bypassPulseModal) {
+      this._pulse.reset();
+      this._realBpm = null;
+      this.$('#dr-menu').hidden = true;
+      this.$('#dr-pulseModal').hidden = false;
+      return;
+    }
+
     G.key = forceKey || (record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8));
     G.name = cleanName(this.$('#dr-nm').value) || 'SHOOTER';
     store.set('ht_name', G.name);
 
-    // Record run is fixed: Hard, 115 BPM, red dot, course.position. Practice uses menu pickers.
+    // Record run is fixed: Hard, 115 BPM, red dot. Practice uses menu pickers + optional real pulse.
     G.diff = record
       ? E.DAILY.record_difficulty
       : (Object.values(E.DAILY.difficulty).find((d) => d.heartRate === this._pracHr) || E.dailyDifficulty()).id;
-    S.hr = E.dailyDifficulty(G.diff).heartRate;
+    this._useRealPulse = !record && this._pracPulse;
+    S.hr = (this._useRealPulse && this._realBpm) ? this._realBpm : E.dailyDifficulty(G.diff).heartRate;
     S.optic = record ? 'red_dot' : this._pracOptic;
     S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, this._shooterNow(), this._breathRng);
     if (record) store.set('ht_used_' + G.key, true);
@@ -2114,27 +2893,49 @@ export class DailyRunController {
     G.mode = 'zero';
     S.lane = 'zero';
     S.position = 'prone_supported';
+    const seedNum = [...String(G.key)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+    S.body = E.createBody({ baseBpm: S.hr, position: 'prone_supported', kit: 'full_kit', seed: seedNum });
+    S.bv = E.bodyView(S.body);
     S.brk = null;
     S.later = [];
     S.fx = [];
     S.heat = 0;
     S.breath = { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 };
     S.kick = { x: 0, y: 0, vx: 0, vy: 0 };
+    this._tilt = null;
+    this._hrShown = null;
     this._rebuild();
+    let zw = E.createWeapon({ mags: [this.DZ.groups * this.DZ.rounds_per_group] });
+    zw = E.weaponAct(zw, 'insert').w;
+    S.weapon = E.weaponAct(zw, 'release').w;
 
     G.zeroT0 = S.t;
     G.score = 0;
     G.rounds = E.DAILY.rounds;
+    G.shots = 0;
+    G.crossLane = 0;
+    G.afterCease = 0;
+    G.notCleared = false;
+    G.reloads = [];
+    G.ia = [];
+    G.log = [];
     this.zeroGroup.visible = true;
     this.targetsGroup.visible = false;
     this._redrawZeroPaperTexture();
 
     this.$('#dr-menu').hidden = true;
+    this.$('#dr-pulseModal').hidden = true;
     this.$('#dr-done').hidden = true;
     this.$('#dr-coach').className = '';
-    this.$('#dr-knob').textContent = 'PRESS';
     this.$('#dr-hint').style.display = '';
-    this._setCoach('Zero. Fire 3 at the diamond.', 'Hold left half & drag aim. Slide trigger on right.');
+    this._setPad('trigger');
+    this._setCoach(
+      `Zero. Fire ${this.DZ.rounds_per_group} at the diamond.`,
+      S.optic === 'chevron_bdc'
+        ? 'Put the lit tip of the post, under the chevron, on the diamond.'
+        : 'Hold left pad & drag aim. Slide trigger on right.'
+    );
+    this._tally();
   }
 
   startRun() {
@@ -2143,19 +2944,23 @@ export class DailyRunController {
     const S = this.S;
     S.pending = null;
     this.$('#dr-zbtns').style.display = 'none';
-    this.$('#dr-knob').textContent = 'PRESS';
     this.$('#dr-trig').classList.remove('hold', 'live');
 
     G.mode = 'run';
     S.lane = 'run';
-    S.position = G.course.position;
+    const op = G.course.opening;
+    const firstPos = op ? op.position : (G.course.positions?.[0] || G.course.position);
+    S.position = firstPos;
+    G.openDone = !op;
     this._lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
     S.holes = [];
     S.aim = { x: 0, y: 0 };
     S.aimVel = 0;
     S.group = [];
+    this._tilt = null;
     G.t0 = S.t;
     G.rounds = E.DAILY.rounds;
+    G.shots = 0;
     G.hits = [];
     G.zoneOf = new Map();
     G.scored = new Set();
@@ -2163,6 +2968,17 @@ export class DailyRunController {
     G.score = 0;
     G.lastEv = -1;
     G.lastShotT = S.t;
+    G.crossLane = 0;
+    G.afterCease = 0;
+    G.notCleared = false;
+    G.reloads = [];
+    G.ia = [];
+    G.log = [];
+    G.justReloaded = false;
+
+    let w = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy });
+    w = E.weaponAct(w, 'insert').w;
+    S.weapon = E.weaponAct(w, 'release').w;
 
     // Update center-circle radii on all 3D targets for this run's difficulty
     for (const node of this._emplNodes.values()) {
@@ -2177,16 +2993,65 @@ export class DailyRunController {
     this.targetsGroup.visible = true;
 
     this._resizeCanvas();
+    this._setPad('trigger');
     this._newTrack();
+    this.$('#dr-hint').style.display = 'none';
     this.$('#dr-coach').className = '';
-    this._setCoach('Targets coming up.', 'Left half: hold breath & drag aim. Right: slide trigger.');
+    if (op) {
+      this._showCall('pos', 'STANDING', 'opening shot 50 m, then drop');
+      this._setCoach('Opening shot standing unsupported.', 'First target at 50 m, then drop to prone.');
+    } else {
+      this._setCoach('Targets coming up.', 'Left pad: hold breath & drag aim. Right: slide trigger.');
+    }
+    this._tally();
+  }
+
+  _startCeaseFire() {
+    if (this.G.mode !== 'run') return;
+    this.G.mode = 'cease';
+    this.G.unloadT0 = this.S.t;
+    this.G.notCleared = false;
+    this._banner('CEASE FIRE', 1100);
+    const list = E.WEAPON.unload_show_clear.filter((s) => !(s === 'drop' && this.S.weapon && this.S.weapon.magIn == null));
+    this._setPad('unload', list);
+    this.$('#dr-coach').className = 'mid';
+    this._setCoach('Unload and show clear.', `Mag out, lock bolt back, show clear. ${E.DAILY.clear_s} seconds.`);
+    this._tally();
   }
 
   // ---- Shot Resolution & Zeroing
+  _pStop() {
+    if (this.G.record) return 0;
+    return 1 / Math.max(50, this._stats?.mrbs || 400);
+  }
+
+  _tiltRecenter() {
+    this._tilt = this._tiltSample ? E.motionAimRecenter(null, this._tiltSample) : null;
+  }
+
+  _tiltStep(dt) {
+    if (!this._tiltOn || !this._tiltSample) return;
+    if (this.G.mode !== 'zero' && this.G.mode !== 'run') return;
+    if (!this._tilt) {
+      this._tiltRecenter();
+      return;
+    }
+    let dx = this._tiltSample.xDeg - this._tilt.refX;
+    dx = ((dx + 540) % 360) - 180;
+    const before = { x: this._tilt.xMoa, y: this._tilt.yMoa };
+    this._tilt = E.motionAimStep(this._tilt, { xDeg: this._tilt.refX + dx, yDeg: this._tiltSample.yDeg }, dt, { position: this.S.position });
+    const F = E.DAILY.lane_limit_moa + 40;
+    this.S.aim.x = Math.max(-F, Math.min(F, this.S.aim.x + (this._tilt.xMoa - before.x)));
+    this.S.aim.y = Math.max(-40, Math.min(34, this.S.aim.y + (this._tilt.yMoa - before.y)));
+    this.S.aimVel = Math.max(this.S.aimVel || 0, Math.hypot(this._tilt.xMoa - before.x, this._tilt.yMoa - before.y) / Math.max(1e-3, dt));
+  }
+
   _sightOffset() {
     const sw = E.computeSwayAndBreathMoa(this.S.t, this._stats, {
       ...this.S.breath,
       breathPhase: this.S.phase,
+      body: this.S.bv,
+      motionAim: this._tiltOn && Boolean(this._tiltSample),
       position: this.S.position,
       shooter: this._shooterNow(),
     });
@@ -2198,7 +3063,7 @@ export class DailyRunController {
 
   _runShot(at) {
     const rt = this.S.t - this.G.t0;
-    const ev = this.G.course.events.find((e) => rt >= e.upS && rt <= e.downS);
+    const ev = this.G.mode === 'run' ? this.G.course.events.find((e) => rt >= e.upS && rt <= e.downS) : null;
     let best = null;
     let bd = 1e9;
     if (ev) {
@@ -2217,24 +3082,91 @@ export class DailyRunController {
   }
 
   _runScore(run, shot) {
-    this.G.rounds--;
+    this.G.shots++;
+    this.G.rounds = Math.max(0, this.G.rounds - 1);
     this.G.lastShotT = this.S.t;
-    if (run.real && shot.hit) {
+    const out = E.isOutsideLimits(run.tgt.xMoa + shot.impactXMoa);
+    const after = this.G.mode === 'cease';
+    if (out && this.G.mode === 'run') {
+      this.G.crossLane++;
+      run.cross = true;
+    }
+    if (after) {
+      this.G.afterCease++;
+      run.after = true;
+    }
+    if (!out && !after && run.real && shot.hit) {
       run.zone = E.dailyZone(run.tgt, shot.impactXMoa, shot.impactYMoa, this.G.diff);
       this.G.zoneOf.set(run.tgt.id, run.zone);
       this.G.scored.add(run.tgt.id);
       this.G.hits.push({ targetId: run.tgt.id, tSec: run.rt, zone: run.zone });
-      this.G.score = E.scoreDailyRun(this.G.course, this.G.hits).score;
     }
+    this.G.score = E.scoreDailyRun(this.G.course, this.G.hits, this.G.shots, {
+      crossLane: this.G.crossLane,
+      afterCeaseFire: this.G.afterCease,
+    }).score;
+  }
+
+  _missDir(shot, tgt) {
+    const dy = shot.impactYMoa;
+    const dx = shot.impactXMoa;
+    const v = Math.abs(dy) > tgt.halfHeightMoa * 0.5 ? (dy < 0 ? 'low' : 'high') : '';
+    const hz = Math.abs(dx) > tgt.halfWidthMoa * 0.5 ? (dx > 0 ? 'left' : 'right') : '';
+    return [v, hz].filter(Boolean).join(' ') || 'just off';
+  }
+
+  _windLine(shot) {
+    const wx = shot.parts?.windX || 0;
+    if (Math.abs(wx) < 1) return '';
+    return `Wind pushed it ${Math.abs(wx).toFixed(1)} MOA ${wx > 0 ? 'left' : 'right'}. Hold ${wx > 0 ? 'right' : 'left'}.`;
   }
 
   _fire(samples) {
     const S = this.S;
+    const G = this.G;
+    if (this._padMode !== 'trigger') return;
     const press = E.evaluatePress(samples, S.track);
+    const trig = this.$('#dr-trig');
+    if (trig) trig.classList.remove('live');
+    this._tp = null;
+    S.mustLift = true;
+
+    const pull = E.pullTrigger(S.weapon, { rng: S.rng, pStop: this._pStop() });
+    S.weapon = pull.w;
+    if (pull.event !== 'fired') {
+      if (trig) trig.classList.add('hold');
+      const knob = this.$('#dr-knob');
+      if (knob) knob.textContent = pull.event === 'click' ? 'CLICK' : 'DEAD';
+      this._setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
+      if (pull.event === 'click') this._clickSfx();
+      this._buzz(8);
+      if (E.weaponStatus(S.weapon).boltLocked) {
+        this.$('#dr-coach').className = 'mid';
+        this._setCoach('Bolt is locked back.', 'Reload: drop, insert, release.');
+        S.later.push({
+          at: S.t + 0.25,
+          fn: () => { if (G.mode === 'run') this._setPad('reload', E.WEAPON.emergency_reload.slice()); },
+        });
+      } else {
+        this.$('#dr-coach').className = 'bad';
+        this._setCoach(pull.event === 'click' ? 'Click.' : 'Dead trigger.', 'Immediate action: tap, rack.');
+        S.later.push({
+          at: S.t + 0.20,
+          fn: () => { if (G.mode === 'run') this._setPad('ia', E.WEAPON.immediate_action.slice()); },
+        });
+      }
+      S.later.sort((a, b) => a.at - b.at);
+      this._tally();
+      this._newTrack();
+      return;
+    }
+
     const at = this._sightOffset();
+    const bs = E.breathState(S.phase);
     const zeroShift = E.zeroShiftMoa(S.zero, this._stats);
-    const run = this.isRun() ? this._runShot(at) : null;
+    const run = (this.isRun() || G.mode === 'cease') ? this._runShot(at) : null;
     if (run) this._lane = { id: 'run', distanceYd: run.tgt.distanceYd, plateRadiusIn: 1 };
+    const windMph = G.course ? this._windNow() : 0;
 
     const shot = run
       ? E.resolveQualShot({
@@ -2247,6 +3179,7 @@ export class DailyRunController {
           zeroShift,
           shooter: this._shooterNow(),
           press,
+          windMph,
         })
       : E.resolveShot({
           stats: this._stats,
@@ -2257,6 +3190,7 @@ export class DailyRunController {
           rng: S.rng,
           press,
           zeroShift,
+          windMph,
         });
 
     if (run) this._runScore(run, shot);
@@ -2264,29 +3198,72 @@ export class DailyRunController {
     this._spawn3DBrass(this._stats.cycle.ejectionClock);
 
     const why = E.explainShot(shot, press);
-    S.brk = { t: S.t, shot, press, why, released: null };
+    S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null };
     const peak = 5 + this._stats.recoilIndex * 4;
     S.kick.vy += peak * 19;
     S.kick.vx += (S.rng() - 0.35) * peak * 7;
     S.flash = 1;
-    S.mustLift = true;
     S.ft = { t0: performance.now(), done: false };
 
-    const trig = this.$('#dr-trig');
-    trig.classList.remove('live');
-    trig.classList.add('hold');
-    this.$('#dr-knob').textContent = 'HOLD';
-    this._tp = null;
+    if (trig) trig.classList.add('hold');
+    const knob = this.$('#dr-knob');
+    if (knob) knob.textContent = 'HOLD';
     this._setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
     this._buzz(40);
 
     const tof = shot.tofSec;
     const distM = run ? run.tgt.distanceM : Math.round(this._lane.distanceYd / 1.0936);
     const ringAt = tof + distM / 343.0;
-    this._bang(!this.isZero() && Boolean(run && run.real && shot.hit), ringAt, distM);
+    this._bang(!this.isZero() && Boolean(run && run.real && shot.hit && !run.cross && !run.after), ringAt, distM);
 
     if (this.isZero()) {
       S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
+    }
+
+    if (run && run.real && G.mode === 'run') {
+      const brkT = S.t;
+      const tg = run.tgt;
+      const bvn = S.bv || {};
+      const entry = {
+        n: G.log.length,
+        distanceM: tg.distanceM,
+        type: tg.type,
+        position: S.position,
+        hit: Boolean(shot.hit && !run.cross && !run.after),
+        zone: run.zone || null,
+        dxMoa: shot.impactXMoa,
+        dyMoa: shot.impactYMoa,
+        halfWMoa: tg.halfWidthMoa,
+        halfHMoa: tg.halfHeightMoa,
+        tape: null,
+        inPause: bs.inPause,
+        pressCall: press.call,
+        windXMoa: shot.parts?.windX || 0,
+        bpm: bvn.bpm || S.hr,
+        holdS: bvn.holdS || 0,
+        comfortS: bvn.holdComfortS || 0,
+        reactS: run.ev ? run.rt - run.ev.upS : null,
+        afterReload: Boolean(G.justReloaded),
+        cause: why.cause,
+      };
+      G.justReloaded = false;
+      G.log.push(entry);
+      S.later.push({
+        at: S.t + E.TAPE.follow_s + 0.05,
+        fn: () => {
+          const smp = S.buf
+            .filter((q) => q.t >= brkT - 1.4)
+            .map((q) => ({ t: q.t, x: q.x - tg.xMoa, y: q.y - tg.yMoa }));
+          entry.tape = E.analyzeTape({
+            samples: smp,
+            breakT: brkT,
+            releaseT: S.brk && S.brk.t === brkT ? S.brk.released : null,
+            pressPushMoa: { x: shot.parts.pressX, y: shot.parts.pressY },
+            inPause: bs.inPause,
+            ringMoa: Math.min(tg.halfWidthMoa, tg.halfHeightMoa),
+          });
+        },
+      });
     }
 
     S.later.push({
@@ -2294,16 +3271,43 @@ export class DailyRunController {
       fn: () => {
         if (run) {
           this._runLand(run, shot, why);
-        } else if (this.isZero()) {
+        } else if (this.isZero() && G.mode === 'zero') {
           S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa });
           S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
           this._zeroDirty = true;
-          if (S.group.length >= this.DZ.rounds_per_group) this._readGroup();
+          if (S.group.length >= this.DZ.rounds_per_group) {
+            this._readGroup();
+          } else {
+            this.$('#dr-coach').className = bs.inPause ? 'good' : 'mid';
+            this._setCoach(
+              `Round ${S.group.length} of ${this.DZ.rounds_per_group}.`,
+              bs.inPause ? 'Broke in the pause.' : 'Wait for the breath pause.'
+            );
+          }
           this._redrawZeroPaperTexture();
         }
         this._tally();
       },
     });
+
+    if (pull.after === 'bolt_locked' && G.mode === 'run') {
+      S.later.push({
+        at: S.t + 0.45,
+        fn: () => {
+          if (G.mode !== 'run') return;
+          const st = E.weaponStatus(S.weapon);
+          this.$('#dr-coach').className = 'mid';
+          if (st.spareMags > 0) {
+            this._setCoach('Bolt locked back.', 'Reload: drop, insert, release.');
+            this._setPad('reload', E.WEAPON.emergency_reload.slice());
+          } else {
+            this._setCoach('Bolt locked back.', 'Last round fired.');
+            this._setPad('empty');
+          }
+        },
+      });
+    }
+
     S.later.sort((a, b) => a.at - b.at);
     this._tally();
     this._newTrack();
@@ -2312,44 +3316,69 @@ export class DailyRunController {
   _runLand(run, shot, why) {
     const x = run.tgt.xMoa + shot.impactXMoa;
     const y = run.tgt.yMoa + shot.impactYMoa;
-    const hit = run.real && shot.hit;
+    const hit = run.real && shot.hit && !run.cross && !run.after;
 
     if (hit) {
       this._spawn3DDirt(x, y, run.tgt.distanceM, true);
     } else {
       const missHigh = run.real && shot.impactYMoa > run.tgt.halfHeightMoa;
       const missLow = !run.real || shot.impactYMoa < -run.tgt.halfHeightMoa;
-      if (missHigh) {
-        const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: this._stats.muzzleVelFps });
+      const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: this._stats.muzzleVelFps });
+      if (missHigh || !run.real) {
         this.S.later.push({
           at: this.S.t + Math.max(0.06, bi.tofSec - shot.tofSec),
           fn: () => { this._spawn3DDirt(bi.xMoa, bi.yMoa, bi.distanceM, false); },
         });
         this.S.later.sort((a, b) => a.at - b.at);
       } else {
-        const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: this._stats.muzzleVelFps });
         const groundY = missLow && run.real ? Math.min(y, run.tgt.yMoa - run.tgt.halfHeightMoa + 0.3) : bi.yMoa;
         this._spawn3DDirt(x, groundY, missLow ? run.tgt.distanceM : bi.distanceM, false);
       }
     }
 
+    if (run.cross) {
+      this._showCall('pen', 'CROSS-LANE', `minus ${E.DAILY.penalties.cross_lane}`);
+      this.$('#dr-coach').className = 'bad';
+      this._setCoach(`Lane ${E.DAILY.lane_number}, check your fire.`, `Outside lane limits. Minus ${E.DAILY.penalties.cross_lane}.`);
+      return;
+    }
+    if (run.after) {
+      this._showCall('pen', 'CEASE FIRE', `minus ${E.DAILY.penalties.after_cease_fire}`);
+      this.$('#dr-coach').className = 'bad';
+      this._setCoach('Round after cease fire.', `Minus ${E.DAILY.penalties.after_cease_fire}. Cease fire means stop.`);
+      return;
+    }
+
     if (this.G.mode !== 'run') return;
+    if (!run.real) {
+      this._showCall('miss', 'NO TARGET', 'round wasted');
+    } else if (hit) {
+      this._showCall(run.zone === 'edge' ? 'edge' : 'hit', run.zone === 'edge' ? 'EDGE' : 'HIT', `${run.tgt.distanceM} m · ${run.zone === 'edge' ? 'half points' : 'center'}`);
+    } else {
+      this._showCall('miss', 'MISS', `${run.tgt.distanceM} m · ${this._missDir(shot, run.tgt)}`);
+    }
+
     const coach = this.$('#dr-coach');
     if (hit) {
       this.G.down.set(run.tgt.id, this.S.t);
       this._buzz(15);
       const all = run.ev.targets.every((t) => this.G.scored.has(t.id));
+      const dir = Math.abs(shot.impactYMoa) >= Math.abs(shot.impactXMoa)
+        ? (shot.impactYMoa < 0 ? 'low' : 'high')
+        : (shot.impactXMoa > 0 ? 'left' : 'right');
       coach.className = run.zone === 'edge' ? 'mid' : 'good';
       this._setCoach(
-        run.zone === 'edge'
-          ? `Edge, ${Math.abs(shot.impactYMoa) >= Math.abs(shot.impactXMoa) ? (shot.impactYMoa < 0 ? 'low' : 'high') : (shot.impactXMoa > 0 ? 'left' : 'right')}. ${run.tgt.distanceM} m. Half points.${shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : ''}`
-          : `Center. ${run.tgt.distanceM} m.`,
-        all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : ''
+        run.zone === 'edge' ? `Edge, ${dir}. ${run.tgt.distanceM} m.` : `Center. ${run.tgt.distanceM} m.`,
+        all && run.ev.size > 1
+          ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.`
+          : run.zone === 'edge'
+            ? `Half points.${this.S.optic === 'red_dot' && shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : ''} ${this._windLine(shot)}`.trim()
+            : ''
       );
       if (all && run.ev.size > 1) this._banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} CLEARED`, 800);
     } else {
       coach.className = 'bad';
-      this._setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up. Round wasted.', run.real ? why.line : '');
+      this._setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up. Round wasted.', run.real ? (this._windLine(shot) || why.line) : '');
     }
   }
 
@@ -2397,7 +3426,7 @@ export class DailyRunController {
     this._redrawZeroPaperTexture();
     this.$('#dr-coach').className = '';
     this._setCoach(
-      adjust ? (c.touchSights ? 'Sights moved. Fire 3 more.' : 'Sights moved on a loose group. Watch this one.') : 'Sights left alone. 3 more.',
+      adjust ? (c.touchSights ? `Sights moved. Fire ${this.DZ.rounds_per_group} more.` : 'Sights moved on a loose group. Watch this one.') : `Sights left alone. ${this.DZ.rounds_per_group} more.`,
       ''
     );
     this._tally();
@@ -2511,7 +3540,8 @@ export class DailyRunController {
 
     g.fillStyle = '#9aa089';
     g.font = '500 17px "Barlow", sans-serif';
-    g.fillText(r.byDistance.map((d) => `${d.distanceM}m ${d.hits}/${d.targets}`).join('   '), 40, 376);
+    const penNote = r.penalty ? `   |   SAFETY -${r.penalty}${r.notCleared ? ' (NOT CLEARED)' : ''}` : '';
+    g.fillText(r.byDistance.map((d) => `${d.distanceM}m ${d.hits}/${d.targets}`).join('   ') + penNote, 40, 376);
 
     if (this.challenge) {
       const won = r.score > this.challenge.score;
@@ -2548,15 +3578,22 @@ export class DailyRunController {
   }
 
   finish() {
-    if (this.G.mode !== 'run') return;
+    if (this.G.mode !== 'run' && this.G.mode !== 'cease') return;
     this.G.mode = 'done';
+    if (this._pulse?.state?.live) this._pulse.stopLive();
+    this._setPad('off');
     this._banner('');
     this._leftPtr = null;
     this._aimPtr = null;
     this._tp = null;
+    this._actStart = null;
     this.S.breath.holding = false;
 
-    const r = E.scoreDailyRun(this.G.course, this.G.hits, E.DAILY.rounds - this.G.rounds);
+    const r = E.scoreDailyRun(this.G.course, this.G.hits, this.G.shots, {
+      crossLane: this.G.crossLane,
+      afterCeaseFire: this.G.afterCease,
+      notCleared: this.G.notCleared,
+    });
     const code = E.runCode(this.G.key, this.G.name, r.score, r.hits);
     this.G.result = {
       ...r,
@@ -2571,6 +3608,26 @@ export class DailyRunController {
     }
 
     this._drawResultCard(r, code);
+    const coachEl = this.$('#dr-dCoach');
+    if (coachEl) {
+      const ex = this.S.zero ? this.S.zero.errorXMoa + this.S.zero.clicksX * this.S.zero.clickMoa : 0;
+      const ey = this.S.zero ? this.S.zero.errorYMoa + this.S.zero.clicksY * this.S.zero.clickMoa : 0;
+      this.G.coach = renderCoach(coachEl, {
+        E,
+        log: this.G.log || [],
+        ctx: {
+          baseBpm: this._realBpm || this.S.hr,
+          zeroErrXMoa: ex,
+          zeroErrYMoa: ey,
+          hand: 'right',
+          optic: this.S.optic,
+          difficulty: this.G.diff,
+        },
+        result: r,
+        cap: () => Promise.resolve(null),
+        name: this.G.name,
+      });
+    }
     this.$('#dr-dShare').textContent = 'Save / Share Picture';
     this.$('#dr-dChallengeBtn').textContent = `Beat ${this.G.name}: ${r.score} Link`;
     this._boardHtml(this.$('#dr-dBoard'), E.dailyKey(), this.G.record ? code : null);
@@ -2772,6 +3829,26 @@ export class DailyRunController {
     g.lineTo(...P(0, last.drop + 4));
     g.stroke();
 
+    // Lit tip of the 300 m post (25 m zero aim point, centered under chevron level with its base)
+    {
+      const tw = Math.max(1.6, 0.26 * ppm);
+      g.save();
+      g.shadowColor = 'rgba(255,60,40,0.8)';
+      g.shadowBlur = 5;
+      g.fillStyle = '#ff3a26';
+      const [tx, ty] = P(0, R.marks[2].drop);
+      const [, by] = P(0, R.marks[2].drop + 1.6);
+      g.beginPath();
+      g.moveTo(tx, ty - tw * 0.4);
+      g.lineTo(tx + tw / 2, ty + tw * 0.6);
+      g.lineTo(tx + tw / 2, by);
+      g.lineTo(tx - tw / 2, by);
+      g.lineTo(tx - tw / 2, ty + tw * 0.6);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+
     g.font = `600 ${Math.max(9, ppm * 1.1)}px "Barlow Condensed", sans-serif`;
     for (const m of R.marks) {
       if (m.width > 0) {
@@ -2848,6 +3925,16 @@ export class DailyRunController {
     }
 
     g.restore();
+    // Tunnel vision darkening vignette when holding breath past steady window
+    if (this.S.bv && this.S.bv.vision > 0.01 && (this.G.mode === 'zero' || this.G.mode === 'run')) {
+      const v = this.S.bv.vision;
+      const r0 = Math.min(w, h) * (0.62 - 0.32 * v);
+      const vg = g.createRadialGradient(w / 2, h * 0.45, r0, w / 2, h * 0.45, Math.max(w, h) * 0.8);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, `rgba(0,0,0,${(0.85 * v).toFixed(3)})`);
+      g.fillStyle = vg;
+      g.fillRect(0, 0, w, h);
+    }
     if (this.S.flash > 0) {
       g.fillStyle = `rgba(255,244,214,${(0.28 * this.S.flash).toFixed(3)})`;
       g.fillRect(0, 0, w, h);
@@ -2866,24 +3953,23 @@ export class DailyRunController {
 
     if (this._bannerT && now > this._bannerT) this._banner('');
 
-    // Breath & stamina
+    // Body model (heart rate, lungs, breath debt, tremor & tunnel vision)
     const b = S.breath;
-    const canHold = b.holding && b.exhausted <= 0.01;
-    if (canHold) {
-      b.holdElapsed += sdt;
-      if (b.holdElapsed > E.RANGE.breath_hold_steady_s + 2.6) {
-        b.exhausted = 2.2;
-        b.holdElapsed = 0;
-      }
-    } else {
-      b.holdElapsed = 0;
-      if (b.exhausted > 0) b.exhausted = Math.max(0, b.exhausted - sdt);
+    if (!S.body) {
+      S.body = E.createBody({ baseBpm: S.hr, position: S.position || 'prone_supported', kit: 'full_kit', seed: 4242 });
     }
-    const wasPhase = S.phase;
-    S.phase = E.breathPhaseStep(S.phase, sdt * (b.exhausted > 0.01 ? 1.8 : 1), canHold, S.cycleS);
-    if (S.phase < wasPhase) {
-      S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, this._shooterNow(), this._breathRng);
-    }
+    const activeLine = G.mode === 'zero' || G.mode === 'run';
+    E.bodyStep(S.body, sdt, {
+      holding: b.holding && activeLine,
+      position: S.position || 'prone_supported',
+      measuredBpm: this._useRealPulse ? this._pulse.liveBpm() : null,
+    });
+    const bv = S.bv = E.bodyView(S.body);
+    const canHold = bv.holding;
+    b.exhausted = bv.gasp;
+    b.holdElapsed = bv.holdS;
+    S.phase = bv.breathPhase;
+    this._tiltStep(sdt);
 
     S.nudge += ((this._tp ? Math.max(-1, Math.min(1, (this._tp.cx || 0) / E.PRESS.full_drift)) * (this._stats?.triggerDisturbanceMoa || 0.8) * 0.5 : 0) - S.nudge) * Math.min(1, sdt * 18);
     const bs = E.breathState(S.phase);
@@ -2892,7 +3978,7 @@ export class DailyRunController {
     S.pulseBeat = pb;
     if ((G.mode === 'zero' || G.mode === 'run') && pb.beatIndex !== S.beatIdx && pb.beat01 > 0.5) {
       S.beatIdx = pb.beatIndex;
-      this._heartbeat(S.hr, canHold);
+      this._heartbeat(bv.bpm, canHold);
     }
 
     // Recoil spring recovery
@@ -2908,7 +3994,7 @@ export class DailyRunController {
     S.flash = Math.max(0, S.flash - sdt * 9);
     S.heat = E.decayBarrelHeat(S.heat, sdt);
 
-    // Record sight trace & fire scheduled events (TOF impacts, berm dirt)
+    // Record sight trace & fire scheduled events (TOF impacts, berm dirt, tape analysis, reloads)
     if (this._stats) {
       const pNoKick = this._sightOffset();
       S.buf.push({ t: S.t, x: pNoKick.x - S.kick.x, y: pNoKick.y - S.kick.y });
@@ -2916,29 +4002,43 @@ export class DailyRunController {
     }
     while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
 
-    // Update breath UI
+    // Update breath, air comfort bar & live heart rate HUD
     const bBtn = this.$('#dr-breath');
     bBtn.classList.toggle('on', canHold);
     bBtn.classList.toggle('gasp', b.exhausted > 0.01);
     bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
     this.$('#dr-lung').style.height = `${Math.round(bs.lungFill * 100)}%`;
+    const airEl = this.$('#dr-air');
+    if (airEl) {
+      const left = Math.max(0, 1 - bv.debt);
+      airEl.style.height = `${Math.round(left * 100)}%`;
+      airEl.className = bv.debt > 0.55 ? 'low' : bv.debt > 0.25 ? 'mid' : '';
+    }
+    const hrEl = this.$('#dr-hr');
+    if (hrEl) {
+      const up = bv.bpm - S.hr;
+      hrEl.textContent = `${Math.round(bv.bpm)} BPM${bv.measured ? ' LIVE' : this._realBpm ? ' YOU' : ''}`;
+      hrEl.className = up > 12 ? 'hi' : up > 5 ? 'up' : '';
+    }
     this.$('#dr-bLabel').textContent = b.exhausted > 0.01
       ? 'Out of air'
       : canHold
-        ? (bs.inPause ? 'Holding at the pause' : 'Holding, lungs full')
+        ? (bs.inPause || bs.lungFill < 0.3 ? (bv.holdLeftS > 0 ? 'Holding' : 'Shaking') : bs.inhaling ? 'Lungs full' : 'Half breath')
         : bs.inPause
-          ? 'Pause: press now'
+          ? 'Pause'
           : bs.inhaling
-            ? 'Breathing in'
-            : 'Breathing out';
+            ? 'Breathe in'
+            : 'Breathe out';
     this.$('#dr-bSub').textContent = canHold
-      ? `${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s steady`
-      : this.isRun()
-        ? 'hold and drag to aim'
-        : 'hold to stop';
+      ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe')
+      : bs.inPause
+        ? 'press now'
+        : this.isRun()
+          ? 'hold and drag to aim'
+          : 'hold to stop';
 
     // Trigger slide / Space squeeze progress
-    if (this._spaceSqueeze && !this._spaceSqueeze.fired && S.track) {
+    if (this._spaceSqueeze && !this._spaceSqueeze.fired && S.track && this._padMode === 'trigger') {
       const elSec = (now - this._spaceSqueeze.t0) / 1000;
       const yProg = Math.min(1, elSec / Math.max(0.55, E.PRESS.good_press_s * 1.1));
       this._spaceSqueeze.samples.push({ t: elSec, y: yProg, x: 0 });
@@ -2947,7 +4047,7 @@ export class DailyRunController {
         this._spaceSqueeze.fired = true;
         this._fire(this._spaceSqueeze.samples);
       }
-    } else if (this._tp && S.track) {
+    } else if (this._tp && S.track && this._padMode === 'trigger') {
       const p = this._pressProgress(this._tp);
       if (this._tp.moved || !this._tp.samples.length) {
         this._tp.samples.push({ t: (now - this._tp.t0) / 1000, y: p.y, x: p.x });
@@ -2966,7 +4066,7 @@ export class DailyRunController {
     this._drawKnob(sdt);
     if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) {
       this._finishFollowThrough(E.PRESS.follow_through_s);
-      this.$('#dr-knob').textContent = 'RESET';
+      if (this._padMode === 'trigger') this.$('#dr-knob').textContent = 'RESET';
     }
 
     // Course timing & target pop-up animations
@@ -2979,6 +4079,18 @@ export class DailyRunController {
     } else if (G.mode === 'run') {
       const rt = S.t - G.t0;
       const c = G.course;
+      if (!G.openDone && c.opening) {
+        const e0 = c.events[c.opening.eventIndex];
+        if (rt > e0.downS || e0.targets.every((t) => G.scored.has(t.id))) {
+          G.openDone = true;
+          const delay = G.scored.has(e0.targets[0].id) ? 0.5 : 0;
+          S.later.push({
+            at: S.t + delay,
+            fn: () => { if (G.mode === 'run') this._setPosition(c.positions[0]); },
+          });
+          S.later.sort((a, b) => a.at - b.at);
+        }
+      }
       this._tally();
       if (rt < E.DAILY.lead_in_s) this._banner(String(Math.ceil(E.DAILY.lead_in_s - rt)), 300);
       const ev = c.events.find((e) => rt >= e.upS && rt <= e.downS);
@@ -2988,8 +4100,21 @@ export class DailyRunController {
         this._banner(ev.size === 3 ? 'TRIPLE 2x' : ev.size === 2 ? 'PAIR 1.5x' : '', 900);
       }
       this._updatePopUpTargets3D(rt);
-      if (rt > c.durationS + 1 || (G.rounds <= 0 && S.t - G.lastShotT > 1.3)) {
-        this.finish();
+      const outOf = this._padMode === 'empty' || (S.weapon && E.weaponStatus(S.weapon).outOfAmmo);
+      if (rt > c.durationS + 1 || (outOf && S.t - G.lastShotT > 1.3)) {
+        this._startCeaseFire();
+      }
+    } else if (G.mode === 'cease') {
+      this._tally();
+      this._updatePopUpTargets3D(S.t - G.t0);
+      if (this._padMode === 'unload' && (S.t - G.unloadT0) >= E.DAILY.clear_s) {
+        G.notCleared = true;
+        this._showCall('pen', 'NOT CLEARED', `minus ${E.DAILY.penalties.not_cleared}`);
+        this.$('#dr-coach').className = 'bad';
+        this._setCoach('Not cleared.', `Minus ${E.DAILY.penalties.not_cleared}. Always unload and show clear.`);
+        this._setPad('off');
+        S.later.push({ at: S.t + 0.65, fn: () => this.finish() });
+        S.later.sort((a, b) => a.at - b.at);
       }
     }
 
@@ -2998,12 +4123,12 @@ export class DailyRunController {
 
     if (typeof this.world?.setDailyWindMph === 'function') {
       const wMph = (E.dailyWindAt && G.course?.wind)
-        ? E.dailyWindAt(G.course.wind, G.mode === 'run' ? (S.t - G.t0) : S.t)
+        ? E.dailyWindAt(G.course.wind, (G.mode === 'run' || G.mode === 'cease') ? (S.t - G.t0) : S.t)
         : 3.5;
       this.world.setDailyWindMph(wMph);
     }
 
-    // Update 3D camera
+    // Update 3D camera: view follows the rifle so the optic reticle / 4x tube stays centered on screen
     this._resizeCanvas();
     const { sightY, eyeZ } = this._eyeOrigin();
     this.camera.position.set(0, sightY, eyeZ);
@@ -3012,12 +4137,11 @@ export class DailyRunController {
     const w = this._root.clientWidth || window.innerWidth;
     const h = this._root.clientHeight || window.innerHeight;
     const scx = w / 2;
-    const follow = this.isRun()
-      ? Math.max(0, 1 - (scx / this._ppm) / (E.DAILY.field_half_width_moa + 30))
-      : 0;
-    const camYawMoa = this.isRun() ? S.aim.x * follow : 0;
+    const followRange = this.isRun() || G.mode === 'cease';
+    const camYawMoa = followRange ? S.aim.x : 0;
+    const camPitchMoa = followRange ? S.aim.y : 0;
     this._camYawRad = camYawMoa * MOA_TO_RAD;
-    this._camPitchRad = 0;
+    this._camPitchRad = camPitchMoa * MOA_TO_RAD;
 
     if (Math.abs(this.camera.fov - this._camFov) > 0.02) {
       this.camera.fov = this._camFov;
@@ -3193,7 +4317,33 @@ export class DailyRunController {
   // Test hook helpers for automated Playwright robots (read-only info & direct UI actions)
   info() {
     const { rx, ry } = this._frameAim || { rx: 0, ry: 0 };
+    const w = this.S.weapon;
+    const st = w ? E.weaponStatus(w) : null;
     return {
+      mode: this.G.mode,
+      pad: this._padMode,
+      steps: this._steps.slice(this._stepIdx),
+      notCleared: this.G.notCleared,
+      crossLane: this.G.crossLane,
+      afterCease: this.G.afterCease,
+      position: this.S.position,
+      bodyBpm: this.S.bv ? this.S.bv.bpm : this.S.hr,
+      bv: this.S.bv ? {
+        bpm: this.S.bv.bpm,
+        debt: this.S.bv.debt,
+        holdLeftS: this.S.bv.holdLeftS,
+        gasp: this.S.bv.gasp,
+        vision: this.S.bv.vision,
+      } : null,
+      weapon: w ? {
+        magIn: w.magIn,
+        magSeated: w.magSeated,
+        chamber: w.chamber,
+        bolt: w.bolt,
+        spareMags: st?.spareMags ?? 0,
+        roundsInMag: st?.roundsInMag ?? 0,
+      } : null,
+      zeroAimOffset: this.S.zero ? E.zeroAimOffsetMoa(this.S.zero) : { x: 0, y: 0 },
       ppm: this._ppm,
       needPx: Math.ceil(this._slideNeed() * this.S.track.lengthPx * 0.48),
       inPause: E.breathState(this.S.phase).inPause,
@@ -3201,7 +4351,10 @@ export class DailyRunController {
       rx,
       ry,
       fov: this._camFov,
-      shotsInRun: this.S.shots,
+      score: this.G.score,
+      hits: this.G.hits.length,
+      shotsInRun: this.G.shots,
+      coachHasTape: Boolean(this.$('#dr-dCoach .tapeCv')),
     };
   }
 }

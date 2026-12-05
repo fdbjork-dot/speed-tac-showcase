@@ -1384,6 +1384,29 @@ export class Bay02World {
     desertGround.position.set(0, -0.02, 134);
     grp.add(desertGround);
 
+    // Seamless Caliche Gravel Transition Apron bridging concrete firing pad (z~19.35) cleanly over hall floor (y=0, z<=34)
+    const apronTex = gndTex.clone();
+    apronTex.needsUpdate = true;
+    apronTex.repeat.set(3.2, 1.35);
+    const apronBump = gndBump.clone();
+    apronBump.needsUpdate = true;
+    apronBump.repeat.set(3.2, 1.35);
+    const desertApron = new THREE.Mesh(
+      new THREE.PlaneGeometry(46, 16.5),
+      new THREE.MeshStandardMaterial({
+        map: apronTex,
+        bumpMap: apronBump,
+        bumpScale: 0.08,
+        roughness: 0.94,
+        metalness: 0.02,
+        fog: false,
+      })
+    );
+    desertApron.name = 'DesertRange_CalicheApron';
+    desertApron.rotation.x = -Math.PI * 0.5;
+    desertApron.position.set(0, 0.005, 26.8);
+    grp.add(desertApron);
+
     // Brushed Concrete Firing-Line Pad + Red Safety Stripe + Scattered Spent .223 Brass + Ammo Cans
     const padC = document.createElement('canvas');
     padC.width = 1024; padC.height = 512;

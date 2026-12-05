@@ -158,3 +158,13 @@ Fernandez picked two of the "outer space" ideas: his real heart driving the sigh
 - In the artifact, "Hear it from the coach" sends the findings to Claude, which says them like a line coach in the Claude voice, and takes follow-up questions. Claude only words the engine's findings.
 
 **For Antigravity (after Work Order 3 landed, commit 67d668c):** the engine moved under `js/range/daily_run_ui.js` the same night. It reads `E.DAILY.zero`, so the 2 x 5 zero in 90 s follows on its own. It does not yet know about: the opening shot standing unsupported (`course.opening`), unload and show clear (`E.WEAPON.unload_show_clear`, `safety.notCleared`), the body model (`E.createBody`, `bodyStep`, `bodyView`, pass `body` to `computeSwayAndBreathMoa`), the 4x zero aim point (`E.zeroAimOffsetMoa`), real pulse (`measuredBpm`) or the coach (`E.coachRun`). `tools/holdtrace/js/main.js` is the reference for each. Your iOS audio fix in `tools/holdtrace/js/audio.js` was kept and is live in the artifact.
+
+## 13. 3D Showcase Wave 3: Playtest UX + Engine 3.1 Parity (`engine-v2`)
+
+- **Playtest UX & 3D Range Environment (`js/range/daily_run_ui.js`, `js/world.js`, `index.html`):**
+  - Camera view follows the rifle 100% (`camYawMoa = S.aim.x`, `camPitchMoa = S.aim.y`) so the 1x red dot housing and 4x chevron tube stay centered (`< 5 px` drift) while the 3D desert range swings past them, plus optional tilt-to-aim (`E.motionAimStep`).
+  - Moved the shot call banner (`HIT` / `EDGE` / `MISS` / `CROSS-LANE` / `CEASE FIRE`) and 40-pip tally strip cleanly to the top under the HUD, clear of the bottom-left aiming thumb; removed en/em dashes from player-facing text.
+  - Added `DesertRange_CalicheApron` in `js/world.js` bridging the concrete firing pad over the dark hall floor to `DesertRange_Ground` with zero seam gap.
+- **Full Engine 3.1 Parity in `js/range/daily_run_ui.js`:**
+  - Wired `E.createBody` / `E.bodyStep` / `E.bodyView` (live HR readout, air comfort bar, tremor, tunnel-vision vignette), `E.zeroAimOffsetMoa` + glowing 300 m post tip on the 4x chevron optic (`0.3 MOA` zero error), `course.opening` standing unsupported shot, crosswind (`E.dailyWindAt`), full `E.pullTrigger` + `E.weaponAct` right-pad reloads / dummy round IA / 15 s post-cease-fire Unload & Show Clear, Practice "My real pulse" (`tools/holdtrace/js/pulse.js`), and Results "The coach's read" + interactive Shot Tape (`tools/holdtrace/js/coachui.js`).
+- **Verification:** `72/72` engine tests pass, `js/engine/` untouched, and `tools/holdtrace/robot_showcase_daily.py` confirms `1129` (40/40 hits, `0` penalty, 3 reloads, 1 IA, `coachHasTape: true`) > `548` (sloppy), `0.3 MOA` 4x chevron zero, `83 BPM` Real Pulse modal -> body wiring, and `ERRORS: []`.

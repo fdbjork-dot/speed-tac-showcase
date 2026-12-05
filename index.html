@@ -1068,7 +1068,7 @@
         <span class="door-title">&#9201; Daily Run</span>
         <span class="door-last-tag hidden" data-door-last="daily">LAST USED</span>
       </span>
-      <span class="door-sub" id="btn-door-daily-sub">Timed zero + 40 pop-up silhouettes (50&#8211;300m). Modeled contest.</span>
+      <span class="door-sub" id="btn-door-daily-sub">Timed zero + 40 pop-up silhouettes (50 to 300 m). Modeled contest.</span>
     </button>
     <button id="btn-cin-bench" class="door-card door-build" data-door="build">
       <span class="door-hdr">
@@ -1823,7 +1823,7 @@
     import { ShaderPass } from './vendor/ShaderPass.js';
 
     import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261204a';
-    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261205b';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261205c';
     import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261204a';
     import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261204a';
     import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261204a';
@@ -1832,7 +1832,7 @@
     import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261204a';
     import { BuildBenchController } from './js/build_bench_ui.js?v=20261204a';
     import { LiveRangeController } from './js/live_range.js?v=20261204a';
-    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261205b';
+    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261205c';
     import { DAILY } from './js/engine/index.js';
 
     const _doorDailySub = document.getElementById('btn-door-daily-sub');
@@ -1840,10 +1840,10 @@
     if (DAILY?.zero) {
       const dz = DAILY.zero;
       if (_doorDailySub) {
-        _doorDailySub.textContent = `${dz.seconds}s zero (${dz.groups}\u00d7${dz.rounds_per_group}) + ${DAILY.targets} pop-up silhouettes (50\u2013300m). Modeled contest.`;
+        _doorDailySub.textContent = `${dz.seconds}s zero (${dz.groups}x${dz.rounds_per_group}) + ${DAILY.targets} pop-up silhouettes (50 to 300 m). Modeled contest.`;
       }
       if (_hdrDailyBtn) {
-        _hdrDailyBtn.title = `Holdtrace Daily Run: ${dz.seconds}s Zero (${dz.groups}\u00d7${dz.rounds_per_group}) + ${DAILY.targets} Pop-Up Silhouettes`;
+        _hdrDailyBtn.title = `Holdtrace Daily Run: ${dz.seconds}s Zero (${dz.groups}x${dz.rounds_per_group}) + ${DAILY.targets} Pop-Up Silhouettes`;
       }
     }
 

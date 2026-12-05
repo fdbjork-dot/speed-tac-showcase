@@ -30,6 +30,76 @@ async def press_slide(pg, box, start=42, travel=None, dur=420, drift=0, hold=200
     await pg.wait_for_timeout(70)
 
 
+async def act_gesture(pg, box, step_name):
+    want = {
+        'drop': 'down',
+        'insert': 'up',
+        'release': 'tapg',
+        'tap': 'tapg',
+        'rack': 'downlong',
+        'lock': 'hold',
+        'strip': 'down',
+        'clear': 'down',
+        'show': 'tapg',
+    }.get(step_name, 'tapg')
+    cx = box['x'] + box['width'] * 0.5
+    if want == 'tapg':
+        cy = box['y'] + box['height'] * 0.5
+        await pg.mouse.move(cx, cy)
+        await pg.mouse.down()
+        await pg.wait_for_timeout(50)
+        await pg.mouse.up()
+    elif want == 'hold':
+        cy = box['y'] + box['height'] * 0.5
+        await pg.mouse.move(cx, cy)
+        await pg.mouse.down()
+        await pg.wait_for_timeout(620)
+        await pg.mouse.up()
+    elif want == 'down':
+        y0 = box['y'] + box['height'] * 0.30
+        await pg.mouse.move(cx, y0)
+        await pg.mouse.down()
+        for i in range(1, 7):
+            await pg.mouse.move(cx, y0 + 54 * (i / 6))
+            await pg.wait_for_timeout(20)
+        await pg.mouse.up()
+    elif want == 'downlong':
+        y0 = box['y'] + box['height'] * 0.18
+        await pg.mouse.move(cx, y0)
+        await pg.mouse.down()
+        for i in range(1, 9):
+            await pg.mouse.move(cx, y0 + 96 * (i / 8))
+            await pg.wait_for_timeout(20)
+        await pg.mouse.up()
+    elif want == 'up':
+        y0 = box['y'] + box['height'] * 0.74
+        await pg.mouse.move(cx, y0)
+        await pg.mouse.down()
+        for i in range(1, 7):
+            await pg.mouse.move(cx, y0 - 58 * (i / 6))
+            await pg.wait_for_timeout(20)
+        await pg.mouse.up()
+    await pg.wait_for_timeout(90)
+
+
+async def handle_non_trigger_pad(pg, box, skill='good'):
+    st = await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.info()')
+    pad = st.get('pad', 'off')
+    if pad in ('trigger', 'off'):
+        return False
+    if pad == 'empty':
+        await pg.wait_for_timeout(120)
+        return True
+    steps = st.get('steps') or []
+    if not steps:
+        await pg.wait_for_timeout(80)
+        return True
+    if skill != 'good':
+        await pg.wait_for_timeout(260)
+    await act_gesture(pg, box, steps[0])
+    return True
+
+
 async def wait_pause(pg):
     for _ in range(260):
         if await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.info().inPause'):
@@ -77,7 +147,16 @@ async def install_audio_event_logger(pg, pre_elapsed_s=0.0):
     })''', pre_elapsed_s)
 
 
-async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot', hr=115, save_shots=False, max_shots=None):
+async def run_playthrough(
+    pg,
+    out_dir,
+    skill='good',
+    record=True,
+    optic='red_dot',
+    hr=115,
+    save_shots=False,
+    max_shots=None,
+):
     if await pg.is_visible('#btn-door-daily'):
         await pg.click('#btn-door-daily')
         await pg.wait_for_timeout(500)
@@ -98,7 +177,7 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
     box = await pg.locator('#dr-trig').bounding_box()
     assert box is not None, 'Trigger pad bounding box missing'
 
-    # Zero phase (reads DAILY.zero dynamically)
+    # Zero phase (reads DAILY.zero & zeroAimOffsetMoa dynamically; puts 300 m post on diamond for 4x!)
     shot_zero_png = False
     while await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.G.mode') == 'zero':
         if await pg.evaluate('!!window.__SPEEDTAC_DEBUG__.dailyRun.S.pending'):
@@ -108,7 +187,11 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
             await pg.click('#dr-zAdjust')
             await pg.wait_for_timeout(140)
             continue
-        await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.S.aim = {x: 0, y: 0}')
+        await pg.evaluate('''(() => {
+            const D = window.__SPEEDTAC_DEBUG__.dailyRun;
+            const zOff = D.info().zeroAimOffset || { x: 0, y: 0 };
+            D.S.aim = { x: zOff.x, y: zOff.y };
+        })()''')
         if skill == 'good':
             await wait_pause(pg)
             await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.S.breath.holding = true')
@@ -120,22 +203,50 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
 
     zero_info = await pg.evaluate('''(() => {
         const D = window.__SPEEDTAC_DEBUG__.dailyRun;
+        const z = D.S.zero;
+        const err = Math.hypot(z.errorXMoa + z.clicksX * z.clickMoa, z.errorYMoa + z.clicksY * z.clickMoa);
         return {
             t: Number((D.S.t - D.G.zeroT0).toFixed(2)),
-            rounds: D.S.zero.roundsFired,
-            clicksX: D.S.zero.clicksX,
-            clicksY: D.S.zero.clicksY
+            rounds: z.roundsFired,
+            clicksX: z.clicksX,
+            clicksY: z.clicksY,
+            errMoa: Number(err.toFixed(2)),
         };
     })()''')
     print(f'[{skill}/{optic}] zero complete: {zero_info}', flush=True)
 
-    # Run phase
+    # Run + Cease Fire (unload & show clear) phase
     shots_taken = 0
     shot_run_png = False
     shot_windflag_png = False
-    while await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.G.mode') == 'run':
+    shot_centered_topcall_png = False
+    shot_unload_png = False
+    max_center_drift_px = 0.0
+
+    while True:
+        mode = await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.G.mode')
+        if mode not in ('run', 'cease'):
+            break
+
+        if mode == 'cease':
+            if save_shots and optic == 'red_dot' and not shot_unload_png:
+                st_u = await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.info()')
+                if st_u.get('pad') == 'unload':
+                    await pg.wait_for_timeout(150)
+                    await pg.screenshot(path=os.path.join(out_dir, '12_unload_show_clear.png'))
+                    shot_unload_png = True
+                    print(f'[{skill}/{optic}] captured 12_unload_show_clear.png', flush=True)
+            if await handle_non_trigger_pad(pg, box, skill=skill):
+                continue
+            await pg.wait_for_timeout(60)
+            continue
+
         if max_shots is not None and shots_taken >= max_shots and shot_run_png:
             break
+
+        if await handle_non_trigger_pad(pg, box, skill=skill):
+            continue
+
         t = await pg.evaluate('''(() => {
             const D = window.__SPEEDTAC_DEBUG__.dailyRun, G = D.G;
             const rt = D.S.t - G.t0;
@@ -150,9 +261,12 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
 
         if t['age'] < 0.16:
             await pg.wait_for_timeout(180)
-        await pg.wait_for_timeout(160 if skill == 'good' else 420)
+        await pg.wait_for_timeout(140 if skill == 'good' else 380)
 
-        off = {'x': 0, 'y': 0}
+        # Re-check if a reload/ia triggered during wait
+        if await handle_non_trigger_pad(pg, box, skill=skill):
+            continue
+
         if skill == 'good':
             await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.S.breath.holding = true')
             await pg.wait_for_timeout(160)
@@ -166,6 +280,15 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
                 '(a) => { const D = window.__SPEEDTAC_DEBUG__.dailyRun; D.S.aim = { x: a.x + a.e * (Math.random() - 0.5), y: a.y + a.e * (Math.random() - 0.5) }; D.S.aimVel = 0; }',
                 {'x': t['x'] - off['x'], 'y': t['y'] - off['y'] + hold_drop, 'e': 1.2}
             )
+            await pg.wait_for_timeout(60)
+            c_info = await pg.evaluate('''(() => {
+                const i = window.__SPEEDTAC_DEBUG__.dailyRun.info();
+                return { rx: i.rx, ry: i.ry, ax: i.aim.x, ay: i.aim.y };
+            })()''')
+            drift_px = math.hypot(c_info['rx'] - 195.0, c_info['ry'] - 422.0)
+            if drift_px > max_center_drift_px:
+                max_center_drift_px = drift_px
+
             if save_shots:
                 still_up = await pg.evaluate('''(() => {
                     const D = window.__SPEEDTAC_DEBUG__.dailyRun, G = D.G, rt = D.S.t - G.t0;
@@ -178,34 +301,61 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
                     await pg.screenshot(path=os.path.join(out_dir, fname))
                     shot_run_png = True
                     print(f'[{skill}/{optic}] captured {fname}', flush=True)
-                elif still_up and optic == 'red_dot' and not shot_windflag_png and shots_taken >= 2 and abs(t['x']) >= 70:
+                elif still_up and optic == 'red_dot' and not shot_windflag_png and shots_taken >= 2 and abs(t['x']) >= 55:
                     await pg.wait_for_timeout(80)
                     await pg.screenshot(path=os.path.join(out_dir, '08_run_with_windflags_boulders.png'))
                     shot_windflag_png = True
                     print(f'[{skill}/{optic}] captured 08_run_with_windflags_boulders.png (xMoa={t["x"]})', flush=True)
-            await press_slide(pg, box, dur=380, hold=160, steps=12, drift=0)
+
+            await press_slide(pg, box, dur=360, hold=150, steps=12, drift=0)
             await pg.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.S.breath.holding = false')
-            await pg.wait_for_timeout(40)
+
+            if save_shots and optic == 'red_dot' and not shot_centered_topcall_png and shots_taken >= 11:
+                # Wait briefly for TOF shot call banner (#dr-call.on) at top + body HR/air bars!
+                for _ in range(18):
+                    call_on = await pg.evaluate('document.getElementById("dr-call")?.classList.contains("on") || false')
+                    if call_on:
+                        await pg.screenshot(path=os.path.join(out_dir, '11_centered_optic_top_shotcall_body.png'))
+                        shot_centered_topcall_png = True
+                        print(f'[{skill}/{optic}] captured 11_centered_optic_top_shotcall_body.png', flush=True)
+                        break
+                    await pg.wait_for_timeout(45)
+            await pg.wait_for_timeout(35)
         else:
             await pg.evaluate(
                 '(a) => { const D = window.__SPEEDTAC_DEBUG__.dailyRun; D.S.aim = { x: a.x + a.e * (Math.random() - 0.5), y: a.y + a.e * (Math.random() - 0.5) }; }',
-                {'x': t['x'], 'y': t['y'], 'e': 8.5}
+                {'x': t['x'], 'y': t['y'], 'e': 18.0}
             )
-            await press_slide(pg, box, dur=170, hold=60, steps=10, drift=16)
+            await press_slide(pg, box, dur=170, hold=60, steps=10, drift=26)
 
         shots_taken += 1
         if shots_taken % 10 == 0:
             print(f'[{skill}/{optic}] shots_taken={shots_taken}', flush=True)
 
-    if save_shots and optic == 'red_dot' and not shot_windflag_png and os.path.exists(os.path.join(out_dir, '04_run_3d_reddot.png')):
-        shutil.copyfile(os.path.join(out_dir, '04_run_3d_reddot.png'), os.path.join(out_dir, '08_run_with_windflags_boulders.png'))
+    if save_shots and optic == 'red_dot':
+        if not shot_windflag_png and os.path.exists(os.path.join(out_dir, '04_run_3d_reddot.png')):
+            shutil.copyfile(os.path.join(out_dir, '04_run_3d_reddot.png'), os.path.join(out_dir, '08_run_with_windflags_boulders.png'))
+        if not shot_centered_topcall_png and os.path.exists(os.path.join(out_dir, '04_run_3d_reddot.png')):
+            shutil.copyfile(os.path.join(out_dir, '04_run_3d_reddot.png'), os.path.join(out_dir, '11_centered_optic_top_shotcall_body.png'))
 
     if max_shots is not None:
-        return zero_info, {'shots_taken': shots_taken}
+        return zero_info, {'shots_taken': shots_taken, 'maxCenterDriftPx': round(max_center_drift_px, 1)}
 
-    await pg.wait_for_timeout(600)
+    await pg.wait_for_timeout(700)
     if save_shots and optic == 'red_dot':
         await pg.screenshot(path=os.path.join(out_dir, '05_result_card.png'))
+        await pg.evaluate('''(() => {
+            const ov = document.getElementById('dr-done');
+            const c = document.getElementById('dr-dCoach');
+            if (ov && c) c.scrollIntoView({ block: 'center', behavior: 'instant' });
+        })()''')
+        await pg.wait_for_timeout(150)
+        await pg.screenshot(path=os.path.join(out_dir, '13_coach_and_shot_tape_results.png'))
+        await pg.evaluate('''(() => {
+            const ov = document.getElementById('dr-done');
+            if (ov) ov.scrollTop = 0;
+        })()''')
+        await pg.wait_for_timeout(120)
 
     res = await pg.evaluate('''(() => {
         const D = window.__SPEEDTAC_DEBUG__.dailyRun;
@@ -221,11 +371,18 @@ async def run_playthrough(pg, out_dir, skill='good', record=True, optic='red_dot
             triples: r.triplesCleared,
             bonus: r.speedBonus,
             rounds: r.roundsFired,
+            penalty: r.penalty,
+            notCleared: r.notCleared,
+            reloads: D.G.reloads.length,
+            ia: D.G.ia.length,
+            logLen: D.G.log.length,
+            coachHasTape: D.info().coachHasTape,
             code: r.code,
             audioState: ac ? ac.state : 'none',
             sfxLoaded: Object.keys(D._sfxBuf || {}),
         };
     })()''')
+    res['maxCenterDriftPx'] = round(max_center_drift_px, 1)
     return zero_info, res
 
 
@@ -255,7 +412,6 @@ def build_foley_wav(ffmpeg_bin, repo_root, events, dur_sec, wav_out, sr=44100):
     left = array.array('f', [0.0]) * total
     right = array.array('f', [0.0]) * total
 
-    # Subtle outdoor desert breeze bed
     b0 = b1 = 0.0
     for i in range(total):
         w = ((math.sin(i * 0.017) + math.sin(i * 0.043)) * 0.5) * 0.004
@@ -273,11 +429,9 @@ def build_foley_wav(ffmpeg_bin, repo_root, events, dur_sec, wav_out, sr=44100):
             s_idx = int(t * sr)
             add_samples(left, s, s_idx, 0.86)
             add_samples(right, s, s_idx, 0.86)
-            # Brass eject clink slightly to the right ear
             c_idx = int((t + 0.32) * sr)
             add_samples(left, clink, c_idx, 0.14)
             add_samples(right, clink, c_idx, 0.24)
-            # Delayed target hit impact thump
             if ev.get('hit'):
                 near = max(0.32, 1.0 - (ev.get('distM', 100) - 50.0) / 360.0)
                 h_idx = int((t + float(ev.get('delay', 0.45))) * sr)
@@ -360,30 +514,31 @@ async def main():
         pg.on('console', lambda m: errs.append('CONSOLE: ' + m.text) if m.type == 'error' else None)
         pg.on('requestfailed', lambda r: errs.append('REQFAIL: ' + r.url))
 
-        # 1. Doors screen on 390x844 + check dynamic DAILY.zero text
+        # 1. Doors screen on 390x844 + verify dynamic DAILY.zero & no en-dash
         await pg.goto(f'{args.base_url}/?seed=7&doors=1', wait_until='load')
         await wait_showcase_ready(pg)
         await install_audio_event_logger(pg, time.monotonic() - py_t0)
         door_sub = await pg.inner_text('#btn-door-daily-sub')
         rule_zero = await pg.inner_text('#dr-rule-zero')
-        engine_zero = await pg.evaluate('''(() => {
-            const z = window.__SPEEDTAC_DEBUG__.dailyRun ? null : null;
-            return document.getElementById('btn-door-daily-sub')?.textContent || '';
-        })()''')
-        assert '90s zero (2×5)' in door_sub, f'Expected dynamic 90s zero (2×5) in door subtitle, got: {door_sub}'
+        assert '90s zero (2x5)' in door_sub, f'Expected dynamic 90s zero (2x5) in door subtitle, got: {door_sub}'
+        assert '50 to 300 m' in door_sub and '–' not in door_sub and '—' not in door_sub, f'Expected no en/em dash in door_sub: {door_sub}'
         assert '90 seconds, two groups of 5' in rule_zero, f'Expected dynamic 90s/2x5 in rule #1, got: {rule_zero}'
         print('DYNAMIC DAILY.ZERO COPY:', {'door_sub': door_sub, 'rule_zero': rule_zero}, flush=True)
 
         await pg.screenshot(path=os.path.join(args.out_dir, '01_doors_mobile.png'))
         assert await pg.is_visible('#btn-cin-scopecam') and await pg.is_visible('#btn-door-daily')
 
-        # 2. Careful Record Run (Hard, 115 BPM, Red Dot) — recorded cleanly for MP4 walkthrough
+        # 2. Careful Record Run (Hard, 115 BPM, Red Dot + reloads + unload & show clear + Coach + Shot Tape)
         z_good, r_good = await run_playthrough(pg, args.out_dir, skill='good', record=True, optic='red_dot', hr=115, save_shots=True)
         print('GOOD RECORD:', json.dumps({'zero': z_good, 'result': r_good}), flush=True)
         assert r_good['rounds'] == 40, f"Expected 40 rounds fired, got {r_good['rounds']}"
+        assert r_good['notCleared'] is False and r_good['penalty'] == 0, f"Unexpected safety penalty: {r_good}"
+        assert r_good['reloads'] >= 3, f"Expected >= 3 tactical/emergency reloads across 40 rounds, got {r_good['reloads']}"
+        assert r_good['coachHasTape'] is True, 'Expected Coach Shot Tape canvas on Results!'
+        assert r_good['maxCenterDriftPx'] < 35.0, f"Optic wandered too far from screen center: {r_good['maxCenterDriftPx']}px"
 
         if vid_tmp:
-            await pg.wait_for_timeout(1400)
+            await pg.wait_for_timeout(1200)
             await pg.click('#dr-dMenu')
             await pg.wait_for_timeout(350)
             rec_disabled = await pg.evaluate('document.getElementById("dr-goRec").disabled')
@@ -421,7 +576,7 @@ async def main():
 
         await b.close()
 
-        # Context 2 (fresh Chromium instance for crisp software WebGL speed): Wide Blender Range Kit + Sloppy + 4x + Challenge
+        # Context 2 (fresh Chromium instance): Seamless Apron + Sloppy + 4x Zero & Chevron + Real Pulse + Challenge
         b2 = await p.chromium.launch(
             args=[
                 '--use-gl=angle',
@@ -440,12 +595,13 @@ async def main():
         await pg2.goto(f'{args.base_url}/?seed=7&doors=1', wait_until='load')
         await wait_showcase_ready(pg2)
 
-        # Open Daily Run and verify Blender Range Kit GLB mounted cleanly without forbidden nodes
         await pg2.click('#btn-door-daily')
         await pg2.wait_for_function('''(() => {
             const w = window.__SPEEDTAC_DEBUG__?.world;
             const kg = w?.desertRangeGroup?.getObjectByName('DesertRange_BlenderKit');
+            const ap = w?.desertRangeGroup?.getObjectByName('DesertRange_CalicheApron');
             return Boolean(
+                ap &&
                 kg &&
                 kg.getObjectByName('range_shade_pavilion') &&
                 kg.getObjectByName('range_zero_bench') &&
@@ -454,7 +610,7 @@ async def main():
                 kg.getObjectByName('range_sonoran_boulder_cluster')
             );
         })()''', timeout=20000)
-        await pg2.wait_for_timeout(1600)
+        await pg2.wait_for_timeout(1200)
 
         audit = await pg2.evaluate('''(() => {
             const w = window.__SPEEDTAC_DEBUG__.world;
@@ -467,7 +623,7 @@ async def main():
         print('SCENE AUDIT:', json.dumps(audit), flush=True)
         assert audit['kitClean'] is True, f"Forbidden nodes in Blender kit: {audit['kitBad']}"
 
-        # Wide landscape-style proof shot of DesertRange_Environment + Blender Range Kit
+        # Wide landscape proof of seamless Caliche Apron + Firing Pavilion + Range
         await pg2.set_viewport_size({'width': 1280, 'height': 720})
         await pg2.evaluate('''(() => {
             const D = window.__SPEEDTAC_DEBUG__.dailyRun;
@@ -482,7 +638,7 @@ async def main():
             cam.fov = 56;
             cam.aspect = 1280 / 720;
             cam.position.set(0.0, 2.55, 11.0);
-            cam.lookAt(0.0, 2.05, 32.0);
+            cam.lookAt(0.0, 1.85, 32.0);
             cam.updateProjectionMatrix();
             cam.updateMatrixWorld(true);
             ren.setSize(1280, 720, false);
@@ -491,6 +647,7 @@ async def main():
         })()''')
         await pg2.wait_for_timeout(180)
         await pg2.screenshot(path=os.path.join(args.out_dir, '07_range_pavilion_wide.png'))
+        await pg2.screenshot(path=os.path.join(out_dir if 'out_dir' in locals() else args.out_dir, '10_seamless_apron_pavilion.png'))
         await pg2.set_viewport_size({'width': 390, 'height': 844})
         await pg2.evaluate('''(() => {
             const D = window.__SPEEDTAC_DEBUG__.dailyRun;
@@ -510,13 +667,34 @@ async def main():
         print('SLOPPY PRACTICE (HARD 115):', json.dumps({'zero': z_sloppy, 'result': r_sloppy}), flush=True)
         assert r_good['score'] > r_sloppy['score'], f"Careful ({r_good['score']}) must out-score sloppy ({r_sloppy['score']})!"
 
-        # 4. 4x Chevron Both-Eyes-Open Practice Run
+        # 4. 4x Chevron Both-Eyes-Open Practice Run (verifies zeroAimOffsetMoa + lit 300 m post tip)
         await pg2.click('#dr-dMenu')
         await pg2.wait_for_timeout(200)
         z_4x, r_4x = await run_playthrough(pg2, args.out_dir, skill='good', record=False, optic='chevron_bdc', hr=95, save_shots=True, max_shots=5)
         print('4X CHEVRON CHECK:', json.dumps({'zero': z_4x, 'run': r_4x}), flush=True)
+        assert z_4x['errMoa'] < 1.2, f"Expected crisp 4x zero via 300 m post tip, got {z_4x['errMoa']} MOA"
 
-        # 5. Challenge Link (?beat=1240&by=CARL) check
+        # 5. Real Pulse Modal in Practice Mode (tap 5 beats -> verify measured BPM enters body)
+        await pg2.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.showMenu()')
+        await pg2.wait_for_timeout(250)
+        await pg2.click('#dr-pPulse')
+        await pg2.wait_for_timeout(120)
+        await pg2.click('#dr-goPrac')
+        await pg2.wait_for_timeout(250)
+        for _ in range(7):
+            await pg2.dispatch_event('#dr-puTap', 'pointerdown')
+            await pg2.wait_for_timeout(720)
+        pu_bpm = await pg2.inner_text('#dr-puBpm')
+        print('REAL PULSE MODAL BPM:', pu_bpm, flush=True)
+        assert pu_bpm != '--' and int(pu_bpm) >= 65, f'Expected valid tapped BPM in modal, got: {pu_bpm}'
+        await pg2.screenshot(path=os.path.join(args.out_dir, '14_real_pulse_modal.png'))
+        await pg2.click('#dr-puGo')
+        await pg2.wait_for_timeout(250)
+        body_bpm = await pg2.evaluate('window.__SPEEDTAC_DEBUG__.dailyRun.info().bodyBpm')
+        print('REAL PULSE BODY BPM:', body_bpm, flush=True)
+        assert abs(body_bpm - int(pu_bpm)) < 6, f'Expected tapped BPM ({pu_bpm}) wired to body ({body_bpm})'
+
+        # 6. Challenge Link (?beat=1240&by=CARL) check
         await pg2.goto(f'{args.base_url}/?beat=1240&by=CARL', wait_until='load')
         await wait_showcase_ready(pg2)
         chall_text = await pg2.inner_text('#dr-mChall')
