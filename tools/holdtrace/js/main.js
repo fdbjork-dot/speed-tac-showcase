@@ -210,7 +210,7 @@ function doStep(gesture) {
   if (s === 'tap') S.hfx.push({ kind: 'tapfx', t0: S.t });
   buzz(s === 'release' || s === 'rack' ? 30 : 15);
   if (s === 'insert' && r.event === 'out_of_magazines') { setPad('empty'); return; }
-  if (s === 'insert' && G.loadFor === 'run' && r.w.magIn != null && !r.reinserted) setPosition(G.course.positions[r.w.magIn] || G.course.position);
+  if (s === 'insert' && G.loadFor === 'run' && r.w.magIn != null && !r.reinserted && !(G.course.opening && !G.openDone && r.w.magIn === 0)) setPosition(G.course.positions[r.w.magIn] || G.course.position);
   if (s === 'insert' && !r.w.magSeated && !steps.includes('tap')) { steps.splice(stepIdx + 1, 0, 'tap'); setCoach('It did not lock.', 'Slap it home.', 'mid'); }
   if (s === 'rack' && r.event === 'still_jammed') { setCoach('Still down.', 'Remedial action: lock the bolt back, strip the mag, clear it, reload.', 'bad'); setPad('remedial', ['lock', 'strip', 'clear', 'insert', 'release']); return; }
   stepIdx++; renderAct();

@@ -751,7 +751,7 @@ export const BODY = {
   rest_bpm: 70,
   heights: { prone_supported: 0, prone_unsupported: 0, kneeling_supported: 1, standing_supported: 2, standing_unsupported: 2 },
   // Getting up or down: bpm added per level of height changed, plus a push-up from the ground.
-  exert_bpm_per_level: 9, exert_bpm_from_prone: 6, exert_bpm_going_down: 4, kit_exert_mult: 1.4,
+  exert_bpm_per_level: 7, exert_bpm_from_prone: 5, exert_bpm_going_down: 3, kit_exert_mult: 1.25,
   exert_tau_s: 30, exert_tau_breathing_s: 24,   // recovery; a little faster on steady, unbroken breathing
   stress_bpm: { reload: 3, malfunction: 6, cross_lane: 4 }, stress_tau_s: 20,
   bpm_rise_tau_s: 2.5, bpm_fall_tau_s: 6.0,
