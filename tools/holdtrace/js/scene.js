@@ -345,6 +345,21 @@ export function createScene(E) {
   // The static world changes only with the view size, so it is drawn once into an offscreen canvas
   // wide enough to cover every way the view can turn.
   let cache = null, cacheKey = '';
+  // A window of the world at any scale (the 4x tube), cached and only redrawn when the window moves
+  // past its margin. rect: the screen area that must be covered.
+  let win = null;
+  function blitWindow(ctx, v, rect, dpr, margin = 70) {
+    const key = `${v.ppm.toFixed(3)}:${dpr}:${T.name}:${Math.round(rect.w)}x${Math.round(rect.h)}`;
+    const ok = win && win.key === key && rect.x >= v.cx - win.cxc && rect.y >= v.cy - win.cyc && rect.x + rect.w <= v.cx - win.cxc + win.W && rect.y + rect.h <= v.cy - win.cyc + win.H;
+    if (!ok) {
+      const W = Math.ceil(rect.w + margin * 2), H = Math.ceil(rect.h + margin * 2), c = (win && win.c) || document.createElement('canvas');
+      c.width = Math.ceil(W * dpr); c.height = Math.ceil(H * dpr); const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const cxc = v.cx - (rect.x - margin), cyc = v.cy - (rect.y - margin);
+      drawWorld(g, { w: W, h: H, cx: cxc, cy: cyc, ppm: v.ppm });
+      win = { c, key, cxc, cyc, W, H };
+    }
+    ctx.drawImage(win.c, v.cx - win.cxc, v.cy - win.cyc, win.W, win.H);
+  }
   function blitWorld(ctx, v, maxPanPx, dpr) {
     const key = `${v.w}x${v.h}@${v.ppm.toFixed(3)}:${dpr}:${T.name}`;
     if (key !== cacheKey) {
@@ -358,5 +373,5 @@ export function createScene(E) {
   }
 
   function setTheme(name) { T = THEMES[name] || THEMES.dusk; }
-  return { setTheme, get theme() { return T; }, drawWorld, blitWorld, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { setTheme, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }
