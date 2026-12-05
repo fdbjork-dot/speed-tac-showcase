@@ -15,7 +15,7 @@ const AUDIO_BASE = '../../assets/audio/foley/';
 const S = {
   lane: 'menu', trigger: 'trig_milspec', position: 'prone_supported', breathPattern: 'vertical', optic: 'red_dot', hr: 80,
   cycleS: E.RANGE.breath_cycle_s, nudge: 0, aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [],
-  heat: 0, buf: [], t: 0, phase: 0.1, holes: [], aimVel: 0, smoke: [],
+  heat: 0, buf: [], t: 0, phase: 0.1, holes: [], aimVel: 0, smoke: [], hfx: [], nbFlash: [],
   breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
   track: null, mustLift: false, ft: null, zero: null, group: [], groupNo: 1, pending: null, weapon: null,
   rng: E.createSeededRng((Number(qp.get('seed')) || (Date.now() & 0xffffff)) | 1),
@@ -124,7 +124,7 @@ const LABEL = { drop: ['Drop mag', 'swipe down', '↓'], insert: ['Insert mag', 
 function setPad(mode, list = []) {
   padMode = mode; steps = list; stepIdx = 0; stepT0 = S.t;
   trig.classList.toggle('actmode', mode !== 'trigger' && mode !== 'off');
-  if (mode === 'trigger') { $('knob').textContent = 'PRESS'; setKnob(0, 0); }
+  if (mode === 'trigger') { $('knob').textContent = (S.zero && S.zero.roundsFired) ? 'PRESS' : 'SLIDE ↓'; setKnob(0, 0); }
   renderAct();
 }
 function renderAct() {
@@ -149,6 +149,9 @@ function doStep(gesture) {
   if (!okG) { $('act').classList.remove('bad'); void $('act').offsetWidth; $('act').classList.add('bad'); buzz(12); return; }
   const r = E.weaponAct(S.weapon, s, { seatingLatched: stats.seating.latched }); S.weapon = r.w;
   ({ drop: () => audio.magOut(), strip: () => audio.magOut(), insert: () => audio.magIn(r.w.magSeated), release: () => audio.boltRelease(), tap: () => audio.tap(), rack: () => audio.rack(), lock: () => audio.rack(), clear: () => audio.rack() })[s]();
+  if (s === 'drop' || s === 'strip') S.hfx.push({ kind: 'magdrop', t0: S.t }); if (s === 'insert') S.hfx.push({ kind: 'magin', t0: S.t, seated: r.w.magSeated });
+  if (s === 'rack' || s === 'clear' || s === 'lock') S.hfx.push({ kind: 'eject', t0: S.t, live: s === 'rack' });
+  if (s === 'tap') S.hfx.push({ kind: 'tapfx', t0: S.t });
   buzz(s === 'release' || s === 'rack' ? 30 : 15);
   if (s === 'insert' && r.event === 'out_of_magazines') { setPad('empty'); return; }
   if (s === 'insert' && G.loadFor === 'run' && r.w.magIn != null) setPosition(G.course.positions[r.w.magIn] || G.course.position);
@@ -292,6 +295,7 @@ function runScore(run, shot, at) {
   const out = E.isOutsideLimits(at.x + 0), after = G.mode === 'cease';
   if (out && G.mode === 'run') { G.crossLane++; run.cross = true; }
   if (after) { G.afterCease++; run.after = true; }
+  { const p = S.position, b = (G.byPos[p] ||= { shots: 0, hits: 0 }); if (run.real && !out && !after) { b.shots++; if (shot.hit) b.hits++; } }
   if (!out && !after && run.real && shot.hit) {
     run.zone = E.dailyZone(run.tgt, shot.impactXMoa, shot.impactYMoa, G.diff); G.zoneOf.set(run.tgt.id, run.zone);
     G.scored.add(run.tgt.id); G.hits.push({ targetId: run.tgt.id, tSec: run.rt, zone: run.zone });
@@ -313,6 +317,7 @@ function runLand(run, shot, why) {
   const x = run.tgt.xMoa + shot.impactXMoa, y = run.tgt.yMoa + shot.impactYMoa, hit = run.real && shot.hit && !run.cross && !run.after;
   if (hit) { S.fx.push({ kind: 'hitpuff', x, y, distM: run.tgt.distanceM, t0: S.t, dur: 0.6 }); }
   else {
+    { const wx = shot.parts.windX || 0; if (run.real && Math.abs(wx) > 1 && !E.onSilhouette(run.tgt, shot.impactXMoa - wx, shot.impactYMoa)) {} else if (run.real && Math.abs(wx) > 1) G.windCost++; }
     const missHigh = run.real && shot.impactYMoa > run.tgt.halfHeightMoa;
     if (missHigh || !run.real) {
       const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: stats.muzzleVelFps });
@@ -414,7 +419,7 @@ function endZero() {
   say('Cease fire. Cease fire.'); say('Clear your weapons.', '', null, 200);
   say(`Firers, assume the ${POS_NAME[G.course.positions[0]]} position.`, 'One position per magazine: prone supported, prone unsupported, kneeling, standing.', () => {
     S.lane = 'run'; S.position = G.course.positions[0]; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
-    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0;
+    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0;
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
     say('Lock and load your first ten round magazine.');
@@ -452,6 +457,9 @@ function debrief(r, rl, ia) {
   if (r.edgeHits > r.centerHits) parts.push('More edge than center: settle the dot before you press.');
   if (rl != null) parts.push(rl < 3 ? `Reloads averaged ${rl.toFixed(1)} s. Fast.` : `Reloads averaged ${rl.toFixed(1)} s. Drop, insert, release: one motion each.`);
   if (ia != null) parts.push(ia < 2.5 ? `You cleared the malfunction in ${ia.toFixed(1)} s.` : `The malfunction took ${ia.toFixed(1)} s. Tap, rack, back on target.`);
+  if (G.windCost) parts.push(`The wind cost you ${G.windCost} target${G.windCost > 1 ? 's' : ''}: without it, ${G.windCost > 1 ? 'they' : 'it'} would have hit. Watch the flags and hold into it.`);
+  { const rows = Object.entries(G.byPos || {}).filter(([, b]) => b.shots >= 3).map(([p, b]) => ({ p, rate: b.hits / b.shots, b })).sort((a, b) => b.rate - a.rate);
+    if (rows.length >= 2) parts.push(`Best position: ${POS_NAME[rows[0].p]} (${rows[0].b.hits}/${rows[0].b.shots}). Toughest: ${POS_NAME[rows[rows.length - 1].p]} (${rows[rows.length - 1].b.hits}/${rows[rows.length - 1].b.shots}).`); }
   if (r.penalty) parts.push(`<b>Safety: minus ${r.penalty}.</b> Stay between your stakes and stop on cease fire.`);
   return parts.join(' ');
 }
@@ -464,6 +472,7 @@ function updateHud() {
     $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / DZ.seconds) + '%'; }
   else { const rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : 0, dur = G.course ? G.course.durationS : 1, left = Math.max(0, dur - rt);
     $('hScore').textContent = G.score; $('hSub').textContent = `${G.scored.size}/40 hits`; $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / dur) + '%'; }
+  { const wm = G.course && !G.record && (G.mode === 'run' || G.mode === 'ready') ? windNow() : null; $('hWind').textContent = wm == null ? '' : Math.abs(wm) < 1 ? 'WIND CALM' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; }
   const w = S.weapon; if (w) { const ms = w.mags.map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : ''}"></i>`).join(''); if ($('mags').innerHTML !== ms) $('mags').innerHTML = ms; }
 }
 
@@ -496,7 +505,7 @@ function gameTick() {
   if (bannerT && performance.now() > bannerT) banner('');
   if (radioT && performance.now() > radioT && tower.idle) { $('radio').classList.remove('on'); radioT = 0; }
   // Other lanes are shooting the whole time you are on the line.
-  if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => audio.neighbourShot(s.pan, s.lane));
+  if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => { audio.neighbourShot(s.pan, s.lane); if (Math.abs(s.lane) === 1) S.nbFlash.push({ side: Math.sign(s.lane), t0: S.t }); });
   if (G.mode === 'zero' && S.t - G.zeroT0 >= DZ.seconds) { setCoach('Time.', 'Your zero is what it is.', 'mid'); endZero(); }
   if (G.mode === 'run') { const rt = S.t - G.t0, c = G.course;
     if (rt < E.DAILY.lead_in_s) banner(String(Math.ceil(E.DAILY.lead_in_s - rt)), 300);
@@ -528,6 +537,7 @@ function draw() {
     else drawRedDot(w, h, scx, scy, rx, ry);
   }
   ctx.restore();
+  if (G.mode !== 'menu') drawHandsFx(w, h);
   if (!isZero()) scene.drawGrade(ctx, { w, h }, S.t);
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,236,200,${0.22 * S.flash})`; ctx.fillRect(0, 0, w, h); }
 }
@@ -623,6 +633,31 @@ function drawFx(w, h, cx, cy, layer) {
       ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(fx + a * 6 * sc, fy - a * 6 * sc, (3 + a * 12) * sc, 0, 6.283); ctx.fill();
     } else if (f.kind === 'punch') { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); }
   }
+}
+// What your hands are doing, at the bottom of the view: the magazine falling out, a fresh one going in,
+// a round flying out of the ejection port, and the shooters beside you firing at the edge of your eye.
+function drawMag(x, y, rot, sc) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sc, sc);
+  const g = ctx.createLinearGradient(-22, 0, 22, 0); g.addColorStop(0, '#1b1d1a'); g.addColorStop(0.5, '#3b3f39'); g.addColorStop(1, '#151714');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-20, -60); ctx.lineTo(18, -60); ctx.quadraticCurveTo(26, 0, 30, 58); ctx.lineTo(-10, 66); ctx.quadraticCurveTo(-16, 0, -20, -60); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 2; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(-14 + i * 2, -40 + i * 26); ctx.lineTo(14 + i * 3, -40 + i * 26); ctx.stroke(); }
+  ctx.fillStyle = '#c9a24a'; ctx.fillRect(-12, -70, 22, 10); ctx.fillStyle = '#b06a34'; ctx.beginPath(); ctx.moveTo(10, -70); ctx.lineTo(18, -65); ctx.lineTo(10, -60); ctx.fill();
+  ctx.restore();
+}
+function drawHandsFx(w, h) {
+  S.hfx = S.hfx.filter((f) => S.t - f.t0 < 0.9); S.nbFlash = S.nbFlash.filter((f) => S.t - f.t0 < 0.9);
+  for (const f of S.hfx) { const a = (S.t - f.t0);
+    if (f.kind === 'magdrop') { const y = h * 0.86 + 60 * a + 900 * a * a; drawMag(w * 0.44 - a * 40, y, 0.25 + a * 2.2, 1.1); }
+    else if (f.kind === 'magin') { const u = Math.min(1, a / 0.22), y = h + 90 - u * 120 + (u >= 1 ? (a - 0.22) * 400 : 0); if (a < 0.5) drawMag(w * 0.44, y, 0.05, 1.1);
+      if (u >= 1 && a < 0.3) { ctx.fillStyle = f.seated ? 'rgba(143,214,148,0.9)' : 'rgba(242,169,59,0.9)'; ctx.font = '800 15px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(f.seated ? 'CLICK' : 'NOT LOCKED', w * 0.44, h - 50); ctx.textAlign = 'start'; } }
+    else if (f.kind === 'eject') { if (a > 0.7) continue; const x = w * 0.62 + a * w * 0.5, y = h * 0.8 - Math.sin(a / 0.7 * Math.PI) * h * 0.22;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a * 14); ctx.fillStyle = '#e2bd62'; ctx.fillRect(-9, -3, 14, 6); if (f.live) { ctx.fillStyle = '#b8743c'; ctx.beginPath(); ctx.moveTo(5, -3); ctx.lineTo(12, 0); ctx.lineTo(5, 3); ctx.fill(); } ctx.restore(); }
+    else if (f.kind === 'tapfx') { if (a > 0.25) continue; ctx.strokeStyle = `rgba(255,230,180,${0.6 * (1 - a / 0.25)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w * 0.44, h - 30, 20 + a * 140, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke(); }
+  }
+  for (const f of S.nbFlash) { const a = (S.t - f.t0) / 0.9, x = f.side > 0 ? -10 : w + 10, y = h * 0.82;
+    if (a < 0.08) { const k = 1 - a / 0.08, g = ctx.createRadialGradient(x, y, 0, x, y, 90); g.addColorStop(0, `rgba(255,236,190,${0.55 * k})`); g.addColorStop(1, 'rgba(255,170,80,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 90, 0, 6.283); ctx.fill(); }
+    const g2 = ctx.createRadialGradient(x - f.side * a * 60, y - a * 80, 0, x - f.side * a * 60, y - a * 80, 30 + a * 70); g2.addColorStop(0, `rgba(205,196,182,${0.18 * (1 - a)})`); g2.addColorStop(1, 'rgba(205,196,182,0)');
+    ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(x - f.side * a * 60, y - a * 80, 30 + a * 70, 0, 6.283); ctx.fill(); }
 }
 // Muzzle flash and the puff of smoke that hangs in the low sun.
 function drawMuzzle(w, h, scx, scy) {

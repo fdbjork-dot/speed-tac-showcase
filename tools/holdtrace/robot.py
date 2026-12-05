@@ -22,12 +22,15 @@ async def main():
         errs = []; pg.on('pageerror', lambda e: errs.append('PAGEERR ' + str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
         await pg.goto(BASE + '?seed=7&fast=1'); await pg.wait_for_timeout(800)
         await pg.fill('#nm', 'robot ' + SKILL)
+        if MODE == 'drill': await pg.click('#pDrill')
         await pg.click('#goRec' if MODE == 'record' else '#goPrac'); await pg.wait_for_timeout(300)
         box = await pg.locator('#trig').bounding_box(); shots = {}
         log = {'steps': 0, 'clicks': 0}
         for it in range(4000):
             st = await pg.evaluate("(()=>{const L=window.__LAB;return {mode:L.G.mode,pad:L.padMode,steps:L.steps,pending:!!L.S.pending}})()")
             if st['mode'] == 'done': break
+            if st['pad'] in ('ia', 'remedial') and 'ia' not in shots: await pg.screenshot(path='r_ia.png'); shots['ia'] = 1
+            if st['pad'] == 'remedial': log['remedial'] = log.get('remedial', 0) + 1
             if st['pad'] not in ('trigger', 'off', 'empty') and st['steps']:
                 await pg.wait_for_timeout(260 if SKILL != 'sloppy' else 520)
                 await pg.evaluate("(g)=>window.__LAB.doStep(g)", G2[st['steps'][0]]); log['steps'] += 1; continue
@@ -54,6 +57,6 @@ async def main():
             await pg.wait_for_timeout(60)
         await pg.wait_for_timeout(600); await pg.screenshot(path='r_done.png', full_page=False)
         res = await pg.evaluate("(()=>{const r=window.__LAB.G.result;return r?{score:r.score,hits:r.hits,center:r.centerHits,edge:r.edgeHits,pen:r.penalty,reload:r.reloadAvg,ia:r.iaAvg,code:r.code}:null})()")
-        print(SKILL, MODE, json.dumps(res), 'steps', log['steps'], 'errs', errs[:5])
+        print(SKILL, MODE, json.dumps(res), 'log', log, 'errs', errs[:5])
         await b.close()
 asyncio.run(main())
