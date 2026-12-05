@@ -38,7 +38,9 @@ const CHALLENGE = (() => { const b = qp.get('beat'), by = cleanName(qp.get('by')
 const scene = createScene(E);
 scene.setTheme(qp.get('light') || themeForKey(E.dailyKey()));
 const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AUDIO_BASE + 'ar15_556_shot_2.wav', clink: AUDIO_BASE + 'brass_eject_clink.mp3',
-  magseat: AUDIO_BASE + 'mag_seat_click.mp3', bolt: AUDIO_BASE + 'bolt_lug_lockup.mp3', hammer: AUDIO_BASE + 'sear_hammer_snap.mp3' });
+  magseat: AUDIO_BASE + 'mag_seat_click.mp3', bolt: AUDIO_BASE + 'bolt_lug_lockup.mp3', hammer: AUDIO_BASE + 'sear_hammer_snap.mp3',
+  maginsert: AUDIO_BASE + 'ar15_mag_insert.mp3', magdetach: AUDIO_BASE + 'ar15_mag_detach.mp3', boltdrop: AUDIO_BASE + 'ar15_bolt_drop.mp3', fullrack: AUDIO_BASE + 'ar15_full_rack.mp3', pullback: AUDIO_BASE + 'ar15_bolt_pull_back.mp3',
+  dryfire: AUDIO_BASE + 'ar15_dry_fire.mp3', safety: AUDIO_BASE + 'ar15_safety.mp3', trigreset: AUDIO_BASE + 'ar15_trigger_reset.mp3', shotfar: AUDIO_BASE + 'ar15_556_shot_far.mp3' });
 let radioT = 0;
 const cap = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 const tower = createTower(audio, (text, sub) => { $('rTxt').textContent = text; $('rSub').textContent = sub || ''; $('radio').classList.add('on'); radioT = performance.now() + Math.max(2600, text.length * 75); }, cap('tts'));
@@ -206,7 +208,7 @@ function doStep(gesture) {
   const want = GESTURE[s], okG = gesture === want || (want === 'down' && gesture === 'downlong');
   if (!okG) { $('act').classList.remove('bad'); void $('act').offsetWidth; $('act').classList.add('bad'); buzz(12); return; }
   const r = E.weaponAct(S.weapon, s, { seatingLatched: stats.seating.latched }); S.weapon = r.w;
-  ({ drop: () => audio.magOut(), strip: () => audio.magOut(), insert: () => audio.magIn(r.w.magSeated), release: () => audio.boltRelease(), tap: () => audio.tap(), rack: () => audio.rack(), lock: () => audio.rack(), clear: () => audio.rack(), show: () => audio.tick(900, 0.03, 0.08) })[s]();
+  ({ drop: () => audio.magOut(), strip: () => audio.magOut(), insert: () => audio.magIn(r.w.magSeated), release: () => audio.boltRelease(), tap: () => audio.tap(), rack: () => audio.rack(), lock: () => audio.lockBack(), clear: () => audio.rack(), show: () => audio.safety() })[s]();
   if (s === 'drop' || s === 'strip') S.hfx.push({ kind: 'magdrop', t0: S.t }); if (s === 'insert') S.hfx.push({ kind: 'magin', t0: S.t, seated: r.w.magSeated });
   if (s === 'rack' || s === 'clear' || s === 'lock') S.hfx.push({ kind: 'eject', t0: S.t, live: s === 'rack' });
   if (s === 'tap') S.hfx.push({ kind: 'tapfx', t0: S.t });
@@ -247,7 +249,7 @@ let tp = null;
 const tEnd = (e) => {
   if (actStart && e.pointerId === actStart.id) { const g = classify(actStart, { x: e.clientX, y: e.clientY }, performance.now() - actStart.t); actStart = null; if (padMode !== 'trigger') doStep(g); return; }
   if (!tp && !S.mustLift) return;
-  if (S.brk && S.brk.released == null) S.brk.released = S.t;
+  if (S.brk && S.brk.released == null) { S.brk.released = S.t; audio.trigReset(); }
   if (tp && Math.abs(tp.y - tp.y0) < 14 && !S.pending && padMode === 'trigger') setCoach('Slide it down. Do not tap.', '', 'mid');
   if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
   if (tp && e.pointerId === tp.id) tp = null;

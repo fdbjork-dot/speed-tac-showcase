@@ -84,11 +84,13 @@ export function createAudio(urls) {
   // A shot on another lane: same rifle, off to the side, quieter and duller.
   function neighbourShot(pan, lane) {
     if (!ok()) return; const t = ac.currentTime + 0.01, g = Math.abs(lane) === 1 ? 0.42 : 0.24;
+    // Two lanes over and beyond: the real far-field recording, crack then the long roll.
+    if (Math.abs(lane) > 1 && buf.shotfar) { const s2 = ac.createBufferSource(), o2 = out(pan, 0.45); s2.buffer = buf.shotfar; s2.playbackRate.value = 0.97 + Math.random() * 0.06; o2.gain.value = 0.5; s2.connect(o2); s2.start(t); return; }
     const b = buf[(flip++ & 1) ? 'shot2' : 'shot1'];
     if (b) { const s = ac.createBufferSource(), lp = ac.createBiquadFilter(), o = out(pan, 0.6); lp.type = 'lowpass'; lp.frequency.value = Math.abs(lane) === 1 ? 4200 : 2600; s.buffer = b; s.playbackRate.value = 0.96 + Math.random() * 0.06; o.gain.value = g; s.connect(lp).connect(o); s.start(t); }
     else noiseBurst(t, 0.35, 800, 0.5, g, pan, 7, 0.6);
   }
-  const click = () => { if (!ok()) return; const t = ac.currentTime; if (!sample('hammer', t, 0.7, 1, 0, 0)) { tone(t, 2200, 900, 0.03, 0.25, 'square', 0, 0); noiseBurst(t, 0.02, 3000, 2, 0.3, 0, 3, 0); } };
+  const click = () => { if (!ok()) return; const t = ac.currentTime; if (sample('dryfire', t, 0.9, 1, 0, 0.05)) return; if (!sample('hammer', t, 0.7, 1, 0, 0)) { tone(t, 2200, 900, 0.03, 0.25, 'square', 0, 0); noiseBurst(t, 0.02, 3000, 2, 0.3, 0, 3, 0); } };
   // Mechanics. Where a recording exists it is used; the rest is shaped noise. A lowpassed thud for
   // things hitting the ground, a short bright scrape for metal sliding on metal.
   function thud(t, gain, pan = 0) { const o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = out(pan, 0.15); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
@@ -96,14 +98,17 @@ export function createAudio(urls) {
     noiseBurst(t, 0.06, 420, 0.8, gain * 0.6, pan, 4, 0.1); }
   function scrape(t, dur, f, gain, pan = 0) { noiseBurst(t, dur, f, 3.5, gain, pan, 0.6, 0.05); }
   // Mag release button, the magazine sliding out of the well, then landing on the dirt.
-  const magOut = () => { if (!ok()) return; const t = ac.currentTime; if (!sample('hammer', t, 0.18, 1.6, -0.1, 0)) tone(t, 2400, 1600, 0.02, 0.08);
+  const magOut = () => { if (!ok()) return; const t = ac.currentTime; if (sample('magdetach', t, 0.9, 1, -0.1, 0.08)) { thud(t + 0.62, 0.4, -0.25); noiseBurst(t + 0.63, 0.14, 900, 0.6, 0.1, -0.25, 3, 0.1); return; } if (!sample('hammer', t, 0.18, 1.6, -0.1, 0)) tone(t, 2400, 1600, 0.02, 0.08);
     scrape(t + 0.03, 0.11, 2600, 0.22, -0.15); thud(t + 0.42, 0.45, -0.25); noiseBurst(t + 0.43, 0.14, 900, 0.6, 0.12, -0.25, 3, 0.1); };
-  const magIn = (seated = true) => { if (!ok()) return; const t = ac.currentTime; scrape(t, 0.07, 2200, 0.16);
+  const magIn = (seated = true) => { if (!ok()) return; const t = ac.currentTime; if (sample('maginsert', t, seated ? 0.95 : 0.5, seated ? 1 : 0.92, 0, 0.08)) return; scrape(t, 0.07, 2200, 0.16);
     if (!sample('magseat', t + 0.06, seated ? 0.85 : 0.35, seated ? 1 : 0.85)) { noiseBurst(t + 0.06, 0.05, 1500, 1, 0.4, 0, 3, 0.05); if (seated) tone(t + 0.1, 1800, 1200, 0.03, 0.22); } };
-  const boltRelease = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 3000, 2200, 0.012, 0.06, 'square', 0, 0); if (!sample('bolt', t + 0.02, 0.95)) { noiseBurst(t, 0.07, 2400, 1, 0.6, 0, 3, 0.1); tone(t, 500, 220, 0.06, 0.3, 'square'); } };
+  const boltRelease = () => { if (!ok()) return; const t = ac.currentTime; if (sample('boltdrop', t, 1.0, 1, 0, 0.12)) return; tone(t, 3000, 2200, 0.012, 0.06, 'square', 0, 0); if (!sample('bolt', t + 0.02, 0.95)) { noiseBurst(t, 0.07, 2400, 1, 0.6, 0, 3, 0.1); tone(t, 500, 220, 0.06, 0.3, 'square'); } };
   // Charging handle: pulled back (spring and scrape), let go, the bolt slams home.
-  const rack = () => { if (!ok()) return; const t = ac.currentTime; scrape(t, 0.16, 1700, 0.26, 0.1); tone(t + 0.02, 900, 1500, 0.14, 0.03, 'sawtooth', 0.1, 0);
+  const rack = () => { if (!ok()) return; const t = ac.currentTime; if (sample('fullrack', t, 1.0, 1, 0.05, 0.12)) return; scrape(t, 0.16, 1700, 0.26, 0.1); tone(t + 0.02, 900, 1500, 0.14, 0.03, 'sawtooth', 0.1, 0);
     noiseBurst(t + 0.17, 0.03, 3200, 2, 0.25, 0.1, 3, 0); if (!sample('bolt', t + 0.24, 1.0)) { noiseBurst(t + 0.24, 0.06, 2600, 1, 0.55, 0, 3, 0.1); tone(t + 0.24, 600, 260, 0.05, 0.25); } };
+  const lockBack = () => { if (!ok()) return; if (!sample('pullback', ac.currentTime, 0.95, 1, 0.05, 0.1)) rack(); };
+  const safety = () => { if (!ok()) return; if (!sample('safety', ac.currentTime, 0.7, 1, 0, 0.03)) tick(900, 0.03, 0.08); };
+  const trigReset = () => { if (!ok()) return; sample('trigreset', ac.currentTime, 0.35, 1, 0, 0); };
   // Palm slapping the magazine base: a dull hit, then the catch clicking if it was not seated.
   const tap = () => { if (!ok()) return; const t = ac.currentTime; thud(t, 0.5); sample('magseat', t + 0.01, 0.35, 0.8, 0, 0.05); };
   const tick = (f = 1300, d = 0.04, g = 0.12) => { if (!ok()) return; tone(ac.currentTime, f, f, d, g, 'square', 0, 0); };
@@ -128,7 +133,7 @@ export function createAudio(urls) {
   const tower = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 880, 880, 0.12, 0.07, 'sine', 0, 0.4); tone(t + 0.14, 660, 660, 0.16, 0.07, 'sine', 0, 0.4); };
 
   return {
-    unlock, wind, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, tap, tick, heartbeat, takeup, tower,
+    unlock, wind, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };
