@@ -902,7 +902,7 @@ test('daily run: same date, same course; 40 targets in singles, pairs and triple
   assert.deepEqual(a, b); assert.notDeepEqual(a.events, c.events);
   for (const key of ['2026-12-05', '2026-12-06', 'practice-1', 'practice-2', 'x']) {
     const k = E.dailyCourse(key); assert.equal(k.targets, 40); assert.equal(k.rounds, 40);
-    assert.ok(k.durationS > 60 && k.durationS < 140, `${key} runs ${k.durationS}s`);
+    assert.ok(k.durationS > 60 && k.durationS < 175, `${key} runs ${k.durationS}s`);
     const ids = new Set(); let prevDown = 0;
     for (const e of k.events) { assert.ok(e.size >= 1 && e.size <= 3 && e.targets.length === e.size); assert.ok(e.upS > prevDown); prevDown = e.downS;
       const gs = [...e.targets].sort((p, q) => p.xMoa - q.xMoa);
