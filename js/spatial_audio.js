@@ -37,6 +37,8 @@ export class SpatialAudioEngine {
     this._noiseBuf = null;
     this._foleyBuffers = new Map();
     this._foleyLoading = false;
+    this._audioUnlocked = false;
+    this._recoveryBound = false;
     this._lastListenerPos = null;
     this._vuFoleyBoost = 0;
     this._onMixerChange = null;
@@ -66,14 +68,81 @@ export class SpatialAudioEngine {
     this._cncLoopTimer = 0;
   }
 
+  _configureAudioSession() {
+    // iOS 16.4+ / 17+ Safari mutes WebAudio when the hardware silent switch is on unless audioSession is 'playback'.
+    try {
+      if (typeof navigator !== 'undefined' && navigator.audioSession && navigator.audioSession.type !== 'playback') {
+        navigator.audioSession.type = 'playback';
+      }
+    } catch (_) {}
+  }
+
+  _ensureSilentMediaPlayback() {
+    // Fallback for older iOS / WKWebView where audioSession API is missing:
+    // playing a tiny muted loop <audio playsinline> switches the hardware audio route to playback.
+    if (this.muted || typeof document === 'undefined') return;
+    try {
+      if (!this._silentTag) {
+        const n = 2205;
+        const b = new Uint8Array(44 + n * 2);
+        const dv = new DataView(b.buffer);
+        const s = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+        s(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt ');
+        dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+        dv.setUint32(24, 22050, true); dv.setUint32(28, 44100, true);
+        dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+        s(36, 'data'); dv.setUint32(40, n * 2, true);
+        let str = '';
+        for (let i = 0; i < b.length; i++) str += String.fromCharCode(b[i]);
+        const tag = document.createElement('audio');
+        tag.setAttribute('playsinline', '');
+        tag.src = 'data:audio/wav;base64,' + btoa(str);
+        tag.loop = true;
+        tag.volume = 0.01;
+        this._silentTag = tag;
+      }
+      const p = this._silentTag.play?.();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch (_) {}
+  }
+
+  _playSilentUnlockPulse() {
+    this._ensureSilentMediaPlayback();
+    if (!this.ctx) return;
+    try {
+      const b = this.ctx.createBuffer(1, 1, Math.min(48000, Math.max(8000, this.ctx.sampleRate || 22050)));
+      const src = this.ctx.createBufferSource();
+      src.buffer = b;
+      src.connect(this.ctx.destination);
+      src.start(0);
+      this._audioUnlocked = true;
+    } catch (_) {}
+  }
+
+  _bindRecoveryHandlers() {
+    if (this._recoveryBound || typeof document === 'undefined') return;
+    this._recoveryBound = true;
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
+        this._configureAudioSession();
+        try { this.ctx.resume().catch(() => {}); } catch (_) {}
+      }
+    });
+  }
+
   init() {
+    this._configureAudioSession();
+    this._bindRecoveryHandlers();
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+      if (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') {
         try {
           this.ctx.resume().catch(() => {});
         } catch (_) {
           // Ignore headless autoplay restrictions
         }
+        this._playSilentUnlockPulse();
+      } else if (!this._audioUnlocked) {
+        this._playSilentUnlockPulse();
       }
       this.enabled = !this.muted;
       return true;
@@ -87,6 +156,14 @@ export class SpatialAudioEngine {
     } catch (_) {
       return false;
     }
+
+    try {
+      this.ctx.addEventListener?.('statechange', () => {
+        if (this.ctx && (this.ctx.state === 'interrupted' || this.ctx.state === 'suspended') && !this.muted) {
+          this._audioUnlocked = false;
+        }
+      });
+    } catch (_) {}
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.value = this._effectiveMasterGain();
@@ -105,6 +182,10 @@ export class SpatialAudioEngine {
     this._noiseBuf = this._createNoiseBuffer(1.5);
     this._setupPositionalIndustrialBuses();
     this._preloadFoleyStems();
+    try {
+      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    } catch (_) {}
+    this._playSilentUnlockPulse();
 
     this.startedAt = this.ctx.currentTime;
     this.enabled = !this.muted;
@@ -114,6 +195,16 @@ export class SpatialAudioEngine {
   // Compatibility alias for existing callers
   unlock() {
     return this.init();
+  }
+
+  ensureRunning() {
+    this._configureAudioSession();
+    if (!this.ctx) return this.init();
+    if (this.ctx.state !== 'running') {
+      try { this.ctx.resume().catch(() => {}); } catch (_) {}
+      this._playSilentUnlockPulse();
+    }
+    return Boolean(this.ctx && !this.muted);
   }
 
   _effectiveMasterGain() {
@@ -135,12 +226,13 @@ export class SpatialAudioEngine {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setTargetAtTime(this._effectiveMasterGain(), now, 0.04);
-      if (!this.muted && this.ctx.state === 'suspended') {
+      if (!this.muted && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
         try {
           this.ctx.resume().catch(() => {});
         } catch (_) {
           // Ignore headless suspend
         }
+        this._playSilentUnlockPulse();
       }
     }
     this._onMixerChange?.(this.getMixerState());
@@ -263,12 +355,13 @@ export class SpatialAudioEngine {
     if (this.foleyVolume < 0.15) {
       this.setFoleyVolume(0.85);
     }
-    if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+    if (this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted') && typeof this.ctx.resume === 'function') {
       try {
         await this.ctx.resume();
       } catch (_) {
         // Ignore headless autoplay block
       }
+      this._playSilentUnlockPulse();
     }
     this._onMixerChange?.(this.getMixerState());
     if (!this._isAudioReady()) return false;
@@ -489,7 +582,8 @@ export class SpatialAudioEngine {
       'cnc_carbide_cut',
     ];
     for (const name of stems) {
-      fetch(`./assets/audio/foley/${name}.mp3`)
+      const url = new URL(`../assets/audio/foley/${name}.mp3`, import.meta.url).href;
+      fetch(url)
         .then((r) => (r.ok ? r.arrayBuffer() : null))
         .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
         .then((audioBuf) => {

@@ -9,7 +9,7 @@ export function createAudio(urls) {
   let ac = null, master = null, verb = null, verbIn = null, on = true, unlocked = false, flip = 0, rub = null;
   const raw = {}, buf = {};
   for (const [k, u] of Object.entries(urls)) fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => { if (ab) { raw[k] = ab; decode(); } }).catch(() => {});
-  function decode() { if (!ac) return; for (const k of Object.keys(raw)) { if (buf[k] || !raw[k]) continue; const ab = raw[k]; raw[k] = null; ac.decodeAudioData(ab).then((b) => { buf[k] = b; }).catch(() => {}); } }
+  function decode() { if (!ac) return; for (const k of Object.keys(raw)) { if (buf[k] || !raw[k]) continue; ac.decodeAudioData(raw[k].slice(0)).then((b) => { buf[k] = b; raw[k] = null; }).catch(() => {}); } }
 
   // ~0.2 s of near-silence as a WAV data URI for the <audio> trick.
   function silentWav() {
@@ -45,7 +45,7 @@ export function createAudio(urls) {
       unlocked = true; decode();
     } catch (_) {}
   }
-  for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, unlock, { passive: true, capture: true });
+  for (const ev of ['touchstart', 'pointerdown', 'touchend', 'pointerup', 'click', 'keydown']) document.addEventListener(ev, unlock, { passive: true, capture: true });
 
   const ok = () => ac && on && ac.state === 'running';
   const out = (pan = 0, wet = 0.5) => {

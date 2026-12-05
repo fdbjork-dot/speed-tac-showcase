@@ -682,9 +682,9 @@
       bottom: 22px;
       transform: translateX(-50%);
       z-index: 33;
-      width: min(980px, calc(100vw - 28px));
+      width: min(1160px, calc(100vw - 28px));
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 12px;
       pointer-events: auto;
     }
@@ -714,6 +714,11 @@
       background: linear-gradient(150deg, rgba(244, 196, 90, 0.24), rgba(10, 14, 24, 0.92));
       border-color: rgba(244, 196, 90, 0.72);
       box-shadow: 0 20px 52px rgba(0, 0, 0, 0.78), 0 0 26px rgba(244, 196, 90, 0.16);
+    }
+    .door-card.door-daily {
+      background: linear-gradient(150deg, rgba(240, 169, 59, 0.22), rgba(22, 30, 18, 0.94));
+      border-color: rgba(240, 169, 59, 0.78);
+      box-shadow: 0 20px 52px rgba(0, 0, 0, 0.78), 0 0 24px rgba(127, 208, 138, 0.15);
     }
     .door-card.door-build {
       background: linear-gradient(150deg, rgba(56, 214, 245, 0.18), rgba(10, 14, 24, 0.92));
@@ -770,15 +775,15 @@
         bottom: 12px;
         transform: none;
         width: auto;
-        grid-template-columns: 1fr;
-        gap: 9px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
       }
       .door-card {
-        min-height: 74px;
-        padding: 12px 15px;
+        min-height: 68px;
+        padding: 10px 12px;
       }
-      .door-title { font-size: 17px; }
-      .door-sub { font-size: 12px; }
+      .door-title { font-size: 15.5px; }
+      .door-sub { font-size: 11px; }
       body.door-build-active #cinema-header { display: none !important; }
     }
     /* Seamless Embedded Stage Mode when hosted inside speed-tac-website-and-agency-showcase.html */
@@ -1058,6 +1063,13 @@
       </span>
       <span class="door-sub">60-second Steel Run at 25, 100 and 300m, plus 25m Zero.</span>
     </button>
+    <button id="btn-door-daily" class="door-card door-daily" data-door="daily">
+      <span class="door-hdr">
+        <span class="door-title">&#9201; Daily Run</span>
+        <span class="door-last-tag hidden" data-door-last="daily">LAST USED</span>
+      </span>
+      <span class="door-sub">60s zero + 40 pop-up silhouettes (50&#8211;300m). Modeled contest.</span>
+    </button>
     <button id="btn-cin-bench" class="door-card door-build" data-door="build">
       <span class="door-hdr">
         <span class="door-title">&#128295; Build</span>
@@ -1083,6 +1095,7 @@
     <div class="cin-actions">
       <button id="btn-doors-home" class="cin-pill gold" title="Return to Shoot / Build / Learn Doors">&#9776; Doors</button>
       <button id="btn-hdr-scopecam" class="cin-pill gold" title="60-Second Steel Run on the Arizona Range">&#9889; Shoot (Steel Run)</button>
+      <button id="btn-hdr-daily" class="cin-pill gold" title="Holdtrace Daily Run: 60s Zero + 40 Pop-Up Silhouettes">&#9201; Daily Run</button>
       <button id="btn-hdr-train" class="cin-pill gold" title="Train: 25m Boresight &amp; Zero + Qualification Preview">&#127894; Train (Zero)</button>
       <button id="btn-hdr-bench" class="cin-pill gold" title="Swap Parts on the Build Bench">&#128295; Build</button>
       <button id="btn-learn-stats" class="cin-pill cyan" title="Tap Every Stat to See Formula Inputs &amp; MODELED vs VERIFIED Provenance">&#128202; Stat Provenance</button>
@@ -1819,6 +1832,7 @@
     import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261204a';
     import { BuildBenchController } from './js/build_bench_ui.js?v=20261204a';
     import { LiveRangeController } from './js/live_range.js?v=20261204a';
+    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261205a';
 
     const PARAMS = new URLSearchParams(window.location.search);
     const V9_AUDIT_MODE = PARAMS.has('v9audit');
@@ -2245,6 +2259,7 @@
     let marvel = null;
     let buildBench = null;
     let liveRange = null;
+    let dailyRun = null;
     let marvelDeckOpen = false;
     let presenterMode = false;
     let specsDrawerOpen = false;
@@ -2271,7 +2286,7 @@
 
     function enterDoor(doorName, { persist = true } = {}) {
       ensureAudioInit();
-      const d = ['shoot', 'build', 'learn', 'home'].includes(doorName) ? doorName : 'home';
+      const d = ['shoot', 'daily', 'build', 'learn', 'home'].includes(doorName) ? doorName : 'home';
       activeDoor = d;
       if (persist) {
         try {
@@ -2285,6 +2300,7 @@
         cinemaFirstMode = true;
         document.body.classList.add('cinema-first', 'doors-front');
         document.body.classList.remove('door-learn-active', 'door-build-active');
+        if (dailyRun?.active) dailyRun.exit();
         if (liveRange?.active) liveRange.exit();
         if (buildBench?.isOpen) buildBench.close();
         if (marvelDeckOpen) marvelDeckOpen = false;
@@ -2301,13 +2317,33 @@
       document.body.classList.toggle('door-learn-active', d === 'learn');
       document.body.classList.toggle('door-build-active', d === 'build');
 
-      if (d === 'shoot') {
+      if (d === 'daily') {
+        closePartCallout();
+        clearAllPartHighlights();
+        exitShowcaseIfActive();
+        if (liveRange?.active) liveRange.exit();
+        if (buildBench?.isOpen) buildBench.close();
+        if (marvelDeckOpen) marvelDeckOpen = false;
+        if (marvel?.scopeCamActive) marvel.toggleScopeCam(false);
+        if (joyride?.active) joyride.exit();
+        if (iglooAtmos) iglooAtmos.scrollModeActive = false;
+        camState.glide = null;
+        camState.freeFly = false;
+        dailyRun?.enter();
+        syncMarvelUi();
+        syncJoyrideUi();
+        syncCinemaSpotlightUi();
+        syncTelemetryHud();
+      } else if (d === 'shoot') {
+        if (dailyRun?.active) dailyRun.exit();
         toggleScopeCamView(true);
       } else if (d === 'build') {
+        if (dailyRun?.active) dailyRun.exit();
         cinemaFirstMode = true;
         document.body.classList.add('cinema-first');
         toggleBuildBench(true);
       } else if (d === 'learn') {
+        if (dailyRun?.active) dailyRun.exit();
         cinemaFirstMode = true;
         document.body.classList.add('cinema-first');
         if (liveRange?.active) liveRange.exit();
@@ -2338,7 +2374,7 @@
       const subActive = Boolean(
         storyDirector?.active || joyride?.active || scaleDirector?.active ||
         iglooAtmos?.scrollModeActive || marvel?.scopeCamActive || marvel?.blueprintActive ||
-        buildBench?.isOpen || liveRange?.active
+        buildBench?.isOpen || liveRange?.active || dailyRun?.active
       );
       document.body.classList.toggle('submode-active', subActive);
       const isFlat = uiState.variant === 'flat';
@@ -2394,8 +2430,14 @@
         audioInited = true;
         if (typeof audio.init === 'function') audio.init();
         else if (typeof audio.unlock === 'function') audio.unlock();
-        document.getElementById('lbl-audio').textContent = audioMuted ? 'Audio: Muted' : 'Audio: ON';
+        const lbl = document.getElementById('lbl-audio');
+        if (lbl) lbl.textContent = audioMuted ? 'Audio: Muted' : 'Audio: ON';
+      } else if (!audioMuted && (!audio.ctx || audio.ctx.state !== 'running')) {
+        audio.ensureRunning?.() ?? audio.unlock?.();
       }
+    }
+    for (const ev of ['touchstart', 'pointerdown', 'touchend', 'pointerup', 'click']) {
+      window.addEventListener(ev, () => ensureAudioInit(), { passive: true, capture: true });
     }
 
     function exitShowcaseIfActive() {
@@ -3800,6 +3842,7 @@
         if (cutawayLab?.isOpen) cutawayLab.close();
         if (specsDrawerOpen) toggleSpecsDrawer(false);
         if (presenterMode) togglePresenterStage(false);
+        if (dailyRun?.active) { enterDoor('home'); return; }
         if (liveRange?.active) toggleScopeCamView(false);
         if (buildBench?.isOpen) { buildBench.close(); syncCinemaSpotlightUi(); }
         if (marvel?.scopeCamActive) toggleScopeCamView(false);
@@ -4581,6 +4624,8 @@
       document.getElementById('btn-cin-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
       document.getElementById('btn-hdr-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
       document.getElementById('btn-top-scopecam')?.addEventListener('click', () => enterDoor('shoot'));
+      document.getElementById('btn-door-daily')?.addEventListener('click', () => enterDoor('daily'));
+      document.getElementById('btn-hdr-daily')?.addEventListener('click', () => enterDoor('daily'));
       document.getElementById('btn-hdr-train')?.addEventListener('click', () => {
         enterDoor('shoot');
         window.setTimeout(() => liveRange?.zeroUI?.open(), 120);
@@ -5370,13 +5415,29 @@
         },
       });
 
+      dailyRun = new DailyRunController({
+        scene,
+        camera,
+        renderer,
+        world,
+        audio,
+        getBuildAndStats: () => ({ build: buildBench.build, stats: buildBench.stats }),
+        onReturnToDoors: () => {
+          enterDoor('home');
+        },
+      });
+
       bindHudControls();
       syncDoorLastUsedTags();
       if (cinemaFirstMode && !AUDIT_MODE && !SCALE_CINEMA_MODE && PARAMS.get('doors') !== '1') {
-        let savedDoor = null;
-        try { savedDoor = localStorage.getItem(LAST_DOOR_KEY); } catch (_) {}
-        if (savedDoor === 'shoot' || savedDoor === 'build' || savedDoor === 'learn') {
-          enterDoor(savedDoor, { persist: false });
+        if (PARAMS.has('beat')) {
+          enterDoor('daily', { persist: false });
+        } else {
+          let savedDoor = null;
+          try { savedDoor = localStorage.getItem(LAST_DOOR_KEY); } catch (_) {}
+          if (savedDoor === 'shoot' || savedDoor === 'build' || savedDoor === 'learn') {
+            enterDoor(savedDoor, { persist: false });
+          }
         }
       }
       setBcgVariant('speedtac', false);
@@ -5387,7 +5448,7 @@
       syncTelemetryHud();
 
       // Handles for automated browser tests. Not used by the app itself.
-      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, marvel, world };
+      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, dailyRun, marvel, world };
 
       // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
       const prevCinemaEnabled = cinemaPass.enabled;
@@ -5416,8 +5477,9 @@
         const showcaseActive = !storyActive && Boolean(scaleDirector && scaleDirector.update(dt));
         const joyrideActive = !storyActive && !showcaseActive && Boolean(joyride && joyride.update(dt, elapsed, keys));
         const scrollActive = !storyActive && !showcaseActive && !joyrideActive && Boolean(iglooAtmos?.scrollModeActive);
-        const rangeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && Boolean(liveRange?.active);
-        const scopeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && !rangeActive && Boolean(marvel?.scopeCamActive);
+        const dailyActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && Boolean(dailyRun?.active);
+        const rangeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && !dailyActive && Boolean(liveRange?.active);
+        const scopeActive = !storyActive && !showcaseActive && !joyrideActive && !scrollActive && !dailyActive && !rangeActive && Boolean(marvel?.scopeCamActive);
         if (storyActive) {
           if (joyride?.active) syncJoyrideUi();
           iglooAtmos?.update(dt, elapsed, false);
@@ -5427,6 +5489,8 @@
         } else if (scrollActive) {
           iglooAtmos.update(dt, elapsed, false);
           if (window.self === window.top) syncScrollCinemaUi();
+        } else if (dailyActive) {
+          iglooAtmos?.update(dt, elapsed, false);
         } else if (rangeActive) {
           iglooAtmos?.update(dt, elapsed, false);
         } else if (scopeActive) {
@@ -5439,7 +5503,9 @@
         }
         const showcaseTime = scaleDirector ? scaleDirector.getShowcaseTime() : null;
         world.update(dt, elapsed, camera.position.y, null, camera.position, showcaseTime);
-        if (rangeActive) {
+        if (dailyActive) {
+          dailyRun.update(dt);
+        } else if (rangeActive) {
           liveRange.update(dt);
         }
         if (marvel) {
@@ -5480,6 +5546,10 @@
         }
 
         if (window.__skipRender) return;
+        if (dailyActive) {
+          dailyRun.render();
+          return;
+        }
         if (rangeActive) {
           // Render outdoor daylight range directly to hardware MSAA framebuffer (no indoor bloom/post blur)!
           renderer.render(scene, camera);
@@ -5535,6 +5605,7 @@
         marvel,
         buildBench,
         liveRange,
+        dailyRun,
         cutawayLab,
         audio,
         presets: CAMERA_PRESETS,
