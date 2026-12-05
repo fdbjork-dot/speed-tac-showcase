@@ -277,7 +277,7 @@ function resize() {
   const r = view.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
   scope.width = Math.round(r.width * d); scope.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0);
   const baseRunPpm = Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110));
-  const mag = isRun() && S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification : 1;
+  const mag = 1;   // the run view is always 1x; the 4x image lives inside the scope tube (see draw)
   ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
                  : baseRunPpm * mag;
 }
@@ -291,7 +291,9 @@ function aimMove(dx, dy, ts) {
   const dtm = Math.max(4, Math.min(60, ts - aimT)); aimT = ts;
   // Slow drag stays at 0.6 / ppm so a 300 m target settles cleanly; a ~120 px thumb flick crosses the 240 MOA field.
   const v = Math.hypot(dx, dy) / dtm, flickMoa = Math.min(3.2, Math.pow(Math.max(0, v - 0.07), 1.2) * 6.9);
-  const g = 0.6 / ppm + flickMoa, F = E.DAILY.field_half_width_moa + 30;
+  const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;   // through the 4x a slow drag is finer
+  const g = 0.6 / (ppm * fine) + flickMoa, F = E.DAILY.field_half_width_moa + 30;
+  S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * g / (dtm / 1000));
   S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g)); S.aim.y = Math.max(-30, Math.min(34, S.aim.y - dy * g));
 }
 function isLeftPadZone(e) {
@@ -612,9 +614,10 @@ function drawRedDot(w, h, cx, cy, rx, ry) {
 }
 // 4x chevron optic: one eye, a thick housing, a tight eye box that shadows when the rifle moves.
 // Tip = 100 m, inside point = 200, top of the post = 300, bars for 400 to 800. All at true size.
+const SCOPE = { on: false, hr: 0, ghost: false };
 function drawChevronOptic(w, h, cx, cy, rx, ry) {
-  const R = E.RETICLES.chevron_bdc, HR = Math.min(w, h) * 0.43, hx = cx + (rx - cx) * 0.3, hy = cy + (ry - cy) * 0.3;
-  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = '#050605'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  const R = E.RETICLES.chevron_bdc, HR = SCOPE.on ? SCOPE.hr : Math.min(w, h) * 0.43, hx = cx + (rx - cx) * 0.3, hy = cy + (ry - cy) * 0.3;
+  if (!SCOPE.on) { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = '#050605'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
   const kx = S.kick.x + S.nudge, ky = S.kick.y, sh = Math.min(1, Math.hypot(kx, ky) / 6);                      // scope shadow from the short eye relief
   if (sh > 0.02) { const g = ctx.createRadialGradient(hx + kx * 9, hy - ky * 9, HR * (1 - 0.55 * sh), hx, hy, HR * 1.02); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.95)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill(); }
@@ -636,7 +639,6 @@ function draw() {
   let cx = scx, cy = scy;
   if (isRun()) {
     cx += S.aim.x * Math.max(0, 1 - (scx / ppm) / (E.DAILY.field_half_width_moa + 30)) * ppm;   // the view turns with the rifle
-    if (S.optic === 'chevron_bdc') cy += S.aim.y * 0.82 * ppm;
   }
   ctx.clearRect(0, 0, w, h);
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 7 * S.flash, (Math.random() - 0.5) * 7 * S.flash);
@@ -685,7 +687,23 @@ function draw() {
   S.fx = S.fx.filter((f) => S.t - f.t0 < (f.dur || 0.7));
   drawFxLayer(w, h, cx, cy, 'front');
   const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
-  if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry); else drawRedDot(w, h, scx, scy, rx, ry);
+  if (isRun() && S.optic === 'chevron_bdc') {
+    // Both eyes open: the left eye keeps the whole range at 1x, the right eye has the 4x tube. While the
+    // rifle is swinging the brain follows the wide view and the reticle floats on it; as the rifle settles
+    // the magnified picture takes over inside the tube.
+    S.aimVel = (S.aimVel || 0) * 0.86; const settle = 1 - Math.max(0, Math.min(1, (S.aimVel - 18) / 70));
+    const HR = Math.min(w, h) * 0.27, p1 = ppm, mag = E.RETICLES.chevron_bdc.magnification;
+    ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
+    ctx.globalAlpha = 0.25 + 0.75 * settle; ppm = p1 * mag; SCOPE.on = true;
+    const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm;
+    drawField(w, h, mcx, mcy); drawFxLayer(w, h, mcx, mcy, 'front');
+    SCOPE.on = false; ppm = p1;
+    // What the other eye sees, laid faintly over the tube: a target that pops up beside your aim still shows.
+    ctx.globalAlpha = 0.2 + 0.5 * (1 - settle); SCOPE.ghost = true; drawField(w, h, cx, cy); SCOPE.ghost = false;
+    ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;
+    ctx.restore();
+    ctx.lineWidth = HR * 0.1; ctx.strokeStyle = 'rgba(8,9,7,0.92)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.05, 0, 6.283); ctx.stroke();
+  } else if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry); else drawRedDot(w, h, scx, scy, rx, ry);
   ctx.restore();
   // The shot tape, magnified in its own window: blue hold, yellow press, red after the shot, the
   // white ring where it broke, the dashed circle is the target. It clears when the next press starts.
@@ -980,6 +998,7 @@ function gameTick() {
 // The field: berms at each distance, silhouettes at true angular size that rise, stand and drop.
 function drawField(w, h, cx, cy) {
   const D = E.DAILY, rt = S.t - G.t0, hz = cy - (D.horizon_rise_moa / 2 + 9) * ppm;
+  if (!SCOPE.ghost) {
   const sky = ctx.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#5f7078'); sky.addColorStop(1, '#a9a58c'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
   const gr = ctx.createLinearGradient(0, hz, 0, h); gr.addColorStop(0, '#77724f'); gr.addColorStop(1, '#4c4a33'); ctx.fillStyle = gr; ctx.fillRect(0, hz, w, h - hz);
   ctx.font = '600 10px "Barlow Condensed", sans-serif'; ctx.textAlign = 'left';
@@ -987,6 +1006,7 @@ function drawField(w, h, cx, cy) {
     ctx.strokeStyle = 'rgba(40,38,24,0.35)'; ctx.lineWidth = Math.max(1, 3 - m / 120); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
   drawFxLayer(w, h, cx, cy, 'back');
+  }
   const twitchS = 0.08;
   for (const e of G.course.events) { if (rt < e.upS || rt > e.downS + 0.35) continue;
     for (const t of e.targets) { const dn = G.down.get(t.id), dtHit = dn != null ? S.t - dn : -1;
@@ -996,9 +1016,10 @@ function drawField(w, h, cx, cy) {
       if (k <= 0.01) continue;
       const tw = (dn != null && dtHit <= twitchS) ? Math.sin(dtHit * 115) * (1 - dtHit / twitchS) : 0;
       const x = cx - t.xMoa * ppm + tw * Math.max(2.2, t.halfWidthMoa * ppm * 0.22), hw = t.halfWidthMoa * ppm;
-      const scopeR = Math.min(w, h) * 0.43, padX = S.optic === 'chevron_bdc' ? Math.max(12, w / 2 - scopeR + 10) : 6;
-      if (dn == null && rt <= e.downS && (x < padX - hw * 0.3 || x > w - padX + hw * 0.3)) {
-        const L = x < w / 2, rawAy = cy - t.yMoa * ppm, ay = S.optic === 'chevron_bdc' ? Math.max(h / 2 - scopeR * 0.65, Math.min(h / 2 + scopeR * 0.65, rawAy)) : rawAy;
+      const scopeR = Math.min(w, h) * 0.43, padX = 6;
+      if ((SCOPE.on || SCOPE.ghost) && (x < -hw || x > w + hw)) continue;      // inside the tube: no pointers, the wide eye finds targets
+      if (!SCOPE.on && !SCOPE.ghost && S.optic !== 'chevron_bdc' && dn == null && rt <= e.downS && (x < padX - hw * 0.3 || x > w - padX + hw * 0.3)) {
+        const L = x < w / 2, ay = cy - t.yMoa * ppm;
         ctx.fillStyle = '#f0a93b'; ctx.beginPath(); ctx.moveTo(L ? padX : w - padX, ay); ctx.lineTo(L ? padX + 20 : w - padX - 20, ay - 12); ctx.lineTo(L ? padX + 20 : w - padX - 20, ay + 12); ctx.closePath(); ctx.fill(); continue; }
       const H = t.halfHeightMoa * 2 * ppm, bot = cy - t.yMoa * ppm + H / 2, top = bot - H * k * (1 - Math.abs(tw) * 0.06);
       ctx.fillStyle = (dn != null && dtHit < twitchS) ? '#324634' : '#1f2f22'; ctx.strokeStyle = '#0b120c'; ctx.lineWidth = 1; ctx.beginPath();
