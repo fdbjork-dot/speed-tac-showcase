@@ -881,4 +881,39 @@ export const DAILY = {
                 hard:   { id: 'hard',   name: 'Hard',   heartRate: 115, center_share: 0.36 } },
   record_difficulty: 'hard',
   backstop_m: 320, backstop_height_moa: 9, near_ground_m: 25,
+  // The lane. Targets come up from fixed emplacements (three per distance, one in each third of the
+  // lane), the way a real range is built. Left and right limits are rays from the firing point.
+  lane_limit_moa: 138,                 // your left and right limits, each side of the lane center
+  lane_number: 7,
+  // Four magazines of ten, like the qualification table: every tenth round the bolt locks back and
+  // you reload with the bolt open. One dummy round is loaded somewhere in the run, the same place for
+  // everyone, so everyone gets the same malfunction to clear.
+  mags: [10, 10, 10, 10],
+  dummy_round: true,
+  reload_gap_s: 3.0,                   // extra time after the event where a clean shooter's magazine runs dry
+  // Safety penalties, taken off the score.
+  penalties: { cross_lane: 50, after_cease_fire: 100 },
+};
+
+// =============================================================================
+// WEAPON: magazines, the bolt, stoppages and how to clear them. MODELED.
+// Stoppage shares are modeled estimates for a game, not measured data. The rate of random stoppages
+// comes from the build's MRBS (stats.mrbs), so the carrier does not change it (honest carrier math).
+// =============================================================================
+export const WEAPON = {
+  label: 'MODELED',
+  stoppages: {
+    failure_to_fire:    { id: 'failure_to_fire',    name: 'Failure to fire',    feel: 'click', share: 0.35, fix: 'immediate' },
+    failure_to_feed:    { id: 'failure_to_feed',    name: 'Failure to feed',    feel: 'click', share: 0.25, fix: 'immediate' },
+    failure_to_eject:   { id: 'failure_to_eject',   name: 'Stovepipe',          feel: 'dead',  share: 0.20, fix: 'immediate' },
+    double_feed:        { id: 'double_feed',        name: 'Double feed',        feel: 'dead',  share: 0.12, fix: 'remedial' },
+    failure_to_extract: { id: 'failure_to_extract', name: 'Failure to extract', feel: 'dead',  share: 0.08, fix: 'remedial' },
+  },
+  immediate_action: ['tap', 'rack'],
+  remedial_action: ['lock', 'strip', 'clear', 'insert', 'release'],
+  emergency_reload: ['drop', 'insert', 'release'],
+  tactical_reload: ['drop', 'insert'],
+  // Seconds a trained shooter takes for each step (used by the modeled squad mate and the coach).
+  step_s: { tap: 0.35, rack: 0.55, drop: 0.35, insert: 0.85, release: 0.3, lock: 0.7, strip: 0.6, clear: 1.3, seat_slap: 0.45 },
+  practice_stoppage_mult: 25,          // "malfunction practice": stoppages far more often than a real rifle
 };

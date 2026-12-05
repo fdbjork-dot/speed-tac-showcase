@@ -14,4 +14,5 @@ export * from './qual.js';
 export * from './press.js';
 export * from './tape.js';
 export * from './daily.js';
-export const ENGINE_VERSION = '2.7.0';
+export * from './weapon.js';
+export const ENGINE_VERSION = '2.8.0';

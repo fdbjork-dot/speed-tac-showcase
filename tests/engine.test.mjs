@@ -902,7 +902,7 @@ test('daily run: same date, same course; 40 targets in singles, pairs and triple
   assert.deepEqual(a, b); assert.notDeepEqual(a.events, c.events);
   for (const key of ['2026-12-05', '2026-12-06', 'practice-1', 'practice-2', 'x']) {
     const k = E.dailyCourse(key); assert.equal(k.targets, 40); assert.equal(k.rounds, 40);
-    assert.ok(k.durationS > 60 && k.durationS < 130, `${key} runs ${k.durationS}s`);
+    assert.ok(k.durationS > 60 && k.durationS < 140, `${key} runs ${k.durationS}s`);
     const ids = new Set(); let prevDown = 0;
     for (const e of k.events) { assert.ok(e.size >= 1 && e.size <= 3 && e.targets.length === e.size); assert.ok(e.upS > prevDown); prevDown = e.downS;
       const gs = [...e.targets].sort((p, q) => p.xMoa - q.xMoa);
@@ -963,4 +963,64 @@ test('pulse state and the 100 m zero scheme', () => {
   assert.equal(z.scheme, 'meter_100');
   const sh = E.zeroShiftMoa(z, stats), drop = E.evaluateExternalBallistics(109.36, stats.muzzleVelFps).dropMoa;
   assert.ok(Math.abs(sh.y + drop) < 0.05, 'a perfect 100 m zero cancels the drop at 100 m');
+});
+
+test('daily run: fixed emplacements, reload windows, a dummy round for everyone, safety penalties', () => {
+  const a = E.dailyCourse('2026-12-05'), b = E.dailyCourse('2026-12-06'), em = E.dailyEmplacements();
+  assert.equal(em.length, 18); assert.deepEqual(a.emplacements, em);
+  for (const k of [a, b]) for (const e of k.events) for (const g of e.targets) { const p = em.find((x) => x.id === g.emplacement); assert.ok(p && p.xMoa === g.xMoa && p.yMoa === g.yMoa && p.distanceM === g.distanceM); }
+  for (const p of em) assert.ok(Math.abs(p.xMoa) + p.halfWidthMoa < E.DAILY.lane_limit_moa, 'every emplacement is inside the limits');
+  assert.ok(E.isOutsideLimits(E.DAILY.lane_limit_moa + 1) && !E.isOutsideLimits(0));
+  assert.deepEqual(a.mags, [10, 10, 10, 10]); assert.ok(a.dummy && a.dummy.mag >= 1 && a.dummy.mag <= 2 && a.dummy.round >= 2 && a.dummy.round <= 7);
+  assert.deepEqual(E.dailyCourse('2026-12-05').dummy, a.dummy, 'same dummy for everyone that day');
+  let gaps = 0; for (let i = 1; i < a.events.length; i++) if (a.events[i].upS - a.events[i - 1].downS > E.DAILY.gap_s + 1) gaps++;
+  assert.equal(gaps, 3, 'three reload windows for four magazines');
+  // ground line climbs with distance
+  let prev = -1e9; for (let m = 20; m <= 330; m += 5) { const y = E.dailyGroundYMoa(m); assert.ok(y >= prev - 1e-9); prev = y; }
+  // penalties come off the score, never below zero
+  const all = a.events.flatMap((e) => e.targets.map((g) => ({ targetId: g.id, tSec: e.upS })));
+  const clean = E.scoreDailyRun(a, all), dirty = E.scoreDailyRun(a, all, 40, { crossLane: 2, afterCeaseFire: 1 });
+  assert.equal(clean.score - dirty.score, 2 * E.DAILY.penalties.cross_lane + E.DAILY.penalties.after_cease_fire); assert.equal(dirty.crossLane, 2);
+  assert.equal(E.scoreDailyRun(a, [], 40, { crossLane: 5 }).score, 0);
+});
+
+test('weapon: magazines, bolt lock, dummy round, immediate and remedial action, honest seating', () => {
+  let w = E.createWeapon({ mags: [3, 3], dummy: { mag: 1, round: 1 } }), r;
+  assert.equal(E.pullTrigger(w).event, 'dead', 'no magazine, bolt back: nothing');
+  w = E.weaponAct(w, 'insert').w; r = E.weaponAct(w, 'release'); assert.equal(r.event, 'chambered'); w = r.w;
+  for (let i = 0; i < 3; i++) { r = E.pullTrigger(w); assert.equal(r.event, 'fired'); w = r.w; }
+  assert.equal(r.after, 'bolt_locked'); assert.ok(E.weaponStatus(w).boltLocked); assert.equal(E.pullTrigger(w).event, 'dead');
+  // emergency reload: drop, insert, release
+  assert.equal(E.weaponAct(w, 'insert').event, 'magazine_already_in');
+  w = E.weaponAct(w, 'drop').w; w = E.weaponAct(w, 'insert').w; w = E.weaponAct(w, 'release').w;
+  r = E.pullTrigger(w); assert.equal(r.event, 'fired'); w = r.w;
+  r = E.pullTrigger(w); assert.equal(r.event, 'click', 'the dummy round clicks'); w = r.w; assert.ok(E.isWeaponJammed(w));
+  r = E.weaponAct(w, 'tap'); w = r.w; r = E.weaponAct(w, 'rack'); assert.equal(r.event, 'chambered'); w = r.w; assert.ok(!E.isWeaponJammed(w));
+  r = E.pullTrigger(w); assert.equal(r.event, 'fired'); assert.equal(r.after, 'bolt_locked'); assert.equal(r.w.fired, 5);
+  assert.ok(E.weaponStatus(r.w).outOfAmmo === false || E.weaponStatus(r.w).spareMags === 0);
+  // a double feed: tap and rack do not fix it; lock, strip, clear, insert, release does
+  let j = E.createWeapon({ mags: [10, 10] }); j = E.weaponAct(j, 'insert').w; j = E.weaponAct(j, 'release').w;
+  const always = (id) => { const list = Object.values(E.WEAPON.stoppages); const total = list.reduce((a, s) => a + s.share, 0); let acc = 0; for (const s of list) { if (s.id === id) break; acc += s.share; } const u = (acc + 0.001) / total; let n = 0; return () => (n++ === 0 ? 0 : u); };
+  r = E.pullTrigger(j, { rng: always('double_feed'), pStop: 1 }); assert.equal(r.event, 'fired'); assert.equal(r.after, 'stoppage'); j = r.w;
+  assert.equal(E.pullTrigger(j).event, 'dead', 'a double feed is a dead trigger');
+  j = E.weaponAct(j, 'tap').w; r = E.weaponAct(j, 'rack'); assert.equal(r.event, 'still_jammed'); j = r.w;
+  for (const a of ['lock', 'strip', 'clear', 'insert', 'release']) { r = E.weaponAct(j, a); assert.ok(r.ok, a + ' ' + r.event); j = r.w; }
+  assert.equal(E.pullTrigger(j).event, 'fired');
+  // failure to fire is a click; a stovepipe is a dead trigger; both clear with tap, rack
+  for (const [id, feel] of [['failure_to_fire', 'click'], ['failure_to_eject', 'dead']]) {
+    let k = E.createWeapon({ mags: [10] }); k = E.weaponAct(k, 'insert').w; k = E.weaponAct(k, 'release').w;
+    r = E.pullTrigger(k, { rng: always(id), pStop: 1 }); k = r.w; if (id === 'failure_to_eject') r = E.pullTrigger(k);
+    assert.equal(r.event, feel, id); k = r.w; k = E.weaponAct(k, 'tap').w; r = E.weaponAct(k, 'rack'); assert.ok(r.ok, id); assert.equal(E.pullTrigger(r.w).event, 'fired');
+  }
+  // no random stoppages when pStop is 0 (the record run)
+  let z = E.createWeapon({ mags: [30] }); z = E.weaponAct(z, 'insert').w; z = E.weaponAct(z, 'release').w; const rng = E.createSeededRng(3);
+  for (let i = 0; i < 30; i++) { r = E.pullTrigger(z, { rng, pStop: 0 }); assert.equal(r.event, 'fired'); z = r.w; }
+  // honest seating: a full 30 on a closed bolt seats or not per the seating model, and only then
+  const flat = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, magazine: 'pmag_30' }), st = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, carrier: 'speedtac', magazine: 'pmag_30' });
+  let t = E.createWeapon({ mags: [30, 30] }); t = E.weaponAct(t, 'insert').w; t = E.weaponAct(t, 'release').w; t = E.pullTrigger(t).w; t = E.weaponAct(t, 'drop').w;
+  const fl = E.weaponAct(t, 'insert', { seatingLatched: flat.seating.latched }), sp = E.weaponAct(t, 'insert', { seatingLatched: st.seating.latched });
+  assert.equal(fl.w.magSeated, flat.seating.latched); assert.equal(sp.w.magSeated, st.seating.latched);
+  assert.equal(E.weaponAct(fl.w, 'tap').w.magSeated, true, 'a slap seats it');
+  // carrier does not change the random stoppage rate input
+  assert.equal(flat.mrbs, st.mrbs);
 });
