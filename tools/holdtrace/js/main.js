@@ -628,7 +628,10 @@ function frame(now) {
   while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
   bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
   $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
-  $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause ? 'Holding' : 'Lungs full') : bs.inPause ? 'Pause' : bs.inhaling ? 'Breathe in' : 'Breathe out';
+  // Air: while you hold, the bar shows what is left of the steady window and turns red as the air runs out.
+  { const air = $('air'); if (air) { const left = canHold ? Math.max(0, 1 - bv.debt) : 1 - bv.debt; air.style.height = Math.round(left * 100) + '%'; air.className = bv.debt > 0.55 ? 'low' : bv.debt > 0.25 ? 'mid' : ''; }
+    const up = bv.bpm - S.hr; $('hr').className = up > 12 ? 'hi' : up > 5 ? 'up' : ''; $('hr').title = up > 5 ? 'Heart rate up from moving. Breathe steady to bring it down.' : ''; }
+  $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause || bs.lungFill < 0.3 ? (bv.holdLeftS > 0 ? 'Holding' : 'Shaking') : bs.inhaling ? 'Lungs full' : 'Half breath') : bs.inPause ? 'Pause' : bs.inhaling ? 'Breathe in' : 'Breathe out';
   $('bSub').textContent = canHold ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe') : bs.inPause ? 'press now' : 'hold and drag to aim';
   if (tp && padMode === 'trigger') { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } tp.cx = p.x; setKnob(p.y, p.xPx, p.squash); audio.takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
     if (p.y >= S.track.breakAt) fire(tp.samples); } else audio.takeup(0);

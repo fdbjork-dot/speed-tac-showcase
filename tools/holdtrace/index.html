@@ -75,6 +75,8 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #lung{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#e8edf0,#9aa6ad)}
 #breath.pause{border-color:rgba(143,214,148,.6);box-shadow:inset 0 0 0 1px rgba(143,214,148,.25)}#breath.pause #lungs{border-color:var(--good)}
 #breath.on{background:radial-gradient(120% 90% at 30% 20%,#203026,#121410)}#breath.gasp{border-color:var(--red)}#breath.gasp .t{color:var(--red)}
+#airbar{position:absolute;left:43px;top:16px;bottom:16px;width:4px;border-radius:2px;background:rgba(255,255,255,.07);overflow:hidden}#air{position:absolute;left:0;right:0;bottom:0;height:100%;background:#8fe39a;transition:background .2s}#air.mid{background:#f2c14b}#air.low{background:#ff6b55}
+#hr.up{color:#f2c14b}#hr.hi{color:#ff6b55}#hr.hi b{animation:none}
 #hr{position:absolute;right:12px;top:10px;font:700 12px var(--display);letter-spacing:.1em;color:var(--dim)}
 #hr b{color:var(--red);font-size:14px}
 #trig{width:124px;position:relative;border-radius:18px;border:1px solid var(--line);background:radial-gradient(120% 90% at 50% 10%,#1d2118,#121410);touch-action:none;overflow:hidden}
@@ -189,7 +191,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
   </div>
   <div id="hands">
-    <button id="breath" aria-label="Hold breath and aim"><div id="lungs"><div id="lung"></div></div><span class="t" id="bLabel">Breathing</span><small id="bSub">hold and drag to aim</small><span id="hr"><b>♥</b> <span id="hrN">80</span></span></button>
+    <button id="breath" aria-label="Hold breath and aim"><div id="lungs"><div id="lung"></div></div><div id="airbar"><div id="air"></div></div><span class="t" id="bLabel">Breathing</span><small id="bSub">hold and drag to aim</small><span id="hr"><b>♥</b> <span id="hrN">80</span></span></button>
     <div id="trig" role="slider" aria-label="Trigger"><span class="cap">TRIGGER</span><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div>
       <div id="act"><div class="arrow" id="aArrow">↓</div><b id="aLab">Drop mag</b><small id="aHow">swipe down</small><div class="dots" id="aDots"></div></div></div>
   </div>
