@@ -134,6 +134,6 @@ Asked for: make it gorgeous, realistic, worth paying for; malfunctions, reloads,
 - Position callout says how much more wobble than prone. Breath pad shows an air bar and the heart rate turns amber or red when it is up from moving.
 - Exposures about 20% longer (2.7 s at 50 m to 4.9 s at 300 m); the course runs about 154 s.
 - 4x tube draws from a cached world window: 52 to 58 fps headless.
-- Robots, record run, final code: careful 1564 (34 center), sloppy 1166 (16 center), rush listed in the commit notes.
+- Robots, record run, final code: careful 1564 (34 center), fast 1367 (28 center), sloppy 1166 (16 center).
 
 **Open, needs Fernandez:** which sounds still feel fake; whether the barricade fix was the brown post he meant; whether standing unsupported at 50 m belongs in the daily course; whether multi-target exposures should drop together (on most ranges each lifter drops when hit, so it stays); tilt to aim on a real phone.
