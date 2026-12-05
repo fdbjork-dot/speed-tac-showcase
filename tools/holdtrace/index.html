@@ -50,6 +50,7 @@ button{font:inherit;color:inherit}
 #zbtns{display:none;gap:8px;width:100%}
 #zbtns button{flex:1;min-height:48px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.05);font:700 15px var(--display);letter-spacing:.05em}
 #zbtns button.rec{border-color:var(--amber);color:var(--amber2);background:rgba(242,169,59,.1)}
+#zbtns button:disabled{opacity:.45}
 u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 
 /* ---------- hands ---------- */
@@ -79,7 +80,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #act small{font:600 11px var(--display);letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
 #act .dots{display:flex;gap:5px;margin-top:4px}#act .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}#act .dots i.done{background:var(--good)}#act .dots i.now{background:var(--amber2)}
 #act.bad{animation:shake .25s}@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
-@media (orientation:landscape) and (max-height:520px){#app{grid-template:"breath view trig" 1fr / 160px 1fr 136px;max-width:none}#hands{display:contents}#breath{grid-area:breath;margin:8px}#trig{grid-area:trig;margin:8px;width:auto}#coach span{display:none}}
+@media (orientation:landscape) and (max-height:520px){#app{grid-template:"breath view trig" 1fr / 160px 1fr 136px;max-width:none}#hands{display:contents}#breath{grid-area:breath;margin:8px}#trig{grid-area:trig;margin:8px;width:auto}#coach span{display:none}#breath{padding-left:46px}#breath .t{font-size:15px}#breath small{font-size:11px}}
 
 /* ---------- overlays ---------- */
 .ov{position:absolute;inset:0;z-index:9;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
@@ -191,6 +192,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="lab">Optic</div>
       <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button></div>
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
+      <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
+      <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
       <button class="ghost" id="goPrac">Practice lane</button>
     </div>
     <details class="how"><summary>How it works</summary><ol>
