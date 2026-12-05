@@ -107,3 +107,24 @@ Asked for: make it gorgeous, realistic, worth paying for; malfunctions, reloads,
 **Not checked**: a real phone. Sound on a real iPhone, the Claude voice, the share button in the artifact, thumb feel of the new reload and tap/rack gestures, frame rate on an older phone.
 
 **Gestures on the right pad** when the rifle needs you: drop = swipe down, insert = swipe up, bolt catch = tap, tap mag = tap, rack = long swipe down, lock = press and hold.
+
+## 11. Night shift, second half (2:00 to 4:30 am), from Fernandez's first full play
+
+**What he said after playing:** more fun; the heart rate was the best part; he couldn't see hits because his aiming thumb covered the coach; aiming fought the screen (the optic slid toward the edges); the 4x was aimed wrong (25 m zero uses the 300 m post, not the chevron tip); the zero should be groups of 5; the countdown was unexplained; locking and clearing at the end must be enforced; mags and positions needed to be obvious; he wants familiarization fire and lane colors; keep the neighbours firing during the zero; some sounds are not realistic.
+
+**Done:**
+- Engine 3.0 body (`body.js`, `BODY` in catalog, 7 new tests): live heart rate, position-change cost (more with plates), stress from reloads and stoppages, recovery on steady breathing, breath rate and pause from heart rate, held-breath comfort window by heart rate and position, tremor, tunnel vision and a forced breath after it, breath travel and pulse by position (prone breath lifts the rifle, pulse shows through the ground; standing has more body sway). Beat clock never jumps when the rate changes.
+- 4x chevron: lit post tip drawn; 25 m zero with the post tip on the diamond (`zeroAimOffsetMoa`), lands within 0.2 MOA.
+- Shot call at the top of the view (HIT / EDGE / MISS with distance and direction, penalties, position changes) and a 40-pip tally under the HUD.
+- View follows the rifle: the optic stays centered, the range swings past it. Aim drags only from the bottom pad (trackpad). Optional tilt to aim (device orientation, iOS permission on tap) using `motionAimStep`.
+- Unload and show clear after cease fire: drop, lock, show; 15 s or minus 50.
+- Familiarization fire (toggle, default on): all 18 positions up with distance labels, 5 rounds, hits drop and come back.
+- Lanes alternate colors (yours olive, neighbours tan).
+- Zero: 2 groups of 5, 90 s, tower announces the time, 30 s and 10 s warnings.
+- HUD shows MAG n/4; inserting a magazine calls the new position.
+- Debrief tells the truth about the zero in inches at 300 m.
+- Reviewer fixes: quit cancels every pending tower step; speech watchdog; stale speech callbacks ignored; remedial reinsert; a late zero round no longer blocks the run; quit works in left-handed mode; cross-lane on impact; wind clock from commence fire; no em dashes in player text.
+- Bullet trace through the optic (strong in the 4x, faint with a red dot).
+- Landing page republished with real screenshots.
+
+**Open, needs Fernandez:** which sounds felt fake; what the "brown post" was (likely the optic sliding to the edge, now fixed, but confirm); whether standing unsupported at 50 m belongs in the daily course; whether multi-target exposures should drop together (on most ranges each lifter drops when hit, so it stays); tilt to aim on a real phone.
