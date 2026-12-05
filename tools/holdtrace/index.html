@@ -35,7 +35,7 @@ button{font:inherit;color:inherit}
 .hudSm{font:600 12px var(--display);letter-spacing:.1em;color:var(--steel);text-transform:uppercase;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums}
 #clockBar{position:absolute;left:0;right:0;top:var(--safe-t);height:3px;background:rgba(255,255,255,.12);overflow:hidden;pointer-events:none;z-index:3}
 #clockFill{height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--amber2))}
-#mags{display:flex;gap:4px;margin-top:4px}
+#mags{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;justify-content:flex-end;max-width:90px}
 #mags i{width:9px;height:18px;border-radius:2px;background:linear-gradient(#d6c9a5,#8c7e5c);box-shadow:0 1px 2px #000a;display:block}
 #mags i.used{background:rgba(255,255,255,.14);box-shadow:none}
 #radio{position:absolute;left:50%;top:calc(78px + var(--safe-t));transform:translate(-50%,-6px);max-width:calc(100% - 24px);padding:7px 14px 7px 30px;border-radius:999px;background:rgba(10,12,9,.78);border:1px solid var(--line2);
@@ -46,11 +46,12 @@ button{font:inherit;color:inherit}
 #radio small{display:block;font:500 11px var(--body);letter-spacing:0;text-transform:none;color:var(--dim)}
 #banner{position:absolute;left:0;right:0;top:calc(108px + var(--safe-t));text-align:center;font:800 24px var(--display);letter-spacing:.14em;color:var(--amber2);text-shadow:0 2px 8px rgba(0,0,0,.85);pointer-events:none;opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;z-index:3}
 #banner.on{opacity:1;transform:scale(1)}
+#mags .mlab{display:block;width:100%;text-align:right;font:700 11px/1.2 var(--display);letter-spacing:.1em;color:var(--dim);margin-top:3px}#mags i.in{outline:1.5px solid #f2c14b;outline-offset:1px}
 #call{position:absolute;left:50%;top:calc(78px + var(--safe-t));transform:translate(-50%,-6px) scale(.92);opacity:0;pointer-events:none;z-index:4;text-align:center;transition:opacity .18s,transform .18s}
 #call.on{opacity:1;transform:translate(-50%,0) scale(1)}
 #call b{display:block;font:800 40px/1 var(--display);letter-spacing:.06em;text-shadow:0 2px 14px rgba(0,0,0,.7)}
 #call small{display:block;margin-top:3px;font:700 13px/1.2 var(--display);letter-spacing:.08em;color:#f1ebdb;text-shadow:0 1px 6px rgba(0,0,0,.9)}
-#call.hit b{color:#8fe39a}#call.edge b{color:#f2c14b}#call.miss b{color:#ff6b55}#call.pen b{color:#ff6b55}
+#call.pos b{color:#9fd2ff}#call.hit b{color:#8fe39a}#call.edge b{color:#f2c14b}#call.miss b{color:#ff6b55}#call.pen b{color:#ff6b55}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
@@ -226,6 +227,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Hands.</b> Left side holds your breath and drags the sight. Right thumb slides the trigger. Press in the pause.</li></ol></details>
     <div class="board" id="mBoard"></div>
     <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
+    <div class="toggle"><span>Tilt to aim <small id="tiltState" style="color:var(--mute)"></small><br><small style="color:var(--mute)">Turn and tip the phone like a rifle. The pad still drags for big moves</small></span><button class="sw" id="mTilt" aria-pressed="false" aria-label="Tilt to aim"></button></div>
     <div class="toggle"><span>Familiarization fire<br><small style="color:var(--mute)">After the zero, every target position comes up. 5 rounds, not scored</small></span><button class="sw" id="mFam" aria-pressed="true" aria-label="Familiarization fire"></button></div>
     <div class="toggle"><span>Sound and range commands <small id="sndState" style="color:var(--mute)"></small></span><button class="sw" id="mSnd" aria-pressed="true" aria-label="Sound"></button></div>
     <p class="fine">A simulation and a game. Not official training and not affiliated with any military. One record run a day on this phone, honor system. Everyone gets the same rifle, sight error, dummy round and 40 targets each day.</p>

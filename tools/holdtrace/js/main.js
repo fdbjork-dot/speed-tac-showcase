@@ -91,19 +91,38 @@ function resize() {
   scope.width = Math.round(r.width * dpr); scope.height = Math.round(r.height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
                  : Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110));
-  const F = E.DAILY.lane_limit_moa + 40; maxPanPx = F * Math.max(0, 1 - (r.width / 2 / ppm) / F) * ppm + 40;
+  const F = E.DAILY.lane_limit_moa + 40; maxPanPx = F * ppm + 40;   // the view follows the rifle all the way to the limits
 }
 addEventListener('resize', resize);
 
 // ---------------------------------------------------------------- left hand: breath and aim
 let leftPtr = null, bLast = null, aimT = 0;
+// Tilt to aim (optional): the phone is the rifle. Turn it to swing across the lane, tip it to come up
+// and down; the drag pad still works for big moves. Real hand shake replaces most of the simulated sway.
+let tiltOn = !!store.get('ht_tilt', false), tilt = null, tiltSample = null;
+addEventListener('deviceorientation', (e) => { if (e.alpha == null || e.beta == null) return; tiltSample = { xDeg: e.alpha, yDeg: e.beta }; });
+function tiltRecenter() { tilt = tiltSample ? E.motionAimRecenter(null, tiltSample) : null; }
+function tiltStep(dt) {
+  if (!tiltOn || !tiltSample || !(live() || G.mode === 'load' || G.mode === 'ready')) return;
+  if (!tilt) { tiltRecenter(); return; }
+  let dx = tiltSample.xDeg - tilt.refX; dx = ((dx + 540) % 360) - 180;
+  const before = { x: tilt.xMoa, y: tilt.yMoa };
+  tilt = E.motionAimStep(tilt, { xDeg: tilt.refX + dx, yDeg: tiltSample.yDeg }, dt, { position: S.position });
+  const F = E.DAILY.lane_limit_moa + 40;
+  S.aim.x = Math.max(-F, Math.min(F, S.aim.x + (tilt.xMoa - before.x))); S.aim.y = Math.max(-40, Math.min(34, S.aim.y + (tilt.yMoa - before.y)));
+  S.aimVel = Math.max(S.aimVel || 0, Math.hypot(tilt.xMoa - before.x, tilt.yMoa - before.y) / Math.max(1e-3, dt));
+}
+async function askTilt() {
+  try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; } } catch (_) { return false; }
+  return true;
+}
 function aimMove(dx, dy, ts) {
   if (!isRun()) { S.aim.x -= dx / ppm * 0.45; S.aim.y -= dy / ppm * 0.45; return; }
   const dtm = Math.max(4, Math.min(60, ts - aimT)); aimT = ts;
   // Slow drag settles a 300 m target; a quick thumb flick crosses the lane.
   const v = Math.hypot(dx, dy) / dtm, flickMoa = Math.min(3.4, Math.pow(Math.max(0, v - 0.07), 1.2) * 7.2);
   const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;
-  const g = 0.6 / (ppm * fine) + flickMoa, F = E.DAILY.lane_limit_moa + 40;
+  const g = 0.75 / (ppm * fine) + flickMoa, F = E.DAILY.lane_limit_moa + 40;
   S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * g / (dtm / 1000));
   S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g)); S.aim.y = Math.max(-40, Math.min(34, S.aim.y - dy * g));
 }
@@ -111,6 +130,8 @@ function isLeftPad(e) {
   if (!live() && G.mode !== 'load') return false;
   if (e.target.closest('#trig, #zbtns, #quit, .ov, u[data-term]')) return false;
   if (e.target.closest('#breath')) return true;
+  // Aim from the pad and the strip around it only, like a trackpad: the view stays clear of your thumb.
+  if (!e.target.closest('#hands')) return false;
   const ar = app.getBoundingClientRect(); return lefty ? e.clientX >= ar.left + ar.width * 0.5 : e.clientX <= ar.left + ar.width * 0.5;
 }
 app.addEventListener('pointerdown', (e) => {
@@ -167,7 +188,7 @@ function doStep(gesture) {
   if (stepIdx >= steps.length) finishSteps();
 }
 const POS_NAME = { prone_supported: 'prone supported', prone_unsupported: 'prone unsupported', kneeling_supported: 'kneeling supported', standing_supported: 'standing supported', standing_unsupported: 'standing' };
-function setPosition(p) { if (S.position === p) return; S.position = p; banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
+function setPosition(p) { if (S.position === p) return; S.position = p; if (G.mode === 'run' || G.mode === 'load' || G.mode === 'ready') { const [a, ...b] = POS_NAME[p].split(' '); showCall('pos', a.toUpperCase(), `${b.join(' ') || 'position'} · mag ${(S.weapon && S.weapon.magIn != null ? S.weapon.magIn + 1 : 1)} of ${G.course ? G.course.mags.length : 4}`); } else banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
 function finishSteps() {
   const took = S.t - stepT0, mode = padMode;
   if (mode === 'reload') G.reloads.push(took); if (mode === 'ia' || mode === 'remedial') G.ia.push(took);
@@ -215,7 +236,7 @@ function pressProgress() {
 
 // ---------------------------------------------------------------- the shot
 function sightOffset() {
-  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, body: S.bv, position: S.position, shooter: shooterNow() });
+  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, body: S.bv, motionAim: tiltOn && !!tiltSample, position: S.position, shooter: shooterNow() });
   return { x: S.aim.x + sw.swayXMoa + S.kick.x, y: S.aim.y + sw.swayYMoa + S.kick.y };
 }
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
@@ -375,7 +396,7 @@ let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_
 function syncMenu() {
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
-  $('mFam').setAttribute('aria-pressed', famOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
+  $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
   $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : audio.state === 'running' ? '' : '(tap anywhere to wake it)';
 }
@@ -384,6 +405,7 @@ $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
+$('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; syncMenu(); };
 $('mFam').onclick = () => { famOn = !famOn; store.set('ht_fam', famOn); syncMenu(); };
 $('mLefty').onclick = () => { lefty = !lefty; store.set('ht_lefty', lefty); syncMenu(); setTimeout(resize, 50); };
 $('mSnd').onclick = () => { audio.on = !audio.on; tower.enabled = audio.on; syncMenu(); if (audio.on) setTimeout(() => audio.tick(660, 0.1), 60); };
@@ -412,7 +434,7 @@ function showMenu() {
   rebuild(); resize();
 }
 function startGame(record) {
-  audio.unlock();
+  audio.unlock(); if (tiltOn) askTilt();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
   G.fam = famOn && (!FAST || qp.get('fam') === '1'); G.diff = record ? E.DAILY.record_difficulty : pracDiff; G.drills = !record && pracDrill; G.holdoff = !record && pracHold; G.spotter = !record && pracSpot;
@@ -439,7 +461,7 @@ $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 // On the firing line: prone for the zero, the tower calls it.
 function toLine() {
   app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = false; $('quit').hidden = false;
-  session++; G.famT = null; G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported';
+  session++; tilt = null; G.famT = null; G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported';
   S.body = E.createBody({ baseBpm: S.hr, position: 'prone_supported', kit: 'full_kit', seed: [...String(G.key)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) }); S.later = []; S.pending = null; S.fx = []; S.smoke = []; G.shots = 0; G.crossLane = 0; G.afterCease = 0; G.reloads = []; G.ia = [];
   rebuild(); S.weapon = E.createWeapon({ mags: [DZ.groups * DZ.rounds_per_group] }); G.loadFor = 'zero';
   if (G.holdoff) { const a = S.rng() * 6.283, m = 3 + S.rng() * 3; S.zero = { ...S.zero, errorXMoa: Math.cos(a) * m, errorYMoa: Math.sin(a) * m }; }
@@ -467,7 +489,7 @@ function endZero() {
 }
 function goPositions() {
   say(`Firers, assume the ${POS_NAME[G.course.positions[0]]} position.`, 'One position per magazine: prone supported, prone unsupported, kneeling, standing.', () => {
-    S.lane = 'run'; S.position = G.course.positions[0]; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
+    S.lane = 'run'; S.position = G.course.positions[0]; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; tilt = null;
     S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = [];
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
@@ -478,7 +500,7 @@ function goPositions() {
 // 300 m. Five rounds, nothing scored. Hit targets drop and come back up.
 const FAM = { rounds: 5, seconds: 30 };
 function startFam(next) {
-  G.mode = 'fam'; S.lane = 'run'; S.position = 'prone_supported'; S.aim = { x: 0, y: 0 }; G.famNext = next; G.famT0 = S.t; G.famDown = new Map(); G.famShots = 0;
+  G.mode = 'fam'; tilt = null; S.lane = 'run'; S.position = 'prone_supported'; S.aim = { x: 0, y: 0 }; G.famNext = next; G.famT0 = S.t; G.famDown = new Map(); G.famShots = 0;
   G.famT = scene.emplacements.map((e) => ({ ...e, id: 'f' + e.id, emplacement: e.id, distanceYd: e.distanceM * 1.0936 }));
   let w = E.createWeapon({ mags: [FAM.rounds] }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
   lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; resize(); setPad('trigger'); newTrack();
@@ -554,7 +576,11 @@ function debrief(r, rl, ia) {
   if (G.windCost) parts.push(`The wind cost you ${G.windCost} target${G.windCost > 1 ? 's' : ''}: without it, ${G.windCost > 1 ? 'they' : 'it'} would have hit. Watch the flags and hold into it.`);
   { const rows = Object.entries(G.byPos || {}).filter(([, b]) => b.shots >= 3).map(([p, b]) => ({ p, rate: b.hits / b.shots, b })).sort((a, b) => b.rate - a.rate);
     if (rows.length >= 2 && rows[0].rate - rows[rows.length - 1].rate >= 0.15) parts.push(`Best position: ${POS_NAME[rows[0].p]} (${rows[0].b.hits}/${rows[0].b.shots}). Toughest: ${POS_NAME[rows[rows.length - 1].p]} (${rows[rows.length - 1].b.hits}/${rows[rows.length - 1].b.shots}).`); }
-  if (r.penalty) parts.push(`<b>Safety: minus ${r.penalty}.</b> Stay between your stakes and stop on cease fire.`);
+  // The truth about the zero: where it actually left the rounds, in inches at 300 m.
+  if (S.zero && !G.holdoff) { const ex = S.zero.errorXMoa + S.zero.clicksX * S.zero.clickMoa, ey = S.zero.errorYMoa + S.zero.clicksY * S.zero.clickMoa, e = Math.hypot(ex, ey);
+    if (e >= 1.5) parts.push(`<b>Your zero was off ${e.toFixed(1)} MOA</b>, ${Math.abs(ey) >= 0.75 ? (ey > 0 ? 'high' : 'low') : ''}${Math.abs(ey) >= 0.75 && Math.abs(ex) >= 0.75 ? ' and ' : ''}${Math.abs(ex) >= 0.75 ? (ex > 0 ? 'left' : 'right') : ''}: about ${Math.round(e * 3.44)} in at 300 m. Every round carried that. Next time walk the group onto the mark before you trust it.`);
+    else parts.push(`Your zero held: within ${e.toFixed(1)} MOA.`); }
+  if (r.penalty) parts.push(`<b>Safety: minus ${r.penalty}.</b> ${r.notCleared ? 'You did not unload and show clear. ' : ''}Stay between your stakes, stop on cease fire, and clear your weapon.`);
   return parts.join(' ');
 }
 
@@ -577,7 +603,7 @@ function updateHud() {
   else { const rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : 0, dur = G.course ? G.course.durationS : 1, left = Math.max(0, dur - rt);
     $('hScore').textContent = G.score; $('hSub').textContent = `${G.scored.size}/40 hits`; $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / dur) + '%'; }
   { const wm = G.course && !G.record && (G.mode === 'run' || G.mode === 'ready') ? windNow() : null; $('hWind').textContent = wm == null ? '' : Math.abs(wm) < 1 ? 'WIND CALM' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; }
-  const w = S.weapon; if (w) { const ms = w.mags.map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : ''}"></i>`).join(''); if ($('mags').innerHTML !== ms) $('mags').innerHTML = ms; }
+  const w = S.weapon; if (w) { const ms = w.mags.map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : i === w.magIn ? 'in' : ''}"></i>`).join('') + (w.mags.length > 1 ? `<b class="mlab">${w.magIn != null ? `MAG ${w.magIn + 1}/${w.mags.length}` : 'NO MAG'}</b>` : ''); if ($('mags').innerHTML !== ms) $('mags').innerHTML = ms; }
 }
 
 // ---------------------------------------------------------------- frame
@@ -590,6 +616,7 @@ function frame(now) {
   if (!S.body) S.body = E.createBody({ baseBpm: S.hr, position: S.position, kit: 'full_kit', seed: 4242 });
   E.bodyStep(S.body, dt, { holding: b.holding && (live() || G.mode === 'load'), position: S.position });
   const bv = S.bv = E.bodyView(S.body), canHold = bv.holding;
+  tiltStep(dt);
   b.exhausted = bv.gasp; b.holdElapsed = bv.holdS; S.phase = bv.breathPhase;
   if (live()) { const n = Math.round(bv.bpm); if (S.hrShown !== n) { S.hrShown = n; $('hrN').textContent = n; } }
   S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
@@ -632,7 +659,8 @@ function draw() {
   let cx = scx, cy = scy;
   const F = E.DAILY.lane_limit_moa + 40;
   if (G.mode === 'menu') S.aim.x = Math.sin(S.t * 0.07) * 110, S.aim.y = 4;
-  if (isRun()) cx += S.aim.x * Math.max(0, 1 - (scx / ppm) / F) * ppm;
+  // The view follows the rifle: the optic stays centered and the range swings past it.
+  if (isRun()) cx += S.aim.x * ppm;
   ctx.clearRect(0, 0, w, h);
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 6 * S.flash, (Math.random() - 0.5) * 6 * S.flash);
   if (isZero()) drawPaper(w, h, cx, cy);
