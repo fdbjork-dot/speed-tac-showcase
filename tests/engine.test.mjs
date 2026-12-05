@@ -454,9 +454,9 @@ function fireZeroGroup(build, zero, { seed = 1, n = E.ZERO.rounds_per_group } = 
   const s = stats(build);
   const lane = { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 4 };
   const rng = E.createSeededRng(seed);
-  const shift = E.zeroShiftMoa(zero, s);
+  const shift = E.zeroShiftMoa(zero, s), aim = E.zeroAimOffsetMoa(zero);
   const shots = [];
-  for (let i = 0; i < n; i++) shots.push(E.resolveShot({ stats: s, lane, aimOffsetXMoa: 0, aimOffsetYMoa: 0, barrelHeat: 0, rng, zeroShift: shift }));
+  for (let i = 0; i < n; i++) shots.push(E.resolveShot({ stats: s, lane, aimOffsetXMoa: aim.x, aimOffsetYMoa: aim.y, barrelHeat: 0, rng, zeroShift: shift }));
   return shots;
 }
 
@@ -1062,4 +1062,11 @@ test('weapon: remedial action puts the stripped magazine back in with its rounds
   // A normal reload still takes the next magazine.
   let w2 = E.weaponAct(r.w, 'drop').w; const r2 = E.weaponAct(w2, 'insert');
   assert.equal(r2.reinserted, false); assert.notEqual(r2.w.magIn, idx);
+});
+
+test('zero: the 4x chevron is zeroed at 25 m with the 300 m post on the diamond, landing near it', () => {
+  const s = stats({ ...E.DEFAULT_BUILD, optic: 'optic_prism4x' }), z = E.perfectZero(s, 'meter_100');
+  assert.equal(E.zeroAimOffsetMoa(z).y, 4.7);
+  assert.ok(Math.abs(E.zeroTargetMarkMoa(z, s).y) < 1.5, 'post on the diamond groups within 1.5 MOA of it');
+  assert.equal(E.zeroAimOffsetMoa(E.perfectZero(s, 'combat_50_200')).y, 0);
 });

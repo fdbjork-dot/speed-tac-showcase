@@ -71,13 +71,19 @@ export function zeroErrorMoa(zero) {
 
 // Where a correctly zeroed rifle prints on the 25 m target, relative to the point of aim (MOA).
 // This is the "zero offset mark" the group should be moved onto.
+// Where the main aim point sits when the scheme's 25 m aim point is on the diamond (MOA, + = up).
+// 0 for every optic except the 4x chevron, whose 25 m aim point is the 300 m post.
+export function zeroAimOffsetMoa(zero) {
+  return { x: 0, y: (ZERO_SCHEMES[zero.scheme] || {}).aim25_below_tip_moa || 0 };
+}
+
 export function zeroTargetMarkMoa(zero, stats) {
   const ideal = { ...zero, errorXMoa: 0, errorYMoa: 0, clicksX: 0, clicksY: 0 };
   const shift = zeroShiftMoa(ideal, stats);
   const drop = evaluateExternalBallistics(ZERO.distance_yd, stats.muzzleVelFps).dropMoa;
   // When the 25 m aim point sits below the main aim point (the 4x chevron's 300 m post), the main
   // aim point rides that far above the diamond, and so does the group.
-  const below = (ZERO_SCHEMES[zero.scheme] || {}).aim25_below_tip_moa || 0;
+  const below = zeroAimOffsetMoa(zero).y;
   return { x: 0, y: Number((drop + shift.y + below).toFixed(2)) };
 }
 
