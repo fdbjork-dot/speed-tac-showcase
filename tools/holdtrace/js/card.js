@@ -1,5 +1,5 @@
 // Holdtrace — the result card. 1080 x 1350 (4:5), made to be posted.
-export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge, reloadAvg, iaAvg, scene }) {
+export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge, reloadAvg, iaAvg, scene, band, newPb }) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, D = '"Barlow Condensed", "Arial Narrow", sans-serif', B = '"Barlow", system-ui, sans-serif';
   g.save(); g.clearRect(0, 0, W, H);
   // Hero: the range at dusk, fading into the card.
@@ -23,7 +23,11 @@ export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge,
   const sw = g.measureText(String(r.score)).width;
   g.fillStyle = '#a9a690'; g.font = `700 34px ${D}`; g.fillText('PTS', 70 + sw, 820);
   g.textAlign = 'right'; g.fillStyle = '#8fd694'; g.font = `800 88px ${D}`; g.fillText(`${r.hits}/${r.of}`, W - 64, 770);
-  g.fillStyle = '#a9a690'; g.font = `700 26px ${D}`; g.fillText('TARGETS HIT', W - 64, 812); g.textAlign = 'left';
+  g.fillStyle = '#a9a690'; g.font = `700 26px ${D}`; g.fillText('TARGETS HIT', W - 64, 812);
+  if (band && band.id !== 'unqualified') { const txt = band.name.toUpperCase(); g.font = `800 30px ${D}`; const bw2 = g.measureText(txt).width + 36, bx = W - 64 - bw2, by = 640;
+    g.fillStyle = band.id === 'expert' ? '#f2a93b' : band.id === 'sharpshooter' ? '#cfd5da' : '#b98a5a'; roundRect(g, bx, by, bw2, 48, 24); g.fill(); g.fillStyle = '#16130c'; g.textAlign = 'center'; g.fillText(txt, bx + bw2 / 2, by + 35); g.textAlign = 'right'; }
+  if (newPb) { g.fillStyle = '#ffcf7a'; g.font = `800 24px ${D}`; g.fillText('NEW PERSONAL BEST', W - 64, 620); }
+  g.textAlign = 'left';
   // The 40 targets in course order: green center, amber edge, red miss.
   const x0 = 64, wAll = W - 128, step = wAll / 40, bw = step - 6, y0 = 880, hh = 92;
   for (let i = 0; i < 40; i++) { const m = marks[i] ?? 0, x = x0 + i * step;

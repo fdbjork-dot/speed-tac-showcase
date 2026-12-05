@@ -102,11 +102,21 @@ export function createAudio(urls) {
       g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(lvl * m, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11); o.connect(fl).connect(g).connect(master); o.start(t0); o.stop(t0 + 0.12); }
   }
   function takeup(speed) { if (rub && ac) try { rub.gain.setTargetAtTime(on ? Math.min(0.05, speed * 0.035) : 0, ac.currentTime, 0.03); } catch (_) {} }
+  // Wind you can hear: filtered noise that rises and falls with the gusts. mph: crosswind speed.
+  let windSrc = null, windGain = null, windFilt = null;
+  function wind(mph) {
+    if (!ok()) return;
+    if (!windSrc) { const n = ac.sampleRate * 2, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); let last = 0;
+      for (let i = 0; i < n; i++) { last = 0.97 * last + 0.03 * (Math.random() * 2 - 1); d[i] = last * 6; }
+      windSrc = ac.createBufferSource(); windSrc.buffer = b; windSrc.loop = true; windFilt = ac.createBiquadFilter(); windFilt.type = 'lowpass'; windFilt.frequency.value = 400; windGain = ac.createGain(); windGain.gain.value = 0;
+      windSrc.connect(windFilt).connect(windGain).connect(master); windSrc.start(); }
+    const m = Math.min(14, Math.abs(mph)); windGain.gain.setTargetAtTime(0.012 + m * 0.009, ac.currentTime, 0.4); windFilt.frequency.setTargetAtTime(250 + m * 70, ac.currentTime, 0.4);
+  }
   // The tower loudspeaker: a megaphone-ish beep before a command.
   const tower = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 880, 880, 0.12, 0.07, 'sine', 0, 0.4); tone(t + 0.14, 660, 660, 0.16, 0.07, 'sine', 0, 0.4); };
 
   return {
-    unlock, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, tap, tick, heartbeat, takeup, tower,
+    unlock, wind, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

@@ -299,7 +299,8 @@ function runScore(run, shot, at) {
   const out = E.isOutsideLimits(at.x + 0), after = G.mode === 'cease';
   if (out && G.mode === 'run') { G.crossLane++; run.cross = true; }
   if (after) { G.afterCease++; run.after = true; }
-  { const p = S.position, b = (G.byPos[p] ||= { shots: 0, hits: 0 }); if (run.real && !out && !after) { b.shots++; if (shot.hit) b.hits++; } }
+  { const p = S.position, b = (G.byPos[p] ||= { shots: 0, hits: 0 }); if (run.real && !out && !after) { b.shots++; if (shot.hit) b.hits++;
+    G.plot.push({ fx: shot.impactXMoa / run.tgt.halfWidthMoa, fy: 0.5 - shot.impactYMoa / (2 * run.tgt.halfHeightMoa), hit: !!shot.hit, m: run.tgt.distanceM, type: run.tgt.type }); } }
   if (!out && !after && run.real && shot.hit) {
     run.zone = E.dailyZone(run.tgt, shot.impactXMoa, shot.impactYMoa, G.diff); G.zoneOf.set(run.tgt.id, run.zone);
     G.scored.add(run.tgt.id); G.hits.push({ targetId: run.tgt.id, tSec: run.rt, zone: run.zone });
@@ -429,7 +430,7 @@ function endZero() {
   say('Cease fire. Cease fire.'); say('Clear your weapons.', '', null, 200);
   say(`Firers, assume the ${POS_NAME[G.course.positions[0]]} position.`, 'One position per magazine: prone supported, prone unsupported, kneeling, standing.', () => {
     S.lane = 'run'; S.position = G.course.positions[0]; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
-    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0;
+    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = [];
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
     say('Lock and load your first ten round magazine.');
@@ -445,7 +446,9 @@ function finish() {
   const r = E.scoreDailyRun(G.course, G.hits, G.shots, { crossLane: G.crossLane, afterCeaseFire: G.afterCease }), code = E.runCode(G.key, G.name, r.score, r.hits);
   const marks = G.course.events.flatMap((e) => e.targets.map((t) => (G.scored.has(t.id) ? (G.zoneOf.get(t.id) === 'edge' ? 2 : 1) : 0)));
   const reloadAvg = G.reloads.length ? G.reloads.reduce((a, b) => a + b, 0) / G.reloads.length : null, iaAvg = G.ia.length ? G.ia.reduce((a, b) => a + b, 0) / G.ia.length : null;
-  G.result = { ...r, code, marks, reloadAvg, iaAvg };
+  const band = E.rateQual(r.hits);
+  const pbKey = G.record ? 'ht_pb_record' : `ht_pb_${G.diff}_${S.optic}`, pb = store.get(pbKey, 0), newPb = r.score > pb; if (newPb) store.set(pbKey, r.score);
+  G.result = { ...r, code, marks, reloadAvg, iaAvg, band, newPb, pb };
   if (G.record) { const s = recordDays(); s.add(G.key); store.set('ht_streak_days_v1', [...s].sort().slice(-400));
     const b = store.get('ht_board_v1', []); b.push({ key: G.key, name: G.name, score: r.score, hits: r.hits, code }); store.set('ht_board_v1', b.slice(-80)); }
   $('dKind').textContent = G.record ? `Record run ${G.key} ${G.name}` : `Practice run ${G.name}`; $('dScore').textContent = r.score; $('dCode').textContent = code;
@@ -454,14 +457,34 @@ function finish() {
   $('dStats').innerHTML = stat(`${r.hits}/40`, 'hits') + stat(r.centerHits, 'center') + stat(r.pairsCleared + r.triplesCleared, 'groups cleared')
     + stat(reloadAvg != null ? reloadAvg.toFixed(1) + 's' : '—', 'avg reload') + stat(iaAvg != null ? iaAvg.toFixed(1) + 's' : '—', 'malfunction') + stat(r.penalty ? '−' + r.penalty : 'clean', 'safety');
   $('dDebrief').innerHTML = debrief(r, reloadAvg, iaAvg);
-  drawResultCard($('dCard'), { E, G, S, r, code, marks, streak: streak(E.dailyKey()), challenge: CHALLENGE, reloadAvg, iaAvg, scene });
+  drawResultCard($('dCard'), { E, G, S, r, code, marks, streak: streak(E.dailyKey()), challenge: CHALLENGE, reloadAvg, iaAvg, scene, band, newPb });
+  drawPlot($('dPlot'), G.plot);
   boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null);
   $('dShare').textContent = 'Share result'; $('dChallengeBtn').textContent = `Send a "beat ${r.score}" link`;
   setTimeout(() => { $('done').hidden = false; }, FAST ? 0 : 400);
 }
+// Where your rounds went: every round at a target, laid on one silhouette, the mean point of impact marked.
+function drawPlot(cv, shots) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height; g.clearRect(0, 0, W, H);
+  const tw = W * 0.34, th = H * 0.78, x0 = W / 2, y0 = H * 0.1, P = (fx, fy) => [x0 - fx * tw, y0 + fy * th];
+  g.fillStyle = '#2f3a24'; g.beginPath(); E.SILHOUETTES.full.forEach(([fx, fy], i) => { const [a, b] = P(fx, fy); i ? g.lineTo(a, b) : g.moveTo(a, b); }); g.closePath(); g.fill();
+  g.strokeStyle = 'rgba(220,226,190,0.25)'; g.lineWidth = 2; g.stroke();
+  const [cx0, cy0] = P(0, 0.5); g.strokeStyle = 'rgba(220,226,190,0.2)'; g.beginPath(); g.moveTo(cx0 - 14, cy0); g.lineTo(cx0 + 14, cy0); g.moveTo(cx0, cy0 - 14); g.lineTo(cx0, cy0 + 14); g.stroke();
+  const col = { 50: '#9fd8ff', 100: '#8fd694', 150: '#e8e07a', 200: '#f2a93b', 250: '#f07b4f', 300: '#e2553f' };
+  let mx = 0, my = 0, n = 0;
+  for (const s of shots) { const fx = Math.max(-1.6, Math.min(1.6, s.fx)), fy = Math.max(-0.3, Math.min(1.3, s.fy)), [a, b] = P(fx, fy);
+    g.fillStyle = col[s.m] || '#fff'; g.globalAlpha = s.hit ? 0.95 : 0.55; g.beginPath(); g.arc(a, b, s.hit ? 6 : 5, 0, 6.283); g.fill(); if (!s.hit) { g.strokeStyle = col[s.m]; g.lineWidth = 2; g.stroke(); }
+    mx += s.fx; my += s.fy; n++; }
+  g.globalAlpha = 1;
+  if (n) { const [a, b] = P(mx / n, my / n); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(a - 10, b - 10); g.lineTo(a + 10, b + 10); g.moveTo(a + 10, b - 10); g.lineTo(a - 10, b + 10); g.stroke(); }
+  g.font = '700 22px "Barlow Condensed", sans-serif'; g.textAlign = 'left'; let lx = 20;
+  for (const m of [50, 100, 150, 200, 250, 300]) { g.fillStyle = col[m]; g.beginPath(); g.arc(lx + 6, H - 18, 6, 0, 6.283); g.fill(); g.fillStyle = '#a9a690'; g.fillText(String(m), lx + 16, H - 10); lx += 76; }
+  if (n) { const dx = mx / n, dy = 0.5 - my / n; $('dPlotNote').textContent = Math.abs(dx) < 0.12 && Math.abs(dy) < 0.08 ? 'Your rounds centered well. White X is your average.' : `Your average landed ${Math.abs(dy) >= 0.08 ? (dy < 0 ? 'low' : 'high') : ''}${Math.abs(dy) >= 0.08 && Math.abs(dx) >= 0.12 ? ' and ' : ''}${Math.abs(dx) >= 0.12 ? (dx > 0 ? 'left' : 'right') : ''} of center (white X). ${dy < -0.08 ? 'Most shooters drift low out far: hold higher at 250 and 300.' : ''}`; }
+}
 function debrief(r, rl, ia) {
   const far = r.byDistance.filter((d) => d.distanceM >= 250), farHit = far.reduce((a, d) => a + d.hits, 0), farN = far.reduce((a, d) => a + d.targets, 0);
   const parts = [];
+  if (G.result && G.result.newPb && G.result.pb) parts.push(`<b>New personal best</b>, up from ${G.result.pb}.`);
   if (r.hits >= 36) parts.push('<b>Clean line.</b> You hit almost everything they put up.'); else if (r.hits >= 30) parts.push('<b>Solid.</b> A few got away.'); else if (r.hits >= 23) parts.push('<b>You got through it.</b> The misses cost more than the edges.'); else parts.push('<b>Rough day on the line.</b> Slow down and press in the pause.');
   if (farN && farHit < farN * 0.7) parts.push(`Out at 250 and 300 m you hit ${farHit} of ${farN}. The round drops there: hold a little high.`);
   if (r.edgeHits > r.centerHits) parts.push('More edge than center: settle the dot before you press.');
@@ -515,6 +538,7 @@ function gameTick() {
   if (bannerT && performance.now() > bannerT) banner('');
   if (radioT && performance.now() > radioT && tower.idle) { $('radio').classList.remove('on'); radioT = 0; }
   // Other lanes are shooting the whole time you are on the line.
+  if ((S.windTick = (S.windTick || 0) + 1) % 15 === 0) audio.wind(G.mode === 'menu' || G.mode === 'done' ? 1.5 : windNow());
   if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => { audio.neighbourShot(s.pan, s.lane); if (Math.abs(s.lane) === 1) S.nbFlash.push({ side: Math.sign(s.lane), t0: S.t }); });
   if (G.mode === 'zero' && S.t - G.zeroT0 >= DZ.seconds) { setCoach('Time.', 'Your zero is what it is.', 'mid'); endZero(); }
   if (G.mode === 'run') { const rt = S.t - G.t0, c = G.course;

@@ -148,6 +148,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 .stats div{padding:9px 6px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
 .stats b{display:block;font:800 20px/1 var(--display);font-variant-numeric:tabular-nums}
 .stats i{display:block;font:600 10px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-style:normal;margin-top:4px}
+.plot{border-radius:14px;background:rgba(255,255,255,.03);border:1px solid var(--line);padding:12px 14px}.plot canvas{display:block;width:100%;height:auto}
 .debrief{font-size:14px;line-height:1.5;color:var(--dim);margin:0}.debrief b{color:var(--ink)}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 #hxl{position:absolute;left:-99px;top:0;width:1px;height:1px;overflow:hidden}#hx{opacity:0;pointer-events:none;width:1px;height:1px}
@@ -230,6 +231,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
   <div class="ov" id="done" hidden><div class="wrap">
     <div id="dCardWrap"><canvas id="dCard" width="1080" height="1350" aria-label="Holdtrace result card"></canvas></div>
     <div class="stats" id="dStats"></div>
+    <div class="plot"><div class="lab" style="margin:0 0 6px">Where your rounds went</div><canvas id="dPlot" width="600" height="440"></canvas><p class="fine" id="dPlotNote"></p></div>
     <p class="debrief" id="dDebrief"></p>
     <button class="cta" id="dShare">Share result</button>
     <button class="ghost" id="dChallengeBtn">Send a "beat me" link</button>
