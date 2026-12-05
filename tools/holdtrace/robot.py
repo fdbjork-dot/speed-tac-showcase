@@ -4,7 +4,7 @@ from playwright.async_api import async_playwright
 SKILL = sys.argv[1] if len(sys.argv) > 1 else 'good'
 MODE = sys.argv[2] if len(sys.argv) > 2 else 'record'
 BASE = sys.argv[3] if len(sys.argv) > 3 else 'http://127.0.0.1:8661/tools/holdtrace/index.html'
-G2 = {'drop': 'down', 'insert': 'up', 'release': 'tapg', 'tap': 'tapg', 'rack': 'downlong', 'lock': 'hold', 'strip': 'down', 'clear': 'down'}
+G2 = {'drop': 'down', 'insert': 'up', 'release': 'tapg', 'tap': 'tapg', 'rack': 'downlong', 'lock': 'hold', 'strip': 'down', 'clear': 'down', 'show': 'tapg'}
 async def press(pg, box, dur=420, hold=180, steps=12, drift=0):
     travel = (await pg.evaluate('window.__LAB.info().needPx')) * 1.2
     x = box['x'] + box['width'] / 2; y = box['y'] + 60

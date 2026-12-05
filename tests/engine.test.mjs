@@ -1070,3 +1070,61 @@ test('zero: the 4x chevron is zeroed at 25 m with the 300 m post on the diamond,
   assert.ok(Math.abs(E.zeroTargetMarkMoa(z, s).y) < 1.5, 'post on the diamond groups within 1.5 MOA of it');
   assert.equal(E.zeroAimOffsetMoa(E.perfectZero(s, 'combat_50_200')).y, 0);
 });
+
+// ---------------------------------------------------------------- body (engine 3.0)
+function runBody(b, seconds, inputs = {}, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) E.bodyStep(b, dt, inputs); return b; }
+test('body: deterministic, starts in a pause, and the phase maps onto the standard breath clock', () => {
+  const a = runBody(E.createBody({ baseBpm: 115, seed: 9 }), 20), b = runBody(E.createBody({ baseBpm: 115, seed: 9 }), 20);
+  assert.deepEqual(E.bodyView(a), E.bodyView(b));
+  const fresh = E.createBody({ baseBpm: 95 });
+  assert.ok(E.breathState(E.bodyView(fresh).breathPhase).inPause);
+  for (let i = 0; i < 400; i++) { E.bodyStep(fresh, 1 / 40); const ph = E.bodyView(fresh).breathPhase; assert.ok(ph >= 0 && ph < 1); }
+});
+test('body: getting up raises the heart rate, steady breathing brings it back', () => {
+  const b = E.createBody({ baseBpm: 95, position: 'prone_supported' });
+  runBody(b, 5, { position: 'standing_supported' });
+  assert.ok(b.bpm > 105, `after standing up ${b.bpm}`);
+  runBody(b, 120, { position: 'standing_supported' });
+  assert.ok(Math.abs(b.bpm - 95) < 2, `recovered ${b.bpm}`);
+  assert.ok(E.positionExertBpm('prone_supported', 'standing_supported', 'full_kit') > E.positionExertBpm('prone_supported', 'standing_supported', 'slick'));
+  assert.equal(E.positionExertBpm('kneeling_supported', 'kneeling_supported'), 0);
+});
+test('body: a faster heart breathes faster with a shorter pause and a shorter steady hold', () => {
+  const lo = E.bodyView(E.createBody({ baseBpm: 70, seed: 3 })), hi = E.bodyView(E.createBody({ baseBpm: 115, seed: 3 }));
+  assert.ok(hi.cycleS < lo.cycleS); assert.ok(hi.pauseS < lo.pauseS); assert.ok(hi.holdComfortS < lo.holdComfortS);
+  assert.ok(lo.holdComfortS > 4 && lo.holdComfortS < 7, `comfort at rest ${lo.holdComfortS}`);
+});
+test('body: a long hold shakes, tunnels, then forces a breath; breathing pays the air back', () => {
+  const b = E.createBody({ baseBpm: 95 }), c = E.holdComfortS(b);
+  runBody(b, c * 0.8, { holding: true }); assert.equal(E.bodyView(b).tremorMoa, 0);
+  runBody(b, c * 0.6, { holding: true }); assert.ok(E.bodyView(b).tremorMoa > 0.5);
+  let gasped = false; for (let t = 0; t < c * 1.5; t += 1 / 60) { E.bodyStep(b, 1 / 60, { holding: true }); if (b.gasp > 0) { gasped = true; assert.equal(E.bodyView(b).holding, false); break; } }
+  assert.ok(gasped, 'out of air');
+  runBody(b, 12); assert.ok(b.debt < 0.05 && b.gasp === 0);
+});
+test('body: prone breath carries the sights further and the pulse shows more than standing', () => {
+  const pr = E.bodyView(E.createBody({ position: 'prone_supported' })), st = E.bodyView(E.createBody({ position: 'standing_supported' }));
+  assert.ok(pr.breathMoa > st.breathMoa); assert.ok(pr.pulseMult > st.pulseMult); assert.ok(pr.holdComfortS > st.holdComfortS);
+});
+test('body: in the sway model, prone at the pause is steadier than standing, and a forced breath is not', () => {
+  const st = stats(E.DEFAULT_BUILD), shooter = { heartRate: 95 };
+  // Peak-to-peak wander of the sights over the last 1.5 s.
+  const spread = (position, holding, secs) => { const b = E.createBody({ baseBpm: 95, position }); const xs = [], ys = [];
+    for (let t = 0; t < secs; t += 1 / 60) { E.bodyStep(b, 1 / 60, { holding, position }); const v = E.bodyView(b);
+      if (t > secs - 1.5) { const s = E.computeSwayAndBreathMoa(t, st, { body: v, position, shooter: { ...shooter, heartRate: v.bpm } }); xs.push(s.swayXMoa); ys.push(s.swayYMoa); } }
+    return Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)); };
+  assert.ok(spread('prone_supported', true, 3) < spread('standing_supported', true, 3));
+  assert.ok(spread('prone_supported', true, 3) < spread('prone_supported', true, 12));
+  // Without a body, the old behavior is untouched.
+  const old = E.computeSwayAndBreathMoa(1.3, st, { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 });
+  assert.ok(Number.isFinite(old.swayXMoa));
+});
+
+test('weapon and daily: unload and show clear, or lose points', () => {
+  let w = E.createWeapon({ mags: [10] }); w = E.weaponAct(w, 'insert').w; w = E.weaponAct(w, 'release').w;
+  assert.equal(E.weaponAct(w, 'show').ok, false, 'magazine still in');
+  for (const a of E.WEAPON.unload_show_clear) { const r = E.weaponAct(w, a); assert.ok(r.ok, a); w = r.w; }
+  assert.equal(w.shownClear, true);
+  const c = E.dailyCourse('2026-12-05'), a = E.scoreDailyRun(c, [], 0, {}), b = E.scoreDailyRun(c, [], 0, { notCleared: true });
+  assert.equal(b.penalty - a.penalty, E.DAILY.penalties.not_cleared);
+});

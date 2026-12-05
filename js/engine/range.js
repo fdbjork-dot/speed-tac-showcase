@@ -35,6 +35,10 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   // Optional shooter profile (hand, breathing pattern, kit, nerves) and position. Absent = old behavior.
   const mods = shooterSwayMods(breathInfo.shooter, breathInfo.position);
 
+  // body (optional, engine 3.0): a bodyView() from body.js. It owns the breath clock, the hold, the
+  // tremor and how far the position lets each breath carry the sights.
+  const body = breathInfo.body || null;
+  if (body) breathInfo = { ...breathInfo, breathPhase: body.breathPhase, holding: body.holding, holdElapsed: body.holdElapsedScaled, exhausted: body.gasp };
   // breathPhase (0..1, optional): the caller owns the breath clock and stops it while the shooter
   // holds. The sights then stay where the lungs are, so holding at the natural pause (after the
   // exhale) is steady and on your natural point of aim, and holding on full lungs is neither.
@@ -65,20 +69,27 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
 
   // stanceMult: 1 = standing unsupported. A supported position is far steadier.
   const stance = (breathInfo.stanceMult ?? mods.positionMult) * mods.swayMult;
-  breathVerticalMoa *= stance * (mods.breathMult ?? 1);
+  if (body) {
+    // The position, not the muscle sway, sets how far a breath moves the sights.
+    breathVerticalMoa = (breathVerticalMoa / RANGE.breath_drift_moa) * body.breathMoa * (mods.swayMult / Math.max(1e-6, mods.hrSwayMult || 1));
+    shakeMoa = body.tremorMoa;
+  } else breathVerticalMoa *= stance * (mods.breathMult ?? 1);
   const breath = breathTravelMoa(breathInfo.shooter, cyc, breathVerticalMoa * fatigueMult);
+  if (body && breath.x === 0 && breath.y) breath.x = (breathInfo.shooter && breathInfo.shooter.hand === 'left' ? 1 : -1) * body.breathX * breath.y;
   // Motion aim: the player's own hand supplies most of the wobble, so the simulated muscle sway backs off.
   const motionShare = breathInfo.motionAim ? MOTION_AIM.muscle_sway_share : 1.0;
   const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance * motionShare;
-  const pulse = pulseBounceMoa(breathInfo.shooter, tSec);
+  const pulse0 = pulseBounceMoa(breathInfo.shooter, tSec), pm = body ? body.pulseMult : 1, pulse = { x: pulse0.x * pm, y: pulse0.y * pm };
   const swayX =
     breath.x + pulse.x +
     baseAmpMoa * (0.58 * Math.sin(tSec * 1.17 + 0.4) + 0.31 * Math.sin(tSec * 2.43 + 1.7) + 0.14 * Math.cos(tSec * 4.11)) +
-    shakeMoa * Math.sin(tSec * 23.0 + 0.8);
+    shakeMoa * Math.sin(tSec * 23.0 + 0.8) +
+    (body ? body.posturalMoa * (0.6 * Math.sin(tSec * 5.9 + 0.3) + 0.4 * Math.sin(tSec * 10.3 + 2.1)) : 0);
   const swayY =
     breath.y + pulse.y +
     baseAmpMoa * (0.52 * Math.cos(tSec * 0.93 + 1.1) + 0.28 * Math.sin(tSec * 2.09 + 2.6)) +
-    shakeMoa * Math.cos(tSec * 27.5);
+    shakeMoa * Math.cos(tSec * 27.5) +
+    (body ? body.posturalMoa * (0.55 * Math.cos(tSec * 6.7 + 1.4) + 0.35 * Math.sin(tSec * 9.1 + 0.7)) : 0);
 
   return { swayXMoa: swayX, swayYMoa: swayY, kBreath, shakeMoa, baseAmpMoa, breathXMoa: breath.x, breathYMoa: breath.y };
 }

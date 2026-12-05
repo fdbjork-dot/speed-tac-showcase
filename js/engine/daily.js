@@ -125,6 +125,7 @@ export function dailyCourse(key) {
 // hit and where ('center' or 'edge'; absent = center).
 // A target counts once, only while it was up. Returns the total and the breakdown.
 // safety: { crossLane, afterCeaseFire } counts of rounds; each costs DAILY.penalties points.
+// notCleared: true if the rifle was not unloaded and shown clear after cease fire.
 export function scoreDailyRun(course, hits, roundsFired = null, safety = null) {
   const D = DAILY, when = new Map(), zone = new Map();
   for (const h of hits || []) if (!when.has(h.targetId)) { when.set(h.targetId, h.tSec); zone.set(h.targetId, h.zone === 'edge' ? 'edge' : 'center'); }
@@ -145,10 +146,11 @@ export function scoreDailyRun(course, hits, roundsFired = null, safety = null) {
     hitCount += evHits; base += evBase * mult; bonus += evBonus * mult;
   }
   const crossLane = (safety && safety.crossLane) || 0, afterCease = (safety && safety.afterCeaseFire) || 0;
-  const penalty = crossLane * D.penalties.cross_lane + afterCease * D.penalties.after_cease_fire;
+  const notCleared = !!(safety && safety.notCleared);
+  const penalty = crossLane * D.penalties.cross_lane + afterCease * D.penalties.after_cease_fire + (notCleared ? D.penalties.not_cleared : 0);
   score = Math.max(0, Math.round(base + bonus) - penalty);
   return { label: D.label, score, hits: hitCount, centerHits: centers, edgeHits: hitCount - centers, of: course.targets, pairsCleared: pairs, triplesCleared: triples,
-           basePoints: Math.round(base), speedBonus: Math.round(bonus), penalty, crossLane, afterCeaseFire: afterCease, roundsFired, maxScore: course.maxScore,
+           basePoints: Math.round(base), speedBonus: Math.round(bonus), penalty, crossLane, afterCeaseFire: afterCease, notCleared, roundsFired, maxScore: course.maxScore,
            byDistance: Object.values(byDistance).sort((a, b) => a.distanceM - b.distanceM) };
 }
 

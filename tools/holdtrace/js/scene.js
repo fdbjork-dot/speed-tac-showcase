@@ -218,7 +218,10 @@ export function createScene(E) {
     // The silhouette: head and shoulders up close, a full torso further out. Olive drab, lit from the left.
     ctx.beginPath(); silhouettePath(ctx, P, sm);
     const shade = 1 - 0.45 * fall, lg = ctx.createLinearGradient(px + hw * ppm, 0, px - hw * ppm, 0);
-    const c1 = st.flash > 0 ? [96, 112, 74] : [70, 84, 50], c2 = [44, 54, 32];
+    // Lanes alternate color, like a real range: your lane olive drab, the lanes beside you tan, so
+    // you never mistake a neighbour's target for yours.
+    const nb = opts.nb && (Math.abs(opts.nb) % 2 === 1);
+    const c1 = nb ? (st.flash > 0 ? [190, 168, 128] : [164, 140, 100]) : st.flash > 0 ? [96, 112, 74] : [70, 84, 50], c2 = nb ? [112, 92, 62] : [44, 54, 32];
     lg.addColorStop(0, `rgb(${Math.round(c1[0] * shade + 30 * (st.flash || 0))},${Math.round(c1[1] * shade + 30 * (st.flash || 0))},${Math.round(c1[2] * shade)})`);
     lg.addColorStop(1, `rgb(${Math.round(c2[0] * shade)},${Math.round(c2[1] * shade)},${Math.round(c2[2] * shade)})`);
     ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = 'rgba(20,26,14,0.9)'; ctx.lineWidth = Math.max(0.8, ppm * 0.12); ctx.stroke();
@@ -255,7 +258,7 @@ export function createScene(E) {
     for (const it of list) {
       if (it.kind === 'mound') drawMound(ctx, X, Y, ppm, it.e, it.k * LANE_W);
       else if (it.kind === 'nb') { const ev = it.ev, up01 = (rt - ev.upS) / 0.22, fall01 = ev.hitAt != null && rt > ev.hitAt ? Math.min(1, (rt - ev.hitAt) / 0.2) : rt > ev.downS ? Math.min(1, (rt - ev.downS) / 0.25) : 0;
-        drawSilhouette(ctx, X, Y, ppm, ev.e, it.k * LANE_W, { up01, fall01 }, { t: rt }); }
+        drawSilhouette(ctx, X, Y, ppm, ev.e, it.k * LANE_W, { up01, fall01 }, { t: rt, nb: it.k }); }
       else drawSilhouette(ctx, X, Y, ppm, it.o.tg, 0, it.o.st, { t: rt, centerR: it.o.centerR });
     }
     // Re-draw the mound fronts for your own targets so they cover the lifters.

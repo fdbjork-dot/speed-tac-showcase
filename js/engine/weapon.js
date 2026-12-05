@@ -64,6 +64,7 @@ export function pullTrigger(w0, opts = {}) {
 //   lock    lock the bolt to the rear (remedial action)
 //   strip   pull the magazine out (remedial action)
 //   clear   work the charging handle until the chamber is clear (remedial action)
+//   show    show clear to the safety: magazine out, bolt locked back, chamber empty
 export function weaponAct(w0, action, opts = {}) {
   const w = clone(w0); w.log.push(action);
   switch (action) {
@@ -107,6 +108,10 @@ export function weaponAct(w0, action, opts = {}) {
       if (w.magIn != null) return { w, event: 'strip_first', ok: false };
       if (w.stoppage === 'double_feed_stripped' || w.stoppage === 'failure_to_extract_locked' || w.stoppage === 'double_feed' || w.stoppage === 'failure_to_extract') w.stoppage = null;
       w.chamber = 'empty'; w.bolt = 'locked'; return { w, event: 'cleared', ok: !w.stoppage };
+    case 'show':   // unload and show clear: no magazine, bolt locked back, chamber empty
+      if (w.magIn != null) return { w, event: 'magazine_still_in', ok: false };
+      if (w.bolt !== 'locked' || w.chamber !== 'empty') return { w, event: 'not_locked_back', ok: false };
+      w.shownClear = true; return { w, event: 'shown_clear', ok: true };
     default: return { w, event: 'unknown_action', ok: false };
   }
 }

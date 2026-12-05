@@ -737,6 +737,45 @@ export const SHOOTER = {
 };
 
 // =============================================================================
+// BODY (engine 3.0): the shooter's heart, lungs and air, stepped every frame. MODELED.
+// Grounded in public marksmanship and physiology sources: the natural respiratory pause after the
+// exhale is the steady moment; a held breath is steady for a few seconds and then the body starts to
+// shake and the eyes start to tunnel; heart rate rises with every position change and comes back
+// down over tens of seconds; a higher heart rate breathes faster with a shorter pause; prone, the
+// chest pushes against the ground so each breath lifts the rifle and the pulse shows through the
+// contact, while standing the breath is smaller than the muscle sway and the pulse is buried in it.
+// Representative values, not measurements of any one person.
+// =============================================================================
+export const BODY = {
+  label: 'MODELED',
+  rest_bpm: 70,
+  heights: { prone_supported: 0, prone_unsupported: 0, kneeling_supported: 1, standing_supported: 2, standing_unsupported: 2 },
+  // Getting up or down: bpm added per level of height changed, plus a push-up from the ground.
+  exert_bpm_per_level: 9, exert_bpm_from_prone: 6, exert_bpm_going_down: 4, kit_exert_mult: 1.4,
+  exert_tau_s: 30, exert_tau_breathing_s: 24,   // recovery; a little faster on steady, unbroken breathing
+  stress_bpm: { reload: 3, malfunction: 6, cross_lane: 4 }, stress_tau_s: 20,
+  bpm_rise_tau_s: 2.5, bpm_fall_tau_s: 6.0,
+  hold_dive_bpm: -4,                             // a short hold slows the heart a little
+  // Breathing: cycle and pause scale with heart rate. The pause share is the still part of each cycle.
+  cycle_s_at_rest: 6.5, cycle_rate_exp: 0.6, pause_share_at_rest: 0.385, pause_rate_exp: 0.55, cycle_jitter: 0.16,
+  depth_per_bpm: 0.012,                          // deeper breaths when the heart is working
+  // Holding: steady for hold_comfort_s (shorter with a fast heart and when standing), then a tremor
+  // grows; out of air at about 1.8x that and the body takes a breath whether you like it or not.
+  hold_comfort_s_at_rest: 5.5, hold_comfort_rate_exp: 0.5, hold_out_ratio: 1.8,
+  tremor_max_moa: 2.4, gasp_s: 2.2, debt_recover_per_s: 0.22, recovery_depth: 1.0, recovery_rate: 0.35,
+  // Per position: breath travel (MOA per breath at rest), its sideways share, how much the pulse
+  // shows, and how long a hold stays comfortable relative to prone. postural_moa: the faster body
+  // sway (about 1 to 2 Hz) of balancing in the position, small prone, largest standing unsupported.
+  positions: {
+    prone_supported:      { postural_moa: 0.04, breath_moa: 2.6, breath_x: 0.08, pulse_mult: 1.25, hold_mult: 1.00 },
+    prone_unsupported:    { postural_moa: 0.12, breath_moa: 3.0, breath_x: 0.12, pulse_mult: 1.2, hold_mult: 1.00 },
+    kneeling_supported:   { postural_moa: 0.22, breath_moa: 1.9, breath_x: 0.30, pulse_mult: 1.0, hold_mult: 0.95 },
+    standing_supported:   { postural_moa: 0.28, breath_moa: 1.5, breath_x: 0.25, pulse_mult: 0.85, hold_mult: 0.88 },
+    standing_unsupported: { postural_moa: 0.5, breath_moa: 2.0, breath_x: 0.40, pulse_mult: 0.7, hold_mult: 0.85 },
+  },
+};
+
+// =============================================================================
 // COACH (reading a group the way a line coach does). MODELED.
 // =============================================================================
 export const COACH = {
@@ -865,7 +904,7 @@ export const RETICLES = {
 // =============================================================================
 export const DAILY = {
   label: 'MODELED',
-  zero: { seconds: 60, groups: 3, rounds_per_group: 3 },
+  zero: { seconds: 90, groups: 2, rounds_per_group: 5 },   // two 5-round groups: group and adjust, then confirm
   targets: 40, rounds: 40,
   distances_m: [50, 100, 150, 200, 250, 300],
   distance_weight: [5, 6, 5, 4, 3, 2],          // how often each distance comes up
@@ -902,7 +941,8 @@ export const DAILY = {
   // Wind: one day's wind, the same for everyone. Full-value crosswind in mph, gusting around a base.
   wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14] },
   // Safety penalties, taken off the score.
-  penalties: { cross_lane: 50, after_cease_fire: 100 },
+  // not_cleared: the rifle was not unloaded and shown clear after cease fire (within clear_s seconds).
+  penalties: { cross_lane: 50, after_cease_fire: 100, not_cleared: 50 }, clear_s: 15,
 };
 
 // =============================================================================
@@ -922,6 +962,7 @@ export const WEAPON = {
   immediate_action: ['tap', 'rack'],
   remedial_action: ['lock', 'strip', 'clear', 'insert', 'release'],
   emergency_reload: ['drop', 'insert', 'release'],
+  unload_show_clear: ['drop', 'lock', 'show'],
   tactical_reload: ['drop', 'insert'],
   // Seconds a trained shooter takes for each step (used by the modeled squad mate and the coach).
   step_s: { tap: 0.35, rack: 0.55, drop: 0.35, insert: 0.85, release: 0.3, lock: 0.7, strip: 0.6, clear: 1.3, seat_slap: 0.45 },

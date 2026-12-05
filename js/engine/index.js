@@ -8,6 +8,7 @@ export * from './cycle.js';
 export * from './stats.js';
 export * from './range.js';
 export * from './zero.js';
+export * from './body.js';
 export * from './shooter.js';
 export * from './coach.js';
 export * from './qual.js';
