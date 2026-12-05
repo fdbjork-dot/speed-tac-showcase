@@ -175,3 +175,12 @@ Fernandez picked two of the "outer space" ideas: his real heart driving the sigh
 - **Trigger feel.** Engine: `triggerFeel`, `evaluatePress(..., { fromReset })`, 2 new tests (74 total). Page: side-view blade that swings with the thumb, a gauge with slack, WALL, the creep zone and a red band the break hides in, creep grit ticks (sound, plus vibration on phones that allow it), a wall on every trigger (short for single stage, long for two stage), RESET mark after the shot. Riding the reset works: hold through recoil, ease out to the green mark, feel the click, press again from there. Lifting early still costs follow-through.
 - **Game controller** (Gamepad API): right trigger = trigger travel, left stick = aim, left trigger or bumper = hold breath, D-pad down / up, A and B work reloads and stoppages, rumble on the shot. Checked with a simulated controller in headless Chrome (aim, shot, reset, second shot). Not checked on a real controller or inside the claude.ai viewer.
 - For Antigravity: `js/range/daily_run_ui.js` can adopt `E.triggerFeel` and the reset the same way; `tools/holdtrace/js/main.js` (`pressProgress`, `drawTrigger`, `gpPoll`, the `S.held` block in `frame`) is the reference.
+
+## 15. Movement (2026-12-05 afternoon)
+
+Fernandez: he did not discover that aiming lived on the breath pad, and movement is what holds the fun back. Changed in `tools/holdtrace/js/main.js`:
+- Drag anywhere (the range or the pad) moves the rifle. A first-run card says so until the player has dragged.
+- Flick toward a standing target and the rifle swings to it and stops about one and a half target widths short (`S.glide`); the player finishes the aim.
+- Slow drags lose half their speed within a target's outline (settling).
+- On the range, moving means breathing and stopping for 0.18 s means holding; the breath pad still holds at once.
+- Checked headless: a flick at a 90 MOA target landed 1.6 half-widths short and the hold engaged. Not checked on a phone.

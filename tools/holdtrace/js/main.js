@@ -148,13 +148,26 @@ async function askTilt() {
   try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; } } catch (_) { return false; }
   return true;
 }
+let aimTravel = 0, lastMoveT = 0;
+// Targets standing in your lane right now.
+function upTargets() { if (G.mode !== 'run' && G.mode !== 'fam') return []; return ownTargets(S.t - G.t0).filter((o) => o.st.up01 > 0.6 && !(o.st.fall01 > 0.05)).map((o) => o.tg); }
 function aimMove(dx, dy, ts) {
+  if (Math.hypot(dx, dy) > 1.2) lastMoveT = S.t;
   if (!isRun()) { S.aim.x -= dx / ppm * 0.45; S.aim.y -= dy / ppm * 0.45; return; }
   const dtm = Math.max(4, Math.min(60, ts - aimT)); aimT = ts;
   // Slow drag settles a 300 m target; a quick thumb flick crosses the lane.
   const v = Math.hypot(dx, dy) / dtm, flickMoa = Math.min(3.4, Math.pow(Math.max(0, v - 0.07), 1.2) * 7.2);
   const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;
-  const g = 0.75 / (ppm * fine) + flickMoa, F = E.DAILY.lane_limit_moa + 40;
+  let g = 0.75 / (ppm * fine) + flickMoa; const F = E.DAILY.lane_limit_moa + 40;
+  if (S.glide) return;
+  aimTravel += Math.hypot(dx, dy);
+  const vis = upTargets();
+  // Flick toward a target and the rifle swings to it and stops just short: you finish the aim.
+  if (v > 0.6 && vis.length) { const ux = -dx / Math.hypot(dx, dy), uy = -dy / Math.hypot(dx, dy); let best = null, bs = 0;
+    for (const t of vis) { const tx = t.xMoa - S.aim.x, ty = t.yMoa - S.aim.y, d = Math.hypot(tx, ty); if (d < t.halfWidthMoa * 3) continue; const c = (tx * ux + ty * uy) / d; if (c > 0.8 && c / (1 + d / 200) > bs) { bs = c / (1 + d / 200); best = { t, tx, ty, d }; } }
+    if (best) { const k = 1 - Math.min(0.5, (best.t.halfWidthMoa * 1.6) / best.d); S.glide = { fx: S.aim.x, fy: S.aim.y, tx: S.aim.x + best.tx * k, ty: S.aim.y + best.ty * k, t0: S.t, dur: 0.13 + Math.min(0.1, best.d / 1500) }; S.aimVel = 200; return; } }
+  // Slow near a target: the last little bit is fine work, like settling a real rifle.
+  if (v < 0.3) for (const t of vis) { const d = Math.max(Math.abs(S.aim.x - t.xMoa) / t.halfWidthMoa, Math.abs(S.aim.y - t.yMoa) / t.halfHeightMoa); if (d < 2.5) { g *= d < 1 ? 0.5 : 0.5 + 0.5 * (d - 1) / 1.5; break; } }
   S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * g / (dtm / 1000));
   S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g)); S.aim.y = Math.max(-40, Math.min(34, S.aim.y - dy * g));
 }
@@ -162,12 +175,13 @@ function isLeftPad(e) {
   if (!live() && G.mode !== 'load') return false;
   if (e.target.closest('#trig, #zbtns, #quit, .ov, u[data-term]')) return false;
   if (e.target.closest('#breath')) return true;
-  // Aim from the pad and the strip around it only, like a trackpad: the view stays clear of your thumb.
-  if (!e.target.closest('#hands')) return false;
-  const ar = app.getBoundingClientRect(); return lefty ? e.clientX >= ar.left + ar.width * 0.5 : e.clientX <= ar.left + ar.width * 0.5;
+  // Drag anywhere to aim: on the range itself or on the pad. The breath pad also holds your breath at once.
+  if (e.target.closest('#radio, button, a, input')) return false;
+  return true;
 }
+let leftOnPad = false, stillT = 0;
 app.addEventListener('pointerdown', (e) => {
-  if (isLeftPad(e) && leftPtr === null) { leftPtr = e.pointerId; S.breath.holding = true; bLast = [e.clientX, e.clientY]; aimT = e.timeStamp; try { (e.target.closest('#breath') || app).setPointerCapture(e.pointerId); } catch (_) {} }
+  if (isLeftPad(e) && leftPtr === null) { leftPtr = e.pointerId; leftOnPad = !!e.target.closest('#breath'); lastMoveT = S.t; S.breath.holding = leftOnPad; bLast = [e.clientX, e.clientY]; aimT = e.timeStamp; try { (e.target.closest('#breath') || app).setPointerCapture(e.pointerId); } catch (_) {} }
 });
 addEventListener('pointermove', (e) => { if (e.pointerId === leftPtr && bLast) { aimMove(e.clientX - bLast[0], e.clientY - bLast[1], e.timeStamp); bLast = [e.clientX, e.clientY]; } });
 const padEnd = (e) => { if (e.pointerId === leftPtr) { leftPtr = null; bLast = null; S.breath.holding = false; } };
@@ -249,6 +263,8 @@ function doStep(gesture) {
   if (stepIdx >= steps.length) finishSteps();
 }
 const POS_NAME = { prone_supported: 'prone supported', prone_unsupported: 'prone unsupported', kneeling_supported: 'kneeling supported', standing_supported: 'standing supported', standing_unsupported: 'standing unsupported' };
+// First time on the line: show how the rifle moves.
+function aimHint() { if (store.get('ht_aimhint2', false) || FAST) return; const h = $('aimHint'); h.hidden = false; aimTravel = 0; const iv = setInterval(() => { if (aimTravel > 160 || G.mode === 'menu' || G.mode === 'done') { clearInterval(iv); h.hidden = true; if (aimTravel > 160) store.set('ht_aimhint2', true); } }, 200); }
 function setPosition(p) { if (S.position === p) return; S.position = p; if (G.mode === 'run' || G.mode === 'load' || G.mode === 'ready') { const [a, ...b] = POS_NAME[p].split(' '); showCall('pos', a.toUpperCase(), `${b.join(' ') || 'position'} · mag ${(S.weapon && S.weapon.magIn != null ? S.weapon.magIn + 1 : 1)} of ${G.course ? G.course.mags.length : 4}${p !== 'prone_supported' ? ` · ${(E.positionSwayMult(p) / E.positionSwayMult('prone_supported')).toFixed(1)}x the wobble of prone` : ' · steadiest'}`); } else banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
 function finishSteps() {
   const took = S.t - stepT0, mode = padMode;
@@ -606,7 +622,8 @@ function goPositions() {
     S.lane = 'run'; S.position = first; G.openDone = !op; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; tilt = null;
     S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = []; G.log = []; G.justReloaded = false;
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
-    setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
+    aimHint();
+  setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
     say('Lock and load your first ten round magazine.');
   });
 }
@@ -729,6 +746,9 @@ function frame(now) {
   // The body (engine): heart, lungs and air. Position changes and stoppages raise the heart rate,
   // steady breathing brings it down, and a held breath runs out.
   const b = S.breath;
+  if (S.glide) { const u = Math.min(1, (S.t - S.glide.t0) / S.glide.dur), e2 = 1 - (1 - u) ** 3; S.aim.x = S.glide.fx + (S.glide.tx - S.glide.fx) * e2; S.aim.y = S.glide.fy + (S.glide.ty - S.glide.fy) * e2; S.aimVel = Math.max(S.aimVel || 0, 120 * (1 - u)); if (u >= 1) S.glide = null; }
+  // Dragging on the range: while the rifle is moving you breathe; stop, and you hold.
+  if (leftPtr !== null && !leftOnPad) b.holding = !S.glide && S.t - lastMoveT > 0.18;
   if (!S.body) S.body = E.createBody({ baseBpm: S.hr, position: S.position, kit: 'full_kit', seed: 4242 });
   E.bodyStep(S.body, dt, { holding: b.holding && (live() || G.mode === 'load'), position: S.position, measuredBpm: G.pulse ? pulse.liveBpm() : null });
   const bv = S.bv = E.bodyView(S.body), canHold = bv.holding;
@@ -748,7 +768,7 @@ function frame(now) {
   { const air = $('air'); if (air) { const left = canHold ? Math.max(0, 1 - bv.debt) : 1 - bv.debt; air.style.height = Math.round(left * 100) + '%'; air.className = bv.debt > 0.55 ? 'low' : bv.debt > 0.25 ? 'mid' : ''; }
     const up = bv.bpm - S.hr; $('hr').className = up > 12 ? 'hi' : up > 5 ? 'up' : ''; $('hr').title = up > 5 ? 'Heart rate up from moving. Breathe steady to bring it down.' : ''; }
   $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause || bs.lungFill < 0.3 ? (bv.holdLeftS > 0 ? 'Holding' : 'Shaking') : bs.inhaling ? 'Lungs full' : 'Half breath') : bs.inPause ? 'Pause' : bs.inhaling ? 'Breathe in' : 'Breathe out';
-  $('bSub').textContent = canHold ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe') : bs.inPause ? 'press now' : 'hold and drag to aim';
+  $('bSub').textContent = canHold ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe') : bs.inPause ? 'press now' : 'drag anywhere to aim';
   if (tp && padMode === 'trigger') { const p = pressProgress();
     // A press from the reset starts when the finger starts back, not while it rests at the reset.
     if (tp.fromReset && p.y <= (tp.minY ?? p.y) + 0.008) { tp.minY = Math.min(tp.minY ?? p.y, p.y); tp.samples = []; tp.t0 = performance.now(); }
@@ -1086,6 +1106,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, pulse, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };
