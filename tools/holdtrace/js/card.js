@@ -1,4 +1,4 @@
-// Holdtrace — the result card. 1080 x 1350 (4:5), made to be posted.
+// Holdtrace: the result card. 1080 x 1350 (4:5), made to be posted.
 export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge, reloadAvg, iaAvg, scene, band, newPb }) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, D = '"Barlow Condensed", "Arial Narrow", sans-serif', B = '"Barlow", system-ui, sans-serif';
   g.save(); g.clearRect(0, 0, W, H);
@@ -36,8 +36,8 @@ export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge,
     else { g.fillStyle = '#e2553f'; roundRect(g, x, y0 + hh - 22, bw, 22, 4); g.fill(); } }
   g.fillStyle = '#7b7a68'; g.font = `600 20px ${D}`; g.letterSpacing = '3px'; g.fillText('40 TARGETS IN ORDER  ·  CENTER  ·  EDGE  ·  MISS', 64, y0 + hh + 40); g.letterSpacing = '0px';
   // Stats.
-  const cells = [[r.centerHits, 'CENTER HITS'], [r.pairsCleared + r.triplesCleared, 'GROUPS CLEARED'], [reloadAvg != null ? reloadAvg.toFixed(1) + 's' : '—', 'AVG RELOAD'],
-    [iaAvg != null ? iaAvg.toFixed(1) + 's' : '—', 'MALFUNCTION'], [r.penalty ? '−' + r.penalty : 'CLEAN', 'SAFETY'], [`+${r.speedBonus}`, 'SPEED']];
+  const cells = [[r.centerHits, 'CENTER HITS'], [r.pairsCleared + r.triplesCleared, 'GROUPS CLEARED'], [reloadAvg != null ? reloadAvg.toFixed(1) + 's' : '-', 'AVG RELOAD'],
+    [iaAvg != null ? iaAvg.toFixed(1) + 's' : '-', 'MALFUNCTION'], [r.penalty ? '−' + r.penalty : 'CLEAN', 'SAFETY'], [`+${r.speedBonus}`, 'SPEED']];
   const cw = (W - 128 - 5 * 14) / 6;
   cells.forEach(([v, l], i) => { const x = 64 + i * (cw + 14), y = 1060;
     g.fillStyle = 'rgba(255,255,255,0.05)'; roundRect(g, x, y, cw, 120, 14); g.fill(); g.strokeStyle = 'rgba(255,240,210,0.1)'; g.lineWidth = 2; g.stroke();

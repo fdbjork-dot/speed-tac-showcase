@@ -132,26 +132,31 @@ export function createTower(audio, show, ttsPromise = null) {
     voice = vs.find((v) => /en-US/i.test(v.lang) && /(Alex|Daniel|Fred|Aaron|Male|Google US English)/i.test(v.name)) || vs.find((v) => /en[-_]US/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || vs[0];
   }
   if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
+  let synthTimer = 0;
   function next() {
     if (busy || !queue.length) return; const { text, sub, pause } = queue.shift(); busy = true; show(text, sub);
     audio.tower();
-    const done = () => setTimeout(() => { busy = false; next(); }, pause ?? 250);
+    // Each line finishes once, only for its own generation, and never hangs: a watchdog ends it
+    // if the voice never reports back (iOS speech can stay silent forever).
+    const my = gen; let fin = false;
+    const done = () => { if (fin || my !== gen) return; fin = true; clearTimeout(dog); setTimeout(() => { if (my !== gen) return; busy = false; next(); }, pause ?? 250); };
+    const dog = setTimeout(done, 2200 + text.length * 95);
     if (!enabled || !audio.on) { setTimeout(done, 400 + text.length * 45); return; }
     // A Claude voice when the page is running as an artifact, the phone's own voice otherwise.
-    const my = gen;
-    if (tts) { setTimeout(() => { if (my !== gen) return; tts.speak(text, { rate: 1.08, voice: 'rounded' }).then(() => { if (my === gen) done(); }, (e) => { if (my !== gen) return; if (e && e.code === 'not_granted') tts = null; speakSynth(text, done); }); }, 240); return; }
-    speakSynth(text, done);
+    if (tts) { setTimeout(() => { if (my !== gen) return; tts.speak(text, { rate: 1.08, voice: 'rounded' }).then(done, (e) => { if (my !== gen) return; if (e && e.code === 'not_granted') tts = null; speakSynth(text, done, my); }); }, 240); return; }
+    speakSynth(text, done, my);
   }
-  function speakSynth(text, done) {
+  function speakSynth(text, done, my) {
     if (!synth) { setTimeout(done, 400 + text.length * 45); return; }
-    try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.rate = 1.04; u.pitch = 0.82; u.volume = 1; u.onend = done; u.onerror = done; setTimeout(() => synth.speak(u), 260); }
+    try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.rate = 1.04; u.pitch = 0.82; u.volume = 1; u.onend = done; u.onerror = done;
+      clearTimeout(synthTimer); synthTimer = setTimeout(() => { if (my === gen) synth.speak(u); }, 260); }
     catch (_) { setTimeout(done, 400 + text.length * 45); }
   }
   return {
     say(text, sub = '', pause) { queue.push({ text, sub, pause }); next(); },
     now(text, sub = '') { this.clear(); this.say(text, sub, 200); },
-    skip() { gen++; busy = false; try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} setTimeout(next, 60); },
-    clear() { gen++; queue = []; busy = false; try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} },
+    skip() { gen++; busy = false; clearTimeout(synthTimer); try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} setTimeout(next, 60); },
+    clear() { gen++; queue = []; busy = false; clearTimeout(synthTimer); try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} },
     get idle() { return !busy && !queue.length; },
     set enabled(v) { enabled = !!v; }, get enabled() { return enabled; },
   };

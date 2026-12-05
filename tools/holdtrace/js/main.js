@@ -1,4 +1,4 @@
-// Holdtrace — the daily range. The page draws and listens; every number comes from the engine.
+// Holdtrace: the daily range. The page draws and listens; every number comes from the engine.
 import * as E from '../../../js/engine/index.js';
 import { createScene, themeForKey, THEMES } from './scene.js';
 import { createAudio, createTower } from './audio.js';
@@ -40,8 +40,13 @@ const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AU
 let radioT = 0;
 const cap = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 const tower = createTower(audio, (text, sub) => { $('rTxt').textContent = text; $('rSub').textContent = sub || ''; $('radio').classList.add('on'); radioT = performance.now() + Math.max(2600, text.length * 75); }, cap('tts'));
-function say(text, sub, cb, pause) { if (FAST) { $('rTxt').textContent = text; if (cb) setTimeout(cb, 30); return; } tower.say(text, sub, pause); if (cb) waitTower(cb); }
-function waitTower(cb) { const iv = setInterval(() => { if (tower.idle) { clearInterval(iv); cb(); } }, 120); }
+// Every delayed step belongs to one trip to the line. Quitting starts a new session, so anything
+// still waiting from the old one does nothing.
+let session = 0;
+const inSession = (fn) => { const my = session; return (...a) => { if (my === session) fn(...a); }; };
+const later = (fn, ms) => setTimeout(inSession(fn), ms);
+function say(text, sub, cb, pause) { if (FAST) { $('rTxt').textContent = text; if (cb) later(cb, 30); return; } tower.say(text, sub, pause); if (cb) waitTower(cb); }
+function waitTower(cb) { const my = session; const iv = setInterval(() => { if (my !== session) { clearInterval(iv); return; } if (tower.idle) { clearInterval(iv); cb(); } }, 120); }
 
 // ---------------------------------------------------------------- words
 const TERMS = {
@@ -104,7 +109,7 @@ function aimMove(dx, dy, ts) {
 }
 function isLeftPad(e) {
   if (!live() && G.mode !== 'load') return false;
-  if (e.target.closest('#trig, #zbtns, .ov, u[data-term]')) return false;
+  if (e.target.closest('#trig, #zbtns, #quit, .ov, u[data-term]')) return false;
   if (e.target.closest('#breath')) return true;
   const ar = app.getBoundingClientRect(); return lefty ? e.clientX >= ar.left + ar.width * 0.5 : e.clientX <= ar.left + ar.width * 0.5;
 }
@@ -129,7 +134,7 @@ function setPad(mode, list = []) {
   renderAct();
 }
 function renderAct() {
-  if (padMode === 'empty') { $('aArrow').textContent = '—'; $('aArrow').className = 'arrow'; $('aLab').textContent = 'Out of ammo'; $('aHow').textContent = 'wait for cease fire'; $('aDots').innerHTML = ''; return; }
+  if (padMode === 'empty') { $('aArrow').textContent = '-'; $('aArrow').className = 'arrow'; $('aLab').textContent = 'Out of ammo'; $('aHow').textContent = 'wait for cease fire'; $('aDots').innerHTML = ''; return; }
   if (!steps.length) return;
   const s = steps[Math.min(stepIdx, steps.length - 1)], [lab, how, arrow] = LABEL[s];
   $('aArrow').textContent = arrow; $('aArrow').className = 'arrow ' + (GESTURE[s] === 'up' ? 'up' : GESTURE[s] === 'tapg' || GESTURE[s] === 'hold' ? 'tapg' : '');
@@ -155,7 +160,7 @@ function doStep(gesture) {
   if (s === 'tap') S.hfx.push({ kind: 'tapfx', t0: S.t });
   buzz(s === 'release' || s === 'rack' ? 30 : 15);
   if (s === 'insert' && r.event === 'out_of_magazines') { setPad('empty'); return; }
-  if (s === 'insert' && G.loadFor === 'run' && r.w.magIn != null) setPosition(G.course.positions[r.w.magIn] || G.course.position);
+  if (s === 'insert' && G.loadFor === 'run' && r.w.magIn != null && !r.reinserted) setPosition(G.course.positions[r.w.magIn] || G.course.position);
   if (s === 'insert' && !r.w.magSeated && !steps.includes('tap')) { steps.splice(stepIdx + 1, 0, 'tap'); setCoach('It did not lock.', 'Slap it home.', 'mid'); }
   if (s === 'rack' && r.event === 'still_jammed') { setCoach('Still down.', 'Remedial action: lock the bolt back, strip the mag, clear it, reload.', 'bad'); setPad('remedial', ['lock', 'strip', 'clear', 'insert', 'release']); return; }
   stepIdx++; renderAct();
@@ -213,8 +218,8 @@ function sightOffset() {
 }
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
 let lastPress = null;
-const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the top of the post at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
-const windNow = () => (G.course ? E.dailyWindAt(G.course.wind, S.t - (G.nbT0 || 0)) : 0);
+const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the lit tip of the post (level with the chevron base) at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
+const windNow = () => (G.course ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
 function pStop() { return G.record ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
 function fire(samples) {
   const press = E.evaluatePress(samples, S.track);
@@ -224,8 +229,8 @@ function fire(samples) {
     // A click or a dead trigger: no recoil, no round. The shooter has to work out what to do.
     trig.classList.add('hold'); $('knob').textContent = pull.event === 'click' ? 'CLICK' : 'DEAD'; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
     if (pull.event === 'click') audio.click(); buzz(8);
-    if (E.weaponStatus(S.weapon).boltLocked) { setCoach('Bolt is locked back.', 'Reload: drop, insert, release.', 'mid'); setTimeout(() => setPad('reload', E.WEAPON.emergency_reload.slice()), 250); }
-    else { setCoach(pull.event === 'click' ? 'Click.' : 'Dead trigger.', 'Immediate action: tap, rack.', 'bad'); setTimeout(() => setPad('ia', E.WEAPON.immediate_action.slice()), 200); }
+    if (E.weaponStatus(S.weapon).boltLocked) { setCoach('Bolt is locked back.', 'Reload: drop, insert, release.', 'mid'); later(() => setPad('reload', E.WEAPON.emergency_reload.slice()), 250); }
+    else { setCoach(pull.event === 'click' ? 'Click.' : 'Dead trigger.', 'Immediate action: tap, rack.', 'bad'); later(() => setPad('ia', E.WEAPON.immediate_action.slice()), 200); }
     if (G.mode === 'cease') G.afterCease += 0;     // no round went downrange
     newTrack(); return;
   }
@@ -237,7 +242,10 @@ function fire(samples) {
   const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press, windMph })
                    : E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift, windMph });
   G.shots++;
-  if (run) runScore(run, shot, at);
+  if (run) { runScore(run, shot, at);
+    const tAlpha = { chevron_bdc: 0.95, red_dot: 0.5, irons: 0.4 }[S.optic] ?? 0.5;
+    S.fx.push({ kind: 'trace', t0: S.t, dur: shot.tofSec + 0.12, tof: shot.tofSec, distM: run.tgt.distanceM, ax: at.x, ay: at.y,
+      ix: run.tgt.xMoa + shot.impactXMoa, iy: run.tgt.yMoa + shot.impactYMoa, alpha: tAlpha }); }
   S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock, dur: 0.7 });
   S.smoke.push({ t0: S.t, x: Math.random() * 0.6 - 0.3 });
   const why = E.explainShot(shot, press); lastPress = press;
@@ -250,7 +258,7 @@ function fire(samples) {
   if (isZero()) S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
   S.later.push({ at: S.t + tof - 1e-4, fn: () => {
     if (run) runLand(run, shot, why);
-    else if (isZero()) {
+    else if (isZero() && G.mode === 'zero') {
       S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, g: S.groupNo });
       S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t, dur: 0.5 });
       if (S.group.length >= DZ.rounds_per_group) readGroup();
@@ -298,7 +306,7 @@ function runShot(at) {
 }
 function runScore(run, shot, at) {
   G.lastShotT = S.t;
-  const out = E.isOutsideLimits(at.x + 0), after = G.mode === 'cease';
+  const out = E.isOutsideLimits(run.tgt.xMoa + shot.impactXMoa), after = G.mode === 'cease';
   if (out && G.mode === 'run') { G.crossLane++; run.cross = true; }
   if (after) { G.afterCease++; run.after = true; }
   { const p = S.position, b = (G.byPos[p] ||= { shots: 0, hits: 0 }); if (run.real && !out && !after) { b.shots++; if (shot.hit) b.hits++;
@@ -326,7 +334,7 @@ function runLand(run, shot, why) {
     const gx = run.tgt.xMoa, gy0 = run.tgt.yMoa - run.tgt.halfHeightMoa;
     S.later.push({ at: S.t + 0.3, fn: () => S.fx.push({ ...spawnDirt(gx, gy0, run.tgt.distanceM, 'front'), slam: true, w: run.tgt.halfWidthMoa }) }); S.later.sort((a, b) => a.at - b.at); }
   else {
-    { const wx = shot.parts.windX || 0; if (run.real && Math.abs(wx) > 1 && !E.onSilhouette(run.tgt, shot.impactXMoa - wx, shot.impactYMoa)) {} else if (run.real && Math.abs(wx) > 1) G.windCost++; }
+    { const wx = shot.parts.windX || 0; if (run.cross || run.after) {} else if (run.real && Math.abs(wx) > 1 && !E.onSilhouette(run.tgt, shot.impactXMoa - wx, shot.impactYMoa)) {} else if (run.real && Math.abs(wx) > 1) G.windCost++; }
     const missHigh = run.real && shot.impactYMoa > run.tgt.halfHeightMoa;
     if (missHigh || !run.real) {
       const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: stats.muzzleVelFps });
@@ -376,7 +384,7 @@ function boardHtml(el, key, meCode) {
     const b = document.createElement('b'); b.textContent = r.name; const s = document.createElement('span'); s.textContent = `${r.score} · ${r.hits}/40`; d.append(n, b, s); el.appendChild(d); });
 }
 function showMenu() {
-  G.mode = 'menu'; S.lane = 'menu'; tower.clear(); setPad('off'); app.classList.add('menuing');
+  session++; G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -417,7 +425,7 @@ $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 // On the firing line: prone for the zero, the tower calls it.
 function toLine() {
   app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = false; $('quit').hidden = false;
-  G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported'; S.later = []; S.fx = []; S.smoke = []; G.shots = 0; G.crossLane = 0; G.afterCease = 0; G.reloads = []; G.ia = [];
+  session++; G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported'; S.later = []; S.pending = null; S.fx = []; S.smoke = []; G.shots = 0; G.crossLane = 0; G.afterCease = 0; G.reloads = []; G.ia = [];
   rebuild(); S.weapon = E.createWeapon({ mags: [DZ.groups * DZ.rounds_per_group] }); G.loadFor = 'zero';
   if (G.holdoff) { const a = S.rng() * 6.283, m = 3 + S.rng() * 3; S.zero = { ...S.zero, errorXMoa: Math.cos(a) * m, errorYMoa: Math.sin(a) * m }; }
   scene.resetNeighbours(); G.nbT0 = S.t;
@@ -429,7 +437,7 @@ function onLoaded() {
   if (G.loadFor === 'zero') {
     G.mode = 'ready'; setCoach('Loaded. Wait for the tower.', 'Find the diamond on the paper.', '');
     say('Is the firing line ready?'); say('The firing line is ready.', '', null, 120);
-    say('Commence fire.', 'Zero: three groups of three. 60 seconds.', () => { G.mode = 'zero'; G.zeroT0 = S.t; setCoach('Zero. Fire three at the diamond.', 'Breathe out. In the pause, slide the trigger down and hold.', ''); });
+    say('Commence fire.', 'Zero: three groups of three. 60 seconds.', () => { G.mode = 'zero'; G.zeroT0 = S.t; setCoach('Zero. Fire three at the diamond.', S.optic === 'chevron_bdc' ? 'Put the lit tip of the post, under the chevron, on the diamond. Not the chevron tip. Fire in the pause.' : 'Breathe out. In the pause, slide the trigger down and hold.', ''); });
   } else {
     G.mode = 'ready'; setCoach('Loaded. Watch your lane.', 'Targets come up between your red and white stakes.', '');
     say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', G.holdoff && G.holdNote ? G.holdNote : `Read the flags for wind. ${HOLD_TIP[S.optic] || HOLD_TIP.red_dot}`, G.holdoff ? 'mid' : ''); });
@@ -450,7 +458,7 @@ function endZero() {
 function cease() {
   if (G.mode !== 'run') return;
   G.mode = 'cease'; G.ceaseAt = S.t; tower.clear(); say('Cease fire. Cease fire.', 'Stop. Any round now costs you.');
-  setTimeout(() => { say('Unload and show clear.', '', () => finish()); }, FAST ? 10 : 900);
+  later(() => { say('Unload and show clear.', '', () => finish()); }, FAST ? 10 : 900);
 }
 function finish() {
   if (G.mode === 'done') return; G.mode = 'done'; banner(''); setPad('off'); setTimeout(() => { $('hud').hidden = true; $('clockBar').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true; }, FAST ? 0 : 400);
@@ -466,7 +474,7 @@ function finish() {
   $('dLine').textContent = `${r.hits}/${r.of} hits, ${r.centerHits} center, ${r.edgeHits} edge`;
   const stat = (b, i) => `<div><b>${b}</b><i>${i}</i></div>`;
   $('dStats').innerHTML = stat(`${r.hits}/40`, 'hits') + stat(r.centerHits, 'center') + stat(r.pairsCleared + r.triplesCleared, 'groups cleared')
-    + stat(reloadAvg != null ? reloadAvg.toFixed(1) + 's' : '—', 'avg reload') + stat(iaAvg != null ? iaAvg.toFixed(1) + 's' : '—', 'malfunction') + stat(r.penalty ? '−' + r.penalty : 'clean', 'safety');
+    + stat(reloadAvg != null ? reloadAvg.toFixed(1) + 's' : '-', 'avg reload') + stat(iaAvg != null ? iaAvg.toFixed(1) + 's' : '-', 'malfunction') + stat(r.penalty ? '−' + r.penalty : 'clean', 'safety');
   $('dDebrief').innerHTML = debrief(r, reloadAvg, iaAvg);
   drawResultCard($('dCard'), { E, G, S, r, code, marks, streak: streak(E.dailyKey()), challenge: CHALLENGE, reloadAvg, iaAvg, scene, band, newPb });
   drawPlot($('dPlot'), G.plot);
@@ -692,6 +700,23 @@ function drawFx(w, h, cx, cy, layer) {
       const sc = Math.max(0.85, ppm / 2.3) * (0.6 + 0.6 * Math.max(0, (300 - (f.distM || 150)) / 250)), r = (2 + a * 10) * sc;
       ctx.strokeStyle = `rgba(255,246,214,${(0.9 * (1 - a)).toFixed(3)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 6.283); ctx.stroke();
       ctx.fillStyle = `rgba(255,250,230,${(0.8 * (1 - a)).toFixed(3)})`; ctx.beginPath(); ctx.arc(fx, fy, Math.max(1.2, 1.4 * sc * (1 - a)), 0, 6.283); ctx.fill();
+    } else if (f.kind === 'trace') {
+      // Bullet trace: the shock wake you see riding to the target. It comes up from under the
+      // sight (the bore sits 2.6 in below it), crosses the line near 45 m, bends with the wind and
+      // drops into the impact. Seen best through magnification, faint through a red dot.
+      const el = S.t - f.t0, u = Math.min(1, el / f.tof), D = f.distM, fadeOut = el > f.tof ? 1 - (el - f.tof) / 0.12 : 1;
+      if (fadeOut <= 0) continue;
+      const lead = D * Math.pow(u, 0.92), tail = Math.max(35, lead - Math.max(45, D * 0.35));
+      if (lead < 40) continue;
+      const pt = (r) => { const k = r / D, hIn = -2.6 + 0.0708 * r - 0.000289 * r * r, arc = hIn / (0.01145 * r), arcD = (-2.6 + 0.0708 * D - 0.000289 * D * D) / (0.01145 * D);
+        const mx = f.ax + (f.ix - f.ax) * Math.pow(k, 1.5), my = f.ay + arc + (f.iy - f.ay - arcD) * k; return [cx - mx * ppm, cy - my * ppm]; };
+      const N = 14, zoom = Math.max(0.85, ppm / 2.3);
+      ctx.save(); ctx.lineCap = 'round';
+      for (let i = 0; i < N; i++) { const r0 = tail + (lead - tail) * i / N, r1 = tail + (lead - tail) * (i + 1) / N, [x0, y0] = pt(r0), [x1, y1] = pt(r1);
+        const age = (i + 1) / N, wPx = Math.max(1.2, (60 / r1) * 3.2 * zoom), al = f.alpha * fadeOut * age * age * (0.55 + 0.45 * Math.sin(el * 90 + i * 1.7));
+        ctx.strokeStyle = `rgba(20,24,22,${(al * 0.35).toFixed(3)})`; ctx.lineWidth = wPx * 1.9; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        ctx.strokeStyle = `rgba(236,232,214,${(al * 0.55).toFixed(3)})`; ctx.lineWidth = wPx * 0.8; ctx.beginPath(); ctx.moveTo(x0 + wPx * 0.3, y0 - wPx * 0.3); ctx.lineTo(x1 + wPx * 0.3, y1 - wPx * 0.3); ctx.stroke(); }
+      ctx.restore();
     } else if (f.kind === 'punch') { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); }
   }
 }
@@ -800,6 +825,11 @@ function drawChevronOptic(w, h, cx, cy, rx, ry) {
   ctx.shadowColor = `rgba(255,60,40,${(0.7 + pt * 0.3).toFixed(2)})`; ctx.shadowBlur = 6 + pt * 5; ctx.fillStyle = pt > 0.25 ? '#ff5c48' : '#ff3a26'; ctx.beginPath(); poly.forEach(([x, y], i) => { const [X, Y] = P(x, y); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
   ctx.strokeStyle = '#0c0d0b'; ctx.fillStyle = '#0c0d0b'; ctx.lineWidth = Math.max(1.2, 0.18 * ppm); const lastM = R.marks[R.marks.length - 1];
   ctx.beginPath(); ctx.moveTo(...P(0, R.marks[2].drop)); ctx.lineTo(...P(0, lastM.drop + 4)); ctx.stroke();
+  // The lit tip of the post: the 300 m aim point, centered under the chevron and level with its base.
+  // It is also what you put on the diamond at 25 m.
+  { const tw = Math.max(1.6, 0.26 * ppm); ctx.save(); ctx.shadowColor = 'rgba(255,60,40,0.8)'; ctx.shadowBlur = 5; ctx.fillStyle = '#ff3a26';
+    const [tx, ty] = P(0, R.marks[2].drop), [, by] = P(0, R.marks[2].drop + 1.6);
+    ctx.beginPath(); ctx.moveTo(tx, ty - tw * 0.4); ctx.lineTo(tx + tw / 2, ty + tw * 0.6); ctx.lineTo(tx + tw / 2, by); ctx.lineTo(tx - tw / 2, by); ctx.lineTo(tx - tw / 2, ty + tw * 0.6); ctx.closePath(); ctx.fill(); ctx.restore(); }
   ctx.font = `600 ${Math.max(9, ppm * 1.1)}px "Barlow Condensed", sans-serif`;
   for (const m of R.marks) if (m.width > 0) { ctx.beginPath(); ctx.moveTo(...P(-m.width / 2, m.drop)); ctx.lineTo(...P(m.width / 2, m.drop)); ctx.stroke(); if ((m.m / 100) % 2 === 0) { const [X, Y] = P(m.width / 2 + 0.6, m.drop); ctx.fillText(String(m.m / 100), X, Y + 4); } }
   ctx.restore();

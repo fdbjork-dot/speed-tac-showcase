@@ -69,19 +69,24 @@ export function weaponAct(w0, action, opts = {}) {
   switch (action) {
     case 'drop': case 'strip':
       if (w.magIn == null) return { w, event: 'no_magazine', ok: false };
+      if (action === 'strip') w.stripped = w.magIn;   // remedial action keeps the magazine in hand
       w.magIn = null; w.magSeated = true;
       if (action === 'strip' && w.stoppage === 'double_feed') w.stoppage = 'double_feed_stripped';
       return { w, event: 'magazine_out', ok: true };
     case 'insert': {
       if (w.magIn != null) return { w, event: 'magazine_already_in', ok: false };
-      let i = w.nextMag; while (i < w.mags.length && (w.mags[i].used || w.mags[i].rounds <= 0)) i++;
-      if (i >= w.mags.length) return { w, event: 'out_of_magazines', ok: false };
-      w.magIn = i; w.mags[i].used = true; w.nextMag = i + 1;
+      // After remedial action the stripped magazine goes back in, rounds and all.
+      const back = w.stripped != null && w.mags[w.stripped] && w.mags[w.stripped].rounds > 0 ? w.stripped : null; w.stripped = null;
+      let i = back;
+      if (i == null) { i = w.nextMag; while (i < w.mags.length && (w.mags[i].used || w.mags[i].rounds <= 0)) i++;
+        if (i >= w.mags.length) return { w, event: 'out_of_magazines', ok: false };
+        w.magIn = i; w.mags[i].used = true; w.nextMag = i + 1; }
+      else w.magIn = i;
       // A full magazine on a closed bolt has to push the top round against the carrier. Whether it
       // locks is the seating model's answer, passed in from stats.seating.latched.
       const closedFull = w.bolt === 'forward' && w.chamber !== 'empty' && w.mags[i].rounds >= w.mags[i].capacity && w.mags[i].capacity > 28;
       w.magSeated = closedFull ? opts.seatingLatched !== false : true;
-      return { w, event: w.magSeated ? 'magazine_seated' : 'magazine_not_seated', ok: true };
+      return { w, event: w.magSeated ? 'magazine_seated' : 'magazine_not_seated', ok: true, reinserted: back != null };
     }
     case 'tap':
       if (w.magIn == null) return { w, event: 'no_magazine', ok: false };

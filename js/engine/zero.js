@@ -75,7 +75,10 @@ export function zeroTargetMarkMoa(zero, stats) {
   const ideal = { ...zero, errorXMoa: 0, errorYMoa: 0, clicksX: 0, clicksY: 0 };
   const shift = zeroShiftMoa(ideal, stats);
   const drop = evaluateExternalBallistics(ZERO.distance_yd, stats.muzzleVelFps).dropMoa;
-  return { x: 0, y: Number((drop + shift.y).toFixed(2)) };
+  // When the 25 m aim point sits below the main aim point (the 4x chevron's 300 m post), the main
+  // aim point rides that far above the diamond, and so does the group.
+  const below = (ZERO_SCHEMES[zero.scheme] || {}).aim25_below_tip_moa || 0;
+  return { x: 0, y: Number((drop + shift.y + below).toFixed(2)) };
 }
 
 export function moaToInchesAtZero(moa) {

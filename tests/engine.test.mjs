@@ -1050,3 +1050,16 @@ test('wind: drift grows with distance and speed, no wind no change; the day has 
   for (let t = 0; t < 120; t += 0.5) { const w = E.dailyWindAt(c.wind, t); assert.ok(Math.abs(w) <= E.DAILY.wind.max_base_mph + E.DAILY.wind.max_gust_mph + 1e-9); assert.ok(Math.sign(w) === Math.sign(c.wind.baseMph) || w === 0); }
   assert.equal(E.dailyWindAt(null, 3), 0);
 });
+
+test('weapon: remedial action puts the stripped magazine back in with its rounds', () => {
+  let w = E.createWeapon({ mags: [10, 10] });
+  w = E.weaponAct(w, 'insert').w; w = E.weaponAct(w, 'release').w;
+  w = E.pullTrigger(w, { rng: () => 0.5, pStop: 0 }).w;          // one round fired
+  const before = w.mags[w.magIn].rounds, idx = w.magIn;
+  w = E.weaponAct(w, 'lock').w; w = E.weaponAct(w, 'strip').w; w = E.weaponAct(w, 'clear').w;
+  const r = E.weaponAct(w, 'insert');
+  assert.equal(r.reinserted, true); assert.equal(r.w.magIn, idx); assert.equal(r.w.mags[idx].rounds, before);
+  // A normal reload still takes the next magazine.
+  let w2 = E.weaponAct(r.w, 'drop').w; const r2 = E.weaponAct(w2, 'insert');
+  assert.equal(r2.reinserted, false); assert.notEqual(r2.w.magIn, idx);
+});

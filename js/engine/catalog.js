@@ -677,7 +677,9 @@ export const ZERO = {
 export const ZERO_SCHEMES = {
   battlesight_300: { id: 'battlesight_300', name: '300 Battlesight Zero', shortName: '25/300', poa_poi_yd: 300 },
   combat_50_200:   { id: 'combat_50_200',   name: '50/200 Zero',          shortName: '50/200', poa_poi_yd: 50 },
-  meter_100:       { id: 'meter_100',       name: '100 m Zero',           shortName: '100 m',  poa_poi_yd: 109.36 },   // the 4x chevron: tip on at 100 m
+  // The 4x chevron: chevron tip on at 100 m. On the 25 m paper the soldier aims with the top of the
+  // 300 m post (centered under the chevron, level with its base), not the tip: aim25_below_tip_moa.
+  meter_100:       { id: 'meter_100',       name: '100 m Zero',           shortName: '100 m',  poa_poi_yd: 109.36, aim25_below_tip_moa: 4.7 },
 };
 export const DEFAULT_ZERO_SCHEME = 'combat_50_200';
 
