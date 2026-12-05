@@ -18,7 +18,7 @@ export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge,
   if (streak > 0 && G.record) { g.fillStyle = '#8fd694'; g.font = `700 24px ${D}`; g.fillText(`${streak}-DAY STREAK`, W - 64, 160); }
   g.textAlign = 'left';
   // Score block.
-  g.fillStyle = '#ffcf7a'; g.font = `700 26px ${D}`; g.letterSpacing = '5px'; g.fillText(`LANE ${E.DAILY.lane_number} · ${G.name}`, 64, 600); g.letterSpacing = '0px';
+  g.fillStyle = '#ffcf7a'; g.font = `700 26px ${D}`; g.letterSpacing = '5px'; g.fillText(`LANE ${E.DAILY.lane_number} · ${G.name}${G.unit ? ' · ' + G.unit : ''}`, 64, 600); g.letterSpacing = '0px';
   g.fillStyle = '#f7f1e2'; g.font = `800 230px ${D}`; g.shadowColor = 'rgba(0,0,0,0.5)'; g.shadowBlur = 30; g.fillText(String(r.score), 54, 820); g.shadowBlur = 0;
   const sw = g.measureText(String(r.score)).width;
   g.fillStyle = '#a9a690'; g.font = `700 34px ${D}`; g.fillText('PTS', 70 + sw, 820);

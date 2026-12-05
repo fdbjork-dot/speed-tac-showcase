@@ -322,7 +322,9 @@ function spawnDirt(x, y, distM, layer) {
 }
 function runLand(run, shot, why) {
   const x = run.tgt.xMoa + shot.impactXMoa, y = run.tgt.yMoa + shot.impactYMoa, hit = run.real && shot.hit && !run.cross && !run.after;
-  if (hit) { S.fx.push({ kind: 'hitpuff', x, y, distM: run.tgt.distanceM, t0: S.t, dur: 0.6 }); }
+  if (hit) { S.fx.push({ kind: 'hitpuff', x, y, distM: run.tgt.distanceM, t0: S.t, dur: 0.6 }, { kind: 'flashring', x, y, distM: run.tgt.distanceM, t0: S.t, dur: 0.18 });
+    const gx = run.tgt.xMoa, gy0 = run.tgt.yMoa - run.tgt.halfHeightMoa;
+    S.later.push({ at: S.t + 0.3, fn: () => S.fx.push({ ...spawnDirt(gx, gy0, run.tgt.distanceM, 'front'), slam: true, w: run.tgt.halfWidthMoa }) }); S.later.sort((a, b) => a.at - b.at); }
   else {
     { const wx = shot.parts.windX || 0; if (run.real && Math.abs(wx) > 1 && !E.onSilhouette(run.tgt, shot.impactXMoa - wx, shot.impactYMoa)) {} else if (run.real && Math.abs(wx) > 1) G.windCost++; }
     const missHigh = run.real && shot.impactYMoa > run.tgt.halfHeightMoa;
@@ -378,7 +380,7 @@ function showMenu() {
   $('hud').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-  $('mLane').textContent = E.DAILY.lane_number; $('nm').value = store.get('ht_name', '');
+  $('mLane').textContent = E.DAILY.lane_number; $('nm').value = store.get('ht_name', ''); $('unit').value = store.get('ht_unit', '');
   const ms = $('mStreak'); ms.lastElementChild.textContent = st ? `${st}-day streak` : 'No streak yet'; ms.classList.toggle('hot', st > 0);
   if (CHALLENGE) { $('mChall').textContent = CHALLENGE.text; $('mChall').hidden = false; }
   $('goRec').disabled = !!used; $('goRec').firstChild.textContent = used ? 'Done for today' : 'Take the line';
@@ -390,7 +392,7 @@ function showMenu() {
 function startGame(record) {
   audio.unlock();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
-  G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name);
+  G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
   G.diff = record ? E.DAILY.record_difficulty : pracDiff; G.drills = !record && pracDrill; G.holdoff = !record && pracHold; G.spotter = !record && pracSpot;
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
@@ -674,6 +676,7 @@ function drawFx(w, h, cx, cy, layer) {
       // Clods thrown up and falling back.
       for (const p of f.parts) { const tt = a * f.dur, px = fx - p.vx * tt * 9 * sc, py = fy - (p.vy * tt - 4.9 * tt * tt) * 9 * sc; if (py > fy + 2) continue;
         ctx.fillStyle = `rgba(92,70,42,${(0.9 * fade).toFixed(3)})`; ctx.beginPath(); ctx.arc(px, py, p.r * sc * 1.3, 0, 6.283); ctx.fill(); }
+      if (f.slam) { const ww = (f.w || 5) * ppm; for (let i = -2; i <= 2; i++) { const px = fx + i * ww * 0.45, rad = (4 + a * 16) * sc, dg = ctx.createRadialGradient(px, fy - a * 6 * sc, 0, px, fy - a * 6 * sc, rad); dg.addColorStop(0, `rgba(214,190,145,${(0.5 * fade).toFixed(3)})`); dg.addColorStop(1, 'rgba(214,190,145,0)'); ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(px, fy - a * 6 * sc, rad, 0, 6.283); ctx.fill(); } continue; }
       const rise = (1 - Math.pow(1 - a, 2.4)) * 30 * sc, dx = a * 22 * sc * f.drift;
       if (a < 0.3) { const sp = 1 - a / 0.3; ctx.fillStyle = `rgba(150,120,78,${(0.75 * sp).toFixed(3)})`; ctx.beginPath(); ctx.moveTo(fx - 5 * sc, fy + 2 * sc); ctx.lineTo(fx + dx * 0.25, fy - rise * 1.4 - 8 * sc); ctx.lineTo(fx + 5 * sc, fy + 2 * sc); ctx.closePath(); ctx.fill(); }
       for (const [ox, oy, rs] of [[-0.35, 0.2, 0.72], [0.05, 0.55, 0.95], [0.42, 0.35, 0.68], [0.18, 0.92, 0.58], [-0.1, 1.2, 0.5]]) {
@@ -685,6 +688,10 @@ function drawFx(w, h, cx, cy, layer) {
       for (let i = 0; i < 6; i++) { const an = i * 1.05 + 0.3, r = a * 14 * sc; ctx.fillStyle = `rgba(60,72,42,${(0.85 * fade).toFixed(3)})`; ctx.fillRect(fx + Math.cos(an) * r, fy - Math.sin(an) * r * 0.8 + a * a * 10 * sc, 1.6 * sc, 1.6 * sc); }
       const pg = ctx.createRadialGradient(fx, fy, 0, fx, fy, (3 + a * 12) * sc); pg.addColorStop(0, `rgba(230,214,176,${(0.7 * fade).toFixed(3)})`); pg.addColorStop(1, 'rgba(230,214,176,0)');
       ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(fx + a * 6 * sc, fy - a * 6 * sc, (3 + a * 12) * sc, 0, 6.283); ctx.fill();
+    } else if (f.kind === 'flashring') {
+      const sc = Math.max(0.85, ppm / 2.3) * (0.6 + 0.6 * Math.max(0, (300 - (f.distM || 150)) / 250)), r = (2 + a * 10) * sc;
+      ctx.strokeStyle = `rgba(255,246,214,${(0.9 * (1 - a)).toFixed(3)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, r, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = `rgba(255,250,230,${(0.8 * (1 - a)).toFixed(3)})`; ctx.beginPath(); ctx.arc(fx, fy, Math.max(1.2, 1.4 * sc * (1 - a)), 0, 6.283); ctx.fill();
     } else if (f.kind === 'punch') { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); }
   }
 }
