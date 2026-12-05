@@ -65,7 +65,7 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
 
   // stanceMult: 1 = standing unsupported. A supported position is far steadier.
   const stance = (breathInfo.stanceMult ?? mods.positionMult) * mods.swayMult;
-  breathVerticalMoa *= stance;
+  breathVerticalMoa *= stance * (mods.breathMult ?? 1);
   const breath = breathTravelMoa(breathInfo.shooter, cyc, breathVerticalMoa * fatigueMult);
   // Motion aim: the player's own hand supplies most of the wobble, so the simulated muscle sway backs off.
   const motionShare = breathInfo.motionAim ? MOTION_AIM.muscle_sway_share : 1.0;

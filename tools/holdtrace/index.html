@@ -141,6 +141,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px;cursor:h
     <ol class="how"><li><b>Zero.</b> 60 seconds, three groups of 3 at the paper. After each group: adjust the sights or leave them.</li>
       <li><b>Run.</b> 40 targets, 40 rounds, 50 to 300 m. They pop up for a few seconds, then drop.</li>
       <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
+      <li><b>Center hits pay full, edge hits pay half.</b> Your breathing moves the dot: press in the pause. Rounds drop at 250 and 300 m: hold a little high.</li>
       <li><b>Left side</b> holds your breath and drags the dot. <b>Right thumb</b> slides the trigger. Do not tap it.</li></ol>
     <label>Name on the board<input id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="YOUR NAME"></label>
     <button class="big" id="goRec">Today's record run</button>
@@ -254,7 +255,7 @@ function rebuild() {
   stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger, optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : 'optic_reddot' });
   lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : isRun() ? { id: 'run', distanceYd: 164, plateRadiusIn: 1 } : E.getLane(S.lane);
   S.holes = []; S.shots = 0; S.hits = 0; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
-  S.zero = E.applyBoresight(E.unzeroedState(stats, 'combat_50_200', 'daily' + G.key));
+  S.zero = E.applyBoresight(E.unzeroedState(stats, S.optic === 'chevron_bdc' ? 'meter_100' : 'combat_50_200', 'daily' + G.key));
   $('zbtns').style.display = 'none'; tally(); newTrack(); resize();
 }
 function tally() { const n = Math.min(DZ.rounds_per_group, S.group.length);
@@ -459,8 +460,7 @@ function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y:
 let lastPress = null;
 function fire(samples) {
   const press = E.evaluatePress(samples, S.track), at = sightOffset(), bs = E.breathState(S.phase);
-  const zs = E.zeroShiftMoa(S.zero, stats), cz = isRun() && S.optic === 'chevron_bdc' ? steelZero() : null;
-  const zeroShift = isZero() ? zs : isRun() ? (cz ? { x: zs.x, y: zs.y + cz.y } : zs) : steelZero();
+  const zeroShift = (isZero() || isRun()) ? E.zeroShiftMoa(S.zero, stats) : steelZero();   // the 4x zeroes on the 100 m scheme, so its zero already carries
   const run = isRun() ? runShot(at) : null;
   if (run) lane = { id: 'run', distanceYd: run.tgt.distanceYd, plateRadiusIn: 1 };
   const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press })
@@ -561,9 +561,8 @@ function frame(now) {
     if (S.phase < was) S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng); }   // every breath is a little different
   S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
   const bs = E.breathState(S.phase);
-  { const pb = E.pulseBounceMoa(shooterNow(), S.t); S.pulseBeat = pb;
-    if ((G.mode === 'zero' || G.mode === 'run') && !S.beatLatch && pb.y > 0.018) { S.beatLatch = true; heartbeat(S.hr, canHold); }
-    else if (pb.y <= 0.004) S.beatLatch = false; }
+  { const pb = E.pulseState(shooterNow(), S.t); S.pulseBeat = pb;
+    if ((G.mode === 'zero' || G.mode === 'run') && pb.beatIndex !== S.beatIdx && pb.beat01 > 0.5) { S.beatIdx = pb.beatIndex; heartbeat(S.hr, canHold); } }
   { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
   S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
   { const p = sightNoKick(); S.buf.push({ t: S.t, x: p.x, y: p.y }); while (S.buf.length && S.buf[0].t < S.t - E.TAPE.window_s) S.buf.shift(); }
@@ -589,9 +588,7 @@ function drawPauseRing(rx, ry, baseR) {
   ctx.restore();
 }
 function pulseTickAmount() {
-  const pb = S.pulseBeat || E.pulseBounceMoa(shooterNow(), S.t);
-  const amp = E.SHOOTER.heart.pulse_moa_at_rest + E.SHOOTER.heart.pulse_moa_per_bpm * Math.max(0, S.hr - E.SHOOTER.heart.rest_bpm);
-  const norm = amp > 0 ? Math.max(0, pb.y / amp) : 0;
+  const norm = (S.pulseBeat || E.pulseState(shooterNow(), S.t)).beat01;
   return norm * (0.45 + 0.55 * Math.min(1, Math.max(0, (S.hr - 70) / 45)));
 }
 // Red dot (the 1x close combat optic): a crisp 2 MOA dot in a tube, both eyes open, the front sight
@@ -764,12 +761,13 @@ function startGame(record, forceKey) {
   G.record = !!record; G.key = forceKey || (record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8));
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name);
   // Record run is fixed at 115 BPM and red dot; practice uses the menu pickers.
-  S.hr = record ? 115 : pracHr;
+  G.diff = record ? E.DAILY.record_difficulty : (Object.values(E.DAILY.difficulty).find((d) => d.heartRate === pracHr) || E.dailyDifficulty()).id;
+  S.hr = E.dailyDifficulty(G.diff).heartRate;
   S.optic = record ? 'red_dot' : pracOptic;
   $('selHr').value = String(S.hr); $('selOptic').value = S.optic;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   if (record) store.set('ht_used_' + G.key, true);
-  G.course = E.dailyCourse(G.key); for (const e of G.course.events) for (const t of e.targets) t.yMoa -= E.DAILY.horizon_rise_moa / 2;   // center the field on the sight line
+  G.course = E.dailyCourse(G.key);
   G.mode = 'zero'; S.lane = 'zero'; S.position = 'prone_supported'; S.tape = null; S.tapes = []; S.brk = null; S.later = [];
   rebuild(); G.zeroT0 = S.t; G.score = 0; G.rounds = E.DAILY.rounds;
   app.classList.remove('run'); $('menu').hidden = true; $('done').hidden = true; $('coach').className = ''; $('knob').textContent = 'PRESS';
@@ -780,7 +778,7 @@ function startRun() {
   S.pending = null; S.detail = ''; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS'; trig.classList.remove('hold', 'live');
   G.mode = 'run'; S.lane = 'run'; S.position = G.course.position; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
   S.holes = []; S.aim = { x: 0, y: 0 }; S.tape = null; S.group = [];
-  G.t0 = S.t; G.rounds = E.DAILY.rounds; G.hits = []; G.scored = new Set(); G.down = new Map(); G.score = 0; G.lastEv = -1; G.lastShotT = S.t;
+  G.t0 = S.t; G.rounds = E.DAILY.rounds; G.hits = []; G.zoneOf = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.lastEv = -1; G.lastShotT = S.t;
   app.classList.add('run'); resize(); newTrack(); $('coach').className = '';
   setCoach('Targets coming up.', 'Left thumb: hold and drag the dot. Right thumb: slide.');
 }
@@ -793,7 +791,8 @@ function runShot(at) {
 }
 function runScore(run, shot) {
   G.rounds--; G.lastShotT = S.t;
-  if (run.real && shot.hit) { G.scored.add(run.tgt.id); G.hits.push({ targetId: run.tgt.id, tSec: run.rt }); G.score = E.scoreDailyRun(G.course, G.hits).score; }
+  if (run.real && shot.hit) { run.zone = E.dailyZone(run.tgt, shot.impactXMoa, shot.impactYMoa, G.diff); G.zoneOf.set(run.tgt.id, run.zone);
+    G.scored.add(run.tgt.id); G.hits.push({ targetId: run.tgt.id, tSec: run.rt, zone: run.zone }); G.score = E.scoreDailyRun(G.course, G.hits).score; }
 }
 function spawnDirt(x, y, distM, layer) {
   const near = Math.max(0, Math.min(1, (300 - (distM || 150)) / 250));
@@ -845,10 +844,8 @@ function runLand(run, shot, why) {
     const missLow = !run.real || shot.impactYMoa < -run.tgt.halfHeightMoa;
     if (missHigh) {
       // Flies past the top of the target: nothing shows until it reaches the back berm behind.
-      const bermTof = E.evaluateExternalBallistics(E.qualTarget(300).distanceYd, stats.muzzleVelFps).tofSec;
-      const waitS = Math.max(0.06, bermTof - shot.tofSec);
-      const bermY = Math.min(E.DAILY.horizon_rise_moa / 2 + 6.5, Math.max(E.DAILY.horizon_rise_moa / 2 - 2, y));
-      S.later.push({ at: S.t + waitS, fn: () => { S.fx.push(spawnDirt(x, bermY, 300, 'back')); } });
+      const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: stats.muzzleVelFps });
+      S.later.push({ at: S.t + Math.max(0.06, bi.tofSec - shot.tofSec), fn: () => { S.fx.push(spawnDirt(bi.xMoa, bi.yMoa, bi.distanceM, 'back')); } });
       S.later.sort((a, b) => a.at - b.at);
     } else {
       const groundY = missLow && run.real ? Math.min(y, run.tgt.yMoa - run.tgt.halfHeightMoa + 0.3) : y;
@@ -857,7 +854,7 @@ function runLand(run, shot, why) {
   }
   if (G.mode !== 'run') return;
   if (hit) { G.down.set(run.tgt.id, S.t); buzz(15); const all = run.ev.targets.every((t) => G.scored.has(t.id));
-    $('coach').className = 'good'; setCoach(`Hit. ${run.tgt.distanceM} m.`, all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : '');
+    $('coach').className = run.zone === 'edge' ? 'mid' : 'good'; setCoach(run.zone === 'edge' ? `Edge, ${Math.abs(shot.impactYMoa) >= Math.abs(shot.impactXMoa) ? (shot.impactYMoa < 0 ? 'low' : 'high') : (shot.impactXMoa > 0 ? 'left' : 'right')}. ${run.tgt.distanceM} m. Half points.${shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : ''}` : `Center. ${run.tgt.distanceM} m.`, all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : '');
     if (all && run.ev.size > 1) banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} CLEARED`, 800); }
   else { $('coach').className = 'bad'; setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up. Round wasted.', run.real ? why.line : ''); }
 }
@@ -880,9 +877,9 @@ function drawResultCard(r, code) {
   // Header: HOLDTRACE + Date + Mode/Player
   const dateLabel = G.record ? G.key : `${E.dailyKey()} · PRACTICE (${S.hr} BPM · ${S.optic === 'chevron_bdc' ? '4X' : 'DOT'})`;
   g.fillStyle = '#f0a93b'; g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText('HOLDTRACE', 40, 56);
+  g.fillText('HOLDTRACE', 40, 56); const brandW = g.measureText('HOLDTRACE').width;
   g.fillStyle = '#9aa089'; g.font = '600 22px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText((G.record ? 'DAILY RECORD RUN · ' : '') + dateLabel, 224, 54);
+  g.fillText((G.record ? 'DAILY RECORD RUN · ' : '') + dateLabel, 40 + brandW + 16, 54);
   g.textAlign = 'right'; g.fillStyle = '#e9e6d8'; g.font = '700 28px "Barlow Condensed", "Arial Narrow", sans-serif';
   g.fillText(G.name, W - 40, 55); g.textAlign = 'left';
 
@@ -893,7 +890,7 @@ function drawResultCard(r, code) {
   g.fillStyle = '#7fd08a'; g.font = '700 44px "Barlow Condensed", "Arial Narrow", sans-serif';
   g.fillText(`${r.hits}/${r.of} HITS`, 56 + sw, 145);
   g.fillStyle = '#9aa089'; g.font = '600 23px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText(`${r.pairsCleared} pairs · ${r.triplesCleared} triples · +${r.speedBonus} speed`, 56 + sw, 184);
+  g.fillText(`${r.centerHits} center · ${r.edgeHits} edge · ${r.pairsCleared} pairs · ${r.triplesCleared} triples`, 56 + sw, 184);
 
   // Streak pill if record run
   const st = currentStreak(E.dailyKey());
@@ -904,17 +901,17 @@ function drawResultCard(r, code) {
 
   // Row of 40 marks (hit, miss) in course order
   g.fillStyle = '#9aa089'; g.font = '600 18px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText('COURSE ORDER · 40 TARGETS', 40, 250);
+  g.fillText('COURSE ORDER · 40 TARGETS · GREEN CENTER · AMBER EDGE · RED MISS', 40, 250);
   const marks = [];
-  for (const ev of G.course.events) for (const t of ev.targets) marks.push({ hit: G.scored.has(t.id), ev: ev.index, size: ev.size });
+  for (const ev of G.course.events) for (const t of ev.targets) marks.push({ hit: G.scored.has(t.id), edge: G.zoneOf.get(t.id) === 'edge', ev: ev.index, size: ev.size });
   const x0 = 40, totalW = W - 80, step = totalW / 40, barW = Math.max(8, step - 5), yTop = 268, hHit = 68, hMiss = 26;
   marks.forEach((m, i) => {
     const mx = x0 + i * step;
     g.fillStyle = '#23281e';
     g.fillRect(mx, yTop, barW, hHit);
     if (m.hit) {
-      g.fillStyle = '#7fd08a';
-      g.fillRect(mx, yTop, barW, hHit);
+      g.fillStyle = m.edge ? '#f0a93b' : '#7fd08a';
+      g.fillRect(mx, m.edge ? yTop + hHit * 0.45 : yTop, barW, m.edge ? hHit * 0.55 : hHit);
     } else {
       g.fillStyle = '#ef6a5b';
       g.fillRect(mx, yTop + hHit - hMiss, barW, hMiss);
@@ -944,9 +941,9 @@ function drawResultCard(r, code) {
   g.strokeStyle = '#2d3326'; g.lineWidth = 1.5;
   g.beginPath(); g.moveTo(40, 474); g.lineTo(W - 40, 474); g.stroke();
   g.fillStyle = '#9aa089'; g.font = '600 20px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText('RUN CODE', 40, 520);
+  g.fillText('RUN CODE', 40, 520); const rcW = g.measureText('RUN CODE').width;
   g.fillStyle = '#f0a93b'; g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif';
-  g.fillText(code, 134, 523);
+  g.fillText(code, 40 + rcW + 14, 523);
   g.textAlign = 'right'; g.fillStyle = '#9aa089'; g.font = '600 20px "Barlow Condensed", "Arial Narrow", sans-serif';
   g.fillText(`Beat ${G.name}: ${r.score}`, W - 40, 520); g.textAlign = 'left';
 }
@@ -960,7 +957,7 @@ function finish() {
   }
   $('dKind').textContent = G.record ? `Record run · ${G.key} · ${G.name}` : `Practice run · ${G.name}`;
   $('dScore').textContent = r.score;
-  $('dLine').textContent = `${r.hits}/${r.of} hits · ${r.pairsCleared} pairs · ${r.triplesCleared} triples · +${r.speedBonus} speed`;
+  $('dLine').textContent = `${r.hits}/${r.of} hits · ${r.centerHits} center · ${r.edgeHits} edge · ${r.pairsCleared} pairs · ${r.triplesCleared} triples · +${r.speedBonus} speed`;
   $('dDist').textContent = r.byDistance.map((d) => `${d.distanceM} m ${d.hits}/${d.targets}`).join('   ');
   $('dCode').textContent = code;
   const dc = $('dChallBanner');
@@ -1007,7 +1004,9 @@ function drawField(w, h, cx, cy) {
       ctx.fillStyle = (dn != null && dtHit < twitchS) ? '#324634' : '#1f2f22'; ctx.strokeStyle = '#0b120c'; ctx.lineWidth = 1; ctx.beginPath();
       const sm = t.distanceM <= 100, nk = sm ? 0.3 : 0.42, sh = sm ? 0.62 : 0.42, ns = sm ? 0.4 : 0.27, Hk = bot - top;      // head and shoulders up close, full torso far
       ctx.moveTo(x - hw, bot); ctx.lineTo(x - hw, top + Hk * sh); ctx.lineTo(x - hw * nk, top + Hk * ns); ctx.lineTo(x - hw * nk, top + Hk * 0.08); ctx.lineTo(x - hw * nk * 0.7, top); ctx.lineTo(x + hw * nk * 0.7, top);
-      ctx.lineTo(x + hw * nk, top + Hk * 0.08); ctx.lineTo(x + hw * nk, top + Hk * ns); ctx.lineTo(x + hw, top + Hk * sh); ctx.lineTo(x + hw, bot); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+      ctx.lineTo(x + hw * nk, top + Hk * 0.08); ctx.lineTo(x + hw * nk, top + Hk * ns); ctx.lineTo(x + hw, top + Hk * sh); ctx.lineTo(x + hw, bot); ctx.closePath(); ctx.fill(); ctx.stroke();
+      if (dn == null && k > 0.98) { const my = cy - t.yMoa * ppm;      // the center: full points inside this circle
+        ctx.fillStyle = 'rgba(214,224,196,0.38)'; ctx.beginPath(); ctx.arc(x, my, Math.max(1.5, E.dailyCenterRadiusMoa(t, G.diff) * ppm), 0, 6.283); ctx.fill(); } } }
 }
 $('goRec').onclick = () => startGame(true); $('goPrac').onclick = () => startGame(false);
 $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;

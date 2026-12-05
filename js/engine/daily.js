@@ -5,6 +5,7 @@
 import { DAILY } from './catalog.js';
 import { createSeededRng, hashString } from './util.js';
 import { qualTarget } from './qual.js';
+import { evaluateExternalBallistics } from './range.js';
 
 // The date key everyone shares: the calendar day in Phoenix (UTC-7, no daylight saving).
 export function dailyKey(nowMs = Date.now()) {
@@ -15,6 +16,39 @@ function pick(rng, items, weights) {
   const total = weights.reduce((a, w) => a + w, 0); let r = rng() * total;
   for (let i = 0; i < items.length; i++) { r -= weights[i]; if (r <= 0) return items[i]; }
   return items[items.length - 1];
+}
+
+// Where a target at a distance sits in the sight picture: near ones low, far ones high, the field
+// centered on the sight line.
+const fieldY = (m) => ((m - 50) / 250 - 0.5) * DAILY.horizon_rise_moa;
+// The ground line (where the foot of a target at that distance sits).
+const groundY = (m) => fieldY(m) - qualTarget(m).halfHeightMoa;
+
+export function dailyDifficulty(id) { return DAILY.difficulty[id] || DAILY.difficulty[DAILY.record_difficulty]; }
+
+// The center of a target is a circle: its radius is a share of the target's narrow side, so it
+// shrinks with distance like the target does. A hit outside it is an edge hit.
+export function dailyCenterRadiusMoa(target, difficultyId = DAILY.record_difficulty) {
+  return dailyDifficulty(difficultyId).center_share * Math.min(target.halfWidthMoa, target.halfHeightMoa);
+}
+// Which part of the target a round landed on. impactX/Y are measured from the target's center.
+export function dailyZone(target, impactXMoa, impactYMoa, difficultyId = DAILY.record_difficulty) {
+  if (Math.abs(impactXMoa) > target.halfWidthMoa || Math.abs(impactYMoa) > target.halfHeightMoa) return 'miss';
+  return Math.hypot(impactXMoa, impactYMoa) <= dailyCenterRadiusMoa(target, difficultyId) ? 'center' : 'edge';
+}
+
+// Where a round that hit no target ends up, in the same sight-picture angles as the course:
+// short rounds land in the dirt in front, high rounds fly on to the backstop.
+export function bermImpact({ xMoa, yMoa, muzzleVelFps }) {
+  const D = DAILY, ds = [D.near_ground_m, ...D.distances_m, D.backstop_m];
+  const gy = (m) => (m <= D.near_ground_m ? groundY(50) - 30 : m >= D.backstop_m ? groundY(300) + 2 : groundY(m));
+  let distanceM = D.backstop_m, where = 'backstop', y = yMoa;
+  if (yMoa <= gy(D.backstop_m)) { where = 'ground';
+    if (yMoa <= gy(ds[0])) distanceM = ds[0];
+    else for (let i = 1; i < ds.length; i++) { const a = gy(ds[i - 1]), b = gy(ds[i]); if (yMoa <= b) { distanceM = ds[i - 1] + (ds[i] - ds[i - 1]) * (yMoa - a) / Math.max(1e-6, b - a); break; } }
+  } else y = Math.min(yMoa, gy(D.backstop_m) + D.backstop_height_moa);
+  const tofSec = evaluateExternalBallistics(distanceM * 1.0936, muzzleVelFps).tofSec;
+  return { where, distanceM: Number(distanceM.toFixed(1)), tofSec, xMoa, yMoa: Number(y.toFixed(2)) };
 }
 
 // Build the course for a key (a date, or any string for practice).
@@ -29,7 +63,7 @@ export function dailyCourse(key) {
       const m = pick(rng, D.distances_m, D.distance_weight), tg = qualTarget(m);
       const third = (D.field_half_width_moa * 2) / 3;
       const x = slot * third + (rng() - 0.5) * (third - tg.halfWidthMoa * 2 - 8);
-      const y = ((m - 50) / 250) * D.horizon_rise_moa + (rng() - 0.5) * 6;
+      const y = fieldY(m) + (rng() - 0.5) * 6;
       return { id: id++, distanceM: m, distanceYd: tg.distanceYd, xMoa: Number(x.toFixed(1)), yMoa: Number(y.toFixed(1)),
                halfWidthMoa: tg.halfWidthMoa, halfHeightMoa: tg.halfHeightMoa, points: D.points[m] };
     });
@@ -41,12 +75,13 @@ export function dailyCourse(key) {
   return { label: D.label, key, events, targets: made, rounds: D.rounds, durationS: Number((t - D.gap_s).toFixed(1)), maxScore, position: D.position };
 }
 
-// Score a run. hits: [{ targetId, tSec }] one entry per target that was hit, with when it was hit.
+// Score a run. hits: [{ targetId, tSec, zone }] one entry per target that was hit, with when it was
+// hit and where ('center' or 'edge'; absent = center).
 // A target counts once, only while it was up. Returns the total and the breakdown.
 export function scoreDailyRun(course, hits, roundsFired = null) {
-  const D = DAILY, when = new Map();
-  for (const h of hits || []) if (!when.has(h.targetId)) when.set(h.targetId, h.tSec);
-  let score = 0, hitCount = 0, pairs = 0, triples = 0, base = 0, bonus = 0;
+  const D = DAILY, when = new Map(), zone = new Map();
+  for (const h of hits || []) if (!when.has(h.targetId)) { when.set(h.targetId, h.tSec); zone.set(h.targetId, h.zone === 'edge' ? 'edge' : 'center'); }
+  let score = 0, hitCount = 0, pairs = 0, triples = 0, base = 0, bonus = 0, centers = 0;
   const byDistance = {};
   for (const e of course.events) {
     let evBase = 0, evBonus = 0, evHits = 0;
@@ -54,15 +89,16 @@ export function scoreDailyRun(course, hits, roundsFired = null) {
       const d = (byDistance[g.distanceM] ||= { distanceM: g.distanceM, targets: 0, hits: 0 }); d.targets++;
       const t = when.get(g.id);
       if (t == null || t < e.upS || t > e.downS) continue;
-      evHits++; d.hits++; evBase += g.points;
-      evBonus += g.points * D.speed_bonus_share * Math.max(0, 1 - (t - e.upS) / (e.downS - e.upS));
+      const pay = zone.get(g.id) === 'edge' ? D.zones.edge_pay : D.zones.center_pay; if (pay === D.zones.center_pay) centers++;
+      evHits++; d.hits++; evBase += g.points * pay;
+      evBonus += g.points * pay * D.speed_bonus_share * Math.max(0, 1 - (t - e.upS) / (e.downS - e.upS));
     }
     const cleared = evHits === e.size, mult = cleared ? e.multiplier : 1;
     if (cleared && e.size === 2) pairs++; if (cleared && e.size === 3) triples++;
     hitCount += evHits; base += evBase * mult; bonus += evBonus * mult;
   }
   score = Math.round(base + bonus);
-  return { label: D.label, score, hits: hitCount, of: course.targets, pairsCleared: pairs, triplesCleared: triples,
+  return { label: D.label, score, hits: hitCount, centerHits: centers, edgeHits: hitCount - centers, of: course.targets, pairsCleared: pairs, triplesCleared: triples,
            basePoints: Math.round(base), speedBonus: Math.round(bonus), roundsFired, maxScore: course.maxScore,
            byDistance: Object.values(byDistance).sort((a, b) => a.distanceM - b.distanceM) };
 }

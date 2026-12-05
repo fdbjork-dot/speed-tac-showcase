@@ -930,3 +930,37 @@ test('daily run: scoring pays distance, cleared groups and speed, and nothing fo
   assert.ok(far.points > near.points * 3);
   assert.equal(E.runCode('2026-12-05', 'Bjork', 1200, 31), E.runCode('2026-12-05', ' bjork ', 1200, 31)); assert.notEqual(E.runCode('2026-12-05', 'Bjork', 1200, 31), E.runCode('2026-12-05', 'Bjork', 1201, 31));
 });
+
+test('daily run: center hits out-pay edge hits, difficulty sets heart rate and center size, misses land somewhere', () => {
+  const c = E.dailyCourse('2026-12-05'), mk = (zone) => c.events.flatMap((e) => e.targets.map((g) => ({ targetId: g.id, tSec: e.upS, zone })));
+  const ctr = E.scoreDailyRun(c, mk('center')), edge = E.scoreDailyRun(c, mk('edge'));
+  assert.equal(ctr.score, c.maxScore); assert.equal(ctr.centerHits, 40); assert.equal(edge.edgeHits, 40); assert.equal(edge.hits, 40);
+  assert.ok(Math.abs(edge.score - c.maxScore * E.DAILY.zones.edge_pay) <= 1, 'edge hits pay the edge share');
+  const e = E.dailyDifficulty('easy'), m = E.dailyDifficulty('medium'), h = E.dailyDifficulty('hard');
+  assert.ok(e.heartRate < m.heartRate && m.heartRate < h.heartRate && e.center_share > m.center_share && m.center_share > h.center_share);
+  assert.equal(E.dailyDifficulty('nope').id, E.DAILY.record_difficulty);
+  const t = c.events[0].targets[0];
+  assert.equal(E.dailyZone(t, 0, 0), 'center'); assert.equal(E.dailyZone(t, t.halfWidthMoa * 0.9, 0), 'edge'); assert.equal(E.dailyZone(t, t.halfWidthMoa * 1.1, 0), 'miss');
+  const nar = Math.min(t.halfWidthMoa, t.halfHeightMoa); assert.equal(E.dailyZone(t, nar * 0.5, 0, 'easy'), 'center'); assert.equal(E.dailyZone(t, nar * 0.5, 0, 'hard'), 'edge');
+  assert.ok(Math.abs(E.dailyCenterRadiusMoa(t, 'hard') - nar * h.center_share) < 1e-9); assert.equal(E.dailyZone(t, 0, nar * h.center_share * 1.05, 'hard'), 'edge', 'the center is round: breathing high costs you');
+  // the field is centered on the sight line
+  const ys = c.events.flatMap((ev) => ev.targets.map((g) => g.yMoa)); assert.ok(Math.min(...ys) < -5 && Math.max(...ys) > 5);
+  // deeper breathing with a working heart: the sights travel further at 115 than at 70
+  const stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD }), top = (bpm) => { let mx = 0; for (let p = 0; p < 1; p += 0.01) mx = Math.max(mx, E.computeSwayAndBreathMoa(0, stats, { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0, breathPhase: p, position: 'kneeling_supported', shooter: { heartRate: bpm } }).swayYMoa); return mx; };
+  assert.ok(top(115) > top(70) * 1.8, 'breath travel grows with heart rate');
+  // misses: low rounds hit dirt short, high rounds reach the backstop, and take longer to get there
+  const mv = stats.muzzleVelFps, low = E.bermImpact({ xMoa: 3, yMoa: -30, muzzleVelFps: mv }), high = E.bermImpact({ xMoa: 3, yMoa: 40, muzzleVelFps: mv });
+  assert.equal(low.where, 'ground'); assert.ok(low.distanceM > 50 && low.distanceM < 150); assert.equal(high.where, 'backstop'); assert.equal(high.distanceM, E.DAILY.backstop_m);
+  assert.ok(high.yMoa < 40 && high.tofSec > low.tofSec);
+  let prev = 0; for (let y = -90; y <= 10; y += 2) { const d = E.bermImpact({ xMoa: 0, yMoa: y, muzzleVelFps: mv }).distanceM; assert.ok(d >= prev - 1e-6, 'higher lands further'); prev = d; }
+});
+
+test('pulse state and the 100 m zero scheme', () => {
+  assert.deepEqual(E.pulseState(null, 1), { x: 0, y: 0, beat01: 0, beatIndex: -1, bpm: null });
+  let peak = 0, idx = new Set(); for (let t = 0; t < 2.99; t += 0.004) { const p = E.pulseState({ heartRate: 120 }, t); assert.ok(p.beat01 >= 0 && p.beat01 <= 1); peak = Math.max(peak, p.beat01); idx.add(p.beatIndex); }
+  assert.ok(peak > 0.95); assert.equal(idx.size, 6, '120 bpm is 6 beats in 3 s');
+  const stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD }), z = { ...E.unzeroedState(stats, 'meter_100', 'k'), errorXMoa: 0, errorYMoa: 0 };
+  assert.equal(z.scheme, 'meter_100');
+  const sh = E.zeroShiftMoa(z, stats), drop = E.evaluateExternalBallistics(109.36, stats.muzzleVelFps).dropMoa;
+  assert.ok(Math.abs(sh.y + drop) < 0.05, 'a perfect 100 m zero cancels the drop at 100 m');
+});

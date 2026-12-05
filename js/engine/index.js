@@ -14,4 +14,4 @@ export * from './qual.js';
 export * from './press.js';
 export * from './tape.js';
 export * from './daily.js';
-export const ENGINE_VERSION = '2.6.0';
+export const ENGINE_VERSION = '2.7.0';

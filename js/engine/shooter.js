@@ -28,10 +28,11 @@ export function positionSwayMult(positionId) {
 // Multipliers on reticle wobble. No shooter and no position = 1 (standing unsupported, slick, calm).
 export function shooterSwayMods(rawShooter, positionId) {
   const positionMult = positionId ? positionSwayMult(positionId) : 1.0;
-  if (!rawShooter) return { positionMult, swayMult: 1.0 };
+  if (!rawShooter) return { positionMult, swayMult: 1.0, breathMult: 1.0 };
   const s = normalizeShooter(rawShooter);
   const hr = s.heartRate == null ? 1 : 1 + SHOOTER.heart.sway_per_bpm * Math.max(0, s.heartRate - SHOOTER.heart.rest_bpm);
-  return { positionMult, swayMult: SHOOTER.kits[s.kit].sway_mult * (1 + SHOOTER.nerves_sway_gain * s.nerves) * hr };
+  const breathMult = s.heartRate == null ? 1 : 1 + SHOOTER.heart.breath_depth_per_bpm * Math.max(0, s.heartRate - SHOOTER.heart.rest_bpm);
+  return { positionMult, swayMult: SHOOTER.kits[s.kit].sway_mult * (1 + SHOOTER.nerves_sway_gain * s.nerves) * hr, breathMult };
 }
 
 // Trigger press: which way the shot gets pushed and how hard.
@@ -67,6 +68,14 @@ export function pulseBounceMoa(rawShooter, tSec) {
   const ph = (tSec * s.heartRate / 60) % 1;
   const beat = Math.exp(-(((ph - 0.12) / 0.07) ** 2)) - 0.35 * Math.exp(-(((ph - 0.3) / 0.1) ** 2));
   return { x: amp * 0.35 * beat, y: amp * beat };
+}
+// The heartbeat for the UI: the bounce, how strong it is right now (0..1) and which beat this is,
+// so a page can tick the reticle and play a beat without knowing the amplitudes.
+export function pulseState(rawShooter, tSec) {
+  if (!rawShooter || rawShooter.heartRate == null) return { x: 0, y: 0, beat01: 0, beatIndex: -1, bpm: null };
+  const s = normalizeShooter(rawShooter), H = SHOOTER.heart, b = pulseBounceMoa(rawShooter, tSec);
+  const amp = H.pulse_moa_at_rest + H.pulse_moa_per_bpm * Math.max(0, s.heartRate - H.rest_bpm);
+  return { x: b.x, y: b.y, beat01: clamp(b.y / Math.max(1e-6, amp), 0, 1), beatIndex: Math.floor(tSec * s.heartRate / 60), bpm: s.heartRate };
 }
 // How long the next breath takes: faster with a higher heart rate, and never exactly the same twice.
 export function breathCycleSeconds(baseSeconds, rawShooter, rng = null) {

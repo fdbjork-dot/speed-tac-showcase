@@ -677,6 +677,7 @@ export const ZERO = {
 export const ZERO_SCHEMES = {
   battlesight_300: { id: 'battlesight_300', name: '300 Battlesight Zero', shortName: '25/300', poa_poi_yd: 300 },
   combat_50_200:   { id: 'combat_50_200',   name: '50/200 Zero',          shortName: '50/200', poa_poi_yd: 50 },
+  meter_100:       { id: 'meter_100',       name: '100 m Zero',           shortName: '100 m',  poa_poi_yd: 109.36 },   // the 4x chevron: tip on at 100 m
 };
 export const DEFAULT_ZERO_SCHEME = 'combat_50_200';
 
@@ -727,7 +728,8 @@ export const SHOOTER = {
   // Heart rate (beats per minute). Only applies when the shooter sets one. A higher rate breathes
   // faster with a shorter pause, shakes a little more, and puts a visible beat in the sights.
   heart: { rest_bpm: 70, min_bpm: 45, max_bpm: 180, pulse_moa_at_rest: 0.05, pulse_moa_per_bpm: 0.006,
-           sway_per_bpm: 0.004, breath_rate_exp: 0.6, breath_jitter: 0.18 },
+           sway_per_bpm: 0.004, breath_rate_exp: 0.6, breath_jitter: 0.18,
+           breath_depth_per_bpm: 0.03 },   // a working heart means deeper breaths: the sights travel further each breath
   nerves_sway_gain: 0.5,
   nerves_trigger_gain: 0.4,
 };
@@ -871,4 +873,12 @@ export const DAILY = {
   field_half_width_moa: 120,                      // how far left and right targets can appear
   horizon_rise_moa: 28,                           // far targets sit higher in the view
   position: 'kneeling_supported',
+  // Where the round lands on the target matters: the center pays full, the edge pays less.
+  // Difficulty sets the heart rate and how big the center is. The record run is always 'hard'.
+  zones: { center_pay: 1.0, edge_pay: 0.5 },
+  difficulty: { easy:   { id: 'easy',   name: 'Easy',   heartRate: 70,  center_share: 0.60 },
+                medium: { id: 'medium', name: 'Medium', heartRate: 95,  center_share: 0.48 },
+                hard:   { id: 'hard',   name: 'Hard',   heartRate: 115, center_share: 0.36 } },
+  record_difficulty: 'hard',
+  backstop_m: 320, backstop_height_moa: 9, near_ground_m: 25,
 };

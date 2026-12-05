@@ -19,9 +19,9 @@ async def main():
         b = await p.chromium.launch()
         pg = await b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
-        await pg.goto('http://127.0.0.1:8660/index.html?seed=7'); await pg.wait_for_timeout(600)
+        await pg.goto('http://127.0.0.1:8661/tools/holdtrace/index.html?seed=7'); await pg.wait_for_timeout(600)
         await pg.screenshot(path='menu.png')
-        await pg.fill('#nm', 'robot <b>x'); await pg.click('#goRec' if SKILL == 'good' else '#goPrac'); await pg.wait_for_timeout(300)
+        await pg.fill('#nm', 'robot <b>x'); await pg.click('#goRec'); await pg.wait_for_timeout(300)
         box = await pg.locator('#trig').bounding_box()
         if SKILL == 'drag':
             await pg.evaluate("window.__LAB.startRun()"); await pg.wait_for_timeout(200); bb = await pg.locator('#breath').bounding_box()
@@ -45,15 +45,20 @@ async def main():
         n = 0
         while await pg.evaluate("window.__LAB.G.mode") == 'run':
             t = await pg.evaluate("""(()=>{const L=window.__LAB,G=L.G,rt=L.S.t-G.t0,ev=G.course.events.find(e=>rt>=e.upS&&rt<=e.downS);
-              if(!ev||G.rounds<=0) return null; const t=ev.targets.find(t=>!G.scored.has(t.id)); return t?{x:t.xMoa,y:t.yMoa,size:ev.size}:null})()""")
+              if(!ev||G.rounds<=0) return null; const t=ev.targets.find(t=>!G.scored.has(t.id)); return t?{x:t.xMoa,y:t.yMoa,size:ev.size,m:t.distanceM}:null})()""")
             if not t: await pg.wait_for_timeout(40); continue
             if n == 3: await pg.screenshot(path='run.png')
-            await pg.wait_for_timeout(350 if SKILL == 'good' else 600)
-            err = 0 if SKILL == 'good' else 6
-            await pg.evaluate("(a)=>{window.__LAB.S.aim={x:a.x+a.e*(Math.random()-0.5),y:a.y+a.e*(Math.random()-0.5)}}", {'x': t['x'], 'y': t['y'], 'e': err})
-            await press(pg, box, dur=420 if SKILL == 'good' else 200, hold=180, steps=12, drift=0 if SKILL == 'good' else 14); n += 1
+            await pg.wait_for_timeout(350 if SKILL != 'sloppy' else 600)
+            err = {'good': 1.5, 'rush': 1.5, 'sloppy': 6}[SKILL]
+            off = {'x': 0, 'y': 0}
+            if SKILL == 'good':   # a shooter who holds the breath and puts the dot where it needs to be
+                await pg.evaluate("window.__LAB.S.breath.holding=true"); await pg.wait_for_timeout(280)
+                off = await pg.evaluate("(()=>{const S=window.__LAB.S,p=S.buf[S.buf.length-1];return {x:p.x-S.aim.x,y:p.y-S.aim.y}})()")
+            await pg.evaluate("(a)=>{window.__LAB.S.aim={x:a.x+a.e*(Math.random()-0.5),y:a.y+a.e*(Math.random()-0.5)}}", {'x': t['x'] - off['x'], 'y': t['y'] - off['y'] + ({250: 2.0, 300: 3.6}.get(t['m'], 0) if SKILL == 'good' else 0), 'e': err})
+            await press(pg, box, dur=420 if SKILL != 'sloppy' else 200, hold=180, steps=12, drift=0 if SKILL != 'sloppy' else 14); n += 1
+            if SKILL == 'good': await pg.evaluate("window.__LAB.S.breath.holding=false"); await pg.wait_for_timeout(60)
         await pg.wait_for_timeout(400); await pg.screenshot(path='done.png')
-        print('result', json.dumps(await pg.evaluate("(()=>{const r=window.__LAB.G.result;return {score:r.score,hits:r.hits,pairs:r.pairsCleared,triples:r.triplesCleared,bonus:r.speedBonus,max:r.maxScore,rounds:r.roundsFired,code:r.code,dist:r.byDistance}})()")))
+        print('result', json.dumps(await pg.evaluate("(()=>{const r=window.__LAB.G.result;return {score:r.score,hits:r.hits,center:r.centerHits,edge:r.edgeHits,pairs:r.pairsCleared,triples:r.triplesCleared,bonus:r.speedBonus,max:r.maxScore,rounds:r.roundsFired,code:r.code}})()")))
         print('name', await pg.evaluate("window.__LAB.G.name"), 'errs', errs)
         await pg.click('#dMenu'); await pg.wait_for_timeout(200); await pg.screenshot(path='menu2.png')
         print('rec disabled', await pg.evaluate("document.getElementById('goRec').disabled"))
