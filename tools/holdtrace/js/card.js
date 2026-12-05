@@ -42,7 +42,9 @@ export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge,
   cells.forEach(([v, l], i) => { const x = 64 + i * (cw + 14), y = 1060;
     g.fillStyle = 'rgba(255,255,255,0.05)'; roundRect(g, x, y, cw, 120, 14); g.fill(); g.strokeStyle = 'rgba(255,240,210,0.1)'; g.lineWidth = 2; g.stroke();
     g.textAlign = 'center'; g.fillStyle = '#f1ebdb'; g.font = `800 ${String(v).length > 4 ? 34 : 46}px ${D}`; g.fillText(String(v), x + cw / 2, y + 66);
-    g.fillStyle = '#a9a690'; g.font = `700 16px ${D}`; g.fillText(l, x + cw / 2, y + 98); g.textAlign = 'left'; });
+    g.fillStyle = '#a9a690'; let fs = 16; g.font = `700 ${fs}px ${D}`;
+    while (fs > 11 && g.measureText(l).width > cw - 14) { fs--; g.font = `700 ${fs}px ${D}`; }
+    g.fillText(l, x + cw / 2, y + 98); g.textAlign = 'left'; });
   // Footer.
   g.strokeStyle = 'rgba(255,240,210,0.12)'; g.lineWidth = 2; g.beginPath(); g.moveTo(64, 1226); g.lineTo(W - 64, 1226); g.stroke();
   g.fillStyle = '#a9a690'; g.font = `700 22px ${D}`; g.letterSpacing = '4px'; g.fillText('RUN CODE', 64, 1284); const rcw = g.measureText('RUN CODE').width + 8 * 4 + 24; g.letterSpacing = '0px'; g.fillStyle = '#f2a93b'; g.font = `800 44px ${D}`; g.letterSpacing = '6px'; g.fillText(code, 64 + rcw, 1290); g.letterSpacing = '0px';
