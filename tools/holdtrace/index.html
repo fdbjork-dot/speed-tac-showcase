@@ -87,8 +87,8 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #menu{background:linear-gradient(180deg,rgba(8,9,6,.15) 0%,rgba(8,9,6,.35) 28%,rgba(10,11,8,.9) 52%,#0b0c09 72%)}
 .wrap{width:100%;max-width:440px;margin:0 auto;padding:calc(20px + var(--safe-t)) 16px calc(28px + var(--safe-b));display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
 .wrap>*{min-width:0}
-.brand{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:4px}
-.brand h1{margin:0;font:800 50px/0.86 var(--display);letter-spacing:.04em;color:var(--ink);text-shadow:0 4px 18px rgba(0,0,0,.55)}
+.brand{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:4px}
+.brand h1{margin:0;font:800 clamp(40px,12.5vw,52px)/0.86 var(--display);letter-spacing:.04em;color:var(--ink);text-shadow:0 4px 18px rgba(0,0,0,.55)}
 .brand h1 em{font-style:normal;color:var(--amber)}
 .brand .sub{font:700 12px var(--display);letter-spacing:.24em;text-transform:uppercase;color:var(--amber2);margin-top:6px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:rgba(10,12,9,.7);border:1px solid var(--line2);font:700 12px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);white-space:nowrap}
@@ -108,7 +108,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 .cta:disabled{background:rgba(255,255,255,.07);color:var(--mute);box-shadow:none}
 .ghost{min-height:54px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);font:800 18px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--amber2)}
 .seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
-.seg button{flex:1;min-height:42px;border-radius:9px;border:0;background:transparent;font:700 14px var(--display);letter-spacing:.06em;color:var(--dim)}
+.seg button{flex:1;min-height:42px;border-radius:9px;border:0;background:transparent;font:700 14px var(--display);letter-spacing:.04em;color:var(--dim);white-space:nowrap;padding:0 4px}
 .seg button[aria-pressed="true"]{background:rgba(242,169,59,.16);color:var(--amber2);box-shadow:inset 0 0 0 1px rgba(242,169,59,.45)}
 .row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
 .lab{font:700 11px var(--display);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);margin-bottom:-6px}
@@ -187,7 +187,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div class="card">
       <div><div class="kicker">Practice lane</div><h2>Unlimited. A new course every time.</h2></div>
       <div class="lab">Difficulty</div>
-      <div class="seg" id="pDiff"><button data-diff="easy">Easy · 70</button><button data-diff="medium">Medium · 95</button><button data-diff="hard">Hard · 115</button></div>
+      <div class="seg" id="pDiff"><button data-diff="easy">Easy ♥70</button><button data-diff="medium">Medium ♥95</button><button data-diff="hard">Hard ♥115</button></div>
       <div class="lab">Optic</div>
       <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button></div>
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>

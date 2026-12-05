@@ -459,7 +459,7 @@ function debrief(r, rl, ia) {
   if (ia != null) parts.push(ia < 2.5 ? `You cleared the malfunction in ${ia.toFixed(1)} s.` : `The malfunction took ${ia.toFixed(1)} s. Tap, rack, back on target.`);
   if (G.windCost) parts.push(`The wind cost you ${G.windCost} target${G.windCost > 1 ? 's' : ''}: without it, ${G.windCost > 1 ? 'they' : 'it'} would have hit. Watch the flags and hold into it.`);
   { const rows = Object.entries(G.byPos || {}).filter(([, b]) => b.shots >= 3).map(([p, b]) => ({ p, rate: b.hits / b.shots, b })).sort((a, b) => b.rate - a.rate);
-    if (rows.length >= 2) parts.push(`Best position: ${POS_NAME[rows[0].p]} (${rows[0].b.hits}/${rows[0].b.shots}). Toughest: ${POS_NAME[rows[rows.length - 1].p]} (${rows[rows.length - 1].b.hits}/${rows[rows.length - 1].b.shots}).`); }
+    if (rows.length >= 2 && rows[0].rate - rows[rows.length - 1].rate >= 0.15) parts.push(`Best position: ${POS_NAME[rows[0].p]} (${rows[0].b.hits}/${rows[0].b.shots}). Toughest: ${POS_NAME[rows[rows.length - 1].p]} (${rows[rows.length - 1].b.hits}/${rows[rows.length - 1].b.shots}).`); }
   if (r.penalty) parts.push(`<b>Safety: minus ${r.penalty}.</b> Stay between your stakes and stop on cease fire.`);
   return parts.join(' ');
 }
@@ -479,7 +479,7 @@ function updateHud() {
 // ---------------------------------------------------------------- frame
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; S.t += dt;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; S.t += dt;
   const b = S.breath, canHold = b.holding && b.exhausted <= 0.01;
   if (canHold) { b.holdElapsed += dt; if (b.holdElapsed > E.RANGE.breath_hold_steady_s + 2.6) { b.exhausted = 2.2; b.holdElapsed = 0; } }
   else { b.holdElapsed = 0; if (b.exhausted > 0) b.exhausted = Math.max(0, b.exhausted - dt); }
@@ -541,7 +541,14 @@ function draw() {
   if (!isZero()) scene.drawGrade(ctx, { w, h }, S.t);
   if (S.flash > 0) { ctx.fillStyle = `rgba(255,236,200,${0.22 * S.flash})`; ctx.fillRect(0, 0, w, h); }
 }
+// On the title screen your lane runs a slow demo: a target comes up, gets hit, goes down.
+function menuTargets() {
+  const em = scene.emplacements, cyc = 3.2, i = Math.floor(S.t / cyc), u = S.t - i * cyc, e = em[(((i * 7) % em.length) + em.length) % em.length];
+  const st = { up01: u / 0.25, fall01: u > 2.3 ? Math.min(1, (u - 2.3) / 0.22) : 0, twitch: u > 2.2 && u < 2.3 ? Math.sin((u - 2.2) * 115) : 0, flash: u > 2.2 && u < 2.35 ? 1 : 0 };
+  return [{ tg: { ...e, yMoa: e.yMoa }, st }];
+}
 function ownTargets(rt) {
+  if (G.mode === 'menu') return menuTargets();
   const out = []; if (!G.course || (G.mode !== 'run' && G.mode !== 'cease')) return out;
   for (const e of G.course.events) { if (rt < e.upS || rt > e.downS + 0.45) continue;
     for (const t of e.targets) { const dn = G.down.get(t.id), dtHit = dn != null ? S.t - dn : -1;
