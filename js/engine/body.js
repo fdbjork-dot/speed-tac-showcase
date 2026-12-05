@@ -43,9 +43,13 @@ function newCycle(b) {
 }
 
 // One frame. inputs: { holding, position }. Events go through bodyEvent.
-export function bodyStep(b, dtSec, { holding = false, position = b.position } = {}) {
+// measuredBpm (optional): a real pulse reading. The real heart already contains the exertion, so the
+// modeled exertion and stress pools are dropped and the beat follows the reading.
+export function bodyStep(b, dtSec, { holding = false, position = b.position, measuredBpm = null } = {}) {
   const dt = Math.max(0, Math.min(0.1, dtSec));
-  if (position !== b.position) { b.exert += positionExertBpm(b.position, position, b.kit); b.position = position; }
+  const real = Number.isFinite(measuredBpm) && measuredBpm > 0;
+  if (position !== b.position) { if (!real) b.exert += positionExertBpm(b.position, position, b.kit); b.position = position; }
+  if (real) { b.base = clamp(measuredBpm, 40, 200); b.exert = 0; b.stress = 0; b.measured = true; } else b.measured = false;
   // Hold or breathe.
   const canHold = holding && b.gasp <= 0;
   if (canHold) {
@@ -64,7 +68,7 @@ export function bodyStep(b, dtSec, { holding = false, position = b.position } = 
   b.exert *= Math.exp(-dt / tau); b.stress *= Math.exp(-dt / BODY.stress_tau_s);
   const comfort = holdComfortS(b);
   const holdBpm = canHold ? (b.holdS < comfort ? BODY.hold_dive_bpm * smoothstep(0, 3, b.holdS) : BODY.hold_dive_bpm + 10 * smoothstep(comfort, comfort * BODY.hold_out_ratio, b.holdS)) : 0;
-  const target = b.base + b.exert + b.stress + holdBpm;
+  const target = b.base + b.exert + b.stress + (real ? 0 : holdBpm);
   b.bpm += (target - b.bpm) * (1 - Math.exp(-dt / (target > b.bpm ? BODY.bpm_rise_tau_s : BODY.bpm_fall_tau_s)));
   b.beat += dt * b.bpm / 60;   // the beat clock: continuous even while the rate changes
   // Lungs: the breath clock stops while holding and runs fast while gasping.
@@ -91,7 +95,7 @@ export function bodyView(b) {
   const depth = (1 + BODY.depth_per_bpm * Math.max(0, b.bpm - BODY.rest_bpm)) * (1 + BODY.recovery_depth * b.recovery);
   const tremorMoa = b.holding ? BODY.tremor_max_moa * smoothstep(comfort, comfort * BODY.hold_out_ratio, b.holdS) : b.gasp > 0 ? 1.1 * (b.gasp / BODY.gasp_s) : 0;
   return {
-    bpm: Math.round(b.bpm * 10) / 10, beatPhase: b.beat,
+    bpm: Math.round(b.bpm * 10) / 10, beatPhase: b.beat, measured: !!b.measured,
     breathPhase: bodyBreathPhase(b),
     breathMoa: p.breath_moa * depth, breathX: p.breath_x, pulseMult: p.pulse_mult,
     posturalMoa: p.postural_moa * (1 + 0.006 * Math.max(0, b.bpm - BODY.rest_bpm)) * (b.holding ? 0.8 : 1),

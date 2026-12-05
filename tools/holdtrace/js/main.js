@@ -3,6 +3,8 @@ import * as E from '../../../js/engine/index.js';
 import { createScene, themeForKey, THEMES } from './scene.js';
 import { createAudio, createTower } from './audio.js';
 import { drawResultCard } from './card.js';
+import { createPulse } from './pulse.js';
+import { renderCoach } from './coachui.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app'), view = $('view'), scope = $('scope'), ctx = scope.getContext('2d'), trig = $('trig'), bBtn = $('breath');
@@ -221,6 +223,7 @@ function setPosition(p) { if (S.position === p) return; S.position = p; if (G.mo
 function finishSteps() {
   const took = S.t - stepT0, mode = padMode;
   if (mode === 'reload') G.reloads.push(took); if (mode === 'ia' || mode === 'remedial') G.ia.push(took);
+  if (mode === 'reload') G.justReloaded = true;
   if (S.body && (mode === 'reload' || mode === 'ia' || mode === 'remedial')) E.bodyEvent(S.body, mode === 'reload' ? 'reload' : 'malfunction');
   setPad('trigger'); newTrack();
   if (G.mode === 'load') { onLoaded(); return; }
@@ -316,6 +319,13 @@ function fire(samples) {
       if (S.group.length >= DZ.rounds_per_group) readGroup();
       else setCoach(`Round ${S.group.length} of ${DZ.rounds_per_group}.`, bs.inPause ? 'That one broke in the pause.' : 'That one broke mid-breath. Wait for the pause.', bs.inPause ? 'good' : 'mid');
     } } });
+  // The shot log for the coach: what the sights, the lungs, the heart and the trigger were doing.
+  if (run && run.real && G.mode === 'run') { const brkT = S.t, tg = run.tgt, bvn = S.bv || {}, inPause = bs.inPause;
+    const entry = { n: G.log.length, distanceM: tg.distanceM, type: tg.type, position: S.position, hit: !!(shot.hit && !run.cross && !run.after), zone: run.zone || null, dxMoa: shot.impactXMoa, dyMoa: shot.impactYMoa, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa,
+      tape: null, inPause, pressCall: press.call, windXMoa: shot.parts.windX || 0, bpm: bvn.bpm || S.hr, holdS: bvn.holdS || 0, comfortS: bvn.holdComfortS || 0, reactS: run.ev ? run.rt - run.ev.upS : null, afterReload: !!G.justReloaded, cause: why.cause };
+    G.justReloaded = false; G.log.push(entry);
+    S.later.push({ at: S.t + E.TAPE.follow_s + 0.05, fn: () => { const smp = S.buf.filter((q) => q.t >= brkT - 1.4).map((q) => ({ t: q.t, x: q.x - tg.xMoa, y: q.y - tg.yMoa }));
+      entry.tape = E.analyzeTape({ samples: smp, breakT: brkT, releaseT: S.brk && S.brk.t === brkT ? S.brk.released : null, pressPushMoa: { x: shot.parts.pressX, y: shot.parts.pressY }, inPause, ringMoa: Math.min(tg.halfWidthMoa, tg.halfHeightMoa) }); } }); }
   S.later.sort((a, b) => a.at - b.at); newTrack();
   if (G.mode === 'fam' && (++G.famShots >= FAM.rounds || pull.after === 'bolt_locked')) later(endFam, 1400);
   if (pull.after === 'bolt_locked' && G.mode !== 'fam') S.later.push({ at: S.t + 0.45, fn: () => { if (live()) { setCoach('Bolt locked back.', E.weaponStatus(S.weapon).spareMags ? 'Reload: drop, insert, release.' : 'That was your last round.', 'mid'); setPad(E.weaponStatus(S.weapon).spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); } } });
@@ -420,21 +430,25 @@ function runLand(run, shot, why) {
 
 // ---------------------------------------------------------------- flow
 let famOn = store.get('ht_fam', true) !== false;
+// Your real pulse (practice only: the record run is the same heart for everyone).
+const pulse = createPulse(E); let pracPulse = !!store.get('ht_prac_pulse', false);
 let pracDiff = store.get('ht_prac_diff', 'medium'); if (!E.DAILY.difficulty[pracDiff]) pracDiff = 'medium';
 let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_optic', 'red_dot')) ? store.get('ht_prac_optic', 'red_dot') : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
 function syncMenu() {
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
   $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
-  $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
+  $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : audio.state === 'running' ? '' : '(tap anywhere to wake it)';
 }
 $('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { pracDiff = b.dataset.diff; store.set('ht_prac_diff', pracDiff); syncMenu(); } };
 $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
+$('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse', pracPulse); syncMenu(); };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
-$('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; syncMenu(); };
+$('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; $('tiltState').textContent = ''; syncMenu();
+  if (tiltOn) setTimeout(() => { if (tiltOn && !tiltSample) { tiltOn = false; store.set('ht_tilt', false); $('tiltState').textContent = 'no motion sensor in this viewer'; syncMenu(); } }, 1500); };
 $('mFam').onclick = () => { famOn = !famOn; store.set('ht_fam', famOn); syncMenu(); };
 $('mLefty').onclick = () => { lefty = !lefty; store.set('ht_lefty', lefty); syncMenu(); setTimeout(resize, 50); };
 $('mSnd').onclick = () => { audio.on = !audio.on; tower.enabled = audio.on; syncMenu(); if (audio.on) setTimeout(() => audio.tick(660, 0.1), 60); };
@@ -449,7 +463,7 @@ function boardHtml(el, key, meCode) {
     const b = document.createElement('b'); b.textContent = r.name; const s = document.createElement('span'); s.textContent = `${r.score} · ${r.hits}/40`; d.append(n, b, s); el.appendChild(d); });
 }
 function showMenu() {
-  session++; S.body = null; S.hr = 70; G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
+  session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -466,7 +480,7 @@ function startGame(record) {
   audio.unlock(); if (tiltOn) askTilt();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
-  G.fam = famOn && (!FAST || qp.get('fam') === '1'); G.diff = record ? E.DAILY.record_difficulty : pracDiff; G.drills = !record && pracDrill; G.holdoff = !record && pracHold; G.spotter = !record && pracSpot;
+  G.pulse = !record && pracPulse; G.realBpm = null; pulse.reset(); $('pulseBox').hidden = !G.pulse; G.fam = famOn && (!FAST || qp.get('fam') === '1'); G.diff = record ? E.DAILY.record_difficulty : pracDiff; G.drills = !record && pracDrill; G.holdoff = !record && pracHold; G.spotter = !record && pracSpot;
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   G.course = E.dailyCourse(G.key); scene.setTheme(qp.get('light') || themeForKey(G.key));
@@ -478,7 +492,11 @@ function startGame(record) {
 $('kit').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); audio.tick(1500, 0.02, 0.05);
   const all = [...$('kit').children].every((x) => x.getAttribute('aria-pressed') === 'true'); $('goLine').disabled = !all; $('goLine').lastElementChild.textContent = all ? 'the tower runs the range from here' : 'tap each item to check it'; };
 $('bBack').onclick = showMenu;
-$('goLine').onclick = () => { if (G.record) store.set('ht_used_' + G.key, true); $('brief').hidden = true; toLine(); };
+pulse.onChange((p) => { $('puBpm').textContent = p.bpm ? Math.round(p.bpm) : '--'; $('puSrc').textContent = p.bpm ? ({ live: 'live from the camera', clip: 'from your clip', tap: 'tapped' })[p.source] : 'no reading yet'; $('puStatus').textContent = p.status || ''; $('puLive').textContent = p.live ? 'Stop camera' : 'Camera, live'; });
+$('puLive').onclick = () => { audio.unlock(); if (pulse.state.live) pulse.stopLive(); else pulse.startLive(); };
+$('puClip').onchange = async (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; $('puStatus').textContent = 'Reading your clip.'; await pulse.analyzeClip(f, (u) => { $('puStatus').textContent = `Reading your clip: ${Math.round(u * 100)}%`; }); e.target.value = ''; };
+$('puTap').addEventListener('pointerdown', (e) => { e.preventDefault(); pulse.tap(); audio.tick(700, 0.03, 0.06); });
+$('goLine').onclick = () => { if (G.record) store.set('ht_used_' + G.key, true); if (G.pulse && pulse.state.bpm) { G.realBpm = Math.round(pulse.state.bpm); S.hr = G.realBpm; } $('brief').hidden = true; toLine(); };
 $('radio').addEventListener('pointerdown', (e) => { e.stopPropagation(); tower.skip(); });
 $('quit').onclick = () => { if (confirmQuit()) { tower.clear(); showMenu(); } };
 function confirmQuit() { const q = $('quit'); if (q.dataset.armed === '1') { q.dataset.armed = ''; q.textContent = '✕'; return true; }
@@ -521,7 +539,7 @@ function goPositions() {
   if (op) say(`Firers, stand up. The first target is fired ${POS_NAME[op.position]}.`, `Then get down: ${G.course.positions.map((p) => POS_NAME[p]).join(', ')}. One position per magazine.`);
   say(op ? 'Standing unsupported. Watch your lane.' : `Firers, assume the ${POS_NAME[first]} position.`, op ? 'One close target, then you get down.' : 'One position per magazine: prone unsupported, prone supported, kneeling, standing.', () => {
     S.lane = 'run'; S.position = first; G.openDone = !op; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; tilt = null;
-    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = [];
+    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = []; G.log = []; G.justReloaded = false;
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
     say('Lock and load your first ten round magazine.');
@@ -573,6 +591,8 @@ function finish() {
   $('dDebrief').innerHTML = debrief(r, reloadAvg, iaAvg);
   drawResultCard($('dCard'), { E, G, S, r, code, marks, streak: streak(E.dailyKey()), challenge: CHALLENGE, reloadAvg, iaAvg, scene, band, newPb });
   drawPlot($('dPlot'), G.plot);
+  { const ex = S.zero ? S.zero.errorXMoa + S.zero.clicksX * S.zero.clickMoa : 0, ey = S.zero ? S.zero.errorYMoa + S.zero.clicksY * S.zero.clickMoa : 0;
+    G.coach = renderCoach($('dCoach'), { E, log: G.log || [], ctx: { baseBpm: G.realBpm || S.hr, zeroErrXMoa: G.holdoff ? 0 : ex, zeroErrYMoa: G.holdoff ? 0 : ey, hand: lefty ? 'left' : 'right', optic: S.optic, difficulty: G.diff }, result: r, cap, name: G.name }); }
   boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null);
   $('dShare').textContent = 'Share result'; $('dChallengeBtn').textContent = `Send a "beat ${r.score}" link`;
   setTimeout(() => { $('done').hidden = false; }, FAST ? 0 : 400);
@@ -645,11 +665,11 @@ function frame(now) {
   // steady breathing brings it down, and a held breath runs out.
   const b = S.breath;
   if (!S.body) S.body = E.createBody({ baseBpm: S.hr, position: S.position, kit: 'full_kit', seed: 4242 });
-  E.bodyStep(S.body, dt, { holding: b.holding && (live() || G.mode === 'load'), position: S.position });
+  E.bodyStep(S.body, dt, { holding: b.holding && (live() || G.mode === 'load'), position: S.position, measuredBpm: G.pulse ? pulse.liveBpm() : null });
   const bv = S.bv = E.bodyView(S.body), canHold = bv.holding;
   tiltStep(dt);
   b.exhausted = bv.gasp; b.holdElapsed = bv.holdS; S.phase = bv.breathPhase;
-  if (live()) { const n = Math.round(bv.bpm); if (S.hrShown !== n) { S.hrShown = n; $('hrN').textContent = n; } }
+  if (live()) { const n = Math.round(bv.bpm) + (bv.measured ? ' LIVE' : G.realBpm ? ' YOU' : ''); if (S.hrShown !== n) { S.hrShown = n; $('hrN').textContent = n; } }
   S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
   const bs = E.breathState(S.phase);
   { const pb = E.pulseState(shooterNow(), S.t); S.pulseBeat = pb; if (live() && pb.beatIndex !== S.beatIdx && pb.beat01 > 0.5) { S.beatIdx = pb.beatIndex; audio.heartbeat(S.bv ? S.bv.bpm : S.hr, canHold); } }
@@ -992,6 +1012,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, pulse, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

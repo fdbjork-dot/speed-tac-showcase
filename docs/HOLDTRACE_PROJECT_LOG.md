@@ -137,3 +137,22 @@ Asked for: make it gorgeous, realistic, worth paying for; malfunctions, reloads,
 - Robots, record run, final code: careful 1564 (34 center), fast 1367 (28 center), sloppy 1166 (16 center).
 
 **Open, needs Fernandez:** which sounds still feel fake; whether the barricade fix was the brown post he meant; whether standing unsupported at 50 m belongs in the daily course; whether multi-target exposures should drop together (on most ranges each lifter drops when hit, so it stays); tilt to aim on a real phone.
+
+## 12. Real pulse and the coach (engine 3.1, 2026-12-05, about 3 am)
+
+Fernandez picked two of the "outer space" ideas: his real heart driving the sights, and a coach that reads the shot tape.
+
+**Real pulse** (`js/engine/pulse.js`, `tools/holdtrace/js/pulse.js`, 3 new tests):
+- Practice toggle "My real pulse" (stress shoot). On the kit screen: do push-ups, then read your pulse one of three ways.
+- Camera, live: fingertip over the back lens, torch on where the browser allows, red-channel trace, autocorrelation for the rate, refused when noisy or when no finger is on the lens. Feeds `bodyStep({ measuredBpm })` continuously.
+- Recorded clip: the phone's own camera records about 10 s with a fingertip over the lens, the page plays it back and reads it. Works where live camera is blocked.
+- Tap each beat: fingers on the neck, tap along. Works everywhere.
+- The reading sets the base heart rate: breathing rate, pause length, steady-hold window and pulse bounce all follow from it. Record run is never affected.
+- Checked: synthetic traces 50 to 170 bpm within 3 bpm; a synthetic 78 bpm video read as 77.9 through the clip path in headless Chrome. Not checked: a real fingertip on a real phone.
+- Limit: the claude.ai artifact viewer blocks the camera and motion sensors. Live pulse and tilt to aim need the page served from the repo. Clip and tap work in the artifact.
+
+**Coach** (`coachRun` in `js/engine/coach.js`, `tools/holdtrace/js/coachui.js`, 1 new test):
+- Every round at a target is logged: distance, position, hit, impact, tape (hold, aim, press, breath, follow-through), pause or not, press call, wind, heart rate, how long the breath was held, reaction time, first round after a reload.
+- `coachRun` turns the log into ranked findings with counts and one drill. Runs offline.
+- Results screen: "The coach's read" (top three findings and the drill) and a shot tape viewer (sight trace by phase, break point, impact, on the engine's own target outline; Prev, Worst, Next).
+- In the artifact, "Hear it from the coach" sends the findings to Claude, which says them like a line coach in the Claude voice, and takes follow-up questions. Claude only words the engine's findings.

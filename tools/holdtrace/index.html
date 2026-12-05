@@ -47,6 +47,13 @@ button{font:inherit;color:inherit}
 #banner{position:absolute;left:0;right:0;top:calc(108px + var(--safe-t));text-align:center;font:800 24px var(--display);letter-spacing:.14em;color:var(--amber2);text-shadow:0 2px 8px rgba(0,0,0,.85);pointer-events:none;opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;z-index:3}
 #banner.on{opacity:1;transform:scale(1)}
 #mags .mlab{display:block;width:100%;text-align:right;font:700 11px/1.2 var(--display);letter-spacing:.1em;color:var(--dim);margin-top:3px}#mags i.in{outline:1.5px solid #f2c14b;outline-offset:1px}
+#pulseBox{border-radius:14px;border:1px solid rgba(255,107,85,.35);background:rgba(255,107,85,.06);padding:12px 14px}
+.puRead{display:flex;align-items:center;gap:12px;margin-bottom:8px}.puRead b{font:800 46px/1 var(--display);color:#ff6b55;min-width:86px}.puRead span{font:600 13px/1.3 var(--body);color:var(--dim)}
+.puBtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.puBtns .ghost{min-height:48px;font-size:13px;letter-spacing:.04em;display:flex;align-items:center;justify-content:center;text-align:center;padding:4px;cursor:pointer;touch-action:manipulation}
+.coach{display:flex;flex-direction:column;gap:10px}.coachList{margin:0;padding-left:18px;font-size:14px;line-height:1.45;color:var(--ink)}.coachList li{margin-bottom:6px}
+.coachDrill{margin:0;font:700 14px/1.4 var(--body);color:var(--amber2)}.coachSay{display:none;margin:0;font:500 15px/1.5 var(--body);color:var(--ink);border-left:3px solid var(--amber2);padding:4px 0 4px 12px;white-space:pre-wrap}.coachSay.on{display:block}
+.tapeCv{display:block;width:100%;height:auto;border-radius:10px;background:#12140f;border:1px solid var(--line)}.tapeCap{margin:0;font-size:12.5px;line-height:1.4;color:var(--dim)}
+.coach .row .ghost{min-height:42px;font-size:14px}.coachTalk{display:flex;flex-direction:column;gap:8px}.coachAsk{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);padding:0 12px;font:500 15px var(--body)}
 #call{position:absolute;left:50%;top:calc(78px + var(--safe-t));transform:translate(-50%,-6px) scale(.92);opacity:0;pointer-events:none;z-index:4;text-align:center;transition:opacity .18s,transform .18s}
 #call.on{opacity:1;transform:translate(-50%,0) scale(1)}
 #call b{display:block;font:800 40px/1 var(--display);letter-spacing:.06em;text-shadow:0 2px 14px rgba(0,0,0,.7)}
@@ -215,6 +222,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="seg" id="pDiff"><button data-diff="easy">Easy ♥70</button><button data-diff="medium">Medium ♥95</button><button data-diff="hard">Hard ♥115</button></div>
       <div class="lab">Optic</div>
       <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
+      <div class="toggle"><span>My real pulse<br><small style="color:var(--mute)">Stress shoot: do push-ups, read your pulse, and your real heart rate drives the sights</small></span><button class="sw" id="pPulse" aria-pressed="false" aria-label="My real pulse"></button></div>
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
       <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
@@ -249,6 +257,14 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
         <button data-k="mags"><span class="ck">✓</span><span>4 mags × 10<small>plus 10 to zero</small></span></button>
         <button data-k="clear"><span class="ck">✓</span><span>Weapon clear<small>on safe, bolt back</small></span></button>
       </div>
+      <div id="pulseBox" hidden>
+        <div class="lab" style="margin:0 0 4px">Your real pulse</div>
+        <p class="fine" style="margin:0 0 8px">Want it real? Do 15 push-ups, then read your pulse. Your number sets how fast you breathe, how short your pause is and how hard the sights bounce. Not a medical device.</p>
+        <div class="puRead"><b id="puBpm">--</b><span>beats per minute<br><small id="puSrc">no reading yet</small></span></div>
+        <div class="puBtns"><button class="ghost" id="puLive">Camera, live</button><label class="ghost" for="puClip">Record 10 s clip<input type="file" id="puClip" accept="video/*" capture="environment" hidden></label><button class="ghost" id="puTap">Tap each beat</button></div>
+        <p class="fine" id="puStatus" style="margin:6px 0 0;min-height:1.3em"></p>
+        <p class="fine" style="margin:4px 0 0">Camera or clip: cover the back lens with a fingertip, flash on if you can. Tap: two fingers on your neck, tap the button on every beat. No reading means the standard heart rate.</p>
+      </div>
       <div class="legend"><div class="lab" style="margin:0 0 6px">Your right thumb, when the rifle needs you</div><div class="lg"><span><b>↓</b>drop mag</span><span><b>↑</b>insert</span><span><b>●</b>tap</span><span><b>⇣</b>rack</span></div></div>
       <ol class="rules"><li><b>Muzzle downrange</b>, finger off the trigger until you are on target.</li><li><b>Fire only on your lane</b>, between your red and white stakes.</li><li><b>Cease fire means stop</b>. Every round after it costs you.</li></ol>
       <button class="cta" id="goLine" disabled>To the firing line<small>tap each item to check it</small></button>
@@ -261,6 +277,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div class="stats" id="dStats"></div>
     <div class="plot"><div class="lab" style="margin:0 0 6px">Where your rounds went</div><canvas id="dPlot" width="600" height="440"></canvas><p class="fine" id="dPlotNote"></p></div>
     <p class="debrief" id="dDebrief"></p>
+    <div class="plot coach" id="dCoach"></div>
     <button class="cta" id="dShare">Share result</button>
     <button class="ghost" id="dChallengeBtn">Send a "beat me" link</button>
     <div class="row"><button class="ghost" id="dPrac">Practice</button><button class="ghost" id="dMenu">Menu</button></div>

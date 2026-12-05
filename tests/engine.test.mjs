@@ -1137,3 +1137,47 @@ test('daily: the opening shot is one 50 m target fired standing unsupported, the
     assert.ok(c.events[1].upS - c.events[0].downS >= E.DAILY.opening.get_down_s, 'time to get down');
   }
 });
+
+// ---------------------------------------------------------------- real pulse
+function ppg(bpm, seconds, { noise = 0.15, drift = 4, fs = 30, seed = 5 } = {}) {
+  const rng = E.createSeededRng(seed), out = [];
+  for (let i = 0; i < seconds * fs; i++) { const t = i / fs + (rng() - 0.5) * 0.004, ph = (t * bpm / 60) % 1;
+    const beat = Math.exp(-(((ph - 0.2) / 0.09) ** 2)) + 0.35 * Math.exp(-(((ph - 0.5) / 0.1) ** 2));   // main wave and the dicrotic bump
+    out.push({ t, v: 180 - 3 * beat + drift * Math.sin(t * 0.5) + noise * (rng() * 2 - 1) }); }
+  return out;
+}
+test('pulse: a camera trace gives the right heart rate from 50 to 170 bpm, and noise is refused', () => {
+  for (const bpm of [50, 64, 72, 95, 118, 140, 170]) { const r = E.estimatePulse(ppg(bpm, 10)); assert.ok(r.ok, `${bpm}: ${JSON.stringify(r)}`); assert.ok(Math.abs(r.bpm - bpm) <= 3, `${bpm} read as ${r.bpm}`); }
+  const rng = E.createSeededRng(3), junk = Array.from({ length: 300 }, (_, i) => ({ t: i / 30, v: 100 + rng() * 5 }));
+  assert.equal(E.estimatePulse(junk).ok, false);
+  assert.equal(E.estimatePulse(ppg(80, 3)).ok, false, 'three seconds is not enough');
+  assert.equal(E.estimatePulse(Array.from({ length: 300 }, (_, i) => ({ t: i / 30, v: 50 }))).reason, 'flat');
+  assert.ok(E.fingerOnLens({ r: 200, g: 40, b: 30 }) && !E.fingerOnLens({ r: 120, g: 110, b: 100 }));
+});
+test('pulse: tapping along gives the rate; a missed beat does not break it; random taps are refused', () => {
+  const taps = Array.from({ length: 12 }, (_, i) => i * 0.75 + (i % 2 ? 0.02 : -0.02)); assert.equal(E.tapPulse(taps).bpm, 80); assert.ok(E.tapPulse(taps).ok);
+  const missed = taps.filter((_, i) => i !== 5); assert.ok(Math.abs(E.tapPulse(missed).bpm - 80) <= 2);
+  assert.equal(E.tapPulse([0, 0.2, 1.4, 1.5, 3.9, 4.0, 4.1, 7]).ok, false); assert.equal(E.tapPulse([0, 1, 2]).ok, false);
+});
+test('body: a measured pulse replaces the modeled heart', () => {
+  const b = E.createBody({ baseBpm: 95, position: 'prone_supported' });
+  for (let t = 0; t < 8; t += 1 / 60) E.bodyStep(b, 1 / 60, { position: 'standing_supported', measuredBpm: 142 });
+  const v = E.bodyView(b); assert.ok(Math.abs(v.bpm - 142) < 3, `follows the reading: ${v.bpm}`); assert.equal(v.measured, true); assert.equal(b.exert, 0);
+  assert.ok(v.holdComfortS < E.bodyView(E.createBody({ baseBpm: 95, position: 'standing_supported' })).holdComfortS);
+});
+
+// ---------------------------------------------------------------- run coach
+function fakeLog(n, f) { return Array.from({ length: n }, (_, i) => ({ n: i, distanceM: 150, position: 'prone_supported', hit: true, zone: 'center', dxMoa: 0, dyMoa: 0, halfWMoa: 6, halfHMoa: 11, tape: null, inPause: true, pressCall: 'clean', windXMoa: 0, bpm: 100, holdS: 2, comfortS: 5, reactS: 1.5, afterReload: false, cause: 'hit', ...f(i) })); }
+test('run coach: names the real problem, with counts, and stays quiet on a clean string', () => {
+  const clean = E.coachRun(fakeLog(40, () => ({})), { baseBpm: 115 }); assert.equal(clean.findings.length, 0); assert.match(clean.drill, /No weak spot/);
+  const breath = E.coachRun(fakeLog(40, (i) => (i % 2 ? { inPause: false, hit: i % 4 === 1 } : {})), { baseBpm: 115 });
+  assert.equal(breath.top[0].key, 'breath'); assert.match(breath.top[0].line, /20 of 40/); assert.match(breath.drill, /pause/);
+  const far = E.coachRun(fakeLog(40, (i) => (i < 10 ? { distanceM: 300, hit: false, dyMoa: -9, halfHMoa: 5.5, cause: 'hold' } : {})), {});
+  assert.ok(far.findings.some((f) => f.key === 'far' && /went low/.test(f.line)));
+  const zero = E.coachRun(fakeLog(40, () => ({ dxMoa: 3, dyMoa: -2 })), { zeroErrXMoa: 3, zeroErrYMoa: -2 });
+  assert.equal(zero.top[0].key, 'center'); assert.match(zero.top[0].line, /that is the rifle, not you/);
+  const press = E.coachRun(fakeLog(40, (i) => (i < 12 ? { pressCall: 'slapped', hit: i > 3, cause: 'press' } : {})), {});
+  assert.ok(press.findings.some((f) => f.key === 'press' && /slapped/.test(f.line)));
+  assert.equal(E.coachRun([], {}).shots, 0);
+  for (const r of [clean, breath, far, zero, press]) for (const f of r.findings) assert.ok(!/official|army-approved|—/i.test(f.line));
+});
