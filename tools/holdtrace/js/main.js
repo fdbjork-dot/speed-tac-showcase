@@ -67,7 +67,7 @@ document.addEventListener('click', (e) => { const u = e.target.closest('u[data-t
 function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; }
 let bannerT = 0;
 function banner(text, ms = 900) { const b = $('banner'); b.textContent = text; b.classList.toggle('on', !!text); bannerT = text ? performance.now() + ms : 0; }
-function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('hxl').click(); } catch (_) {} }
+function buzz(ms) { try { if (GP.on) rumble(ms * 4, Math.min(1, ms / 40)); if (navigator.vibrate) navigator.vibrate(ms); else $('hxl').click(); } catch (_) {} }
 
 // ---------------------------------------------------------------- rifle and view
 const breathRng = E.createSeededRng(977);
@@ -81,14 +81,42 @@ function rebuild() {
   $('zbtns').style.display = 'none'; newTrack(); resize();
 }
 function newTrack() {
-  S.track = E.triggerTrack(stats, S.rng);
+  S.track = E.triggerTrack(stats, S.rng); S.feel = E.triggerFeel(stats, S.track);
   const len = S.track.lengthPx; $('rail').style.height = len + 'px';
   const w = $('wall'); w.style.display = S.track.wallAt ? 'block' : 'none'; if (S.track.wallAt) w.style.top = (36 + S.track.wallAt * len + 48) + 'px';
   setKnob(0, 0);
 }
 const K = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
 function setKnob(y, xPx, squash = 0) { K.ty = y; K.tx = xPx; K.squash = squash; }
-function drawKnob(dt) { const a = Math.min(1, dt * (tp ? 26 : 14)); K.y += (K.ty - K.y) * a; K.x += (K.tx - K.x) * a;
+// The trigger, side view: the blade swings with your thumb, the gauge shows slack, the wall, the creep
+// and the band the break hides in. After the shot a green mark shows where it resets.
+function drawTrigger() {
+  const cv = $('trgv'), w = trig.clientWidth, h = trig.clientHeight, f = S.feel; if (!w || !f || padMode !== 'trigger') return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const y = K.y, live = !!tp, held = !!S.held || trig.classList.contains('hold'), gx = 17, gt = 38, gb = Math.max(gt + 80, h - 56), Y = (v) => gt + (gb - gt) * v;
+  const bar = (a, b, col, wd = 6) => { g.fillStyle = col; g.fillRect(gx - wd / 2, Y(a), wd, Y(b) - Y(a)); };
+  bar(0, 1, 'rgba(255,255,255,.07)'); bar(0, f.wallAt, 'rgba(255,255,255,.10)'); bar(f.wallAt, f.breakFrom, 'rgba(242,193,75,.38)'); bar(f.breakFrom, f.breakTo, 'rgba(255,107,85,.6)', 10);
+  g.fillStyle = '#f2c14b'; g.fillRect(gx - 9, Y(f.wallAt) - 1, 18, 2.5);
+  if (held || (tp && tp.fromReset)) { g.fillStyle = '#8fe39a'; g.fillRect(gx - 9, Y(f.resetAt) - 1, 18, 2.5); }
+  g.font = '700 9px "Barlow Condensed", sans-serif'; g.textAlign = 'left'; g.fillStyle = 'rgba(241,235,219,.55)'; g.fillText('WALL', gx + 11, Y(f.wallAt) + 3); g.fillText('BREAK', gx + 11, Y((f.breakFrom + f.breakTo) / 2) + 3);
+  if (held || (tp && tp.fromReset)) { g.fillStyle = 'rgba(143,227,154,.8)'; g.fillText('RESET', gx + 11, Y(f.resetAt) + 3); }
+  g.beginPath(); g.arc(gx, Y(Math.min(1, y)), 5.5, 0, 6.283); g.fillStyle = held ? '#8fe39a' : live ? '#ffd27f' : '#e2e6ea'; g.fill();
+  // Receiver, guard and blade, sized to the pad.
+  const gl = 60, px = gl + (w - gl - 10) * 0.5, py = 54, ang = Math.min(y, 1) * 0.42, bl = Math.max(46, gb - py - 12), k = bl / 82;
+  g.fillStyle = '#2c2f2a'; g.beginPath(); g.roundRect(gl - 4, 34, w - gl - 4, 20, 4); g.fill();
+  g.strokeStyle = '#3d4039'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(gl, 54); g.quadraticCurveTo(gl - 2, gb + 6, gl + 16, gb + 8); g.lineTo(w - 22, gb + 8); g.quadraticCurveTo(w - 9, gb + 6, w - 10, 54); g.stroke();
+  g.save(); g.translate(px, py); g.rotate(-ang); g.scale(k, k);
+  const gr = g.createLinearGradient(-14, 0, 10, 0); const c1 = held ? '#b3ebba' : live ? '#ffd27f' : '#e2e6ea', c2 = held ? '#5fae6b' : live ? '#e0921f' : '#8f979e'; gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+  g.fillStyle = gr; g.shadowColor = live ? 'rgba(255,190,90,.5)' : 'transparent'; g.shadowBlur = live ? 10 : 0;
+  g.beginPath(); g.moveTo(-8, -2); g.quadraticCurveTo(-20, 42, -6, 82); g.lineTo(5, 80); g.quadraticCurveTo(-6, 42, 8, -2); g.closePath(); g.fill(); g.restore();
+  g.fillStyle = '#1a1c18'; g.beginPath(); g.arc(px, py, 3.5, 0, 6.283); g.fill();
+  // What your finger should be feeling right now.
+  const base = $('knob').textContent, lab = live ? (tp.atWall ? 'WALL' : y < f.wallAt - 0.01 ? 'SLACK' : 'PRESS') : S.held ? (S.ft && S.ft.done ? 'EASE OUT' : 'HOLD') : base;
+  g.textAlign = 'center'; g.font = '800 15px "Barlow Condensed", sans-serif'; g.fillStyle = held ? '#8fe39a' : live ? '#ffd27f' : 'rgba(241,235,219,.85)'; g.fillText(lab, w / 2, gb + 30);
+  g.font = '600 10px "Barlow Condensed", sans-serif'; g.fillStyle = 'rgba(241,235,219,.5)'; g.fillText(S.held ? 'ease out to green' : live ? '' : GP.on ? 'right trigger' : 'slide down anywhere', w / 2, gb + 44);
+}
+function drawKnob(dt) { const a = Math.min(1, dt * (tp || S.held ? 30 : 14)); K.y += (K.ty - K.y) * a; K.x += (K.tx - K.x) * a; drawTrigger();
   $('knob').style.transform = `translate(${K.x.toFixed(1)}px, ${(K.y * S.track.lengthPx).toFixed(1)}px) scaleY(${(1 - K.squash * 0.12).toFixed(3)})`; }
 function resize() {
   const r = view.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -241,32 +269,67 @@ trig.addEventListener('pointerdown', (e) => {
   if (S.pending) { setCoach('Decide first: adjust, or leave the sights.', '', 'mid'); $('zbtns').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 250); buzz(12); return; }
   if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
   S.mustLift = false; trig.classList.remove('hold'); $('knob').textContent = 'PRESS';
-  tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false, len: slideLen(e.clientY) };
+  S.held = null; tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false, len: slideLen(e.clientY) };
   trig.classList.add('live');
 });
-trig.addEventListener('pointermove', (e) => { if (tp && e.pointerId === tp.id) { tp.x = e.clientX; tp.y = e.clientY; tp.moved = true; } });
+trig.addEventListener('pointermove', (e) => { const t = tp && e.pointerId === tp.id ? tp : S.held && e.pointerId === S.held.id ? S.held : null; if (t) { t.x = e.clientX; t.y = e.clientY; t.moved = true; } });
 let tp = null;
 const tEnd = (e) => {
   if (actStart && e.pointerId === actStart.id) { const g = classify(actStart, { x: e.clientX, y: e.clientY }, performance.now() - actStart.t); actStart = null; if (padMode !== 'trigger') doStep(g); return; }
-  if (!tp && !S.mustLift) return;
-  if (S.brk && S.brk.released == null) { S.brk.released = S.t; audio.trigReset(); }
-  if (tp && Math.abs(tp.y - tp.y0) < 14 && !S.pending && padMode === 'trigger') setCoach('Slide it down. Do not tap.', '', 'mid');
-  if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
-  if (tp && e.pointerId === tp.id) tp = null;
-  S.mustLift = false; trig.classList.remove('live', 'hold'); if (padMode === 'trigger') $('knob').textContent = S.pending ? 'DECIDE' : 'PRESS'; setKnob(0, 0);
+  const mine = (tp && tp.id === e.pointerId) || (S.held && S.held.id === e.pointerId);
+  if (!mine && !(S.mustLift && !tp && !S.held)) return;
+  if (tp && !tp.fromReset && Math.abs(tp.y - tp.y0) < 14 && !S.pending && padMode === 'trigger') setCoach('Slide it down. Do not tap.', '', 'mid');
+  liftTrigger();
 };
-trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd); trig.addEventListener('lostpointercapture', tEnd);
-function slideNeed() { const st = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), b = 0.97; return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + (S.track.wallAt != null ? 0.14 : 0); }
-function slideLen(startY) { const want = S.track.lengthPx * 0.48, room = (window.innerHeight - startY - 10) / slideNeed(); return Math.max(46, Math.min(want, room)); }
-function pressProgress() {
-  const wall = S.track.wallAt, stop = 0.14, stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), len = tp.len;
-  let raw = Math.max(0, (tp.y - tp.y0) / len), squash = 0;
-  if (wall != null) { const rw = (1 - Math.sqrt(1 - 4 * stiff * wall)) / (2 * stiff);
-    if (raw >= rw && raw < rw + stop) { squash = (raw - rw) / stop; raw = rw; if (!tp.walled) { tp.walled = true; audio.tick(900, 0.05); buzz(10); } }
-    else if (raw >= rw + stop) { raw -= stop; if (!tp.through) { tp.through = true; audio.tick(600, 0.04); } } }
-  const y = raw - stiff * raw * raw;
-  return { y: Math.min(1, Math.max(0, y)), x: -(tp.x - tp.x0) / len, xPx: Math.max(-24, Math.min(24, tp.x - tp.x0)), squash };
+// The finger comes all the way off the trigger.
+function liftTrigger() {
+  if (S.brk && S.brk.released == null) { S.brk.released = S.t; audio.trigReset(); }
+  if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
+  tp = null; S.held = null; S.mustLift = false; trig.classList.remove('live', 'hold'); if (padMode === 'trigger') $('knob').textContent = S.pending ? 'DECIDE' : 'PRESS'; setKnob(0, 0);
 }
+trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd); trig.addEventListener('lostpointercapture', tEnd);
+const wallStop = () => (S.feel && S.feel.stages === 2 ? 0.14 : 0.07);   // thumb travel spent leaning on the wall before it gives
+function slideNeed() { const st = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), b = 0.97; return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + wallStop(); }
+function slideLen(startY) { const want = S.track.lengthPx * 0.48, room = (window.innerHeight - startY - 10) / slideNeed(); return Math.max(46, Math.min(want, room)); }
+// Thumb (or controller trigger) travel to blade travel. Slack moves freely; at the wall the thumb keeps
+// going while the blade stops, then it gives and the creep is stiff all the way to the break.
+function pressProgress(t = tp) {
+  const wall = S.feel.wallAt, stop = wallStop(), stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), len = t.len;
+  let raw = t.gp ? t.raw : Math.max(0, (t.y - t.y0) / len), squash = 0; t.atWall = false;
+  const rw = (1 - Math.sqrt(1 - 4 * stiff * wall)) / (2 * stiff);
+  if (raw >= rw && raw < rw + stop) { squash = (raw - rw) / stop; raw = rw; t.atWall = true; if (!t.walled) { t.walled = true; audio.tick(900, 0.05); buzz(10); } }
+  else if (raw >= rw + stop) { raw -= stop; if (!t.through) { t.through = true; audio.tick(600, 0.04); } }
+  const y = Math.min(1, Math.max(0, raw - stiff * raw * raw));
+  // Creep: small steps of grit between the wall and the break, heard and (on phones that can) felt.
+  if (t === tp && y > wall + 0.01) { const step = Math.floor((y - wall) / Math.max(0.02, (S.feel.breakTo - wall) / S.feel.creepTicks)); if (t.grit != null && step > t.grit) { audio.grit(S.feel.grit); if (navigator.vibrate) try { navigator.vibrate(3); } catch (_) {} } t.grit = step; }
+  return { y, x: t.gp ? 0 : -(t.x - t.x0) / len, xPx: t.gp ? 0 : Math.max(-24, Math.min(24, t.x - t.x0)), squash };
+}
+// A game controller: the right trigger is the trigger (real spring, real travel), the left stick aims,
+// the left trigger or bumper holds your breath. D-pad and A / B work the rifle during reloads.
+const GP = { on: false, hold: false, pad: null, btn: {} };
+function gpPoll(dt) {
+  let gp = null; try { const l = navigator.getGamepads ? navigator.getGamepads() : []; for (const x of l) if (x && x.connected && x.buttons.length > 7) { gp = x; break; } } catch (_) {}
+  if (!gp) { GP.on = false; GP.pad = null; return; }
+  if (!GP.on) { GP.on = true; banner('CONTROLLER CONNECTED', 1500); audio.unlock(); } GP.pad = gp;
+  const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88), ax = dz(gp.axes[0] || 0), ay = dz(gp.axes[1] || 0);
+  if ((ax || ay) && (live() || G.mode === 'load' || G.mode === 'ready')) { const fine = S.optic === 'chevron_bdc' ? 0.45 : 1, sp = (v) => Math.sign(v) * (7 * Math.abs(v) + 75 * Math.abs(v) ** 3) * fine, F = E.DAILY.lane_limit_moa + 40, k = isRun() ? 1 : 0.3;
+    S.aim.x = Math.max(-F, Math.min(F, S.aim.x - sp(ax) * dt * k)); S.aim.y = Math.max(-40, Math.min(34, S.aim.y - sp(ay) * dt * k)); S.aimVel = Math.max(S.aimVel || 0, Math.hypot(sp(ax), sp(ay)) * k); }
+  const hold = gp.buttons[6].value > 0.3 || !!(gp.buttons[4] && gp.buttons[4].pressed); if (hold !== GP.hold) { GP.hold = hold; if (leftPtr === null) S.breath.holding = hold; }
+  const rt = gp.buttons[7].value;
+  if (padMode === 'trigger') {
+    const raw = rt * slideNeed() * 1.04;
+    if (!tp && !S.held && !S.mustLift && rt > 0.04 && live() && !S.pending) { tp = { id: 'gp', gp: true, raw, x0: 0, x: 0, y0: 0, y: 0, t0: performance.now(), samples: [], walled: false, len: 1, moved: true }; trig.classList.remove('hold'); trig.classList.add('live'); }
+    const t = tp && tp.gp ? tp : S.held && S.held.gp ? S.held : null;
+    if (t) { if (raw !== t.raw) { t.raw = raw; t.moved = true; } if (rt < 0.02) liftTrigger(); }
+    else if (S.mustLift && !tp && !S.held && rt < 0.02 && GP.rt >= 0.02) liftTrigger();
+  } else if (padMode !== 'off') {
+    const edge = (i) => { const now = !!(gp.buttons[i] && gp.buttons[i].pressed), was = !!GP.btn[i]; GP.btn[i] = now; return now && !was ? 'down' : !now && was ? 'up' : null; };
+    const d = edge(13); if (d === 'down') GP.dT = performance.now(); if (d === 'up') doStep(performance.now() - (GP.dT || 0) > 420 ? 'downlong' : 'down');
+    if (edge(12) === 'down') doStep('up'); if (edge(0) === 'down') doStep('tapg'); if (edge(1) === 'down') doStep('hold');
+  }
+  GP.rt = rt;
+}
+function rumble(ms, strong) { try { const a = GP.pad && GP.pad.vibrationActuator; if (a && a.playEffect) a.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 }); } catch (_) {} }
 
 // ---------------------------------------------------------------- the shot
 function sightOffset() {
@@ -279,8 +342,8 @@ const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron t
 const windNow = () => (G.course ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
 function pStop() { return G.record ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
 function fire(samples) {
-  const press = E.evaluatePress(samples, S.track);
-  trig.classList.remove('live'); tp = null; S.mustLift = true;
+  const heldTp = tp, press = E.evaluatePress(samples, S.feel.judgeTrack, { fromReset: !!(tp && tp.fromReset) });
+  trig.classList.remove('live'); tp = null; S.mustLift = true; S.held = null;
   const pull = E.pullTrigger(S.weapon, { rng: S.rng, pStop: pStop() }); S.weapon = pull.w;
   if (pull.event !== 'fired') {
     // A click or a dead trigger: no recoil, no round. The shooter has to work out what to do.
@@ -306,7 +369,7 @@ function fire(samples) {
   S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock, dur: 0.7 });
   S.smoke.push({ t0: S.t, x: Math.random() * 0.6 - 0.3 });
   const why = E.explainShot(shot, press); lastPress = press;
-  S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null };
+  S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null }; S.held = heldTp ? { ...heldTp, reset: false, moved: false } : null;
   const peak = 5 + stats.recoilIndex * 4; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7; S.flash = 1; S.ft = { t0: performance.now(), done: false };
   trig.classList.add('hold'); $('knob').textContent = 'HOLD'; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
   buzz(40);
@@ -686,9 +749,18 @@ function frame(now) {
     const up = bv.bpm - S.hr; $('hr').className = up > 12 ? 'hi' : up > 5 ? 'up' : ''; $('hr').title = up > 5 ? 'Heart rate up from moving. Breathe steady to bring it down.' : ''; }
   $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause || bs.lungFill < 0.3 ? (bv.holdLeftS > 0 ? 'Holding' : 'Shaking') : bs.inhaling ? 'Lungs full' : 'Half breath') : bs.inPause ? 'Pause' : bs.inhaling ? 'Breathe in' : 'Breathe out';
   $('bSub').textContent = canHold ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe') : bs.inPause ? 'press now' : 'hold and drag to aim';
-  if (tp && padMode === 'trigger') { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } tp.cx = p.x; setKnob(p.y, p.xPx, p.squash); audio.takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
+  if (tp && padMode === 'trigger') { const p = pressProgress();
+    // A press from the reset starts when the finger starts back, not while it rests at the reset.
+    if (tp.fromReset && p.y <= (tp.minY ?? p.y) + 0.008) { tp.minY = Math.min(tp.minY ?? p.y, p.y); tp.samples = []; tp.t0 = performance.now(); }
+    if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } tp.cx = p.x; setKnob(p.y, p.xPx, p.squash); audio.takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
     if (p.y >= S.track.breakAt) fire(tp.samples); } else audio.takeup(0);
-  drawKnob(dt);
+  // Riding the reset: after the shot, ease the trigger forward only until it clicks, then press again from there.
+  if (S.held && padMode === 'trigger') { const p = pressProgress(S.held); setKnob(Math.min(S.feel.overtravelTo, Math.max(p.y, 0)), p.xPx, 0);
+    if (!S.held.reset && S.held.moved && p.y <= S.feel.resetAt) { S.held.reset = true; audio.trigReset(); buzz(12); if (S.brk && S.brk.released == null) S.brk.released = S.t;
+      if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
+      if (live() && !S.pending) { tp = { ...S.held, t0: performance.now(), samples: [], minY: null, fromReset: true, walled: true, through: true, moved: true, grit: null, ly: null }; S.held = null; S.mustLift = false; trig.classList.remove('hold'); trig.classList.add('live'); } } }
+  else if (S.held) S.held = null;
+  gpPoll(dt); drawKnob(dt);
   if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); if (padMode === 'trigger') $('knob').textContent = 'RESET'; }
   gameTick(); draw(); requestAnimationFrame(frame);
 }

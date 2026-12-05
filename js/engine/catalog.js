@@ -844,6 +844,12 @@ export const PRESS = {
   follow_through_s: 0.4,          // keep the trigger held to the rear this long after the break
   early_release_recovery_mult: 1.6,
   full_drift: 0.16,               // sideways thumb drift (in track lengths) that pushes the shot all the way
+  // The feel of the trigger (engine 3.2): slack, wall, creep, break, overtravel, reset.
+  slack_to: 0.22,                 // a single-stage trigger takes up its slack to here, then you feel the wall
+  reset_travel: 0.28,             // how far forward of the break the trigger resets (times the trigger's pull_rel)
+  overtravel: 0.07,               // how far the blade moves past the break
+  reset_min_press_s: 0.10, reset_good_press_s: 0.30,   // a press from the reset is short: judged on its own clock
+  creep_ticks: 7,                 // how many small steps of grit a mil-spec creep has (scaled by pull_rel)
 };
 export const MOTION_AIM = {
   label: 'MODELED',

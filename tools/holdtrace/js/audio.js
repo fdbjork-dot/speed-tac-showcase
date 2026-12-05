@@ -106,6 +106,8 @@ export function createAudio(urls) {
   // Charging handle: pulled back (spring and scrape), let go, the bolt slams home.
   const rack = () => { if (!ok()) return; const t = ac.currentTime; if (sample('fullrack', t, 1.0, 1, 0.05, 0.12)) return; scrape(t, 0.16, 1700, 0.26, 0.1); tone(t + 0.02, 900, 1500, 0.14, 0.03, 'sawtooth', 0.1, 0);
     noiseBurst(t + 0.17, 0.03, 3200, 2, 0.25, 0.1, 3, 0); if (!sample('bolt', t + 0.24, 1.0)) { noiseBurst(t + 0.24, 0.06, 2600, 1, 0.55, 0, 3, 0.1); tone(t + 0.24, 600, 260, 0.05, 0.25); } };
+  // One step of sear creep: a tiny dry tick, rougher on a gritty trigger.
+  const grit = (amount = 0.5) => { if (!ok()) return; noiseBurst(ac.currentTime, 0.012, 3400 + Math.random() * 1400, 4, 0.05 + 0.09 * amount, 0, 1, 0); };
   const lockBack = () => { if (!ok()) return; if (!sample('pullback', ac.currentTime, 0.95, 1, 0.05, 0.1)) rack(); };
   const safety = () => { if (!ok()) return; if (!sample('safety', ac.currentTime, 0.7, 1, 0, 0.03)) tick(900, 0.03, 0.08); };
   const trigReset = () => { if (!ok()) return; sample('trigreset', ac.currentTime, 0.35, 1, 0, 0); };
@@ -133,7 +135,7 @@ export function createAudio(urls) {
   const tower = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 880, 880, 0.12, 0.07, 'sine', 0, 0.4); tone(t + 0.14, 660, 660, 0.16, 0.07, 'sine', 0, 0.4); };
 
   return {
-    unlock, wind, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, tap, tick, heartbeat, takeup, tower,
+    unlock, wind, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

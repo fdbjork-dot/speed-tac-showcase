@@ -19,9 +19,25 @@ export function triggerTrack(stats, rng = null) {
   };
 }
 
+// What the trigger feels like under the finger, in the same 0..1 travel as the track.
+//   slack (free travel) -> wallAt (resistance starts) -> creep -> breakAt (hidden) -> overtravelTo.
+//   Let the trigger forward to resetAt and it resets: you can press again from there without
+//   coming all the way off (riding the reset). judgeTrack: hand this to evaluatePress so the press
+//   is judged from the wall on, where the real work is.
+export function triggerFeel(stats, track) {
+  const trig = stats.parts.trigger, rel = trig.pull_rel ?? 1, two = trig.stages === 2;
+  const wallAt = two ? track.wallAt : PRESS.slack_to;
+  const resetAt = Number(clamp(track.breakAt - PRESS.reset_travel * rel, wallAt + 0.04, track.breakAt - 0.08).toFixed(3));
+  return { label: PRESS.label, stages: two ? 2 : 1, wallAt, breakAt: track.breakAt, breakFrom: clamp(PRESS.break_at - PRESS.break_jitter, 0.6, 0.95), breakTo: clamp(PRESS.break_at + PRESS.break_jitter, 0.6, 0.95),
+    overtravelTo: Number(Math.min(1, track.breakAt + PRESS.overtravel).toFixed(3)), resetAt, grit: Number(clamp(rel - 0.35, 0.1, 1).toFixed(2)), creepTicks: Math.max(2, Math.round(PRESS.creep_ticks * rel)),
+    judgeTrack: { ...track, wallAt } };
+}
+
 // samples: [{ t, y, x }] from first touch. t seconds; y 0..1 down the track; x sideways in track
 // lengths, + = toward the shooter's left. Returns the press result to hand to resolveShot.
-export function evaluatePress(samples, track) {
+// opts.fromReset: the press started at the reset point, not from a relaxed finger. It is short by
+// nature, so the slap clock is the reset one and evenness is judged from where it started.
+export function evaluatePress(samples, track, opts = {}) {
   const out = { label: PRESS.label, broke: false, breakT: null, durationS: 0, quality: 0, magMult: 1, biasX: 0, biasY: -0.35,
                 evenness: null, driftX: 0, call: 'no_break', line: 'The trigger never broke. Press through.' };
   if (!samples || samples.length < 2) return out;
@@ -31,7 +47,7 @@ export function evaluatePress(samples, track) {
   out.broke = true; out.breakT = tB; out.durationS = Number((tB - t0).toFixed(3));
   // Evenness is judged over the whole press (from the wall on a two-stage: pausing there is correct).
   // Sideways drift is judged over the last stretch before the break.
-  const evenFrom = track.wallAt != null ? track.wallAt + 0.02 : 0.08;
+  const evenFrom = opts.fromReset ? samples[0].y : track.wallAt != null ? track.wallAt + 0.02 : 0.08;
   const evenSeg = used.filter((s) => s.y >= evenFrom);
   const judged = evenSeg.length >= 3 ? evenSeg : used;
   const driftSeg = used.filter((s) => s.y >= track.breakAt - PRESS.judge_from);
@@ -51,7 +67,8 @@ export function evaluatePress(samples, track) {
   const sd = Math.sqrt(speeds.reduce((a, v) => a + (v - mean) ** 2, 0) / Math.max(1, speeds.length));
   const cv = mean > 1e-6 ? sd / mean : 3;
   const jerk = clamp((cv - PRESS.clean_cv) / (PRESS.rough_cv - PRESS.clean_cv), 0, 1);
-  const slap = clamp((PRESS.good_press_s - out.durationS) / (PRESS.good_press_s - PRESS.min_press_s), 0, 1);
+  const goodS = opts.fromReset ? PRESS.reset_good_press_s : PRESS.good_press_s, minS = opts.fromReset ? PRESS.reset_min_press_s : PRESS.min_press_s;
+  const slap = clamp((goodS - out.durationS) / (goodS - minS), 0, 1);
   const rough = Math.max(jerk, slap);
   const drift = dseg[dseg.length - 1].x - dseg[0].x;
   out.evenness = Number((1 - jerk).toFixed(2));

@@ -93,6 +93,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #knob{will-change:transform;position:absolute;left:50%;top:36px;width:84px;height:58px;margin:-10px 0 0 -42px;border-radius:14px;background:linear-gradient(#e2e6ea,#8f979e);box-shadow:0 3px 0 #4c5258,0 8px 18px rgba(0,0,0,.4);display:grid;place-items:center;color:#22272b;font:800 13px var(--display);letter-spacing:.1em}
 #trig.live #knob{background:linear-gradient(#ffd27f,#e0921f);box-shadow:0 2px 0 #7a4f0c,0 8px 18px rgba(0,0,0,.4)}
 #trig.hold #knob{background:linear-gradient(#b3ebba,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
+#trgv{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#knob,#rail,#wall{display:none!important}#trig.actmode #trgv{display:none}
 #act{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;background:radial-gradient(120% 90% at 50% 20%,#2a2416,#14120c)}
 #trig.actmode #act{display:flex}#trig.actmode #knob,#trig.actmode #rail,#trig.actmode #wall,#trig.actmode .cap{display:none}
 #wpn{width:min(220px,96%);height:auto;margin-bottom:2px}
@@ -200,7 +201,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
   </div>
   <div id="hands">
     <button id="breath" aria-label="Hold breath and aim"><div id="lungs"><div id="lung"></div></div><div id="airbar"><div id="air"></div></div><span class="t" id="bLabel">Breathing</span><small id="bSub">hold and drag to aim</small><span id="hr"><b>♥</b> <span id="hrN">80</span></span></button>
-    <div id="trig" role="slider" aria-label="Trigger"><span class="cap">TRIGGER</span><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div>
+    <div id="trig" role="slider" aria-label="Trigger"><span class="cap">TRIGGER</span><canvas id="trgv" aria-hidden="true"></canvas><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div>
       <div id="act"><canvas id="wpn" width="360" height="132" aria-hidden="true"></canvas><div class="arrow" id="aArrow">↓</div><b id="aLab">Drop mag</b><small id="aHow">swipe down</small><div class="dots" id="aDots"></div></div></div>
   </div>
 
@@ -236,6 +237,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Malfunctions.</b> One dummy round is in today's magazines. Hear a click: tap, rack, and get back on target.</li>
       <li><b>Score.</b> Center hits pay full, edge hits half. Pairs pay 1.5x and triples 2x if you drop them all. Faster is worth more.</li>
       <li><b>Limits and safety.</b> Stay between the red and white stakes. A round outside your lane or after cease fire costs points. After cease fire: unload and show clear within 15 seconds.</li>
+      <li><b>The trigger.</b> Slack, then the wall, then a stiff creep to a break you cannot see coming. After the shot, hold it back, then ease out only to the green RESET mark and press again from there. A paired game controller works too: right trigger fires, left stick aims, left trigger holds your breath.</li>
       <li><b>Hands.</b> Touch the left pad to hold your breath and drag it like a trackpad to aim (or turn on tilt to aim). Right thumb slides the trigger. Press in the pause, before the air runs out.</li></ol></details>
     <div class="board" id="mBoard"></div>
     <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>

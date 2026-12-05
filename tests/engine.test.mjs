@@ -1181,3 +1181,22 @@ test('run coach: names the real problem, with counts, and stays quiet on a clean
   assert.equal(E.coachRun([], {}).shots, 0);
   for (const r of [clean, breath, far, zero, press]) for (const f of r.findings) assert.ok(!/official|army-approved|—/i.test(f.line));
 });
+
+// ---------------------------------------------------------------- trigger feel (engine 3.2)
+test('trigger feel: slack, wall, hidden break, overtravel and a reset between the wall and the break, for every trigger', () => {
+  for (const id of ['trig_milspec', 'trig_enhanced', 'trig_twostage', 'trig_cassette']) for (let seed = 1; seed < 20; seed++) {
+    const s = stats({ ...E.DEFAULT_BUILD, trigger: id }), tr = E.triggerTrack(s, E.createSeededRng(seed)), f = E.triggerFeel(s, tr);
+    assert.ok(f.wallAt > 0 && f.wallAt < f.resetAt && f.resetAt < f.breakAt && f.breakAt < f.overtravelTo && f.overtravelTo <= 1, `${id} ${JSON.stringify(f)}`);
+    assert.ok(f.breakFrom <= f.breakAt && f.breakAt <= f.breakTo); assert.equal(f.judgeTrack.wallAt, f.wallAt); assert.equal(tr.wallAt != null, f.stages === 2);
+  }
+  const mil = stats(E.DEFAULT_BUILD), cas = stats({ ...E.DEFAULT_BUILD, trigger: 'trig_cassette' });
+  const fm = E.triggerFeel(mil, E.triggerTrack(mil)), fc = E.triggerFeel(cas, E.triggerTrack(cas));
+  assert.ok(fm.grit >= fc.grit && fm.breakAt - fm.resetAt >= fc.breakAt - fc.resetAt, 'a better trigger is smoother with a shorter reset');
+});
+test('trigger feel: a smooth press from the reset is clean, the same press judged from a relaxed finger is a slap, and a snatch from the reset is still a slap', () => {
+  const s = stats(E.DEFAULT_BUILD), tr = E.triggerTrack(s), f = E.triggerFeel(s, tr);
+  const press = (dur) => Array.from({ length: 13 }, (_, i) => ({ t: (i / 12) * dur, y: f.resetAt + (tr.breakAt + 0.01 - f.resetAt) * (i / 12), x: 0 }));
+  const good = E.evaluatePress(press(0.34), f.judgeTrack, { fromReset: true }); assert.ok(good.broke && (good.call === 'clean' || good.call === 'ok'), good.call);
+  assert.equal(E.evaluatePress(press(0.34), f.judgeTrack).call, 'slapped');
+  assert.equal(E.evaluatePress(press(0.08), f.judgeTrack, { fromReset: true }).call, 'slapped');
+});
