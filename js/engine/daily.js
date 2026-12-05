@@ -102,9 +102,10 @@ export function dailyCourse(key) {
     made += size;
   }
   const dummy = D.dummy_round ? dailyDummy(createSeededRng(hashString('dummy:' + key) || 1), D.mags) : null;
+  const mags = D.mags.slice(); if (dummy) mags[dummy.mag] += 1;     // the dummy is an extra round: everyone still has 40 live rounds
   const maxScore = Math.round(events.reduce((a, e) => a + e.targets.reduce((b, g) => b + g.points, 0) * e.multiplier * (1 + D.speed_bonus_share), 0));
   return { label: D.label, key, events, targets: made, rounds: D.rounds, durationS: Number((t - D.gap_s).toFixed(1)), maxScore, position: D.position,
-           mags: D.mags.slice(), dummy, emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
+           mags, dummy, emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
 }
 
 // Score a run. hits: [{ targetId, tSec, zone }] one entry per target that was hit, with when it was

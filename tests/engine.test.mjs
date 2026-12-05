@@ -971,7 +971,7 @@ test('daily run: fixed emplacements, reload windows, a dummy round for everyone,
   for (const k of [a, b]) for (const e of k.events) for (const g of e.targets) { const p = em.find((x) => x.id === g.emplacement); assert.ok(p && p.xMoa === g.xMoa && p.yMoa === g.yMoa && p.distanceM === g.distanceM); }
   for (const p of em) assert.ok(Math.abs(p.xMoa) + p.halfWidthMoa < E.DAILY.lane_limit_moa, 'every emplacement is inside the limits');
   assert.ok(E.isOutsideLimits(E.DAILY.lane_limit_moa + 1) && !E.isOutsideLimits(0));
-  assert.deepEqual(a.mags, [10, 10, 10, 10]); assert.ok(a.dummy && a.dummy.mag >= 1 && a.dummy.mag <= 2 && a.dummy.round >= 2 && a.dummy.round <= 7);
+  assert.equal(a.mags.reduce((x, y) => x + y, 0), 41, '40 live rounds plus the dummy'); assert.equal(a.mags[a.dummy.mag], 11); assert.ok(a.dummy && a.dummy.mag >= 1 && a.dummy.mag <= 2 && a.dummy.round >= 2 && a.dummy.round <= 7);
   assert.deepEqual(E.dailyCourse('2026-12-05').dummy, a.dummy, 'same dummy for everyone that day');
   let gaps = 0; for (let i = 1; i < a.events.length; i++) if (a.events[i].upS - a.events[i - 1].downS > E.DAILY.gap_s + 1) gaps++;
   assert.equal(gaps, 3, 'three reload windows for four magazines');
