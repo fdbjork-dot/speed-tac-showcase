@@ -1407,8 +1407,8 @@ export class DailyRunController {
           </div>
           <div class="dr-chall" id="dr-mChall" hidden></div>
           <ol class="dr-how">
-            <li><b>Zero.</b> 60 seconds, three groups of 3 at the 25 m paper. After each group: adjust the sights or leave them.</li>
-            <li><b>Run.</b> 40 3D pop-up targets, 40 rounds, 50 to 300 m. They rise, twitch on hits, and drop.</li>
+            <li id="dr-rule-zero"><b>Zero.</b> ${(() => { const dz = E.DAILY.zero; const w = ['', 'one', 'two', 'three', 'four', 'five', 'six'][dz.groups] || String(dz.groups); return `${dz.seconds} seconds, ${w} ${dz.groups === 1 ? 'group' : 'groups'} of ${dz.rounds_per_group}`; })()} at the 25 m paper. After each group: adjust the sights or leave them.</li>
+            <li><b>Run.</b> ${E.DAILY.targets} 3D pop-up targets, ${E.DAILY.rounds} rounds, 50 to 300 m. They rise, twitch on hits, and drop.</li>
             <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
             <li><b>Center circle pays full, edge pays half.</b> Breathing moves the sight: press in the pause. Hold high at 250 and 300 m.</li>
             <li><b>Left half</b> holds your breath and drags aim. <b>Right thumb</b> slides the trigger. Do not tap it.</li>
@@ -1432,7 +1432,7 @@ export class DailyRunController {
             <button class="dr-big ghost" id="dr-goPrac">Practice run</button>
           </div>
           <div class="dr-board" id="dr-mBoard"></div>
-          <p class="dr-fine">Everyone gets the same modeled rifle, red dot, 115 BPM heart rate, sight error and 40 targets on the record run. One record run a day on this phone, honor system. MODELED simulation and game, not official or Army-approved.</p>
+          <p class="dr-fine">Everyone gets the same modeled rifle, red dot, ${E.dailyDifficulty(E.DAILY.record_difficulty).heartRate} BPM heart rate, sight error and ${E.DAILY.targets} targets on the record run. One record run a day on this phone, honor system. MODELED simulation and game, not official or Army-approved.</p>
           <div class="dr-row">
             <button class="dr-chip" id="dr-mSnd" aria-pressed="true" style="flex:1;color:#12140f;background:#7fd08a;border-color:#7fd08a;">Sound on</button>
             <button class="dr-chip" id="dr-mExit" style="flex:1;">Back to Doors</button>
@@ -1828,6 +1828,9 @@ export class DailyRunController {
     const lr = window.__SPEEDTAC_DEBUG__?.liveRange;
     if (lr?.corridorGroup) {
       lr.corridorGroup.visible = this._savedCorridorVisible;
+    }
+    if (typeof this.world?.setDailyWindMph === 'function') {
+      this.world.setDailyWindMph(null);
     }
     if (typeof this.world?.closeRangeDoor === 'function') {
       this.world.closeRangeDoor();
@@ -2992,6 +2995,13 @@ export class DailyRunController {
 
     // Animate 3D dust puffs & brass
     this._update3DFx(sdt);
+
+    if (typeof this.world?.setDailyWindMph === 'function') {
+      const wMph = (E.dailyWindAt && G.course?.wind)
+        ? E.dailyWindAt(G.course.wind, G.mode === 'run' ? (S.t - G.t0) : S.t)
+        : 3.5;
+      this.world.setDailyWindMph(wMph);
+    }
 
     // Update 3D camera
     this._resizeCanvas();

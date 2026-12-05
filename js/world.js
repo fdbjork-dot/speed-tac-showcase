@@ -1217,6 +1217,8 @@ export class Bay02World {
     this._rangeDoorProgress = 0.0;
     this._rangeDoorTarget = 0.0;
     this._windFlags = [];
+    this._kitWindPennants = [];
+    this._dailyWindMph = null;
     this._ambientWindNodes = null;
     this._nextBirdChirpAt = 3.5;
     this._nextRopeTapAt = 2.2;
@@ -1819,18 +1821,109 @@ export class Bay02World {
     });
 
     // 7. Crisp Golden-Hour Raking Sunlight + Desert Bounce Fill (makes bump maps & rock strata pop!)
-    this.desertSun = new THREE.DirectionalLight(0xfff0d4, 0.0);
+    this.desertSun = new THREE.DirectionalLight(0xffe8c2, 0.0);
     this.desertSun.name = 'DesertRange_SunLight';
-    this.desertSun.position.set(-38, 29, 18);
+    this.desertSun.position.set(-36, 28, 12);
     this.desertSun.target.position.set(0, 2.5, 85);
     grp.add(this.desertSun, this.desertSun.target);
 
-    this.desertHemi = new THREE.HemisphereLight(0x8ec5fc, 0xb88b5e, 0.0);
+    this.desertHemi = new THREE.HemisphereLight(0x9fd0ff, 0xc79464, 0.0);
     this.desertHemi.name = 'DesertRange_SkyFill';
     grp.add(this.desertHemi);
 
     this.scene.add(grp);
     this.desertRangeGroup = grp;
+
+    // 8. Load custom Blender 5.3 Arizona Range Environment Kit (pavilion, zero benches, spotting scope, wind flags, boulders)
+    this._loadDesertRangeKit(grp, makeGroundShadow);
+  }
+
+  setDailyWindMph(mph) {
+    this._dailyWindMph = typeof mph === 'number' && Number.isFinite(mph) ? mph : null;
+  }
+
+  _loadDesertRangeKit(grp, makeGroundShadow) {
+    const kitGrp = new THREE.Group();
+    kitGrp.name = 'DesertRange_BlenderKit';
+    grp.add(kitGrp);
+
+    new GLTFLoader().load(
+      './assets/models/arizona_range_environment_kit.glb?v=20261205',
+      (gltf) => {
+        const root = gltf?.scene;
+        if (!root) return;
+        root.traverse((o) => {
+          if (!o.isMesh) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            if (m && 'fog' in m) m.fog = false;
+          }
+        });
+
+        const place = (srcName, x, y, z, ry = 0, s = 1, shW = 0, shD = 0) => {
+          const src = root.getObjectByName(srcName);
+          if (!src) return null;
+          const clone = src.clone(true);
+          clone.position.set(x, y, z);
+          clone.rotation.set(0, ry, 0);
+          clone.scale.setScalar(s);
+          kitGrp.add(clone);
+          if (shW > 0 && shD > 0) {
+            const shd = makeGroundShadow(shW, shD, 0.62);
+            shd.position.set(x, y + 0.012, z);
+            kitGrp.add(shd);
+          }
+          return clone;
+        };
+
+        // Overhead corten & Douglas-fir shade pavilion framing the firing line completely clear above 1x FOV
+        place('range_shade_pavilion', 0.0, 0.008, 14.2, 0.0, 1.85, 11.8, 7.8);
+
+        // Concrete + oiled-walnut zero benches & spotting scope beside shooter station
+        place('range_zero_bench', 2.95, 0.008, 15.0, -0.22, 1.25, 2.2, 2.0);
+        place('range_zero_bench', -3.35, 0.008, 15.1, 0.20, 1.25, 2.2, 2.0);
+        place('range_spotting_scope', -2.35, 0.008, 15.4, 0.18, 1.25, 0.95, 0.95);
+
+        // Downrange wind flags flanking lane borders (50m, 150m, 250m) — replace legacy plane flags
+        const flagPlacements = [
+          [2.75, 0.0, 29.5, 0.0, 1.0],
+          [-6.75, 0.0, 69.5, 0.0, 1.05],
+          [10.65, 0.0, 110.0, 0.0, 1.12],
+        ];
+        let mountedFlags = 0;
+        flagPlacements.forEach(([fx, fy, fz, fry, fs], idx) => {
+          const fg = place('range_wind_flag', fx, fy, fz, fry, fs, 0.95, 0.95);
+          const pennant = fg?.getObjectByName('range_wind_flag_pennant');
+          if (pennant) {
+            this._kitWindPennants.push({ node: pennant, baseRotY: pennant.rotation.y, phase: idx * 1.65 });
+            mountedFlags++;
+          }
+        });
+        if (mountedFlags > 0) {
+          for (const nm of ['DesertRange_WindFlag_1', 'DesertRange_WindFlag_2', 'DesertRange_WindFlag_3']) {
+            const oldFlag = grp.getObjectByName(nm);
+            if (oldFlag) oldFlag.visible = false;
+          }
+        }
+
+        // Sonoran granite boulders & low desert cacti flanking outer desert berms (height < 2.4m, zero occlusion)
+        const boulders = [
+          [-4.2, 28.8, 0.25, 0.95],
+          [4.6, 29.8, -1.35, 0.98],
+          [-8.4, 63.5, 0.90, 1.15],
+          [8.6, 65.2, -0.65, 1.12],
+          [-12.2, 92.0, 2.10, 1.22],
+          [12.0, 94.5, -2.00, 1.20],
+          [-18.5, 134.0, 0.40, 1.35],
+          [17.8, 135.0, -1.10, 1.30],
+        ];
+        for (const [bx, bz, bry, bs] of boulders) {
+          place('range_sonoran_boulder_cluster', bx, 0.0, bz, bry, bs, 3.8 * bs, 2.4 * bs);
+        }
+      },
+      undefined,
+      () => { /* Keep procedural fallback flags & desert props if GLB unavailable */ }
+    );
   }
 
   _playRangeDoorServo(opening = true) {
@@ -1995,13 +2088,22 @@ export class Bay02World {
 
       if (this.desertRangeGroup) {
         this.desertRangeGroup.visible = ease > 0.002;
-        if (this.desertSun) this.desertSun.intensity = 1.65 * ease;
-        if (this.desertHemi) this.desertHemi.intensity = 0.95 * ease;
+        if (this.desertSun) this.desertSun.intensity = 2.05 * ease;
+        if (this.desertHemi) this.desertHemi.intensity = 1.05 * ease;
       }
 
       if (ease > 0.05) {
-        // Ripple range wind flags in gentle left-to-right cross-breeze
+        // Ripple range wind flags in gentle left-to-right cross-breeze (or engine daily wind when active)
         const t = elapsed || 0;
+        const wMph = this._dailyWindMph != null ? this._dailyWindMph : (4.2 + 1.6 * Math.sin(t * 0.45));
+        const windDirAngle = wMph >= 0 ? Math.PI : 0; // + = right-to-left (-X), - = left-to-right (+X)
+        const windMag = Math.min(1, Math.abs(wMph) / 10);
+        for (const kp of this._kitWindPennants) {
+          const flutter = Math.sin(t * (3.8 + windMag * 4.5) + kp.phase) * (0.14 + windMag * 0.16)
+            + Math.sin(t * 8.2 + kp.phase * 1.7) * 0.05;
+          kp.node.rotation.y = kp.baseRotY + windDirAngle + flutter;
+          kp.node.rotation.z = -(1 - windMag) * 0.28 + Math.sin(t * 5.2 + kp.phase) * 0.04;
+        }
         for (const wf of this._windFlags) {
           const pos = wf.geo.attributes.position;
           const base = wf.baseX;
