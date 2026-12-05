@@ -724,6 +724,10 @@ export const SHOOTER = {
     full_kit: { id: 'full_kit', name: 'Full kit', sway_mult: 1.12, transition_add_s: 1.5, reload_add_s: 0.4 },
   },
   // Nerves 0..1: more wobble and a rougher trigger press. Supports (magazine on the deck, sandbag) are in the position.
+  // Heart rate (beats per minute). Only applies when the shooter sets one. A higher rate breathes
+  // faster with a shorter pause, shakes a little more, and puts a visible beat in the sights.
+  heart: { rest_bpm: 70, min_bpm: 45, max_bpm: 180, pulse_moa_at_rest: 0.05, pulse_moa_per_bpm: 0.006,
+           sway_per_bpm: 0.004, breath_rate_exp: 0.6, breath_jitter: 0.18 },
   nerves_sway_gain: 0.5,
   nerves_trigger_gain: 0.4,
 };
@@ -791,12 +795,12 @@ export const PRESS = {
   judge_from: 0.45,               // share of the track before the break that is judged ("through the wall")
   slice_s: 0.05,                  // press speed is measured in slices this long
   min_press_s: 0.22,              // faster than this from first touch to break is a slap
-  good_press_s: 0.60,
-  clean_cv: 0.20, rough_cv: 1.10, // speed evenness: at or below clean is perfect, at rough is a jerk
+  good_press_s: 0.65,
+  clean_cv: 0.15, rough_cv: 0.85, // speed evenness: at or below clean is perfect, at rough is a jerk
   clean_mult: 0.25, rough_mult: 2.5,    // multiplier on the trigger's disturbance (an average press is about 1)
   follow_through_s: 0.4,          // keep the trigger held to the rear this long after the break
   early_release_recovery_mult: 1.6,
-  full_drift: 0.22,               // sideways thumb drift (in track lengths) that pushes the shot all the way
+  full_drift: 0.16,               // sideways thumb drift (in track lengths) that pushes the shot all the way
 };
 export const MOTION_AIM = {
   label: 'MODELED',
@@ -826,4 +830,24 @@ export const TAPE = {
   follow_shift_moa: [0.3, 3.0],   // how far the sights wandered right after the shot
   weights: { hold: 0.30, aim: 0.15, press: 0.30, breath: 0.10, follow: 0.15 },
   weak_below: 70,
+};
+
+// =============================================================================
+// RETICLES drawn at true angular size (MOA below the aiming point; + is lower in the glass).
+// chevron_bdc is modeled on the publicly documented 4x32 chevron combat optic: tip = 100 m,
+// inside point = 200 m, top of the post = 300 m, bars for 400 to 800 m, each bar as wide as a
+// 19 in target at that range, chevron base 5.53 MOA. Drop values are representative. MODELED.
+// =============================================================================
+export const RETICLES = {
+  label: 'MODELED',
+  red_dot: { id: 'red_dot', name: 'Red dot (1x)', magnification: 1, dot_moa: 2.0, zero_m: null },
+  chevron_bdc: {
+    id: 'chevron_bdc', name: '4x chevron', magnification: 4, zero_m: 100, fov_ft_at_100yd: 36.8, eye_relief_in: 1.5,
+    chevron_base_moa: 5.53, chevron_leg_moa: 0.9,
+    marks: [   // meters, MOA below the tip, bar width in MOA (0 = a point, not a bar)
+      { m: 100, drop: 0.0, width: 0 }, { m: 200, drop: 1.45, width: 0 }, { m: 300, drop: 4.7, width: 0 },
+      { m: 400, drop: 8.4, width: 4.15 }, { m: 500, drop: 13.2, width: 3.32 }, { m: 600, drop: 19.2, width: 2.77 },
+      { m: 700, drop: 26.5, width: 2.37 }, { m: 800, drop: 35.4, width: 2.07 },
+    ],
+  },
 };

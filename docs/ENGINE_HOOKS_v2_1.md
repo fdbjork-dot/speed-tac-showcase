@@ -119,3 +119,11 @@ const session = sessionTape(tapes);   // averages, weakest part, trend, one line
 - When the shooter is holding over or under for distance, subtract the correct hold from `y` before calling `analyzeTape` so a correct hold scores as on target.
 - Show `tape.total` as the shot score and the five parts as small bars. `tape.line` is the coaching line.
 - Working reference: `tools/trigger_lab/index.html` (`reviewShot`).
+
+# Engine 2.5: heart rate, uneven breathing, the chevron reticle, a stricter press
+
+- `shooter.heartRate` (beats per minute, optional). When set: `pulseBounceMoa` puts a visible beat in the sights, wobble grows, and `breathCycleSeconds(RANGE.breath_cycle_s, shooter, rng)` returns a shorter breath that is never the same twice. Call it each time the breath phase wraps and pass the result to `breathPhaseStep(phase, dt, holding, cycleSeconds)`.
+- `RETICLES.chevron_bdc`: the 4x chevron drawn at true size. `marks` are MOA below the tip (tip 100 m, inside point 200, top of post 300, bars 400 to 800 with widths). `RETICLES.red_dot.dot_moa` is 2. Draw from these; do not eyeball a reticle.
+- A 2 MOA dot covers two squares of the 25 m zero sheet, and the chevron is about as wide as a silhouette at 300 m. Both are correct. Do not shrink them to look tidy.
+- The press is stricter: `PRESS.clean_cv` 0.15, `rough_cv` 0.85, `good_press_s` 0.65, `full_drift` 0.16.
+- Zero sheet reference (modeled on the current 25 m zero target: silhouette with a white diamond aim point, dashed 4 and 6 MOA rings, numbered 1 MOA grid): `tools/trigger_lab/index.html`.

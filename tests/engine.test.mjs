@@ -866,3 +866,33 @@ test('shot tape: a string of shots names the weak spot and the trend', () => {
   assert.equal(better.trend, 'improving'); assert.ok(better.best >= 90);
   assert.equal(E.sessionTape([]).shots, 0);
 });
+
+test('heart rate: a faster heart breathes faster, shakes more, and beats in the sights; unset changes nothing', () => {
+  const s = stats(base), at = (shooter, t = 1.3) => E.computeSwayAndBreathMoa(t, s, { ...restBreath, breathPhase: 0.8, position: 'prone_supported', shooter });
+  const none = at(null), dflt = at({ breathPattern: 'vertical' });
+  assert.ok(Math.abs(none.swayXMoa - dflt.swayXMoa) < 1e-9 && Math.abs(none.swayYMoa - dflt.swayYMoa) < 1e-9, 'no heart rate set = old behavior');
+  assert.deepEqual(E.pulseBounceMoa({ kit: 'slick' }, 0.1), { x: 0, y: 0 });
+  const peak = (bpm) => { let m = 0; for (let t = 0; t < 2; t += 0.004) m = Math.max(m, E.pulseBounceMoa({ heartRate: bpm }, t).y); return m; };
+  assert.ok(peak(140) > peak(70) * 5 && peak(140) < 0.8, `pulse ${peak(70).toFixed(2)} at 70, ${peak(140).toFixed(2)} at 140`);
+  assert.ok(at({ heartRate: 150 }).baseAmpMoa > at({ heartRate: 70 }).baseAmpMoa * 1.2);
+  const base6 = E.RANGE.breath_cycle_s;
+  assert.ok(E.breathCycleSeconds(base6, { heartRate: 140 }) < E.breathCycleSeconds(base6, { heartRate: 70 }) * 0.75);
+  assert.equal(E.breathCycleSeconds(base6, null), base6);
+  const rng = E.createSeededRng(8), seen = new Set(); for (let i = 0; i < 12; i++) { const c = E.breathCycleSeconds(base6, { heartRate: 70 }, rng); assert.ok(c > base6 * 0.8 && c < base6 * 1.2); seen.add(c.toFixed(3)); }
+  assert.ok(seen.size > 8, 'no two breaths are quite the same');
+  assert.ok(E.breathPhaseStep(0.2, 1, false, 3) > E.breathPhaseStep(0.2, 1, false, 6));
+  // a racing heart costs points on the shot tape
+  const holdAt = (bpm) => { const smp = []; for (let t = 1.9; t < 3.6; t += 1 / 60) { const w = at({ heartRate: bpm }, t); smp.push({ t, x: w.swayXMoa, y: w.swayYMoa }); } return E.analyzeTape({ samples: smp, breakT: 3.0, ringMoa: 4 }).parts.hold; };
+  assert.ok(holdAt(150) < holdAt(65) - 10, `hold ${holdAt(65)} calm vs ${holdAt(150)} racing`);
+});
+
+test('chevron reticle: marks get lower and narrower with distance, and match the engine at the near ranges', () => {
+  const r = E.RETICLES.chevron_bdc, bars = r.marks.filter((m) => m.width > 0);
+  for (let i = 1; i < r.marks.length; i++) assert.ok(r.marks[i].drop > r.marks[i - 1].drop);
+  for (let i = 1; i < bars.length; i++) assert.ok(bars[i].width < bars[i - 1].width);
+  for (const b of bars) assert.ok(Math.abs(b.width - 19 / (1.047 * b.m * 1.0936 / 100)) < 0.06, `bar at ${b.m} m is 19 in wide`);
+  assert.equal(r.chevron_base_moa, 5.53);
+  // with the tip zeroed at 100 m, the engine's own drop at 200 and 300 m lands on the marks
+  const s = stats(base), mv = s.muzzleVelFps, ang = (m) => E.evaluateExternalBallistics(m * 1.0936, mv).dropMoa, z = ang(100);
+  for (const m of [200, 300]) assert.ok(Math.abs((z - ang(m)) - r.marks.find((k) => k.m === m).drop) < 0.6, `${m} m mark vs engine ${(z - ang(m)).toFixed(2)}`);
+});

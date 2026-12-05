@@ -13,4 +13,4 @@ export * from './coach.js';
 export * from './qual.js';
 export * from './press.js';
 export * from './tape.js';
-export const ENGINE_VERSION = '2.4.0';
+export const ENGINE_VERSION = '2.5.0';

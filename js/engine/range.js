@@ -2,7 +2,7 @@
 // Pure functions. The Live Range controller owns the camera, DOM and audio and calls these.
 import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES, STEEL_RUN, MOTION_AIM } from './catalog.js';
 import { clamp, smoothstep, lerp, sampleGaussianPair } from './util.js';
-import { shooterSwayMods, shooterTriggerMods, breathTravelMoa } from './shooter.js';
+import { shooterSwayMods, shooterTriggerMods, breathTravelMoa, pulseBounceMoa } from './shooter.js';
 
 export const MOA_PER_INCH_AT_100YD = 1 / 1.047;
 
@@ -70,12 +70,13 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
   // Motion aim: the player's own hand supplies most of the wobble, so the simulated muscle sway backs off.
   const motionShare = breathInfo.motionAim ? MOTION_AIM.muscle_sway_share : 1.0;
   const baseAmpMoa = RANGE.sway_base_moa * weightInstantScale * fatigueMult * kBreath * stance * motionShare;
+  const pulse = pulseBounceMoa(breathInfo.shooter, tSec);
   const swayX =
-    breath.x +
+    breath.x + pulse.x +
     baseAmpMoa * (0.58 * Math.sin(tSec * 1.17 + 0.4) + 0.31 * Math.sin(tSec * 2.43 + 1.7) + 0.14 * Math.cos(tSec * 4.11)) +
     shakeMoa * Math.sin(tSec * 23.0 + 0.8);
   const swayY =
-    breath.y +
+    breath.y + pulse.y +
     baseAmpMoa * (0.52 * Math.cos(tSec * 0.93 + 1.1) + 0.28 * Math.sin(tSec * 2.09 + 2.6)) +
     shakeMoa * Math.cos(tSec * 27.5);
 
@@ -83,8 +84,8 @@ export function computeSwayAndBreathMoa(tSec, stats, breathInfo) {
 }
 
 // The breath clock for callers that pass breathPhase. It stops while the shooter holds.
-export function breathPhaseStep(phase, dtSec, holding) {
-  return holding ? phase : (phase + dtSec / RANGE.breath_cycle_s) % 1;
+export function breathPhaseStep(phase, dtSec, holding, cycleSeconds = RANGE.breath_cycle_s) {
+  return holding ? phase : (phase + dtSec / cycleSeconds) % 1;
 }
 // What the lungs are doing at a phase: fill 0..1 and whether this is the natural pause.
 export function breathState(phase) {

@@ -17,6 +17,7 @@ export function normalizeShooter(raw) {
     breathLean: (r.breathLean === 'up_left' || r.breathLean === 'up_right') ? r.breathLean : SHOOTER.default_lean[hand],
     kit: SHOOTER.kits[r.kit] ? r.kit : DEFAULT_SHOOTER.kit,
     nerves: clamp(Number(r.nerves) || 0, 0, 1),
+    heartRate: r.heartRate == null ? null : clamp(Number(r.heartRate) || SHOOTER.heart.rest_bpm, SHOOTER.heart.min_bpm, SHOOTER.heart.max_bpm),
   };
 }
 
@@ -29,7 +30,8 @@ export function shooterSwayMods(rawShooter, positionId) {
   const positionMult = positionId ? positionSwayMult(positionId) : 1.0;
   if (!rawShooter) return { positionMult, swayMult: 1.0 };
   const s = normalizeShooter(rawShooter);
-  return { positionMult, swayMult: SHOOTER.kits[s.kit].sway_mult * (1 + SHOOTER.nerves_sway_gain * s.nerves) };
+  const hr = s.heartRate == null ? 1 : 1 + SHOOTER.heart.sway_per_bpm * Math.max(0, s.heartRate - SHOOTER.heart.rest_bpm);
+  return { positionMult, swayMult: SHOOTER.kits[s.kit].sway_mult * (1 + SHOOTER.nerves_sway_gain * s.nerves) * hr };
 }
 
 // Trigger press: which way the shot gets pushed and how hard.
@@ -54,6 +56,23 @@ export function breathTravelMoa(rawShooter, cyc, verticalMoa) {
     return { x: SHOOTER.figure8_x_share * Math.min(peak, Math.abs(verticalMoa) * 4) * Math.sin(u * 4 * Math.PI), y: verticalMoa };
   }
   return { x: 0, y: verticalMoa };
+}
+
+// The heartbeat in the sights: a quick bump on every beat, bigger the faster the heart is going.
+// Returns { x, y } MOA. Nothing unless the shooter set a heart rate.
+export function pulseBounceMoa(rawShooter, tSec) {
+  if (!rawShooter || rawShooter.heartRate == null) return { x: 0, y: 0 };
+  const s = normalizeShooter(rawShooter), H = SHOOTER.heart;
+  const amp = H.pulse_moa_at_rest + H.pulse_moa_per_bpm * Math.max(0, s.heartRate - H.rest_bpm);
+  const ph = (tSec * s.heartRate / 60) % 1;
+  const beat = Math.exp(-(((ph - 0.12) / 0.07) ** 2)) - 0.35 * Math.exp(-(((ph - 0.3) / 0.1) ** 2));
+  return { x: amp * 0.35 * beat, y: amp * beat };
+}
+// How long the next breath takes: faster with a higher heart rate, and never exactly the same twice.
+export function breathCycleSeconds(baseSeconds, rawShooter, rng = null) {
+  const H = SHOOTER.heart, hr = rawShooter && rawShooter.heartRate != null ? normalizeShooter(rawShooter).heartRate : H.rest_bpm;
+  const jitter = rng ? 1 + H.breath_jitter * (rng() * 2 - 1) : 1;
+  return baseSeconds * Math.pow(H.rest_bpm / hr, H.breath_rate_exp) * jitter;
 }
 
 export function kitInfo(rawShooter) {

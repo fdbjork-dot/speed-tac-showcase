@@ -87,7 +87,9 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px;cursor:h
       <button class="chip" data-lane="yd300" aria-pressed="false">300</button></div></label>
     <label>Trigger<select id="selTrig"></select></label>
     <label>Position<select id="selPos"></select></label>
+    <label>Optic<select id="selOptic"></select></label>
     <label>Breathing<select id="selBreath"></select></label>
+    <label>Heart rate<select id="selHr"></select></label>
     <div id="explain"></div>
     <div class="chips"><button class="chip" id="snd" aria-pressed="true">Sound on</button><button class="chip" id="sheetDone" aria-pressed="true" style="flex:1">Done</button></div>
   </div>
@@ -102,7 +104,7 @@ import * as E from '../../js/engine/index.js';
 const $ = (id) => document.getElementById(id);
 const scope = $('scope'), ctx = scope.getContext('2d'), view = $('view');
 const S = { lane: 'zero', trigger: 'trig_milspec', position: 'prone_supported', breathPattern: 'vertical',
-  aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [], swing: -9, heat: 0, buf: [], tape: null, tapes: [], brk: null, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
+  optic: 'red_dot', hr: 80, cycleS: E.RANGE.breath_cycle_s, nudge: 0, aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [], swing: -9, heat: 0, buf: [], tape: null, tapes: [], brk: null, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
   breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
   track: null, mustLift: false, ft: null, zero: null, group: [], groupNo: 1, pending: null,
   rng: E.createSeededRng((Number(new URLSearchParams(location.search).get('seed')) || (Date.now() & 0xffffff)) | 1) };
@@ -154,9 +156,21 @@ fill($('selBreath'), Object.values(E.SHOOTER.breath_patterns).map((p) => [p.id, 
 $('selTrig').onchange = (e) => { S.trigger = e.target.value; rebuild(); const p = TRIGS.find((t) => t.id === S.trigger);
   explain(p.shortName, `${p.pull_weight} lb pull${p.stages === 2 ? ', two stages: slide to the gold line, pause, then press through' : ''}. A heavier trigger is a longer slide and punishes a bad press more.`); };
 $('selPos').onchange = (e) => { S.position = e.target.value; explain(E.SHOOTER.positions[S.position].name, POS_TXT[S.position]); };
+const OPTIC_TXT = { red_dot: 'One power, both eyes open. Put the dot where you want the round. The dot covers 2 MOA, which is two squares on the zero sheet. That is its real size.',
+  chevron_bdc: 'Four power. The tip of the chevron is your 100 m aim point, the inside point is 200, the top of the post is 300, and the bars below are 400 to 800.' };
+fill($('selOptic'), Object.values(E.RETICLES).filter((r) => r.id).map((r) => [r.id, r.name]), S.optic);
+$('selOptic').onchange = (e) => { S.optic = e.target.value; rebuild(); explain(E.RETICLES[S.optic].name, OPTIC_TXT[S.optic]); };
+fill($('selHr'), [[60, 'Calm, 60'], [80, 'Normal, 80'], [100, 'Warmed up, 100'], [125, 'Worked up, 125'], [150, 'Just ran, 150']], S.hr);
+$('selHr').onchange = (e) => { S.hr = Number(e.target.value); explain('Heart rate', 'A faster heart means faster breathing, a shorter pause, more shake, and a beat you can see in the sights. Set it to how you actually feel.'); };
+const breathRng = E.createSeededRng(977);
+const shooterNow = () => ({ breathPattern: S.breathPattern, heartRate: S.hr });
+// A zeroed 4x chevron puts the tip on at 100 m; the red dot keeps the 50/200 zero.
+const steelZero = () => (S.optic === 'chevron_bdc' ? { x: 0, y: -E.evaluateExternalBallistics(109.36, stats.muzzleVelFps).dropMoa } : null);
 $('selBreath').onchange = (e) => { S.breathPattern = e.target.value; explain('Breathing', BREATH_TXT[S.breathPattern] + ' Pick the one that looks like yours.'); };
+const LANE_TXT_CHEV = { zero: LANE_TXT.zero, yd25: 'This close the round lands low. Hold the tip a little high.', yd100: 'Tip of the chevron, dead center.',
+  yd300: 'Put the plate between the inside point and the top of the post.' };
 function setLane(id) { S.lane = id; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.lane === id)); rebuild(); $('coach').className = '';
-  setCoach(id === 'zero' ? '25 m zero sheet' : id.slice(2) + ' yd steel', LANE_TXT[id]); }
+  setCoach(id === 'zero' ? '25 m zero sheet' : id.slice(2) + ' yd steel', (S.optic === 'chevron_bdc' ? LANE_TXT_CHEV : LANE_TXT)[id]); }
 $('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (b) setLane(b.dataset.lane); };
 
 function rebuild() {
@@ -266,19 +280,19 @@ function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('
 
 // ---- the shot
 function sightOffset() {
-  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, position: S.position, shooter: { breathPattern: S.breathPattern } });
+  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, position: S.position, shooter: shooterNow() });
   return { x: S.aim.x + sw.swayXMoa + S.kick.x, y: S.aim.y + sw.swayYMoa + S.kick.y };
 }
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
 let lastPress = null;
 function fire(samples) {
   const press = E.evaluatePress(samples, S.track), at = sightOffset(), bs = E.breathState(S.phase);
-  const zeroShift = isZero() ? E.zeroShiftMoa(S.zero, stats) : null;
+  const zeroShift = isZero() ? E.zeroShiftMoa(S.zero, stats) : steelZero();
   const shot = E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift });
   S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock });
   const why = E.explainShot(shot, press);
   lastPress = press;
-  S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null, holdY: isZero() ? 0 : -shot.parts.dropY }; S.tape = null;
+  S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null, holdY: isZero() ? 0 : -(shot.parts.dropY + shot.parts.zeroY) }; S.tape = null;
   S.later.push({ at: S.t + E.TAPE.follow_s + 0.03, fn: reviewShot }); S.later.sort((a, b) => a.at - b.at);
   const peak = 5 + stats.recoilIndex * 4; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7; S.flash = 1; S.mustLift = true; S.ft = { t0: performance.now(), done: false };
   trig.classList.remove('live'); trig.classList.add('hold'); $('knob').textContent = 'HOLD'; tp = null; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
@@ -364,7 +378,9 @@ function frame(now) {
   const b = S.breath, canHold = b.holding && b.exhausted <= 0.01;
   if (canHold) { b.holdElapsed += dt; if (b.holdElapsed > E.RANGE.breath_hold_steady_s + 2.6) { b.exhausted = 2.2; b.holdElapsed = 0; } }
   else { b.holdElapsed = 0; if (b.exhausted > 0) b.exhausted = Math.max(0, b.exhausted - dt); }
-  S.phase = E.breathPhaseStep(S.phase, dt * (b.exhausted > 0.01 ? 1.8 : 1), canHold);
+  { const was = S.phase; S.phase = E.breathPhaseStep(S.phase, dt * (b.exhausted > 0.01 ? 1.8 : 1), canHold, S.cycleS);
+    if (S.phase < was) S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng); }   // every breath is a little different
+  S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
   const bs = E.breathState(S.phase);
   { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
   S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
@@ -374,11 +390,47 @@ function frame(now) {
   $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
   $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause ? 'Holding at the pause' : 'Holding, lungs full') : bs.inPause ? 'Pause: press now' : bs.inhaling ? 'Breathing in' : 'Breathing out';
   $('bSub').textContent = canHold ? `${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s steady` : 'hold to stop';
-  if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } setKnob(p.y, p.xPx, p.squash); takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
+  if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } tp.cx = p.x; setKnob(p.y, p.xPx, p.squash); takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
     if (p.y >= S.track.breakAt) fire(tp.samples); } else takeup(0);
   drawKnob(dt);
   if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); $('knob').textContent = 'RESET'; }
   draw(); requestAnimationFrame(frame);
+}
+// Red dot (the 1x close combat optic): a crisp 2 MOA dot in a tube, both eyes open, the front sight
+// post and its two ears low in the glass, the top of the rifle running away from you underneath.
+function drawRedDot(w, h, cx, cy, rx, ry) {
+  const HR = Math.min(w, h) * 0.4, hx = cx + (rx - cx) * 0.85, hy = cy + (ry - cy) * 0.85;
+  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = 'rgba(9,11,8,0.42)'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(120,175,195,0.06)'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); ctx.fillStyle = 'rgba(14,15,13,0.5)';
+  ctx.beginPath(); ctx.moveTo(hx - HR * 0.3, hy + HR); ctx.lineTo(hx - HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx - HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.085, hy + HR * 0.7);   // left ear
+  ctx.lineTo(hx - HR * 0.022, hy + HR * 0.7); ctx.lineTo(hx - HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.022, hy + HR * 0.7);                                             // post
+  ctx.lineTo(hx + HR * 0.085, hy + HR * 0.7); ctx.lineTo(hx + HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx + HR * 0.3, hy + HR); ctx.closePath(); ctx.fill(); ctx.restore();
+  ctx.lineWidth = HR * 0.17; ctx.strokeStyle = '#0a0b09'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#41453d'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = '#0a0b09'; ctx.fillRect(hx - HR * 0.3, hy + HR * 1.15, HR * 0.6, h); ctx.fillRect(hx - HR * 0.55, hy + HR * 1.5, HR * 1.1, h);
+  const dotR = Math.max(1.8, E.RETICLES.red_dot.dot_moa / 2 * ppm), halo = ctx.createRadialGradient(rx, ry, dotR * 0.8, rx, ry, dotR * 1.7);
+  halo.addColorStop(0, 'rgba(255,60,40,0.4)'); halo.addColorStop(1, 'rgba(255,60,40,0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(rx, ry, dotR * 1.7, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#ff3323'; ctx.beginPath(); ctx.arc(rx, ry, dotR, 0, 6.283); ctx.fill();
+}
+// 4x chevron optic: one eye, a thick housing, a tight eye box that shadows when the rifle moves.
+// Tip = 100 m, inside point = 200, top of the post = 300, bars for 400 to 800. All at true size.
+function drawChevronOptic(w, h, cx, cy, rx, ry) {
+  const R = E.RETICLES.chevron_bdc, HR = Math.min(w, h) * 0.43, hx = cx + (rx - cx) * 0.3, hy = cy + (ry - cy) * 0.3;
+  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = '#050605'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  const kx = S.kick.x + S.nudge, ky = S.kick.y, sh = Math.min(1, Math.hypot(kx, ky) / 6);                      // scope shadow from the short eye relief
+  if (sh > 0.02) { const g = ctx.createRadialGradient(hx + kx * 9, hy - ky * 9, HR * (1 - 0.55 * sh), hx, hy, HR * 1.02); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.95)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill(); }
+  ctx.lineWidth = 3; ctx.strokeStyle = '#1b1d19'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR - 1, 0, 6.283); ctx.clip();
+  const P = (x, y) => [rx + x * ppm, ry + y * ppm], base = R.chevron_base_moa / 2, leg = R.chevron_leg_moa, in200 = R.marks[1].drop, bot = R.marks[2].drop - 0.5;
+  const poly = [[0, 0], [base, bot], [base - leg * 1.25, bot], [0, in200], [-(base - leg * 1.25), bot], [-base, bot]];
+  ctx.shadowColor = 'rgba(255,60,40,0.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#ff3a26'; ctx.beginPath(); poly.forEach(([x, y], i) => { const [X, Y] = P(x, y); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#0c0d0b'; ctx.fillStyle = '#0c0d0b'; ctx.lineWidth = Math.max(1.2, 0.18 * ppm); const last = R.marks[R.marks.length - 1];
+  ctx.beginPath(); ctx.moveTo(...P(0, R.marks[2].drop)); ctx.lineTo(...P(0, last.drop + 4)); ctx.stroke();
+  ctx.font = `600 ${Math.max(9, ppm * 1.1)}px "Barlow Condensed", sans-serif`;
+  for (const m of R.marks) if (m.width > 0) { ctx.beginPath(); ctx.moveTo(...P(-m.width / 2, m.drop)); ctx.lineTo(...P(m.width / 2, m.drop)); ctx.stroke(); if ((m.m / 100) % 2 === 0) { const [X, Y] = P(m.width / 2 + 0.6, m.drop); ctx.fillText(String(m.m / 100), X, Y + 4); } }
+  ctx.restore();
 }
 function draw() {
   const w = scope.clientWidth, h = scope.clientHeight, cx = w / 2, cy = h / 2;
@@ -390,14 +442,23 @@ function draw() {
     ctx.save(); ctx.beginPath(); ctx.rect(cx - hw, cy - hh, hw * 2, hh * 2); ctx.clip();
     for (let i = -20; i <= 20; i++) { ctx.strokeStyle = i % 5 === 0 ? '#9c9a8c' : '#d2cfbf'; ctx.lineWidth = i === 0 ? 1.4 : 0.7;
       ctx.beginPath(); ctx.moveTo(cx + i * ppm, cy - hh); ctx.lineTo(cx + i * ppm, cy + hh); ctx.moveTo(cx - hw, cy + i * ppm); ctx.lineTo(cx + hw, cy + i * ppm); ctx.stroke(); }
-    ctx.fillStyle = '#17181a'; ctx.beginPath(); ctx.moveTo(cx - 2 * ppm, cy + 2.2 * ppm); ctx.lineTo(cx - 2 * ppm, cy - 0.6 * ppm); ctx.lineTo(cx - 0.8 * ppm, cy - 1.2 * ppm); ctx.lineTo(cx - 0.8 * ppm, cy - 2.2 * ppm);
-    ctx.lineTo(cx + 0.8 * ppm, cy - 2.2 * ppm); ctx.lineTo(cx + 0.8 * ppm, cy - 1.2 * ppm); ctx.lineTo(cx + 2 * ppm, cy - 0.6 * ppm); ctx.lineTo(cx + 2 * ppm, cy + 2.2 * ppm); ctx.closePath(); ctx.fill();
+    // Modeled on the current 25 m zero target: a scaled silhouette with a white diamond to aim at,
+    // dashed 4 and 6 MOA rings, a 1 MOA grid with numbered lines.
+    ctx.fillStyle = '#6f6d62'; ctx.font = `600 ${Math.max(8, ppm * 0.85)}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = -14; i <= 14; i += 2) { if (!i) continue; ctx.fillText(Math.abs(i), cx + i * ppm, cy - hh + ppm * 0.7); ctx.fillText(Math.abs(i), cx - hw + ppm * 0.7, cy + i * ppm); }
+    ctx.fillText('UP', cx, cy - hh + ppm * 1.9); ctx.fillText('DOWN', cx, cy + hh - ppm * 0.8); ctx.fillText('L', cx - hw + ppm * 1.9, cy); ctx.fillText('R', cx + hw - ppm * 0.8, cy);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#17181a'; ctx.beginPath(); const sw2 = 2.8 * ppm, sh = 5.6 * ppm, nk = 1.1 * ppm;
+    ctx.moveTo(cx - sw2, cy + sh); ctx.lineTo(cx - sw2, cy - sh * 0.45); ctx.lineTo(cx - nk, cy - sh * 0.62); ctx.lineTo(cx - nk, cy - sh); ctx.lineTo(cx + nk, cy - sh); ctx.lineTo(cx + nk, cy - sh * 0.62);
+    ctx.lineTo(cx + sw2, cy - sh * 0.45); ctx.lineTo(cx + sw2, cy + sh); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f1eee2'; ctx.beginPath(); ctx.moveTo(cx, cy - 1.9 * ppm); ctx.lineTo(cx + 1.9 * ppm, cy); ctx.lineTo(cx, cy + 1.9 * ppm); ctx.lineTo(cx - 1.9 * ppm, cy); ctx.closePath(); ctx.fill();
     const mx = cx - mark.x * ppm, my = cy - mark.y * ppm;
     ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6;
-    ctx.strokeStyle = '#1f8a4c'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.inner_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke();
-    ctx.strokeStyle = '#b5651d'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.outer_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#27a35c'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.inner_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = '#d9822b'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.outer_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#27a35c'; ctx.font = `600 ${Math.max(9, ppm * 0.9)}px "Barlow Condensed", sans-serif`; ctx.fillText('GROUP HERE', mx + E.ZERO.outer_ring_moa / 2 * ppm + 4, my + 3);
     ctx.restore();
-    for (const o of S.holes) { const cur = o.g === S.groupNo; ctx.fillStyle = cur ? '#101113' : 'rgba(40,60,120,.45)'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill(); }
+    for (const o of S.holes) { const cur = o.g === S.groupNo; ctx.fillStyle = cur ? '#b8862b' : 'rgba(40,60,120,.5)'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill(); }
     if (S.pending && S.pending.a.readable) { const a = S.pending.a, gx = cx - a.centerXMoa * ppm, gy = cy - a.centerYMoa * ppm;
       ctx.strokeStyle = '#d23a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(gx - 5, gy - 5); ctx.lineTo(gx + 5, gy + 5); ctx.moveTo(gx + 5, gy - 5); ctx.lineTo(gx - 5, gy + 5); ctx.stroke(); }
@@ -424,20 +485,8 @@ function draw() {
     if (f.kind === 'dust') { ctx.fillStyle = `rgba(190,165,120,${0.55 * (1 - a)})`; ctx.beginPath(); ctx.arc(fx, fy - a * 14, 6 + a * 26, 0, 6.283); ctx.fill(); }
     else if (f.kind === 'spall') { ctx.strokeStyle = `rgba(255,236,170,${1 - a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, 3 + a * 22, 0, 6.283); ctx.stroke(); }
     else { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); } }
-  // The sight: a red dot seen through its housing. The housing and the rifle move with the dot;
-  // the range outside the tube is what your other eye sees.
-  const s = sightOffset(), rx = cx - s.x * ppm, ry = cy - s.y * ppm, HR = Math.min(w, h) * 0.4, hx = cx + (rx - cx) * 0.85, hy = cy + (ry - cy) * 0.85;
-  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = 'rgba(9,11,8,0.42)'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
-  ctx.fillStyle = 'rgba(120,175,195,0.06)'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();                 // lens tint
-  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip();                                              // front sight, soft, low in the glass
-  ctx.fillStyle = 'rgba(14,15,13,0.5)'; ctx.beginPath(); ctx.moveTo(hx - HR * 0.2, hy + HR); ctx.lineTo(hx - HR * 0.03, hy + HR * 0.66); ctx.lineTo(hx - HR * 0.018, hy + HR * 0.5);
-  ctx.lineTo(hx + HR * 0.018, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.03, hy + HR * 0.66); ctx.lineTo(hx + HR * 0.2, hy + HR); ctx.closePath(); ctx.fill(); ctx.restore();
-  ctx.lineWidth = HR * 0.17; ctx.strokeStyle = '#0a0b09'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();   // tube wall
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#41453d'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
-  ctx.fillStyle = '#0a0b09'; ctx.fillRect(hx - HR * 0.3, hy + HR * 1.15, HR * 0.6, h); ctx.fillRect(hx - HR * 0.55, hy + HR * 1.5, HR * 1.1, h);  // mount and receiver
-  const dotR = Math.max(2.4, ppm), bloom = ctx.createRadialGradient(rx, ry, 0, rx, ry, dotR * 3.2);
-  bloom.addColorStop(0, 'rgba(255,70,50,0.55)'); bloom.addColorStop(1, 'rgba(255,70,50,0)'); ctx.fillStyle = bloom; ctx.beginPath(); ctx.arc(rx, ry, dotR * 3.2, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#ff3b2b'; ctx.beginPath(); ctx.arc(rx, ry, dotR, 0, 6.283); ctx.fill();
+  const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
+  if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, cx, cy, rx, ry); else drawRedDot(w, h, cx, cy, rx, ry);
   ctx.restore();
   // The shot tape, magnified in its own window: blue hold, yellow press, red after the shot, the
   // white ring where it broke, the dashed circle is the target. It clears when the next press starts.
