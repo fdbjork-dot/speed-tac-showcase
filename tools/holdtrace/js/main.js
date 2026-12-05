@@ -188,7 +188,7 @@ function doStep(gesture) {
   if (stepIdx >= steps.length) finishSteps();
 }
 const POS_NAME = { prone_supported: 'prone supported', prone_unsupported: 'prone unsupported', kneeling_supported: 'kneeling supported', standing_supported: 'standing supported', standing_unsupported: 'standing' };
-function setPosition(p) { if (S.position === p) return; S.position = p; if (G.mode === 'run' || G.mode === 'load' || G.mode === 'ready') { const [a, ...b] = POS_NAME[p].split(' '); showCall('pos', a.toUpperCase(), `${b.join(' ') || 'position'} · mag ${(S.weapon && S.weapon.magIn != null ? S.weapon.magIn + 1 : 1)} of ${G.course ? G.course.mags.length : 4}`); } else banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
+function setPosition(p) { if (S.position === p) return; S.position = p; if (G.mode === 'run' || G.mode === 'load' || G.mode === 'ready') { const [a, ...b] = POS_NAME[p].split(' '); showCall('pos', a.toUpperCase(), `${b.join(' ') || 'position'} · mag ${(S.weapon && S.weapon.magIn != null ? S.weapon.magIn + 1 : 1)} of ${G.course ? G.course.mags.length : 4}${p !== 'prone_supported' ? ` · ${(E.positionSwayMult(p) / E.positionSwayMult('prone_supported')).toFixed(1)}x the wobble of prone` : ' · steadiest'}`); } else banner(POS_NAME[p].toUpperCase(), 1300); if (G.mode === 'run' && !FAST) tower.now(`Assume the ${POS_NAME[p]} position.`); }
 function finishSteps() {
   const took = S.t - stepT0, mode = padMode;
   if (mode === 'reload') G.reloads.push(took); if (mode === 'ia' || mode === 'remedial') G.ia.push(took);

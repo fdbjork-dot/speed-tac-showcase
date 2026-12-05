@@ -89,11 +89,23 @@ export function createAudio(urls) {
     else noiseBurst(t, 0.35, 800, 0.5, g, pan, 7, 0.6);
   }
   const click = () => { if (!ok()) return; const t = ac.currentTime; if (!sample('hammer', t, 0.7, 1, 0, 0)) { tone(t, 2200, 900, 0.03, 0.25, 'square', 0, 0); noiseBurst(t, 0.02, 3000, 2, 0.3, 0, 3, 0); } };
-  const magOut = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 1400, 700, 0.04, 0.12); noiseBurst(t + 0.28, 0.12, 1800, 1.2, 0.35, -0.2, 4, 0.2); noiseBurst(t + 0.36, 0.08, 2600, 1.5, 0.18, -0.2, 4, 0.1); };
-  const magIn = (seated = true) => { if (!ok()) return; const t = ac.currentTime; if (!sample('magseat', t, seated ? 0.8 : 0.4, seated ? 1 : 0.85)) { noiseBurst(t, 0.05, 1500, 1, 0.4, 0, 3, 0.05); if (seated) tone(t + 0.04, 1800, 1200, 0.03, 0.22); } };
-  const boltRelease = () => { if (!ok()) return; const t = ac.currentTime; if (!sample('bolt', t, 0.9)) { noiseBurst(t, 0.07, 2400, 1, 0.6, 0, 3, 0.1); tone(t, 500, 220, 0.06, 0.3, 'square'); } };
-  const rack = () => { if (!ok()) return; const t = ac.currentTime; noiseBurst(t, 0.12, 2100, 1.5, 0.35, 0, 2, 0.05); noiseBurst(t + 0.18, 0.06, 2600, 1, 0.55, 0, 3, 0.1); tone(t + 0.18, 600, 260, 0.05, 0.25); };
-  const tap = () => { if (!ok()) return; const t = ac.currentTime; noiseBurst(t, 0.05, 700, 1, 0.5, 0, 3, 0.05); tone(t, 180, 90, 0.07, 0.3, 'sine', 0, 0); };
+  // Mechanics. Where a recording exists it is used; the rest is shaped noise. A lowpassed thud for
+  // things hitting the ground, a short bright scrape for metal sliding on metal.
+  function thud(t, gain, pan = 0) { const o = ac.createOscillator(), fl = ac.createBiquadFilter(), g = out(pan, 0.15); o.type = 'sine'; o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(gain, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16); fl.type = 'lowpass'; fl.frequency.value = 300; o.connect(fl).connect(g); o.start(t); o.stop(t + 0.2);
+    noiseBurst(t, 0.06, 420, 0.8, gain * 0.6, pan, 4, 0.1); }
+  function scrape(t, dur, f, gain, pan = 0) { noiseBurst(t, dur, f, 3.5, gain, pan, 0.6, 0.05); }
+  // Mag release button, the magazine sliding out of the well, then landing on the dirt.
+  const magOut = () => { if (!ok()) return; const t = ac.currentTime; if (!sample('hammer', t, 0.18, 1.6, -0.1, 0)) tone(t, 2400, 1600, 0.02, 0.08);
+    scrape(t + 0.03, 0.11, 2600, 0.22, -0.15); thud(t + 0.42, 0.45, -0.25); noiseBurst(t + 0.43, 0.14, 900, 0.6, 0.12, -0.25, 3, 0.1); };
+  const magIn = (seated = true) => { if (!ok()) return; const t = ac.currentTime; scrape(t, 0.07, 2200, 0.16);
+    if (!sample('magseat', t + 0.06, seated ? 0.85 : 0.35, seated ? 1 : 0.85)) { noiseBurst(t + 0.06, 0.05, 1500, 1, 0.4, 0, 3, 0.05); if (seated) tone(t + 0.1, 1800, 1200, 0.03, 0.22); } };
+  const boltRelease = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 3000, 2200, 0.012, 0.06, 'square', 0, 0); if (!sample('bolt', t + 0.02, 0.95)) { noiseBurst(t, 0.07, 2400, 1, 0.6, 0, 3, 0.1); tone(t, 500, 220, 0.06, 0.3, 'square'); } };
+  // Charging handle: pulled back (spring and scrape), let go, the bolt slams home.
+  const rack = () => { if (!ok()) return; const t = ac.currentTime; scrape(t, 0.16, 1700, 0.26, 0.1); tone(t + 0.02, 900, 1500, 0.14, 0.03, 'sawtooth', 0.1, 0);
+    noiseBurst(t + 0.17, 0.03, 3200, 2, 0.25, 0.1, 3, 0); if (!sample('bolt', t + 0.24, 1.0)) { noiseBurst(t + 0.24, 0.06, 2600, 1, 0.55, 0, 3, 0.1); tone(t + 0.24, 600, 260, 0.05, 0.25); } };
+  // Palm slapping the magazine base: a dull hit, then the catch clicking if it was not seated.
+  const tap = () => { if (!ok()) return; const t = ac.currentTime; thud(t, 0.5); sample('magseat', t + 0.01, 0.35, 0.8, 0, 0.05); };
   const tick = (f = 1300, d = 0.04, g = 0.12) => { if (!ok()) return; tone(ac.currentTime, f, f, d, g, 'square', 0, 0); };
   function heartbeat(hr, holding) {
     if (!ok()) return; const t = ac.currentTime, lvl = (0.05 + Math.max(0, hr - 70) / 45 * 0.14) * (holding ? 1.25 : 1), gap = Math.max(0.12, 0.18 * (75 / Math.max(60, hr)));
