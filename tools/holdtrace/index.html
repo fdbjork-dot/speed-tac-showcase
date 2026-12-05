@@ -98,6 +98,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 .card{border-radius:18px;background:var(--glass2);border:1px solid var(--line);padding:16px;display:grid;gap:12px;box-shadow:0 18px 40px rgba(0,0,0,.45);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .card h2{margin:0;font:800 25px/1.02 var(--display);letter-spacing:.02em}
 .kicker{font:700 11px var(--display);letter-spacing:.22em;text-transform:uppercase;color:var(--amber)}
+.cond{margin-top:6px;font:600 13px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
 .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .facts div{padding:8px 6px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
 .facts b{display:block;font:800 22px/1 var(--display);font-variant-numeric:tabular-nums}
@@ -177,7 +178,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div class="spacer"></div>
     <div class="chall" id="mChall" hidden></div>
     <div class="card">
-      <div><div class="kicker" id="mDate">Today</div><h2>Lane <span id="mLane">7</span>. Same targets for everyone.</h2></div>
+      <div><div class="kicker" id="mDate">Today</div><h2>Lane <span id="mLane">7</span>. Same targets for everyone.</h2><div class="cond" id="mCond"></div></div>
       <div class="facts"><div><b>40</b><i>targets</i></div><div><b>4×10</b><i>magazines</i></div><div><b>300</b><i>meters</i></div><div><b>1</b><i>try</i></div></div>
       <button class="cta" id="goRec">Take the line<small>Hard · heart rate 115 · red dot</small></button>
       <div class="lab">Callsign on the board</div>

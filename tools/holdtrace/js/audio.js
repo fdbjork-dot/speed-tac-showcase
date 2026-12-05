@@ -113,9 +113,10 @@ export function createAudio(urls) {
 }
 
 // Range commands, spoken by the tower (speech synthesis) and shown on screen. Never claimed as official.
-export function createTower(audio, show) {
+export function createTower(audio, show, ttsPromise = null) {
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : null;
-  let voice = null, queue = [], busy = false, enabled = true;
+  let voice = null, queue = [], busy = false, enabled = true, tts = null, gen = 0;
+  if (ttsPromise) ttsPromise.then((t) => { tts = t || null; }).catch(() => {});
   function pickVoice() {
     if (!synth) return; const vs = synth.getVoices(); if (!vs.length) return;
     voice = vs.find((v) => /en-US/i.test(v.lang) && /(Alex|Daniel|Fred|Aaron|Male|Google US English)/i.test(v.name)) || vs.find((v) => /en[-_]US/i.test(v.lang)) || vs.find((v) => /^en/i.test(v.lang)) || vs[0];
@@ -125,14 +126,21 @@ export function createTower(audio, show) {
     if (busy || !queue.length) return; const { text, sub, pause } = queue.shift(); busy = true; show(text, sub);
     audio.tower();
     const done = () => setTimeout(() => { busy = false; next(); }, pause ?? 250);
-    if (!enabled || !synth || !audio.on) { setTimeout(done, 400 + text.length * 45); return; }
+    if (!enabled || !audio.on) { setTimeout(done, 400 + text.length * 45); return; }
+    // A Claude voice when the page is running as an artifact, the phone's own voice otherwise.
+    const my = gen;
+    if (tts) { setTimeout(() => { if (my !== gen) return; tts.speak(text, { rate: 1.08, voice: 'rounded' }).then(() => { if (my === gen) done(); }, (e) => { if (my !== gen) return; if (e && e.code === 'not_granted') tts = null; speakSynth(text, done); }); }, 240); return; }
+    speakSynth(text, done);
+  }
+  function speakSynth(text, done) {
+    if (!synth) { setTimeout(done, 400 + text.length * 45); return; }
     try { synth.cancel(); const u = new SpeechSynthesisUtterance(text); if (voice) u.voice = voice; u.rate = 1.04; u.pitch = 0.82; u.volume = 1; u.onend = done; u.onerror = done; setTimeout(() => synth.speak(u), 260); }
     catch (_) { setTimeout(done, 400 + text.length * 45); }
   }
   return {
     say(text, sub = '', pause) { queue.push({ text, sub, pause }); next(); },
-    now(text, sub = '') { queue = []; busy = false; try { synth && synth.cancel(); } catch (_) {} this.say(text, sub, 200); },
-    clear() { queue = []; busy = false; try { synth && synth.cancel(); } catch (_) {} },
+    now(text, sub = '') { this.clear(); this.say(text, sub, 200); },
+    clear() { gen++; queue = []; busy = false; try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} },
     get idle() { return !busy && !queue.length; },
     set enabled(v) { enabled = !!v; }, get enabled() { return enabled; },
   };

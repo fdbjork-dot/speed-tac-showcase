@@ -1,6 +1,6 @@
 // Holdtrace — the daily range. The page draws and listens; every number comes from the engine.
 import * as E from '../../../js/engine/index.js';
-import { createScene } from './scene.js';
+import { createScene, themeForKey, THEMES } from './scene.js';
 import { createAudio, createTower } from './audio.js';
 import { drawResultCard } from './card.js';
 
@@ -34,10 +34,12 @@ const CHALLENGE = (() => { const b = qp.get('beat'), by = cleanName(qp.get('by')
 
 // ---------------------------------------------------------------- scene, sound, tower
 const scene = createScene(E);
+scene.setTheme(qp.get('light') || themeForKey(E.dailyKey()));
 const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AUDIO_BASE + 'ar15_556_shot_2.wav', clink: AUDIO_BASE + 'brass_eject_clink.mp3',
   magseat: AUDIO_BASE + 'mag_seat_click.mp3', bolt: AUDIO_BASE + 'bolt_lug_lockup.mp3', hammer: AUDIO_BASE + 'sear_hammer_snap.mp3' });
 let radioT = 0;
-const tower = createTower(audio, (text, sub) => { $('rTxt').textContent = text; $('rSub').textContent = sub || ''; $('radio').classList.add('on'); radioT = performance.now() + Math.max(2600, text.length * 75); });
+const cap = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
+const tower = createTower(audio, (text, sub) => { $('rTxt').textContent = text; $('rSub').textContent = sub || ''; $('radio').classList.add('on'); radioT = performance.now() + Math.max(2600, text.length * 75); }, cap('tts'));
 function say(text, sub, cb, pause) { if (FAST) { $('rTxt').textContent = text; if (cb) setTimeout(cb, 30); return; } tower.say(text, sub, pause); if (cb) waitTower(cb); }
 function waitTower(cb) { const iv = setInterval(() => { if (tower.idle) { clearInterval(iv); cb(); } }, 120); }
 
@@ -361,7 +363,8 @@ function showMenu() {
   const ms = $('mStreak'); ms.lastElementChild.textContent = st ? `${st}-day streak` : 'No streak yet'; ms.classList.toggle('hot', st > 0);
   if (CHALLENGE) { $('mChall').textContent = CHALLENGE.text; $('mChall').hidden = false; }
   $('goRec').disabled = !!used; $('goRec').firstChild.textContent = used ? 'Done for today' : 'Take the line';
-  boardHtml($('mBoard'), key, null); syncMenu();
+  boardHtml($('mBoard'), key, null); syncMenu(); scene.setTheme(qp.get('light') || themeForKey(key));
+  { const wd = E.dailyCourse(key).wind, mph = Math.abs(wd.baseMph); $('mCond').textContent = `${THEMES[themeForKey(key)].name} · wind ${mph < 2 ? 'calm' : mph < 5 ? 'light' : 'steady'}${mph >= 2 ? ', from the ' + (wd.baseMph > 0 ? 'right' : 'left') : ''}${wd.gustMph > 2 ? ', gusting' : ''}`; }
   $('done').hidden = true; $('brief').hidden = true; $('menu').hidden = false; banner('');
   rebuild(); resize();
 }
@@ -372,7 +375,7 @@ function startGame(record) {
   G.diff = record ? E.DAILY.record_difficulty : pracDiff; G.drills = !record && pracDrill;
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.course = E.dailyCourse(G.key);
+  G.course = E.dailyCourse(G.key); scene.setTheme(qp.get('light') || themeForKey(G.key));
   if (FAST) { $('menu').hidden = true; toLine(); return; }
   $('bKick').textContent = record ? `Record run · ${E.dailyKey()}` : `Practice · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}`;
   [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
@@ -701,7 +704,7 @@ $('dShare').onclick = async () => {
   const blob = await new Promise((res) => cv.toBlob(res, 'image/png')); if (!blob) return;
   const file = new File([blob], fname, { type: 'image/png' });
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Holdtrace', text: `Beat ${G.name}: ${r.score}`, url }); $('dShare').textContent = 'Shared'; return; } } catch (err) { if (err && err.name === 'AbortError') return; }
-  try { if (window.claude && window.claude.downloads) { await window.claude.downloads.save({ filename: fname, data: blob }); $('dShare').textContent = 'Saved'; return; } } catch (_) {}
+  try { const dl = await cap('downloads'); if (dl) { await dl.save({ filename: fname, data: blob }); $('dShare').textContent = 'Saved'; return; } } catch (_) {}
   const a = document.createElement('a'), obj = URL.createObjectURL(blob); a.href = obj; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(obj), 3000);
   $('dShare').textContent = 'Saved picture';
 };
