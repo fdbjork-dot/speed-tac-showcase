@@ -150,6 +150,7 @@ export function createTower(audio, show, ttsPromise = null) {
   return {
     say(text, sub = '', pause) { queue.push({ text, sub, pause }); next(); },
     now(text, sub = '') { this.clear(); this.say(text, sub, 200); },
+    skip() { gen++; busy = false; try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} setTimeout(next, 60); },
     clear() { gen++; queue = []; busy = false; try { synth && synth.cancel(); } catch (_) {} try { tts && tts.stop(); } catch (_) {} },
     get idle() { return !busy && !queue.length; },
     set enabled(v) { enabled = !!v; }, get enabled() { return enabled; },

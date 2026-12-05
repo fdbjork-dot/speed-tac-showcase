@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0e100c">
+<meta name="description" content="A daily rifle range on your phone. Zero, reload, clear malfunctions, read the wind, 40 pop-up targets. Same lane for everyone, one try a day.">
+<meta property="og:title" content="Holdtrace · Daily Range">
+<meta property="og:description" content="Same lane, same targets, same wind for everyone today. One try.">
 <title>Holdtrace · Daily Range</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
@@ -38,7 +41,8 @@ button{font:inherit;color:inherit}
 #radio{position:absolute;left:50%;top:calc(78px + var(--safe-t));transform:translate(-50%,-6px);max-width:calc(100% - 24px);padding:7px 14px 7px 30px;border-radius:999px;background:rgba(10,12,9,.78);border:1px solid var(--line2);
   font:700 15px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #radio::before{content:"";position:absolute;left:12px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
-#radio.on{opacity:1;transform:translate(-50%,0)}
+#radio.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#quit{position:absolute;left:50%;top:calc(10px + var(--safe-t));transform:translateX(-50%);width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:rgba(10,12,9,.6);color:var(--dim);font:700 16px var(--body);z-index:5}
 #radio small{display:block;font:500 11px var(--body);letter-spacing:0;text-transform:none;color:var(--dim)}
 #banner{position:absolute;left:0;right:0;top:calc(108px + var(--safe-t));text-align:center;font:800 24px var(--display);letter-spacing:.14em;color:var(--amber2);text-shadow:0 2px 8px rgba(0,0,0,.85);pointer-events:none;opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;z-index:3}
 #banner.on{opacity:1;transform:scale(1)}
@@ -104,7 +108,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 .facts div{padding:8px 6px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--line);text-align:center}
 .facts b{display:block;font:800 22px/1 var(--display);font-variant-numeric:tabular-nums}
 .facts i{display:block;font:600 10px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-style:normal;margin-top:3px}
-.cta{min-height:62px;border-radius:14px;border:0;background:linear-gradient(180deg,#ffc35e,#ee9a22);color:#1b1408;font:800 22px var(--display);letter-spacing:.08em;text-transform:uppercase;box-shadow:0 8px 22px rgba(238,154,34,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+.cta{min-height:62px;border-radius:14px;border:0;background:linear-gradient(180deg,#ffc35e,#ee9a22);color:#1b1408;font:800 clamp(18px,5.6vw,22px) var(--display);letter-spacing:.07em;white-space:nowrap;text-transform:uppercase;box-shadow:0 8px 22px rgba(238,154,34,.28),inset 0 1px 0 rgba(255,255,255,.35)}
 .cta small{display:block;font:700 11px var(--display);letter-spacing:.14em;opacity:.7}
 .cta:disabled{background:rgba(255,255,255,.07);color:var(--mute);box-shadow:none}
 .ghost{min-height:54px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);font:800 18px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--amber2)}
@@ -138,6 +142,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 .kit button[aria-pressed="true"]{color:var(--ink);border-color:rgba(143,214,148,.45);background:rgba(143,214,148,.07)}
 .kit button[aria-pressed="true"] .ck{background:var(--good);border-color:var(--good);color:#0e1a0f}
 .kit button small{display:block;font:500 11px var(--body);letter-spacing:0;color:var(--mute)}
+.legend{border-radius:12px;background:rgba(0,0,0,.25);border:1px solid var(--line);padding:10px 12px}.lg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;font:600 11px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}.lg b{display:block;font:800 24px var(--display);color:var(--amber2)}
 .rules{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5;color:var(--dim)}.rules b{color:var(--ink)}
 
 /* results */
@@ -165,6 +170,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     </div>
     <div id="clockBar" hidden><div id="clockFill"></div></div>
     <div id="radio"><span id="rTxt"></span><small id="rSub"></small></div>
+    <button id="quit" aria-label="Leave the range" hidden>✕</button>
     <div id="banner"></div>
     <div id="coach" hidden><div id="ctext"><b></b><span></span></div>
       <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
@@ -222,8 +228,9 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
         <button data-k="mags"><span class="ck">✓</span><span>4 mags × 10<small>plus 9 to zero</small></span></button>
         <button data-k="clear"><span class="ck">✓</span><span>Weapon clear<small>on safe, bolt back</small></span></button>
       </div>
+      <div class="legend"><div class="lab" style="margin:0 0 6px">Your right thumb, when the rifle needs you</div><div class="lg"><span><b>↓</b>drop mag</span><span><b>↑</b>insert</span><span><b>●</b>tap</span><span><b>⇣</b>rack</span></div></div>
       <ol class="rules"><li><b>Muzzle downrange</b>, finger off the trigger until you are on target.</li><li><b>Fire only on your lane</b>, between your red and white stakes.</li><li><b>Cease fire means stop</b>. Every round after it costs you.</li></ol>
-      <button class="cta" id="goLine" disabled>Move to the firing line<small>tap each item to check it</small></button>
+      <button class="cta" id="goLine" disabled>To the firing line<small>tap each item to check it</small></button>
       <button class="ghost" id="bBack" style="min-height:46px;font-size:15px">Back</button>
     </div>
   </div></div>

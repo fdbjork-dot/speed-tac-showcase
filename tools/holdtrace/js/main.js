@@ -371,7 +371,7 @@ function boardHtml(el, key, meCode) {
 }
 function showMenu() {
   G.mode = 'menu'; S.lane = 'menu'; tower.clear(); setPad('off'); app.classList.add('menuing');
-  $('hud').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on');
+  $('hud').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   $('mLane').textContent = E.DAILY.lane_number; $('nm').value = store.get('ht_name', '');
@@ -400,12 +400,17 @@ $('kit').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) retu
   const all = [...$('kit').children].every((x) => x.getAttribute('aria-pressed') === 'true'); $('goLine').disabled = !all; $('goLine').lastElementChild.textContent = all ? 'the tower runs the range from here' : 'tap each item to check it'; };
 $('bBack').onclick = showMenu;
 $('goLine').onclick = () => { if (G.record) store.set('ht_used_' + G.key, true); $('brief').hidden = true; toLine(); };
+$('radio').addEventListener('pointerdown', (e) => { e.stopPropagation(); tower.skip(); });
+$('quit').onclick = () => { if (confirmQuit()) { tower.clear(); showMenu(); } };
+function confirmQuit() { const q = $('quit'); if (q.dataset.armed === '1') { q.dataset.armed = ''; q.textContent = '✕'; return true; }
+  q.dataset.armed = '1'; q.textContent = '?'; setCoach(G.record ? 'Leave the range? Tap ✕ again.' : 'Leave the lane? Tap again.', G.record ? 'Your record run for today is used either way.' : '', 'mid');
+  setTimeout(() => { q.dataset.armed = ''; q.textContent = '✕'; }, 2500); return false; }
 $('goRec').onclick = () => startGame(true); $('goPrac').onclick = () => startGame(false);
 $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 
 // On the firing line: prone for the zero, the tower calls it.
 function toLine() {
-  app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = false;
+  app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = false; $('quit').hidden = false;
   G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported'; S.later = []; S.fx = []; S.smoke = []; G.shots = 0; G.crossLane = 0; G.afterCease = 0; G.reloads = []; G.ia = [];
   rebuild(); S.weapon = E.createWeapon({ mags: [DZ.groups * DZ.rounds_per_group] }); G.loadFor = 'zero';
   if (G.holdoff) { const a = S.rng() * 6.283, m = 3 + S.rng() * 3; S.zero = { ...S.zero, errorXMoa: Math.cos(a) * m, errorYMoa: Math.sin(a) * m }; }
@@ -442,7 +447,7 @@ function cease() {
   setTimeout(() => { say('Unload and show clear.', '', () => finish()); }, FAST ? 10 : 900);
 }
 function finish() {
-  if (G.mode === 'done') return; G.mode = 'done'; banner(''); setPad('off'); setTimeout(() => { $('hud').hidden = true; $('clockBar').hidden = true; $('radio').classList.remove('on'); }, FAST ? 0 : 400);
+  if (G.mode === 'done') return; G.mode = 'done'; banner(''); setPad('off'); setTimeout(() => { $('hud').hidden = true; $('clockBar').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true; }, FAST ? 0 : 400);
   const r = E.scoreDailyRun(G.course, G.hits, G.shots, { crossLane: G.crossLane, afterCeaseFire: G.afterCease }), code = E.runCode(G.key, G.name, r.score, r.hits);
   const marks = G.course.events.flatMap((e) => e.targets.map((t) => (G.scored.has(t.id) ? (G.zoneOf.get(t.id) === 'edge' ? 2 : 1) : 0)));
   const reloadAvg = G.reloads.length ? G.reloads.reduce((a, b) => a + b, 0) / G.reloads.length : null, iaAvg = G.ia.length ? G.ia.reduce((a, b) => a + b, 0) / G.ia.length : null;
