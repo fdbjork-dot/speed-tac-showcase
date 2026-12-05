@@ -896,3 +896,37 @@ test('chevron reticle: marks get lower and narrower with distance, and match the
   const s = stats(base), mv = s.muzzleVelFps, ang = (m) => E.evaluateExternalBallistics(m * 1.0936, mv).dropMoa, z = ang(100);
   for (const m of [200, 300]) assert.ok(Math.abs((z - ang(m)) - r.marks.find((k) => k.m === m).drop) < 0.6, `${m} m mark vs engine ${(z - ang(m)).toFixed(2)}`);
 });
+
+test('daily run: same date, same course; 40 targets in singles, pairs and triples that fit the field', () => {
+  const a = E.dailyCourse('2026-12-05'), b = E.dailyCourse('2026-12-05'), c = E.dailyCourse('2026-12-06');
+  assert.deepEqual(a, b); assert.notDeepEqual(a.events, c.events);
+  for (const key of ['2026-12-05', '2026-12-06', 'practice-1', 'practice-2', 'x']) {
+    const k = E.dailyCourse(key); assert.equal(k.targets, 40); assert.equal(k.rounds, 40);
+    assert.ok(k.durationS > 60 && k.durationS < 130, `${key} runs ${k.durationS}s`);
+    const ids = new Set(); let prevDown = 0;
+    for (const e of k.events) { assert.ok(e.size >= 1 && e.size <= 3 && e.targets.length === e.size); assert.ok(e.upS > prevDown); prevDown = e.downS;
+      const gs = [...e.targets].sort((p, q) => p.xMoa - q.xMoa);
+      for (let i = 1; i < gs.length; i++) assert.ok(gs[i].xMoa - gs[i - 1].xMoa > gs[i].halfWidthMoa + gs[i - 1].halfWidthMoa, 'targets in a group do not overlap');
+      for (const g of e.targets) { ids.add(g.id); assert.ok(Math.abs(g.xMoa) + g.halfWidthMoa <= E.DAILY.field_half_width_moa + 1); } }
+    assert.equal(ids.size, 40);
+  }
+  assert.ok(a.events.some((e) => e.size === 2) && a.events.some((e) => e.size === 3));
+  assert.equal(E.dailyKey(Date.UTC(2026, 11, 5, 6, 59)), '2026-12-04'); assert.equal(E.dailyKey(Date.UTC(2026, 11, 5, 7, 1)), '2026-12-05');
+});
+
+test('daily run: scoring pays distance, cleared groups and speed, and nothing for late or repeat hits', () => {
+  const c = E.dailyCourse('2026-12-05'), all = c.events.flatMap((e) => e.targets.map((g) => ({ targetId: g.id, tSec: e.upS })));
+  const perfect = E.scoreDailyRun(c, all); assert.equal(perfect.hits, 40); assert.equal(perfect.score, c.maxScore);
+  assert.equal(E.scoreDailyRun(c, []).score, 0);
+  const slow = E.scoreDailyRun(c, c.events.flatMap((e) => e.targets.map((g) => ({ targetId: g.id, tSec: e.downS }))));
+  assert.ok(slow.score < perfect.score && slow.speedBonus === 0 && slow.hits === 40);
+  const late = E.scoreDailyRun(c, c.events.flatMap((e) => e.targets.map((g) => ({ targetId: g.id, tSec: e.downS + 0.5 }))));
+  assert.equal(late.score, 0);
+  const pair = c.events.find((e) => e.size === 2), one = [{ targetId: pair.targets[0].id, tSec: pair.downS }], both = pair.targets.map((g) => ({ targetId: g.id, tSec: pair.downS }));
+  assert.equal(E.scoreDailyRun(c, one).score, pair.targets[0].points, 'half a pair pays 1x');
+  assert.equal(E.scoreDailyRun(c, both).score, Math.round((pair.targets[0].points + pair.targets[1].points) * 1.5)); assert.equal(E.scoreDailyRun(c, both).pairsCleared, 1);
+  assert.equal(E.scoreDailyRun(c, [...one, ...one]).score, pair.targets[0].points, 'a target counts once');
+  const far = c.events.flatMap((e) => e.targets).find((g) => g.distanceM === 300), near = c.events.flatMap((e) => e.targets).find((g) => g.distanceM === 50);
+  assert.ok(far.points > near.points * 3);
+  assert.equal(E.runCode('2026-12-05', 'Bjork', 1200, 31), E.runCode('2026-12-05', ' bjork ', 1200, 31)); assert.notEqual(E.runCode('2026-12-05', 'Bjork', 1200, 31), E.runCode('2026-12-05', 'Bjork', 1201, 31));
+});

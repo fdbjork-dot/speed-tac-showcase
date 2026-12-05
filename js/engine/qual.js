@@ -56,9 +56,9 @@ export function rateQual(hits) {
 }
 
 // One round at a silhouette. aimOffset is where the sights sit relative to the target center.
-export function resolveQualShot({ stats, target, aimOffsetXMoa, aimOffsetYMoa, barrelHeat = 0, rng, zeroShift = null, shooter = null }) {
+export function resolveQualShot({ stats, target, aimOffsetXMoa, aimOffsetYMoa, barrelHeat = 0, rng, zeroShift = null, shooter = null, press = null }) {
   const lane = { id: `m${target.distanceM}`, distanceYd: target.distanceYd, plateRadiusIn: 1 };
-  const shot = resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift, shooter });
+  const shot = resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift, shooter, press });
   const hit = Math.abs(shot.impactXMoa) <= target.halfWidthMoa && Math.abs(shot.impactYMoa) <= target.halfHeightMoa;
   return { ...shot, hit, distanceM: target.distanceM };
 }

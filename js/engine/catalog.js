@@ -851,3 +851,24 @@ export const RETICLES = {
     ],
   },
 };
+
+// =============================================================================
+// DAILY RUN (the contest course). Everyone who plays on the same date gets the same course.
+// A timed zero, then 40 pop-up targets: singles, pairs and triples. MODELED.
+// =============================================================================
+export const DAILY = {
+  label: 'MODELED',
+  zero: { seconds: 60, groups: 3, rounds_per_group: 3 },
+  targets: 40, rounds: 40,
+  distances_m: [50, 100, 150, 200, 250, 300],
+  distance_weight: [5, 6, 5, 4, 3, 2],          // how often each distance comes up
+  points: { 50: 10, 100: 15, 150: 20, 200: 30, 250: 40, 300: 50 },
+  group_weight: [[1, 0.5], [2, 0.35], [3, 0.15]], // singles, pairs, triples
+  multiplier: { 1: 1, 2: 1.5, 3: 2 },             // paid only when every target in the group is hit
+  speed_bonus_share: 0.2,                         // up to this share of a hit's points for hitting it early
+  exposure_s: { 50: 2.2, 100: 2.5, 150: 2.9, 200: 3.3, 250: 3.7, 300: 4.1 },
+  extra_target_s: 1.4, gap_s: 0.6, lead_in_s: 3.0,
+  field_half_width_moa: 120,                      // how far left and right targets can appear
+  horizon_rise_moa: 28,                           // far targets sit higher in the view
+  position: 'kneeling_supported',
+};

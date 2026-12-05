@@ -43,6 +43,7 @@
   - `qual.js` — qualification: `qualCourse`, `qualTarget`, `resolveQualShot`, `createQualRun` / `qualRecordShot` / `qualReload`, `qualSummary` (23 / 30 / 36 and a debrief line), `simulateQual` (modeled squad mate).
   - `press.js` — the trigger squeeze as a thumb slide (`triggerTrack`, `evaluatePress`), motion aiming (`motionAimStep`), and `explainShot` (why a round landed where it did). See `docs/ENGINE_HOOKS_v2_1.md`.
   - `tape.js` — the shot tape: `analyzeTape` scores one shot 0-100 from the sight trace (hold, aim, press, breath, follow-through) and returns the trace by phase; `sessionTape` reads a string of shots.
+  - `daily.js` — the daily run: `dailyKey` (Phoenix date), `dailyCourse(key)` (40 pop-up targets as singles, pairs, triples; same for everyone that day), `scoreDailyRun`, `runCode`. Played by `tools/holdtrace/`.
   - `index.js` — re-exports everything. UI code imports from here.
 - **`js/parts_catalog.js` & `js/sim_math.js`** — compatibility shims that re-export the engine. Do not add logic to them.
 - **`tests/engine.test.mjs`** — invariant / property tests over every part combination (about 110,000 builds). Run `npm test` (Node 20+, no dependencies) before every push. Add a test with every new rule.

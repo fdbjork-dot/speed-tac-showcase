@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Holdtrace Daily Run</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+/* One screen: sight picture on top, coaching line, then two thumbs: breath left, trigger slide right. Single dark theme by choice. */
+:root{--bg:#12140f;--panel:#1c2018;--line:#343a2c;--ink:#e9e6d8;--dim:#9aa089;--steel:#c9cfd6;--amber:#f0a93b;--good:#7fd08a;--bad:#ef6a5b;
+--display:"Barlow Condensed","Arial Narrow",sans-serif;--body:"Barlow",system-ui,sans-serif;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);overscroll-behavior:none;touch-action:none;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#app{height:100%;display:grid;grid-template:"view" 1fr "hands" auto / 1fr;max-width:560px;margin:0 auto}
+
+
+.chips{display:flex;gap:5px}
+.chip{font:600 16px var(--display);letter-spacing:.03em;min-width:56px;min-height:56px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--dim)}
+.chip[aria-pressed="true"]{color:var(--bg);background:var(--amber);border-color:var(--amber)}
+#snd[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
+#sheet{position:absolute;left:0;right:0;top:72px;z-index:5;margin:0 12px;max-height:calc(100% - 84px);overflow:auto;touch-action:pan-y;padding:14px;border-radius:12px;background:#22271d;border:1px solid var(--line);box-shadow:0 12px 30px #000a;display:grid;gap:10px}
+#sheet[hidden]{display:none}
+#sheet label{display:grid;gap:4px;font:500 12px var(--body);color:var(--dim)}
+#app{position:relative}
+select{flex:1;min-width:0;min-height:56px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--body);padding:0 6px}
+#explain{font-size:14px;line-height:1.35;color:var(--dim);min-height:38px}
+#explain b{color:var(--ink);font-weight:600}
+#view{grid-area:view;min-height:120px;position:relative;overflow:hidden;background:#20261c}
+#setupBtn{position:absolute;right:8px;top:8px;min-width:76px;min-height:56px;background:rgba(28,32,24,.86)}
+#scope{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tally{position:absolute;left:12px;top:24px;font:600 17px var(--display);letter-spacing:.05em;color:var(--steel);font-variant-numeric:tabular-nums;pointer-events:none;text-shadow:0 1px 2px #000}
+#hint{position:absolute;left:12px;top:50px;font:500 12px var(--body);color:var(--steel);pointer-events:none;text-shadow:0 1px 2px #000}
+#coach{position:absolute;left:8px;right:8px;bottom:8px;padding:8px 12px;border-radius:10px;background:rgba(28,32,24,.88);border-left:4px solid var(--line);min-height:56px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#ctext{flex:1;min-width:0}
+#score{width:64px;text-align:center}
+#score b{display:block;font:700 26px/1 var(--display);font-variant-numeric:tabular-nums}
+#score i{display:block;font:500 10px var(--body);color:var(--dim);font-style:normal;letter-spacing:.08em;text-transform:uppercase}
+#coach b{display:block;font:600 18px/1.15 var(--display);letter-spacing:.02em}
+#coach span{display:block;font-size:13px;color:var(--dim);margin-top:2px}
+u[data-term]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+#coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--bad)}#coach.mid{border-left-color:var(--amber)}
+#zbtns{display:none;gap:8px;width:100%}
+#zbtns button{flex:1;min-height:48px;border-radius:8px;border:1px solid var(--line);background:#262b20;color:var(--ink);font:600 15px var(--display);letter-spacing:.04em}
+#zbtns button.rec{border-color:var(--amber);color:var(--amber)}
+#meters{display:flex;gap:6px;margin:6px 16px 0}
+.m{flex:1;background:var(--panel);border-radius:8px;padding:5px 8px;min-width:0}
+.m i{display:block;font:500 11px var(--body);color:var(--dim);font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.m b{font:700 19px/1.1 var(--display);font-variant-numeric:tabular-nums}
+#trace{display:block;width:100%;height:22px;margin-top:2px}
+#hands{grid-area:hands;display:flex;gap:10px;padding:8px 12px 34px;align-items:stretch;height:232px}
+@media (orientation:landscape) and (max-height:520px){#app{grid-template:"breath view trig" 1fr / 150px 1fr 132px;max-width:none}#hands{display:contents}#breath{grid-area:breath;margin:8px}#trig{grid-area:trig;margin:8px;width:auto}#sheet{left:150px;right:132px;top:8px;max-height:calc(100% - 16px)}#coach{min-height:0;padding:6px 10px}#coach span{display:none}}
+#breath{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 17px var(--display);letter-spacing:.05em;text-transform:uppercase;position:relative;overflow:hidden;padding-left:44px}
+#breath small{display:block;font:400 12px var(--body);color:var(--dim);text-transform:none;letter-spacing:0;margin-top:4px}
+#lungs{position:absolute;left:12px;top:14px;bottom:14px;width:22px;border-radius:11px;background:#262b20;overflow:hidden}
+#lung{position:absolute;left:0;right:0;bottom:0;background:var(--steel);height:0}
+#breath.pause{border-color:var(--good)}#breath.pause #lungs{outline:2px solid var(--good)}
+#breath.on{background:#232a26}#breath.gasp{border-color:var(--bad);color:var(--bad)}
+#trig{width:118px;border-radius:14px;border:1px solid var(--line);background:var(--panel);position:relative;touch-action:none}
+#trig::before{content:"TRIGGER";position:absolute;top:8px;left:0;right:0;text-align:center;font:600 13px var(--display);letter-spacing:.12em;color:var(--dim)}
+#rail{position:absolute;left:50%;top:34px;width:6px;margin-left:-3px;border-radius:3px;background:var(--line)}
+#wall{position:absolute;left:50%;width:34px;height:3px;margin-left:-17px;background:var(--amber);display:none}
+#trig,#breath,#view{-webkit-touch-callout:none}
+#knob{will-change:transform;position:absolute;left:50%;top:34px;width:76px;height:56px;margin:-10px 0 0 -38px;border-radius:12px;background:linear-gradient(#d8dde3,#8e969e);box-shadow:0 3px 0 #50575e;display:grid;place-items:center;color:#2a2f33;font:700 13px var(--display);letter-spacing:.08em}
+#trig.live #knob{background:linear-gradient(#f6c46f,#d98f1e);box-shadow:0 2px 0 #7a4f0c}
+#trig.hold #knob{background:linear-gradient(#a9e3b1,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
+#hxl{position:absolute;left:-99px;top:0;width:1px;height:1px;overflow:hidden}
+#hx{opacity:0;pointer-events:none;width:1px;height:1px}
+#setupBtn{display:none}
+.ov{position:absolute;inset:0;z-index:9;background:rgba(14,16,12,.97);display:grid;align-items:start;justify-items:center;padding:20px 16px 28px;overflow:auto;touch-action:pan-y}
+.ov[hidden]{display:none}
+.card{width:100%;max-width:420px;display:grid;gap:12px}
+.card h1{font:700 44px/1 var(--display);letter-spacing:.06em;margin:6px 0 0;color:var(--amber)}
+.tag{font:600 15px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0}
+.how{margin:0;padding:12px 12px 12px 30px;border-radius:10px;background:var(--panel);font-size:14px;line-height:1.45;color:var(--ink)}
+.card label{display:grid;gap:4px;font:500 12px var(--body);color:var(--dim)}
+.card input{min-height:52px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 20px var(--display);letter-spacing:.04em;padding:0 12px;user-select:text;-webkit-user-select:text}
+.big{min-height:60px;border-radius:10px;border:1px solid var(--amber);background:var(--amber);color:var(--bg);font:700 21px var(--display);letter-spacing:.06em;text-transform:uppercase}
+.big.ghost{background:transparent;color:var(--amber)}
+.big:disabled{border-color:var(--line);background:var(--panel);color:var(--dim)}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.fine{font-size:12px;line-height:1.4;color:var(--dim);margin:0}
+.board{border-radius:10px;background:var(--panel);padding:10px 12px;font-size:14px}
+.board h2{font:600 13px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
+.board div{display:flex;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}.board div b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board div.me{color:var(--amber)}
+#dScore{font:700 84px/0.95 var(--display);color:var(--ink);font-variant-numeric:tabular-nums}
+#dLine{font:600 18px var(--display);letter-spacing:.03em;margin:0}
+#dCode{font:700 22px var(--display);letter-spacing:.18em;color:var(--amber);user-select:text;-webkit-user-select:text}
+#banner{position:absolute;left:0;right:0;top:64px;text-align:center;font:700 34px var(--display);letter-spacing:.08em;color:var(--amber);text-shadow:0 2px 6px #000;pointer-events:none;opacity:0;transition:opacity .15s}
+#banner.on{opacity:1}
+#app.game #score,#app.game #hint{display:none}
+#app.run #coach{min-height:44px;padding:6px 12px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="view">
+    <canvas id="scope"></canvas>
+    <div id="tally"></div>
+    <button class="chip" id="setupBtn" aria-expanded="false">Setup</button>
+    <div id="hint">aim here</div><div id="banner"></div>
+    <div id="coach"><div id="ctext"><b></b><span></span></div>
+      <div id="score"><b id="mQual">0</b><i>shot</i><canvas id="trace" aria-label="Hold, aim, press, breath and follow-through for your last shot"></canvas></div>
+      <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
+  </div>
+  <div id="sheet" hidden>
+    <label>Range<div class="chips" id="lanes">
+      <button class="chip" data-lane="zero" aria-pressed="true">ZERO</button>
+      <button class="chip" data-lane="yd25" aria-pressed="false">25</button>
+      <button class="chip" data-lane="yd100" aria-pressed="false">100</button>
+      <button class="chip" data-lane="yd300" aria-pressed="false">300</button></div></label>
+    <label>Trigger<select id="selTrig"></select></label>
+    <label>Position<select id="selPos"></select></label>
+    <label>Optic<select id="selOptic"></select></label>
+    <label>Breathing<select id="selBreath"></select></label>
+    <label>Heart rate<select id="selHr"></select></label>
+    <div id="explain"></div>
+    <div class="chips"><button class="chip" id="snd" aria-pressed="true">Sound on</button><button class="chip" id="sheetDone" aria-pressed="true" style="flex:1">Done</button></div>
+  </div>
+  <div id="hands">
+    <button id="breath" aria-label="Hold breath"><div id="lungs"><div id="lung"></div></div><span id="bLabel">Breathing in</span><small id="bSub">hold to stop</small></button>
+    <div id="trig" role="slider" aria-label="Trigger slide"><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div></div>
+  </div>
+  <div class="ov" id="menu"><div class="card">
+    <h1>HOLDTRACE</h1><p class="tag">Daily run · <span id="mDate"></span></p>
+    <ol class="how"><li><b>Zero.</b> 60 seconds, three groups of 3 at the paper. After each group: adjust the sights or leave them.</li>
+      <li><b>Run.</b> 40 targets, 40 rounds, 50 to 300 m. They pop up for a few seconds, then drop.</li>
+      <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
+      <li><b>Left thumb</b> holds your breath and drags the dot. <b>Right thumb</b> slides the trigger. Do not tap it.</li></ol>
+    <label>Name on the board<input id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="YOUR NAME"></label>
+    <button class="big" id="goRec">Today's record run</button>
+    <button class="big ghost" id="goPrac">Practice run</button>
+    <div class="board" id="mBoard"></div>
+    <p class="fine">Everyone gets the same rifle, the same sight error and the same 40 targets each day. One record run a day on this phone, honor system. Practice is unlimited and uses a different course. Scores are kept on this phone. This is a simulation and a game, not official training.</p>
+    <button class="chip" id="mSnd" aria-pressed="true">Sound on</button>
+  </div></div>
+  <div class="ov" id="done" hidden><div class="card">
+    <p class="tag" id="dKind"></p><div id="dScore">0</div><p id="dLine"></p>
+    <p class="fine" id="dDist"></p>
+    <p class="tag">Run code <span id="dCode"></span></p>
+    <button class="big" id="dCopy">Copy result</button>
+    <div class="row"><button class="big ghost" id="dPrac">Practice</button><button class="big ghost" id="dMenu">Menu</button></div>
+    <div class="board" id="dBoard"></div>
+    <p class="fine">To claim a record score, screen record the run and show this card with the code at the end.</p>
+  </div></div>
+  <label for="hx" id="hxl" aria-hidden="true"><input type="checkbox" id="hx" switch tabindex="-1"></label>
+</div>
+<script type="module">
+import * as E from '../../js/engine/index.js';
+const $ = (id) => document.getElementById(id);
+const scope = $('scope'), ctx = scope.getContext('2d'), view = $('view');
+const S = { lane: 'zero', trigger: 'trig_milspec', position: 'prone_supported', breathPattern: 'vertical',
+  optic: 'red_dot', hr: 80, cycleS: E.RANGE.breath_cycle_s, nudge: 0, aim: { x: 0, y: 0 }, kick: { x: 0, y: 0, vx: 0, vy: 0 }, flash: 0, fx: [], later: [], swing: -9, heat: 0, buf: [], tape: null, tapes: [], brk: null, t: 0, phase: 0.1, holes: [], shots: 0, hits: 0,
+  breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
+  track: null, mustLift: false, ft: null, zero: null, group: [], groupNo: 1, pending: null,
+  rng: E.createSeededRng((Number(new URLSearchParams(location.search).get('seed')) || (Date.now() & 0xffffff)) | 1) };
+let stats, lane, ppm = 4;
+const isZero = () => S.lane === 'zero', isRun = () => S.lane === 'run';
+const DZ = E.DAILY.zero, G = { mode: 'menu', key: '', record: false, course: null, t0: 0, zeroT0: 0, rounds: 0, hits: [], scored: new Set(), down: new Map(), score: 0, lastEv: -1, name: '' };
+
+// ---- what things mean
+const POS_TXT = {
+  prone_supported: 'Lying down with the rifle resting on a sandbag or the magazine. The steadiest way to shoot. Zero from here.',
+  prone_unsupported: 'Lying down, holding the rifle up on your elbows. Steady, but your arms do the work.',
+  kneeling_supported: 'On a knee, rifle resting against a barricade. About twice the wobble of prone supported.',
+  standing_supported: 'On your feet, rifle resting against a barricade. Fast to get into, noticeably less steady.',
+  standing_unsupported: 'On your feet with nothing to lean on. The hardest way to shoot. A 300 yd hit from here is rare.' };
+const BREATH_TXT = {
+  vertical: 'Your sights rise and fall with each breath.',
+  diagonal: 'Your sights travel on a slant with each breath.',
+  figure8: 'Your sights trace a figure 8 with each breath.' };
+const LANE_TXT = {
+  zero: 'Each square is 1 MOA. Fire 5, read the group, then decide: adjust the sights, or leave them.',
+  yd25: 'Big and close. The round lands an inch low here: hold a touch high.',
+  yd100: 'The round is slightly high here. Hold dead center.',
+  yd300: 'The round drops about 7 in. Hold the dot on the top edge of the plate.' };
+const TERMS = {
+  'moa': 'MOA: minute of angle. About 1 inch at 100 yards, a quarter inch at 25 meters. One square on the zero sheet.',
+  'zero': 'Zero: adjusting the sights so the round lands where you aim.',
+  'group': 'Group: the cluster your 5 rounds make. A tight group means you are consistent, even if it is off center.',
+  'click': 'Click: one notch on the sight adjustment. Each click moves the group a fixed amount.',
+  'hold': 'Hold: keeping the trigger pressed back after the shot, or aiming a little high or low to allow for distance.',
+  'press': 'Press: how you squeeze the trigger. Slow, even and straight back.',
+  'follow-through': 'Follow-through: staying on the trigger and on the sights for a moment after the shot breaks.',
+  'pause': 'Pause: the still moment after you breathe out, before the next breath. Shoot there.',
+  'prone': 'Prone: lying on your stomach. The steadiest position.',
+  'two-stage': 'Two-stage: a trigger with light take-up, then a firm wall you press through.',
+  'boresight': 'Boresight: lining the sights up with the barrel before shooting, so the first rounds land on paper.',
+  'sight': 'Sight: what you aim with. Here, a red dot: put the dot where you want the round to go.' };
+const termRe = new RegExp('\\b(' + Object.keys(TERMS).join('|') + ')(s|ed|ing)?\\b', 'gi');
+const withTerms = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(termRe, (m, k) => `<u data-term="${k.toLowerCase()}">${m}</u>`);
+document.addEventListener('click', (e) => { const u = e.target.closest('u[data-term]'); if (u) { $('ctext').querySelector('span').textContent = TERMS[u.dataset.term]; return; }
+  if (e.target.closest('#ctext') && S.detail) $('ctext').querySelector('span').innerHTML = withTerms(S.detail); });
+const explain = (title, text) => { $('explain').innerHTML = `<b>${title}.</b> ${text}`; };
+const sheet = $('sheet'), toggleSheet = (open) => { sheet.hidden = !open; $('setupBtn').setAttribute('aria-expanded', open); };
+$('setupBtn').onclick = () => toggleSheet(sheet.hidden); $('sheetDone').onclick = () => toggleSheet(false);
+
+const fill = (sel, items, cur) => { sel.innerHTML = items.map(([v, n]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`).join(''); };
+const TRIGS = E.PARTS_LIST.filter((p) => p.slot === 'trigger');
+fill($('selTrig'), TRIGS.map((p) => [p.id, p.shortName]), S.trigger);
+fill($('selPos'), Object.values(E.SHOOTER.positions).map((p) => [p.id, p.name]), S.position);
+fill($('selBreath'), Object.values(E.SHOOTER.breath_patterns).map((p) => [p.id, p.name]), S.breathPattern);
+$('selTrig').onchange = (e) => { S.trigger = e.target.value; rebuild(); const p = TRIGS.find((t) => t.id === S.trigger);
+  explain(p.shortName, `${p.pull_weight} lb pull${p.stages === 2 ? ', two stages: slide to the gold line, pause, then press through' : ''}. A heavier trigger is a longer slide and punishes a bad press more.`); };
+$('selPos').onchange = (e) => { S.position = e.target.value; explain(E.SHOOTER.positions[S.position].name, POS_TXT[S.position]); };
+const OPTIC_TXT = { red_dot: 'One power, both eyes open. Put the dot where you want the round. The dot covers 2 MOA, which is two squares on the zero sheet. That is its real size.',
+  chevron_bdc: 'Four power. The tip of the chevron is your 100 m aim point, the inside point is 200, the top of the post is 300, and the bars below are 400 to 800.' };
+fill($('selOptic'), Object.values(E.RETICLES).filter((r) => r.id).map((r) => [r.id, r.name]), S.optic);
+$('selOptic').onchange = (e) => { S.optic = e.target.value; rebuild(); explain(E.RETICLES[S.optic].name, OPTIC_TXT[S.optic]); };
+fill($('selHr'), [[60, 'Calm, 60'], [80, 'Normal, 80'], [100, 'Warmed up, 100'], [125, 'Worked up, 125'], [150, 'Just ran, 150']], S.hr);
+$('selHr').onchange = (e) => { S.hr = Number(e.target.value); explain('Heart rate', 'A faster heart means faster breathing, a shorter pause, more shake, and a beat you can see in the sights. Set it to how you actually feel.'); };
+const breathRng = E.createSeededRng(977);
+const shooterNow = () => ({ breathPattern: S.breathPattern, heartRate: S.hr });
+// A zeroed 4x chevron puts the tip on at 100 m; the red dot keeps the 50/200 zero.
+const steelZero = () => (S.optic === 'chevron_bdc' ? { x: 0, y: -E.evaluateExternalBallistics(109.36, stats.muzzleVelFps).dropMoa } : null);
+$('selBreath').onchange = (e) => { S.breathPattern = e.target.value; explain('Breathing', BREATH_TXT[S.breathPattern] + ' Pick the one that looks like yours.'); };
+const LANE_TXT_CHEV = { zero: LANE_TXT.zero, yd25: 'This close the round lands low. Hold the tip a little high.', yd100: 'Tip of the chevron, dead center.',
+  yd300: 'Put the plate between the inside point and the top of the post.' };
+function setLane(id) { S.lane = id; [...$('lanes').children].forEach((c) => c.setAttribute('aria-pressed', c.dataset.lane === id)); rebuild(); $('coach').className = '';
+  setCoach(id === 'zero' ? '25 m zero sheet' : id.slice(2) + ' yd steel', (S.optic === 'chevron_bdc' ? LANE_TXT_CHEV : LANE_TXT)[id]); }
+$('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (b) setLane(b.dataset.lane); };
+
+function rebuild() {
+  stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger });
+  lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : isRun() ? { id: 'run', distanceYd: 164, plateRadiusIn: 1 } : E.getLane(S.lane);
+  S.holes = []; S.shots = 0; S.hits = 0; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
+  S.zero = E.applyBoresight(E.unzeroedState(stats, 'combat_50_200', 'daily' + G.key));
+  $('zbtns').style.display = 'none'; tally(); newTrack(); resize();
+}
+function tally() { const n = Math.min(DZ.rounds_per_group, S.group.length);
+  $('tally').textContent = isZero() ? `ZERO  ${'●'.repeat(n)}${'○'.repeat(DZ.rounds_per_group - n)}  group ${Math.min(S.groupNo, DZ.groups)}/${DZ.groups}  ${Math.max(0, Math.ceil(DZ.seconds - (S.t - G.zeroT0)))}s`
+    : `${G.rounds} rds   ${G.score} pts   ${Math.max(0, Math.ceil((G.course ? G.course.durationS : 0) - (S.t - G.t0)))}s`; }
+function newTrack() {
+  S.track = E.triggerTrack(stats, S.rng);
+  const len = S.track.lengthPx; $('rail').style.height = len + 'px';
+  const w = $('wall'); w.style.display = S.track.wallAt ? 'block' : 'none';
+  if (S.track.wallAt) w.style.top = (34 + S.track.wallAt * len + 46) + 'px';
+  setKnob(0, 0);
+}
+// The knob trails the thumb a touch, so it reads as something with weight.
+const K = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
+function setKnob(y, xPx, squash = 0) { K.ty = y; K.tx = xPx; K.squash = squash; }
+function drawKnob(dt) { const a = Math.min(1, dt * (tp ? 26 : 14)); K.y += (K.ty - K.y) * a; K.x += (K.tx - K.x) * a;
+  $('knob').style.transform = `translate(${K.x.toFixed(1)}px, ${(K.y * S.track.lengthPx).toFixed(1)}px) scaleY(${(1 - K.squash * 0.12).toFixed(3)})`; }
+function resize() {
+  const r = view.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+  scope.width = Math.round(r.width * d); scope.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+  ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
+                 : Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110));
+}
+addEventListener('resize', resize);
+
+// ---- aim: drag on the sight picture (relative, never jumps to the finger)
+let aimPtr = null, aimLast = null;
+view.addEventListener('pointerdown', (e) => { if (e.target !== scope) return; aimPtr = e.pointerId; aimLast = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); $('hint').style.display = 'none'; });
+view.addEventListener('pointermove', (e) => { if (e.pointerId !== aimPtr) return;
+  aimMove(e.clientX - aimLast[0], e.clientY - aimLast[1], e.timeStamp); aimLast = [e.clientX, e.clientY]; });
+// On the paper the drag is fine and slow. In the run a slow drag is fine and a fast flick covers ground,
+// so one thumb can cross the field and still settle on a 300 m target.
+let aimT = 0;
+function aimMove(dx, dy, ts) {
+  if (!isRun()) { S.aim.x -= dx / ppm * 0.45; S.aim.y -= dy / ppm * 0.45; return; }
+  const dtm = Math.max(4, Math.min(60, ts - aimT)); aimT = ts;
+  const g = (0.6 + Math.min(3, Math.hypot(dx, dy) / dtm * 2.6)) / ppm, F = E.DAILY.field_half_width_moa + 30;
+  S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g)); S.aim.y = Math.max(-30, Math.min(34, S.aim.y - dy * g));
+}
+const aimEnd = (e) => { if (e.pointerId === aimPtr) aimPtr = null; };
+view.addEventListener('pointerup', aimEnd); view.addEventListener('pointercancel', aimEnd);
+
+// ---- breath: press and hold stops the breath where it is
+const bBtn = $('breath');
+let bLast = null;
+bBtn.addEventListener('pointerdown', (e) => { S.breath.holding = true; bLast = [e.clientX, e.clientY]; aimT = e.timeStamp; bBtn.setPointerCapture(e.pointerId); });
+bBtn.addEventListener('pointermove', (e) => { if (!bLast || !isRun()) return; aimMove(e.clientX - bLast[0], e.clientY - bLast[1], e.timeStamp); bLast = [e.clientX, e.clientY]; });
+const bEnd = () => { S.breath.holding = false; bLast = null; };
+bBtn.addEventListener('pointerup', bEnd); bBtn.addEventListener('pointercancel', bEnd);
+
+// ---- trigger slide
+const trig = $('trig');
+let tp = null;
+trig.addEventListener('pointerdown', (e) => {
+  if (G.mode !== 'zero' && G.mode !== 'run') return;
+  if (isRun() && G.rounds <= 0) { setCoach('Out of rounds.', ''); return; }
+  if (S.pending) { $('ctext').querySelector('b').innerHTML = withTerms('Decide first: adjust, or leave the sights.'); $('zbtns').animate([{ transform: 'scale(1.04)' }, { transform: 'scale(1)' }], 250); buzz(12); return; }
+  if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
+  S.mustLift = false; trig.classList.remove('hold'); $('knob').textContent = 'PRESS';
+  tp = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: performance.now(), samples: [], walled: false, len: slideLen(e.clientY) };
+  trig.setPointerCapture(e.pointerId); trig.classList.add('live'); });
+trig.addEventListener('pointermove', (e) => { if (tp && e.pointerId === tp.id) { tp.x = e.clientX; tp.y = e.clientY; tp.moved = true; } });
+const tEnd = (e) => {
+  if (!tp && !S.mustLift) return;
+  if (S.brk && S.brk.released == null) S.brk.released = S.t;
+  if (tp && Math.abs(tp.y - tp.y0) < 14 && !S.pending) { $('coach').className = 'mid'; setCoach('Slide it down. Do not tap.', ''); }
+  if (S.ft && !S.ft.done) finishFollowThrough((performance.now() - S.ft.t0) / 1000);
+  if (tp && e.pointerId === tp.id) tp = null;
+  S.mustLift = false; trig.classList.remove('live', 'hold'); $('knob').textContent = S.pending ? 'DECIDE' : 'PRESS'; setKnob(0, 0); };
+trig.addEventListener('pointerup', tEnd); trig.addEventListener('pointercancel', tEnd); trig.addEventListener('lostpointercapture', tEnd);
+// Keep the phone from treating a slide as a scroll or a swipe-to-close.
+for (const el of [trig, scope, bBtn]) for (const ev of ['touchstart', 'touchmove']) el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+// Thumb travel for a full press: about 80 to 105 px, shortened when the thumb starts low so the
+// press can always be finished before the screen ends.
+function slideNeed() { const st = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), b = 0.97;
+  return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + (S.track.wallAt != null ? 0.14 : 0); }
+function slideLen(startY) { const want = S.track.lengthPx * 0.48, room = (window.innerHeight - startY - 10) / slideNeed(); return Math.max(46, Math.min(want, room)); }
+function pressProgress() {
+  // Thumb travel to trigger travel. The trigger stiffens toward the break (more for a heavier pull),
+  // and a two-stage stops dead at the wall until you push through it.
+  const wall = S.track.wallAt, stop = 0.14, stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1), len = tp.len;
+  let raw = Math.max(0, (tp.y - tp.y0) / len), squash = 0;
+  if (wall != null) { const rw = (1 - Math.sqrt(1 - 4 * stiff * wall)) / (2 * stiff);      // thumb travel that reaches the wall
+    if (raw >= rw && raw < rw + stop) { squash = (raw - rw) / stop; raw = rw; if (!tp.walled) { tp.walled = true; tick(900, 0.05); buzz(10); } }
+    else if (raw >= rw + stop) { raw -= stop; if (!tp.through) { tp.through = true; tick(600, 0.04); } } }
+  const y = raw - stiff * raw * raw;
+  return { y: Math.min(1, Math.max(0, y)), x: -(tp.x - tp.x0) / len, xPx: Math.max(-24, Math.min(24, tp.x - tp.x0)), squash };
+}
+
+// ---- sound and buzz. Sound needs one tap on the Sound button. iPhones only buzz through a system switch trick.
+let ac = null;
+let rub = null, soundOn = true;
+function initAudio() { if (!soundOn) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume();
+  if (!rub) { const n = ac.sampleRate, buf = ac.createBuffer(1, n, n), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(); rub = ac.createGain(); src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2;
+    rub.gain.value = 0; src.connect(f).connect(rub).connect(ac.destination); src.start(); } } catch (_) {} }
+for (const ev of ['pointerup', 'touchend', 'click']) document.addEventListener(ev, initAudio, { passive: true });
+$('snd').addEventListener('click', () => { soundOn = !soundOn; $('snd').setAttribute('aria-pressed', soundOn); $('snd').textContent = soundOn ? 'Sound on' : 'Sound off'; if (soundOn) { initAudio(); tick(660, 0.12); } });
+// The faint scrape of the trigger taking up: louder the faster it moves.
+function takeup(speed) { if (rub) try { if (!soundOn) speed = 0; rub.gain.setTargetAtTime(Math.min(0.05, speed * 0.035), ac.currentTime, 0.03); } catch (_) {} }
+function tick(freq, dur) { if (!ac || !soundOn) return; try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); } catch (_) {} }
+function bang(hit, delay) { if (!ac || !soundOn) return; try {
+  takeup(0); const t = ac.currentTime, n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
+  const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.9; src.connect(g).connect(ac.destination); src.start(t);
+  const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
+  og.gain.setValueAtTime(0.9, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(og).connect(ac.destination); o.start(t); o.stop(t + 0.32);
+  if (hit) { const at = t + delay, p = ac.createOscillator(), pg = ac.createGain(), p2 = ac.createOscillator();
+    p.frequency.value = lane.distanceYd > 200 ? 1180 : 1720; p2.frequency.value = p.frequency.value * 2.76;
+    pg.gain.setValueAtTime(0.0001, at); pg.gain.exponentialRampToValueAtTime(0.3, at + 0.008); pg.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
+    p.connect(pg); p2.connect(pg); pg.connect(ac.destination); p.start(at); p2.start(at); p.stop(at + 0.95); p2.stop(at + 0.95); }
+} catch (_) {} }
+function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('hxl').click(); } catch (_) {} }
+
+// ---- the shot
+function sightOffset() {
+  const sw = E.computeSwayAndBreathMoa(S.t, stats, { ...S.breath, breathPhase: S.phase, position: S.position, shooter: shooterNow() });
+  return { x: S.aim.x + sw.swayXMoa + S.kick.x, y: S.aim.y + sw.swayYMoa + S.kick.y };
+}
+function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
+let lastPress = null;
+function fire(samples) {
+  const press = E.evaluatePress(samples, S.track), at = sightOffset(), bs = E.breathState(S.phase);
+  const zeroShift = (isZero() || isRun()) ? E.zeroShiftMoa(S.zero, stats) : steelZero();
+  const run = isRun() ? runShot(at) : null;
+  if (run) lane = { id: 'run', distanceYd: run.tgt.distanceYd, plateRadiusIn: 1 };
+  const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press })
+                   : E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift });
+  if (run) runScore(run, shot);
+  S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock });
+  const why = E.explainShot(shot, press);
+  lastPress = press;
+  S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null, holdY: isZero() ? 0 : -(shot.parts.dropY + shot.parts.zeroY) }; S.tape = null;
+  S.later.push({ at: S.t + E.TAPE.follow_s + 0.03, fn: reviewShot }); S.later.sort((a, b) => a.at - b.at);
+  const peak = 5 + stats.recoilIndex * 4; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7; S.flash = 1; S.mustLift = true; S.ft = { t0: performance.now(), done: false };
+  trig.classList.remove('live'); trig.classList.add('hold'); $('knob').textContent = 'HOLD'; tp = null; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
+  buzz(40);
+  const breathNote = bs.inPause ? '' : (S.breath.holding ? 'Lungs were full. Breathe out first.' : 'Mid-breath. Wait for the pause.');
+  const c = $('coach'), tof = shot.tofSec, ringAt = tof + lane.distanceYd * 3 / 1125;
+  bang(!isZero() && shot.hit, ringAt);
+  if (isZero()) S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
+  // Nothing is known until the round gets there: the hole, the ring and the coach all land together.
+  S.later.push({ at: S.t + tof - 1e-4, fn: () => {
+    if (run) runLand(run, shot, why);
+    else if (isZero()) {
+      S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
+      S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
+      if (S.group.length >= DZ.rounds_per_group) readGroup();
+    } else {
+      S.shots++; if (shot.hit) { S.hits++; S.swing = S.t; buzz(15); }
+      S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
+      S.fx.push({ kind: shot.hit ? 'spall' : 'dust', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
+    }
+    tally(); } });
+  S.later.sort((a, b) => a.at - b.at); tally(); newTrack();
+}
+// The after-shot review: where the sights were before, during and after the break.
+let legendShown = false;
+function reviewShot() {
+  const b = S.brk; if (!b || isRun()) return;
+  const tape = E.analyzeTape({ samples: S.buf.filter((p) => p.t >= b.t - 1.4).map((p) => ({ t: p.t, x: p.x, y: p.y - b.holdY })), breakT: b.t, releaseT: b.released,
+    pressPushMoa: { x: b.shot.parts.pressX, y: b.shot.parts.pressY }, inPause: b.inPause, ringMoa: isZero() ? E.ZERO.inner_ring_moa / 2 : E.plateRadiusMoa(lane) });
+  if (!tape.ok) return;
+  tape.offY = b.holdY; tape.at = S.t; S.tape = tape; S.tapes.push(tape); if (S.tapes.length > 40) S.tapes.shift();
+  $('mQual').textContent = tape.total; drawBars(tape.parts);
+  if (S.pending) return;                                  // the group read owns the coach line
+  const miss = !isZero() && !b.shot.hit;
+  $('coach').className = miss ? 'bad' : tape.total >= 85 ? 'good' : tape.total >= 65 ? 'mid' : 'bad';
+  const every5 = !isZero() && S.shots % 5 === 0 ? E.sessionTape(S.tapes.slice(-5)).line : '';
+  setCoach(miss ? b.why.line : tape.line, miss ? tape.line : legendShown ? every5 : 'Blue is your hold. Yellow is your press. Red is after the shot.');
+  legendShown = true;
+}
+const BAR_KEYS = ['hold', 'aim', 'press', 'breath', 'follow'];
+function drawBars(parts) {
+  const cv = $('trace'), r = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+  cv.width = r.width * d; cv.height = r.height * d; const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+  const bw = (r.width - 8) / 5;
+  BAR_KEYS.forEach((k, i) => { const v = parts[k] / 100, x = 2 + i * (bw + 1);
+    g.fillStyle = '#2c3226'; g.fillRect(x, 0, bw, r.height - 9); g.fillStyle = v >= 0.85 ? '#7fd08a' : v >= 0.65 ? '#f0a93b' : '#ef6a5b'; g.fillRect(x, (r.height - 9) * (1 - v), bw, (r.height - 9) * v);
+    g.fillStyle = '#9aa089'; g.font = '8px Barlow, sans-serif'; g.textAlign = 'center'; g.fillText(k[0].toUpperCase(), x + bw / 2, r.height - 1); });
+}
+function setCoach(head, sub) { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); }
+function finishFollowThrough(held) {
+  S.ft.done = true; const f = E.evaluateFollowThrough(held);
+  if (!f.ok) { S.kick.vy *= f.recoveryMult; S.kick.vx *= f.recoveryMult; S.kick.vy += 40; }
+  else tick(520, 0.05);
+}
+
+// ---- zero: read the group like a coach, then the shooter decides
+function readGroup() {
+  const a = E.analyzeZeroGroup(S.group, S.zero, stats), c = E.coachGroup(a, S.group);
+  S.pending = { a, c };
+  $('coach').className = c.call === 'zeroed' ? 'good' : c.call === 'adjust_sights' ? 'mid' : 'bad';
+  S.detail = a.readable ? `Group ${a.groupMoa} MOA. Center ${Math.abs(a.offXMoa)} MOA ${a.offXMoa > 0 ? 'left' : 'right'}, ${Math.abs(a.offYMoa)} MOA ${a.offYMoa > 0 ? 'high' : 'low'}. ${c.detail}` : c.detail;
+  setCoach(c.line, '');
+  $('zbtns').style.display = 'flex'; $('knob').textContent = 'DECIDE';
+  $('zAdjust').classList.toggle('rec', c.touchSights); $('zLeave').classList.toggle('rec', !c.touchSights && c.call !== 'zeroed');
+  $('zAdjust').textContent = a.readable ? `Adjust: ${Math.abs(a.recommend.clicksX)} ${a.recommend.clicksX >= 0 ? 'L' : 'R'}, ${Math.abs(a.recommend.clicksY)} ${a.recommend.clicksY >= 0 ? 'up' : 'down'}` : 'Adjust';
+  $('zLeave').textContent = 'Leave the sights';
+  if (S.groupNo >= DZ.groups) { $('zAdjust').textContent += ', go'; $('zLeave').textContent = 'Leave them, go'; }
+}
+function nextGroup(adjust) {
+  const { a, c } = S.pending; S.pending = null; S.detail = ''; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS';
+  if (adjust && a.readable) S.zero = E.applyClicks(S.zero, a.recommend.clicksX, a.recommend.clicksY);
+  if (S.groupNo >= DZ.groups) { startRun(); return; }
+  S.group = []; S.groupNo++; S.aim = { x: 0, y: 0 }; $('coach').className = '';
+  setCoach(adjust ? (c.touchSights ? 'Sights moved. Fire 3 more.' : 'Sights moved on a loose group. Watch this one.') : 'Sights left alone. 3 more.', '');
+  tally();
+}
+$('zAdjust').onclick = () => nextGroup(true); $('zLeave').onclick = () => nextGroup(false);
+
+// ---- frame
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; S.t += dt;
+  const b = S.breath, canHold = b.holding && b.exhausted <= 0.01;
+  if (canHold) { b.holdElapsed += dt; if (b.holdElapsed > E.RANGE.breath_hold_steady_s + 2.6) { b.exhausted = 2.2; b.holdElapsed = 0; } }
+  else { b.holdElapsed = 0; if (b.exhausted > 0) b.exhausted = Math.max(0, b.exhausted - dt); }
+  { const was = S.phase; S.phase = E.breathPhaseStep(S.phase, dt * (b.exhausted > 0.01 ? 1.8 : 1), canHold, S.cycleS);
+    if (S.phase < was) S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng); }   // every breath is a little different
+  S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
+  const bs = E.breathState(S.phase);
+  { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
+  S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
+  { const p = sightNoKick(); S.buf.push({ t: S.t, x: p.x, y: p.y }); while (S.buf.length && S.buf[0].t < S.t - E.TAPE.window_s) S.buf.shift(); }
+  while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
+  bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
+  $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
+  $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause ? 'Holding at the pause' : 'Holding, lungs full') : bs.inPause ? 'Pause: press now' : bs.inhaling ? 'Breathing in' : 'Breathing out';
+  $('bSub').textContent = canHold ? `${Math.max(0, E.RANGE.breath_hold_steady_s - b.holdElapsed).toFixed(1)} s steady` : isRun() ? 'hold and drag to aim' : 'hold to stop';
+  if (tp) { const p = pressProgress(); if (tp.moved || !tp.samples.length) { tp.samples.push({ t: (performance.now() - tp.t0) / 1000, y: p.y, x: p.x }); tp.moved = false; } tp.cx = p.x; setKnob(p.y, p.xPx, p.squash); takeup(Math.abs(p.y - (tp.ly ?? p.y)) / Math.max(1e-3, dt)); tp.ly = p.y;
+    if (p.y >= S.track.breakAt) fire(tp.samples); } else takeup(0);
+  drawKnob(dt);
+  if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); $('knob').textContent = 'RESET'; }
+  gameTick(); draw(); requestAnimationFrame(frame);
+}
+// Red dot (the 1x close combat optic): a crisp 2 MOA dot in a tube, both eyes open, the front sight
+// post and its two ears low in the glass, the top of the rifle running away from you underneath.
+function drawRedDot(w, h, cx, cy, rx, ry) {
+  const HR = Math.min(w, h) * 0.4, hx = cx + (rx - cx) * 0.85, hy = cy + (ry - cy) * 0.85;
+  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = 'rgba(9,11,8,0.42)'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  ctx.fillStyle = 'rgba(120,175,195,0.06)'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); ctx.fillStyle = 'rgba(14,15,13,0.5)';
+  ctx.beginPath(); ctx.moveTo(hx - HR * 0.3, hy + HR); ctx.lineTo(hx - HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx - HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.085, hy + HR * 0.7);   // left ear
+  ctx.lineTo(hx - HR * 0.022, hy + HR * 0.7); ctx.lineTo(hx - HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.022, hy + HR * 0.7);                                             // post
+  ctx.lineTo(hx + HR * 0.085, hy + HR * 0.7); ctx.lineTo(hx + HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx + HR * 0.3, hy + HR); ctx.closePath(); ctx.fill(); ctx.restore();
+  ctx.lineWidth = HR * 0.17; ctx.strokeStyle = '#0a0b09'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#41453d'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
+  ctx.fillStyle = '#0a0b09'; ctx.fillRect(hx - HR * 0.3, hy + HR * 1.15, HR * 0.6, h); ctx.fillRect(hx - HR * 0.55, hy + HR * 1.5, HR * 1.1, h);
+  const dotR = Math.max(1.8, E.RETICLES.red_dot.dot_moa / 2 * ppm), halo = ctx.createRadialGradient(rx, ry, dotR * 0.8, rx, ry, dotR * 1.7);
+  halo.addColorStop(0, 'rgba(255,60,40,0.4)'); halo.addColorStop(1, 'rgba(255,60,40,0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(rx, ry, dotR * 1.7, 0, 6.283); ctx.fill();
+  ctx.fillStyle = '#ff3323'; ctx.beginPath(); ctx.arc(rx, ry, dotR, 0, 6.283); ctx.fill();
+}
+// 4x chevron optic: one eye, a thick housing, a tight eye box that shadows when the rifle moves.
+// Tip = 100 m, inside point = 200, top of the post = 300, bars for 400 to 800. All at true size.
+function drawChevronOptic(w, h, cx, cy, rx, ry) {
+  const R = E.RETICLES.chevron_bdc, HR = Math.min(w, h) * 0.43, hx = cx + (rx - cx) * 0.3, hy = cy + (ry - cy) * 0.3;
+  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = '#050605'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  const kx = S.kick.x + S.nudge, ky = S.kick.y, sh = Math.min(1, Math.hypot(kx, ky) / 6);                      // scope shadow from the short eye relief
+  if (sh > 0.02) { const g = ctx.createRadialGradient(hx + kx * 9, hy - ky * 9, HR * (1 - 0.55 * sh), hx, hy, HR * 1.02); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.95)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill(); }
+  ctx.lineWidth = 3; ctx.strokeStyle = '#1b1d19'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR - 1, 0, 6.283); ctx.clip();
+  const P = (x, y) => [rx + x * ppm, ry + y * ppm], base = R.chevron_base_moa / 2, leg = R.chevron_leg_moa, in200 = R.marks[1].drop, bot = R.marks[2].drop - 0.5;
+  const poly = [[0, 0], [base, bot], [base - leg * 1.25, bot], [0, in200], [-(base - leg * 1.25), bot], [-base, bot]];
+  ctx.shadowColor = 'rgba(255,60,40,0.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#ff3a26'; ctx.beginPath(); poly.forEach(([x, y], i) => { const [X, Y] = P(x, y); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#0c0d0b'; ctx.fillStyle = '#0c0d0b'; ctx.lineWidth = Math.max(1.2, 0.18 * ppm); const last = R.marks[R.marks.length - 1];
+  ctx.beginPath(); ctx.moveTo(...P(0, R.marks[2].drop)); ctx.lineTo(...P(0, last.drop + 4)); ctx.stroke();
+  ctx.font = `600 ${Math.max(9, ppm * 1.1)}px "Barlow Condensed", sans-serif`;
+  for (const m of R.marks) if (m.width > 0) { ctx.beginPath(); ctx.moveTo(...P(-m.width / 2, m.drop)); ctx.lineTo(...P(m.width / 2, m.drop)); ctx.stroke(); if ((m.m / 100) % 2 === 0) { const [X, Y] = P(m.width / 2 + 0.6, m.drop); ctx.fillText(String(m.m / 100), X, Y + 4); } }
+  ctx.restore();
+}
+function draw() {
+  const w = scope.clientWidth, h = scope.clientHeight, cy = h / 2; let cx = w / 2;
+  if (isRun()) cx += S.aim.x * Math.max(0, 1 - (w / 2 / ppm) / (E.DAILY.field_half_width_moa + 30)) * ppm;   // the view turns with the rifle
+  ctx.clearRect(0, 0, w, h);
+  ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 7 * S.flash, (Math.random() - 0.5) * 7 * S.flash);
+  if (isZero()) {
+    const hw = E.ZERO.paper_half_width_moa * ppm, hh = E.ZERO.paper_half_height_moa * ppm, mark = E.zeroTargetMarkMoa(S.zero, stats);
+    ctx.fillStyle = '#3a3526'; ctx.fillRect(0, 0, w, h); ctx.fillStyle = '#f1eee2'; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
+    ctx.save(); ctx.beginPath(); ctx.rect(cx - hw, cy - hh, hw * 2, hh * 2); ctx.clip();
+    for (let i = -20; i <= 20; i++) { ctx.strokeStyle = i % 5 === 0 ? '#9c9a8c' : '#d2cfbf'; ctx.lineWidth = i === 0 ? 1.4 : 0.7;
+      ctx.beginPath(); ctx.moveTo(cx + i * ppm, cy - hh); ctx.lineTo(cx + i * ppm, cy + hh); ctx.moveTo(cx - hw, cy + i * ppm); ctx.lineTo(cx + hw, cy + i * ppm); ctx.stroke(); }
+    // Modeled on the current 25 m zero target: a scaled silhouette with a white diamond to aim at,
+    // dashed 4 and 6 MOA rings, a 1 MOA grid with numbered lines.
+    ctx.fillStyle = '#6f6d62'; ctx.font = `600 ${Math.max(8, ppm * 0.85)}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = -14; i <= 14; i += 2) { if (!i) continue; ctx.fillText(Math.abs(i), cx + i * ppm, cy - hh + ppm * 0.7); ctx.fillText(Math.abs(i), cx - hw + ppm * 0.7, cy + i * ppm); }
+    ctx.fillText('UP', cx, cy - hh + ppm * 1.9); ctx.fillText('DOWN', cx, cy + hh - ppm * 0.8); ctx.fillText('L', cx - hw + ppm * 1.9, cy); ctx.fillText('R', cx + hw - ppm * 0.8, cy);
+    ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#17181a'; ctx.beginPath(); const sw2 = 2.8 * ppm, sh = 5.6 * ppm, nk = 1.1 * ppm;
+    ctx.moveTo(cx - sw2, cy + sh); ctx.lineTo(cx - sw2, cy - sh * 0.45); ctx.lineTo(cx - nk, cy - sh * 0.62); ctx.lineTo(cx - nk, cy - sh); ctx.lineTo(cx + nk, cy - sh); ctx.lineTo(cx + nk, cy - sh * 0.62);
+    ctx.lineTo(cx + sw2, cy - sh * 0.45); ctx.lineTo(cx + sw2, cy + sh); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#f1eee2'; ctx.beginPath(); ctx.moveTo(cx, cy - 1.9 * ppm); ctx.lineTo(cx + 1.9 * ppm, cy); ctx.lineTo(cx, cy + 1.9 * ppm); ctx.lineTo(cx - 1.9 * ppm, cy); ctx.closePath(); ctx.fill();
+    const mx = cx - mark.x * ppm, my = cy - mark.y * ppm;
+    ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#27a35c'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.inner_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke();
+    ctx.strokeStyle = '#d9822b'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.outer_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#27a35c'; ctx.font = `600 ${Math.max(9, ppm * 0.9)}px "Barlow Condensed", sans-serif`; ctx.fillText('GROUP HERE', mx + E.ZERO.outer_ring_moa / 2 * ppm + 4, my + 3);
+    ctx.restore();
+    for (const o of S.holes) { const cur = o.g === S.groupNo; ctx.fillStyle = cur ? '#b8862b' : 'rgba(40,60,120,.5)'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill(); }
+    if (S.pending && S.pending.a.readable) { const a = S.pending.a, gx = cx - a.centerXMoa * ppm, gy = cy - a.centerYMoa * ppm;
+      ctx.strokeStyle = '#d23a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(gx - 5, gy - 5); ctx.lineTo(gx + 5, gy + 5); ctx.moveTo(gx + 5, gy - 5); ctx.lineTo(gx - 5, gy + 5); ctx.stroke(); }
+  } else if (isRun()) { drawField(w, h, cx, cy); } else {
+    const R = E.plateRadiusMoa(lane) * ppm;
+    const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#39443a'); sky.addColorStop(0.55, '#4b4a37'); sky.addColorStop(0.56, '#3a3526'); sky.addColorStop(1, '#262318');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h);
+    // The plate hangs from a frame and swings when it is hit.
+    const top = cy - R * 1.55, sw = S.t - S.swing, ang = sw < 3 ? 0.16 * Math.sin(sw * 13) * Math.exp(-sw * 2.2) : 0;
+    ctx.strokeStyle = '#4a4a42'; ctx.lineWidth = Math.max(3, R * 0.08); ctx.beginPath();
+    ctx.moveTo(cx - R * 1.5, h); ctx.lineTo(cx - R * 1.5, top); ctx.lineTo(cx + R * 1.5, top); ctx.lineTo(cx + R * 1.5, h); ctx.stroke();
+    ctx.save(); ctx.translate(cx, top); ctx.rotate(ang); ctx.translate(-cx, -top);
+    ctx.strokeStyle = '#77756a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx - R * 0.55, top); ctx.lineTo(cx - R * 0.55, cy - R * 0.8); ctx.moveTo(cx + R * 0.55, top); ctx.lineTo(cx + R * 0.55, cy - R * 0.8); ctx.stroke();
+    ctx.fillStyle = '#e7e4d6'; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 6.283); ctx.fill();
+    ctx.strokeStyle = '#b9b5a2'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, R * 0.5, 0, 6.283); ctx.stroke();
+    for (const o of S.holes) if (o.hit) { ctx.fillStyle = '#4a4e52'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(2.5, 0.35 * ppm), 0, 6.283); ctx.fill(); }
+    ctx.restore();
+  }
+  // Effects where the round landed: a punch in paper, a flash on steel, dust on a miss.
+  S.fx = S.fx.filter((f) => S.t - f.t0 < 0.7);
+  for (const f of S.fx) { const a = (S.t - f.t0) / 0.7, fx = cx - f.x * ppm, fy = cy - f.y * ppm;
+    if (f.kind === 'brass') { const bx = w * 0.72 + a * w * 0.4, by = h * 0.86 - Math.sin(a * Math.PI) * h * 0.2 + (f.clock - 3) * a * 40;   // out the right side, by the ejection clock
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(a * 9); ctx.fillStyle = '#c9a24a'; ctx.fillRect(-7, -2.5, 14, 5); ctx.restore(); continue; }
+    if (f.kind === 'dust') { ctx.fillStyle = `rgba(190,165,120,${0.55 * (1 - a)})`; ctx.beginPath(); ctx.arc(fx, fy - a * 14, 6 + a * 26, 0, 6.283); ctx.fill(); }
+    else if (f.kind === 'spall') { ctx.strokeStyle = `rgba(255,236,170,${1 - a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, 3 + a * 22, 0, 6.283); ctx.stroke(); }
+    else { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); } }
+  const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
+  if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, cx, cy, rx, ry); else drawRedDot(w, h, cx, cy, rx, ry);
+  ctx.restore();
+  // The shot tape, magnified in its own window: blue hold, yellow press, red after the shot, the
+  // white ring where it broke, the dashed circle is the target. It clears when the next press starts.
+  if (S.tape && !tp && S.t - S.tape.at < 12) { const tr = S.tape.trace, col = { hold: '#4aa3ff', press: '#ffd23f', follow: '#ff5a4d' };
+    const R = Math.min(70, w * 0.18), ix = w - R - 10, iy = 74 + R, ring = isZero() ? E.ZERO.inner_ring_moa / 2 : E.plateRadiusMoa(lane);
+    const ext = Math.max(ring * 0.45, ...tr.map((p) => Math.hypot(p.x, p.y))) * 1.25, k = R / ext, fade = Math.min(1, (12 - (S.t - S.tape.at)) / 2);
+    ctx.save(); ctx.globalAlpha = fade; ctx.fillStyle = 'rgba(14,16,12,0.9)'; ctx.beginPath(); ctx.arc(ix, iy, R, 0, 6.283); ctx.fill(); ctx.strokeStyle = '#4a5140'; ctx.lineWidth = 1.5; ctx.stroke(); ctx.clip();
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = '#7fd08a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(ix, iy, ring * k, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = '#3a4033'; ctx.beginPath(); ctx.moveTo(ix - R, iy); ctx.lineTo(ix + R, iy); ctx.moveTo(ix, iy - R); ctx.lineTo(ix, iy + R); ctx.stroke();
+    ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (let i = 1; i < tr.length; i++) { ctx.strokeStyle = col[tr[i].phase]; ctx.beginPath(); ctx.moveTo(ix - tr[i - 1].x * k, iy - tr[i - 1].y * k); ctx.lineTo(ix - tr[i].x * k, iy - tr[i].y * k); ctx.stroke(); }
+    const bp = tr.filter((p) => p.phase === 'press').pop(); if (bp) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(ix - bp.x * k, iy - bp.y * k, 4, 0, 6.283); ctx.stroke(); }
+    ctx.restore(); ctx.globalAlpha = fade; ctx.fillStyle = '#c9cfd6'; ctx.font = '600 11px "Barlow Condensed", sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`${(ext * 2).toFixed(1)} MOA wide`, ix, iy + R + 13); ctx.textAlign = 'start'; ctx.globalAlpha = 1; }
+  if (S.flash > 0) { ctx.fillStyle = `rgba(255,244,214,${0.28 * S.flash})`; ctx.fillRect(0, 0, w, h); }
+}
+// ---- the daily run: menu, timed zero, 40 pop-up targets, score card. All scoring is in js/engine/daily.js.
+const app = $('app'); app.classList.add('game');
+const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
+const cleanName = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9 _.\-]/g, '').trim().slice(0, 16);
+let bannerT = 0;
+function banner(text, ms = 900) { const b = $('banner'); b.textContent = text; b.classList.toggle('on', !!text); bannerT = text ? performance.now() + ms : 0; }
+function boardHtml(el, key, meCode) {
+  const rows = store.get('ht_board_v1', []).filter((r) => r.key === key).sort((a, b) => b.score - a.score).slice(0, 10);
+  el.innerHTML = ''; const h = document.createElement('h2'); h.textContent = `Today on this phone`; el.appendChild(h);
+  if (!rows.length) { const d = document.createElement('div'); d.textContent = 'No record runs yet today.'; el.appendChild(d); return; }
+  rows.forEach((r, i) => { const d = document.createElement('div'); if (r.code === meCode) d.className = 'me';
+    const n = document.createElement('span'); n.textContent = `${i + 1}.`; const b = document.createElement('b'); b.textContent = r.name;
+    const s = document.createElement('span'); s.textContent = `${r.score}  (${r.hits}/40)`; d.append(n, b, s); el.appendChild(d); });
+}
+function showMenu() {
+  G.mode = 'menu'; const key = E.dailyKey(), used = store.get('ht_used_' + key, false);
+  $('mDate').textContent = key; $('nm').value = store.get('ht_name', '');
+  $('goRec').disabled = !!used; $('goRec').textContent = used ? 'Record run used today' : "Today's record run";
+  boardHtml($('mBoard'), key, null); $('done').hidden = true; $('menu').hidden = false; banner('');
+}
+function startGame(record, forceKey) {
+  G.record = !!record; G.key = forceKey || (record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8));
+  G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name);
+  if (record) store.set('ht_used_' + G.key, true);
+  G.course = E.dailyCourse(G.key); for (const e of G.course.events) for (const t of e.targets) t.yMoa -= E.DAILY.horizon_rise_moa / 2;   // center the field on the sight line
+  G.mode = 'zero'; S.lane = 'zero'; S.position = 'prone_supported'; S.tape = null; S.tapes = []; S.brk = null; S.later = [];
+  rebuild(); G.zeroT0 = S.t; G.score = 0; G.rounds = E.DAILY.rounds;
+  app.classList.remove('run'); $('menu').hidden = true; $('done').hidden = true; $('coach').className = ''; $('knob').textContent = 'PRESS';
+  setCoach('Zero. Fire 3 at the diamond.', 'Breathe out, wait for the pause, slide the trigger down and hold it.');
+}
+function startRun() {
+  if (G.mode !== 'zero') return;
+  S.pending = null; S.detail = ''; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS'; trig.classList.remove('hold', 'live');
+  G.mode = 'run'; S.lane = 'run'; S.position = G.course.position; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
+  S.holes = []; S.aim = { x: 0, y: 0 }; S.tape = null; S.group = [];
+  G.t0 = S.t; G.rounds = E.DAILY.rounds; G.hits = []; G.scored = new Set(); G.down = new Map(); G.score = 0; G.lastEv = -1; G.lastShotT = S.t;
+  app.classList.add('run'); resize(); newTrack(); $('coach').className = '';
+  setCoach('Targets coming up.', 'Left thumb: hold and drag the dot. Right thumb: slide.');
+}
+// Which target a round is meant for: the nearest one that is up and not already hit.
+function runShot(at) {
+  const rt = S.t - G.t0, ev = G.course.events.find((e) => rt >= e.upS && rt <= e.downS); let best = null, bd = 1e9;
+  if (ev) for (const t of ev.targets) { if (G.scored.has(t.id)) continue; const d = Math.hypot((at.x - t.xMoa) / t.halfWidthMoa, (at.y - t.yMoa) / t.halfHeightMoa); if (d < bd) { bd = d; best = t; } }
+  return best ? { tgt: best, ev, rt, real: true }
+              : { tgt: { id: -1, distanceM: 150, distanceYd: 164, xMoa: at.x, yMoa: at.y, halfWidthMoa: -1, halfHeightMoa: -1 }, ev: null, rt, real: false };
+}
+function runScore(run, shot) {
+  G.rounds--; G.lastShotT = S.t;
+  if (run.real && shot.hit) { G.scored.add(run.tgt.id); G.hits.push({ targetId: run.tgt.id, tSec: run.rt }); G.score = E.scoreDailyRun(G.course, G.hits).score; }
+}
+function runLand(run, shot, why) {
+  const x = run.tgt.xMoa + shot.impactXMoa, y = run.tgt.yMoa + shot.impactYMoa, hit = run.real && shot.hit;
+  S.fx.push({ kind: hit ? 'spall' : 'dust', x, y, t0: S.t });
+  if (G.mode !== 'run') return;
+  if (hit) { G.down.set(run.tgt.id, S.t); buzz(15); const all = run.ev.targets.every((t) => G.scored.has(t.id));
+    $('coach').className = 'good'; setCoach(`Hit. ${run.tgt.distanceM} m.`, all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : '');
+    if (all && run.ev.size > 1) banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} CLEARED`, 800); }
+  else { $('coach').className = 'bad'; setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up. Round wasted.', run.real ? why.line : ''); }
+}
+function finish() {
+  if (G.mode !== 'run') return; G.mode = 'done'; banner('');
+  const r = E.scoreDailyRun(G.course, G.hits, E.DAILY.rounds - G.rounds), code = E.runCode(G.key, G.name, r.score, r.hits);
+  G.result = { ...r, code };
+  if (G.record) { const b = store.get('ht_board_v1', []); b.push({ key: G.key, name: G.name, score: r.score, hits: r.hits, code }); store.set('ht_board_v1', b.slice(-80)); }
+  $('dKind').textContent = G.record ? `Record run · ${G.key} · ${G.name}` : `Practice run · ${G.name}`;
+  $('dScore').textContent = r.score;
+  $('dLine').textContent = `${r.hits}/${r.of} hits · ${r.pairsCleared} pairs · ${r.triplesCleared} triples · +${r.speedBonus} speed`;
+  $('dDist').textContent = r.byDistance.map((d) => `${d.distanceM} m ${d.hits}/${d.targets}`).join('   ');
+  $('dCode').textContent = code; $('dCopy').textContent = 'Copy result';
+  boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null); $('done').hidden = false;
+}
+function gameTick() {
+  if (bannerT && performance.now() > bannerT) banner('');
+  if (G.mode === 'zero') { tally(); if (S.t - G.zeroT0 >= DZ.seconds) { startRun(); setCoach('Time. Zero is what it is.', 'Targets coming up.'); } }
+  else if (G.mode === 'run') { const rt = S.t - G.t0, c = G.course; tally();
+    if (rt < E.DAILY.lead_in_s) banner(String(Math.ceil(E.DAILY.lead_in_s - rt)), 300);
+    const ev = c.events.find((e) => rt >= e.upS && rt <= e.downS);
+    if (ev && ev.index !== G.lastEv) { G.lastEv = ev.index; tick(1300, 0.04); banner(ev.size === 3 ? 'TRIPLE 2x' : ev.size === 2 ? 'PAIR 1.5x' : '', 900); }
+    if (rt > c.durationS + 1 || (G.rounds <= 0 && S.t - G.lastShotT > 1.3)) finish(); }
+}
+// The field: berms at each distance, silhouettes at true angular size that rise, stand and drop.
+function drawField(w, h, cx, cy) {
+  const D = E.DAILY, rt = S.t - G.t0, hz = cy - (D.horizon_rise_moa / 2 + 9) * ppm;
+  const sky = ctx.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#5f7078'); sky.addColorStop(1, '#a9a58c'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
+  const gr = ctx.createLinearGradient(0, hz, 0, h); gr.addColorStop(0, '#77724f'); gr.addColorStop(1, '#4c4a33'); ctx.fillStyle = gr; ctx.fillRect(0, hz, w, h - hz);
+  ctx.font = '600 10px "Barlow Condensed", sans-serif'; ctx.textAlign = 'left';
+  for (const m of D.distances_m) { const t = E.qualTarget(m), y = cy - (((m - 50) / 250) * D.horizon_rise_moa - D.horizon_rise_moa / 2 - t.halfHeightMoa) * ppm;
+    ctx.strokeStyle = 'rgba(40,38,24,0.35)'; ctx.lineWidth = Math.max(1, 3 - m / 120); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+  }
+  for (const e of G.course.events) { if (rt < e.upS || rt > e.downS + 0.3) continue;
+    for (const t of e.targets) { const dn = G.down.get(t.id);
+      let k = Math.min(1, (rt - e.upS) / 0.14); if (dn != null) k *= Math.max(0, 1 - (S.t - dn) / 0.16); else if (rt > e.downS) k *= Math.max(0, 1 - (rt - e.downS) / 0.25);
+      if (k <= 0.01) continue;
+      const x = cx - t.xMoa * ppm, hw = t.halfWidthMoa * ppm; if (dn == null && rt <= e.downS && (x < -hw * 0.3 || x > w + hw * 0.3)) { const L = x < 0, ay = cy - t.yMoa * ppm;      // off to the side: point at it
+        ctx.fillStyle = '#f0a93b'; ctx.beginPath(); ctx.moveTo(L ? 6 : w - 6, ay); ctx.lineTo(L ? 26 : w - 26, ay - 13); ctx.lineTo(L ? 26 : w - 26, ay + 13); ctx.closePath(); ctx.fill(); continue; }
+      const H = t.halfHeightMoa * 2 * ppm, bot = cy - t.yMoa * ppm + H / 2, top = bot - H * k;
+      ctx.fillStyle = '#1f2f22'; ctx.strokeStyle = '#0b120c'; ctx.lineWidth = 1; ctx.beginPath();
+      const sm = t.distanceM <= 100, nk = sm ? 0.3 : 0.42, sh = sm ? 0.62 : 0.42, ns = sm ? 0.4 : 0.27, Hk = H * k;      // head and shoulders up close, full torso far
+      ctx.moveTo(x - hw, bot); ctx.lineTo(x - hw, top + Hk * sh); ctx.lineTo(x - hw * nk, top + Hk * ns); ctx.lineTo(x - hw * nk, top + Hk * 0.08); ctx.lineTo(x - hw * nk * 0.7, top); ctx.lineTo(x + hw * nk * 0.7, top);
+      ctx.lineTo(x + hw * nk, top + Hk * 0.08); ctx.lineTo(x + hw * nk, top + Hk * ns); ctx.lineTo(x + hw, top + Hk * sh); ctx.lineTo(x + hw, bot); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
+}
+$('goRec').onclick = () => startGame(true); $('goPrac').onclick = () => startGame(false);
+$('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
+$('mSnd').onclick = () => { $('snd').click(); $('mSnd').setAttribute('aria-pressed', soundOn); $('mSnd').textContent = soundOn ? 'Sound on' : 'Sound off'; };
+$('dCopy').onclick = async () => { const r = G.result, text = `Holdtrace Daily ${G.record ? G.key : 'practice'}: ${G.name} scored ${r.score} (${r.hits}/${r.of} hits). Code ${r.code}.`;
+  try { await navigator.clipboard.writeText(text); $('dCopy').textContent = 'Copied'; } catch (_) { $('dCopy').textContent = text; } };
+rebuild(); showMenu(); requestAnimationFrame(frame);
+
+// Test hooks for the panel gate (tools/trigger_lab/panel_gate.py).
+window.__LAB = { S, E, G, setLane, startGame, startRun, finish, features: { reticle: 'reddot_housing', rifleLayer: true, soundDelay: true, heat: true, brass: true, recoilScales: true, tapHint: true, glossary: Object.keys(TERMS) },
+  info: () => { return { ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), distanceYd: lane.distanceYd, tof: E.evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps).tofSec,
+      inPause: E.breathState(S.phase).inPause, lastPress: lastPress, pending: S.pending ? S.pending.c.call : null, rounds: S.zero.roundsFired, kick: Math.hypot(S.kick.x, S.kick.y), flash: S.flash,
+      tape: S.tape ? { total: S.tape.total, call: S.tape.call, parts: S.tape.parts } : null, holes: S.holes.length, shots: S.shots, group: S.group.length, swing: S.t - S.swing, pauseS: E.RANGE.breath_cycle_s * (1 - E.RANGE.breath_active_share) }; } };
+</script>
+</body>
+</html>
