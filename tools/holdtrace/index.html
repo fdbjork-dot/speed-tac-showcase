@@ -80,6 +80,18 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px;cursor:h
 .big:disabled{border-color:var(--line);background:var(--panel);color:var(--dim)}
 .row{display:flex;gap:8px}.row>*{flex:1}
 .fine{font-size:12px;line-height:1.4;color:var(--dim);margin:0}
+.pracBox{display:grid;gap:8px;padding:10px 12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.pracRow{display:grid;gap:4px}
+.pracRow i{font:600 11px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-style:normal}
+.pracRow .chips .chip{flex:1;min-height:46px;font-size:14px;padding:0 6px}
+.metaRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#mStreak{font:600 13px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding:3px 8px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
+#mStreak.hot{color:var(--good);border-color:rgba(127,208,138,.45)}
+.chall{padding:9px 12px;border-radius:9px;background:rgba(240,169,59,.12);border:1px solid var(--amber);color:var(--amber);font:700 18px var(--display);letter-spacing:.05em;text-align:center}
+.chall[hidden]{display:none}
+#dCardWrap{position:relative;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#141711;box-shadow:0 10px 26px rgba(0,0,0,.45)}
+#dCard{display:block;width:100%;height:auto}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 .board{border-radius:10px;background:var(--panel);padding:10px 12px;font-size:14px}
 .board h2{font:600 13px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin:0 0 6px}
 .board div{display:flex;gap:8px;padding:3px 0;font-variant-numeric:tabular-nums}.board div b{flex:1;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -123,23 +135,40 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px;cursor:h
     <div id="trig" role="slider" aria-label="Trigger slide"><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div></div>
   </div>
   <div class="ov" id="menu"><div class="card">
-    <h1>HOLDTRACE</h1><p class="tag">Daily run · <span id="mDate"></span></p>
+    <h1>HOLDTRACE</h1>
+    <div class="metaRow"><p class="tag">Daily run · <span id="mDate"></span></p><span id="mStreak"></span></div>
+    <div class="chall" id="mChall" hidden></div>
     <ol class="how"><li><b>Zero.</b> 60 seconds, three groups of 3 at the paper. After each group: adjust the sights or leave them.</li>
       <li><b>Run.</b> 40 targets, 40 rounds, 50 to 300 m. They pop up for a few seconds, then drop.</li>
       <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
-      <li><b>Left thumb</b> holds your breath and drags the dot. <b>Right thumb</b> slides the trigger. Do not tap it.</li></ol>
+      <li><b>Left side</b> holds your breath and drags the dot. <b>Right thumb</b> slides the trigger. Do not tap it.</li></ol>
     <label>Name on the board<input id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="YOUR NAME"></label>
     <button class="big" id="goRec">Today's record run</button>
-    <button class="big ghost" id="goPrac">Practice run</button>
+    <div class="pracBox">
+      <div class="pracRow"><i>Practice difficulty (heart rate)</i>
+        <div class="chips" id="pDiff">
+          <button class="chip" data-hr="70" aria-pressed="false">Easy · 70</button>
+          <button class="chip" data-hr="95" aria-pressed="true">Medium · 95</button>
+          <button class="chip" data-hr="115" aria-pressed="false">Hard · 115</button>
+        </div>
+      </div>
+      <div class="pracRow"><i>Practice optic</i>
+        <div class="chips" id="pOptic">
+          <button class="chip" data-optic="red_dot" aria-pressed="true">Red dot</button>
+          <button class="chip" data-optic="chevron_bdc" aria-pressed="false">4x chevron</button>
+        </div>
+      </div>
+      <button class="big ghost" id="goPrac">Practice run</button>
+    </div>
     <div class="board" id="mBoard"></div>
-    <p class="fine">Everyone gets the same rifle, the same sight error and the same 40 targets each day. One record run a day on this phone, honor system. Practice is unlimited and uses a different course. Scores are kept on this phone. This is a simulation and a game, not official training.</p>
+    <p class="fine">Everyone gets the same rifle, red dot, 115 BPM heart rate, sight error and 40 targets on the record run. One record run a day on this phone, honor system. Practice is unlimited and uses a different course. This is a simulation and a game, not official training.</p>
     <button class="chip" id="mSnd" aria-pressed="true">Sound on</button>
   </div></div>
   <div class="ov" id="done" hidden><div class="card">
-    <p class="tag" id="dKind"></p><div id="dScore">0</div><p id="dLine"></p>
-    <p class="fine" id="dDist"></p>
-    <p class="tag">Run code <span id="dCode"></span></p>
-    <button class="big" id="dCopy">Copy result</button>
+    <div id="dCardWrap"><canvas id="dCard" width="840" height="560" aria-label="Holdtrace result card"></canvas></div>
+    <div class="srOnly"><p id="dKind"></p><div id="dScore">0</div><p id="dLine"></p><p id="dDist"></p><span id="dCode"></span><div id="dChallBanner"></div></div>
+    <button class="big" id="dShare">Save / Share Picture</button>
+    <button class="big ghost" id="dChallengeBtn">Beat My Score Link</button>
     <div class="row"><button class="big ghost" id="dPrac">Practice</button><button class="big ghost" id="dMenu">Menu</button></div>
     <div class="board" id="dBoard"></div>
     <p class="fine">To claim a record score, screen record the run and show this card with the code at the end.</p>
@@ -222,7 +251,7 @@ function setLane(id) { S.lane = id; [...$('lanes').children].forEach((c) => c.se
 $('lanes').onclick = (e) => { const b = e.target.closest('[data-lane]'); if (b) setLane(b.dataset.lane); };
 
 function rebuild() {
-  stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger });
+  stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger, optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : 'optic_reddot' });
   lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : isRun() ? { id: 'run', distanceYd: 164, plateRadiusIn: 1 } : E.getLane(S.lane);
   S.holes = []; S.shots = 0; S.hits = 0; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
   S.zero = E.applyBoresight(E.unzeroedState(stats, 'combat_50_200', 'daily' + G.key));
@@ -246,35 +275,57 @@ function drawKnob(dt) { const a = Math.min(1, dt * (tp ? 26 : 14)); K.y += (K.ty
 function resize() {
   const r = view.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
   scope.width = Math.round(r.width * d); scope.height = Math.round(r.height * d); ctx.setTransform(d, 0, 0, d, 0, 0);
+  const baseRunPpm = Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110));
+  const mag = isRun() && S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification : 1;
   ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
-                 : Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110));
+                 : baseRunPpm * mag;
 }
 addEventListener('resize', resize);
 
-// ---- aim: drag on the sight picture (relative, never jumps to the finger)
-let aimPtr = null, aimLast = null;
-view.addEventListener('pointerdown', (e) => { if (e.target !== scope) return; aimPtr = e.pointerId; aimLast = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); $('hint').style.display = 'none'; });
-view.addEventListener('pointermove', (e) => { if (e.pointerId !== aimPtr) return;
-  aimMove(e.clientX - aimLast[0], e.clientY - aimLast[1], e.timeStamp); aimLast = [e.clientX, e.clientY]; });
-// On the paper the drag is fine and slow. In the run a slow drag is fine and a fast flick covers ground,
-// so one thumb can cross the field and still settle on a 300 m target.
-let aimT = 0;
+// ---- aim & left pad: anywhere on the left half holds breath and drags the dot; right-side sight picture drags aim too.
+const bBtn = $('breath');
+let aimPtr = null, aimLast = null, leftPtr = null, bLast = null, aimT = 0;
 function aimMove(dx, dy, ts) {
   if (!isRun()) { S.aim.x -= dx / ppm * 0.45; S.aim.y -= dy / ppm * 0.45; return; }
   const dtm = Math.max(4, Math.min(60, ts - aimT)); aimT = ts;
-  const g = (0.6 + Math.min(3, Math.hypot(dx, dy) / dtm * 2.6)) / ppm, F = E.DAILY.field_half_width_moa + 30;
+  // Slow drag stays at 0.6 / ppm so a 300 m target settles cleanly; a ~120 px thumb flick crosses the 240 MOA field.
+  const v = Math.hypot(dx, dy) / dtm, flickMoa = Math.min(3.2, Math.pow(Math.max(0, v - 0.07), 1.2) * 6.9);
+  const g = 0.6 / ppm + flickMoa, F = E.DAILY.field_half_width_moa + 30;
   S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g)); S.aim.y = Math.max(-30, Math.min(34, S.aim.y - dy * g));
 }
-const aimEnd = (e) => { if (e.pointerId === aimPtr) aimPtr = null; };
-view.addEventListener('pointerup', aimEnd); view.addEventListener('pointercancel', aimEnd);
-
-// ---- breath: press and hold stops the breath where it is
-const bBtn = $('breath');
-let bLast = null;
-bBtn.addEventListener('pointerdown', (e) => { S.breath.holding = true; bLast = [e.clientX, e.clientY]; aimT = e.timeStamp; bBtn.setPointerCapture(e.pointerId); });
-bBtn.addEventListener('pointermove', (e) => { if (!bLast || !isRun()) return; aimMove(e.clientX - bLast[0], e.clientY - bLast[1], e.timeStamp); bLast = [e.clientX, e.clientY]; });
-const bEnd = () => { S.breath.holding = false; bLast = null; };
-bBtn.addEventListener('pointerup', bEnd); bBtn.addEventListener('pointercancel', bEnd);
+function isLeftPadZone(e) {
+  if (G.mode !== 'zero' && G.mode !== 'run') return false;
+  if (!sheet.hidden) return false;
+  if (e.target.closest('#trig, #zbtns, #setupBtn, select, input, a, u[data-term]')) return false;
+  if (e.target.closest('#breath')) return true;
+  const ar = $('app').getBoundingClientRect();
+  return e.clientX <= ar.left + ar.width * 0.5;
+}
+$('app').addEventListener('pointerdown', (e) => {
+  if (isLeftPadZone(e) && leftPtr === null) {
+    leftPtr = e.pointerId; S.breath.holding = true; bLast = [e.clientX, e.clientY]; aimT = e.timeStamp;
+    $('hint').style.display = 'none';
+    try { (e.target.closest('#breath') || $('app')).setPointerCapture(e.pointerId); } catch (_) {}
+    return;
+  }
+  if (e.target === scope && aimPtr === null) {
+    aimPtr = e.pointerId; aimLast = [e.clientX, e.clientY]; aimT = e.timeStamp;
+    try { view.setPointerCapture(e.pointerId); } catch (_) {}
+    $('hint').style.display = 'none';
+  }
+});
+addEventListener('pointermove', (e) => {
+  if (e.pointerId === leftPtr && bLast) {
+    aimMove(e.clientX - bLast[0], e.clientY - bLast[1], e.timeStamp); bLast = [e.clientX, e.clientY];
+  } else if (e.pointerId === aimPtr && aimLast) {
+    aimMove(e.clientX - aimLast[0], e.clientY - aimLast[1], e.timeStamp); aimLast = [e.clientX, e.clientY];
+  }
+});
+const padEnd = (e) => {
+  if (e.pointerId === leftPtr) { leftPtr = null; bLast = null; S.breath.holding = false; }
+  if (e.pointerId === aimPtr) { aimPtr = null; aimLast = null; }
+};
+addEventListener('pointerup', padEnd); addEventListener('pointercancel', padEnd);
 
 // ---- trigger slide
 const trig = $('trig');
@@ -317,8 +368,22 @@ function pressProgress() {
 
 // ---- sound and buzz. Sound needs one tap on the Sound button. iPhones only buzz through a system switch trick.
 let ac = null;
-let rub = null, soundOn = true;
-function initAudio() { if (!soundOn) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume();
+let rub = null, soundOn = true, shotFlip = 0;
+const sfxRaw = {}, sfxBuf = {};
+for (const [k, url] of [
+  ['shot1', '../../assets/audio/foley/ar15_556_shot_1.wav'],
+  ['shot2', '../../assets/audio/foley/ar15_556_shot_2.wav'],
+  ['clink', '../../assets/audio/foley/brass_eject_clink.mp3'],
+]) fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => { if (ab) { sfxRaw[k] = ab; decodeSfx(); } }).catch(() => {});
+function decodeSfx() {
+  if (!ac) return;
+  for (const k of Object.keys(sfxRaw)) {
+    if (sfxBuf[k] || !sfxRaw[k]) continue;
+    const ab = sfxRaw[k].slice(0); sfxRaw[k] = null;
+    ac.decodeAudioData(ab).then((b) => { sfxBuf[k] = b; }).catch(() => {});
+  }
+}
+function initAudio() { if (!soundOn) return; try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); decodeSfx();
   if (!rub) { const n = ac.sampleRate, buf = ac.createBuffer(1, n, n), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
     const src = ac.createBufferSource(), f = ac.createBiquadFilter(); rub = ac.createGain(); src.buffer = buf; src.loop = true; f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 1.2;
     rub.gain.value = 0; src.connect(f).connect(rub).connect(ac.destination); src.start(); } } catch (_) {} }
@@ -328,16 +393,60 @@ $('snd').addEventListener('click', () => { soundOn = !soundOn; $('snd').setAttri
 function takeup(speed) { if (rub) try { if (!soundOn) speed = 0; rub.gain.setTargetAtTime(Math.min(0.05, speed * 0.035), ac.currentTime, 0.03); } catch (_) {} }
 function tick(freq, dur) { if (!ac || !soundOn) return; try { const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'square'; o.frequency.value = freq;
   g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur); } catch (_) {} }
-function bang(hit, delay) { if (!ac || !soundOn) return; try {
-  takeup(0); const t = ac.currentTime, n = Math.floor(ac.sampleRate * 0.5), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
-  const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.9; src.connect(g).connect(ac.destination); src.start(t);
-  const o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.22);
-  og.gain.setValueAtTime(0.9, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(og).connect(ac.destination); o.start(t); o.stop(t + 0.32);
-  if (hit) { const at = t + delay, p = ac.createOscillator(), pg = ac.createGain(), p2 = ac.createOscillator();
-    p.frequency.value = lane.distanceYd > 200 ? 1180 : 1720; p2.frequency.value = p.frequency.value * 2.76;
-    pg.gain.setValueAtTime(0.0001, at); pg.gain.exponentialRampToValueAtTime(0.3, at + 0.008); pg.gain.exponentialRampToValueAtTime(0.0001, at + 0.9);
-    p.connect(pg); p2.connect(pg); pg.connect(ac.destination); p.start(at); p2.start(at); p.stop(at + 0.95); p2.stop(at + 0.95); }
+// Faint ear-pro heartbeat, louder as heart rate climbs (Easy 70 -> Medium 95 -> Hard/Record 115).
+function heartbeat(hr, holding) {
+  if (!ac || !soundOn) return;
+  try {
+    const t = ac.currentTime, lvl = (0.04 + Math.max(0, hr - 70) / 45 * 0.13) * (holding ? 1.25 : 1);
+    const gap = Math.max(0.12, 0.18 * (75 / Math.max(60, hr)));
+    for (const [dtB, f0, f1, mul] of [[0, 108, 52, 1.0], [gap, 128, 60, 0.68]]) {
+      const o = ac.createOscillator(), flt = ac.createBiquadFilter(), g = ac.createGain(), t0 = t + dtB;
+      o.type = 'triangle'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + 0.085);
+      flt.type = 'lowpass'; flt.frequency.value = 175;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(lvl * mul, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.11);
+      o.connect(flt).connect(g).connect(ac.destination); o.start(t0); o.stop(t0 + 0.12);
+    }
+  } catch (_) {}
+}
+function bang(hit, delay, distM = 100) { if (!ac || !soundOn) return; try {
+  takeup(0); const t = ac.currentTime;
+  const sb = sfxBuf[(shotFlip++ & 1) ? 'shot2' : 'shot1'] || sfxBuf.shot1 || sfxBuf.shot2;
+  if (sb) {
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = sb; src.playbackRate.value = 0.985 + Math.random() * 0.03; g.gain.value = 0.92;
+    src.connect(g).connect(ac.destination); src.start(t);
+  } else {
+    const n = Math.floor(ac.sampleRate * 0.45), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 7);
+    const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; g.gain.value = 0.85; src.connect(g).connect(ac.destination); src.start(t);
+  }
+  // Soft brass clink as the ejected casing lands beside the shooter.
+  const ct = t + 0.31 + Math.random() * 0.05;
+  if (sfxBuf.clink) {
+    const cs = ac.createBufferSource(), cg = ac.createGain();
+    cs.buffer = sfxBuf.clink; cs.playbackRate.value = 0.96 + Math.random() * 0.08; cg.gain.value = 0.22;
+    cs.connect(cg).connect(ac.destination); cs.start(ct);
+  } else {
+    for (const [dtC, g0] of [[0, 0.045], [0.085, 0.024]]) {
+      const co = ac.createOscillator(), co2 = ac.createOscillator(), cg = ac.createGain();
+      co.frequency.value = 3520; co2.frequency.value = 5240;
+      cg.gain.setValueAtTime(g0, ct + dtC); cg.gain.exponentialRampToValueAtTime(0.0001, ct + dtC + 0.09);
+      co.connect(cg); co2.connect(cg); cg.connect(ac.destination); co.start(ct + dtC); co2.start(ct + dtC); co.stop(ct + dtC + 0.1); co2.stop(ct + dtC + 0.1);
+    }
+  }
+  // Target hit arriving late by flight time + sound travel back.
+  if (hit) {
+    const at = t + delay, near = Math.max(0.28, 1 - (distM - 50) / 360);
+    const n = Math.floor(ac.sampleRate * 0.09), ibuf = ac.createBuffer(1, n, ac.sampleRate), id = ibuf.getChannelData(0);
+    for (let i = 0; i < n; i++) id[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.4);
+    const ns = ac.createBufferSource(), nf = ac.createBiquadFilter(), ng = ac.createGain();
+    ns.buffer = ibuf; nf.type = 'bandpass'; nf.frequency.value = 950 + near * 700; nf.Q.value = 0.9;
+    ng.gain.value = 0.42 * near; ns.connect(nf).connect(ng).connect(ac.destination); ns.start(at);
+    const p = ac.createOscillator(), pg = ac.createGain(), p2 = ac.createOscillator();
+    p.frequency.value = distM > 180 ? 1180 : 1680; p2.frequency.value = p.frequency.value * 2.72;
+    pg.gain.setValueAtTime(0.0001, at); pg.gain.exponentialRampToValueAtTime(0.26 * near, at + 0.007); pg.gain.exponentialRampToValueAtTime(0.0001, at + 0.65);
+    p.connect(pg); p2.connect(pg); pg.connect(ac.destination); p.start(at); p2.start(at); p.stop(at + 0.7); p2.stop(at + 0.7);
+  }
 } catch (_) {} }
 function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('hxl').click(); } catch (_) {} }
 
@@ -350,7 +459,8 @@ function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y:
 let lastPress = null;
 function fire(samples) {
   const press = E.evaluatePress(samples, S.track), at = sightOffset(), bs = E.breathState(S.phase);
-  const zeroShift = (isZero() || isRun()) ? E.zeroShiftMoa(S.zero, stats) : steelZero();
+  const zs = E.zeroShiftMoa(S.zero, stats), cz = isRun() && S.optic === 'chevron_bdc' ? steelZero() : null;
+  const zeroShift = isZero() ? zs : isRun() ? (cz ? { x: zs.x, y: zs.y + cz.y } : zs) : steelZero();
   const run = isRun() ? runShot(at) : null;
   if (run) lane = { id: 'run', distanceYd: run.tgt.distanceYd, plateRadiusIn: 1 };
   const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press })
@@ -366,19 +476,21 @@ function fire(samples) {
   buzz(40);
   const breathNote = bs.inPause ? '' : (S.breath.holding ? 'Lungs were full. Breathe out first.' : 'Mid-breath. Wait for the pause.');
   const c = $('coach'), tof = shot.tofSec, ringAt = tof + lane.distanceYd * 3 / 1125;
-  bang(!isZero() && shot.hit, ringAt);
+  bang(!isZero() && (run ? run.real && shot.hit : shot.hit), ringAt, run ? run.tgt.distanceM : Math.round(lane.distanceYd / 1.0936));
   if (isZero()) S.zero = { ...S.zero, roundsFired: S.zero.roundsFired + 1 };
   // Nothing is known until the round gets there: the hole, the ring and the coach all land together.
   S.later.push({ at: S.t + tof - 1e-4, fn: () => {
     if (run) runLand(run, shot, why);
     else if (isZero()) {
       S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: true, g: S.groupNo });
-      S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
+      S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t, dur: 0.5 });
       if (S.group.length >= DZ.rounds_per_group) readGroup();
     } else {
+      const dm = Math.round(lane.distanceYd / 1.0936);
       S.shots++; if (shot.hit) { S.hits++; S.swing = S.t; buzz(15); }
       S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: shot.hit }); if (S.holes.length > 12) S.holes.shift();
-      S.fx.push({ kind: shot.hit ? 'spall' : 'dust', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t });
+      S.fx.push(shot.hit ? { kind: 'hitpuff', x: shot.impactXMoa, y: shot.impactYMoa, distM: dm, layer: 'front', t0: S.t, dur: 0.4 }
+                         : spawnDirt(shot.impactXMoa, shot.impactYMoa, dm, shot.impactYMoa < 0 ? 'front' : 'back'));
     }
     tally(); } });
   S.later.sort((a, b) => a.at - b.at); tally(); newTrack();
@@ -449,6 +561,9 @@ function frame(now) {
     if (S.phase < was) S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng); }   // every breath is a little different
   S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
   const bs = E.breathState(S.phase);
+  { const pb = E.pulseBounceMoa(shooterNow(), S.t); S.pulseBeat = pb;
+    if ((G.mode === 'zero' || G.mode === 'run') && !S.beatLatch && pb.y > 0.018) { S.beatLatch = true; heartbeat(S.hr, canHold); }
+    else if (pb.y <= 0.004) S.beatLatch = false; }
   { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
   S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
   { const p = sightNoKick(); S.buf.push({ t: S.t, x: p.x, y: p.y }); while (S.buf.length && S.buf[0].t < S.t - E.TAPE.window_s) S.buf.shift(); }
@@ -463,6 +578,22 @@ function frame(now) {
   if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); $('knob').textContent = 'RESET'; }
   gameTick(); draw(); requestAnimationFrame(frame);
 }
+// Breath pause ring around the aiming mark: opens with lung fill, closes tightly when lungs are empty.
+function drawPauseRing(rx, ry, baseR) {
+  const bs = E.breathState(S.phase), gasp = S.breath.exhausted > 0.01;
+  const r = baseR + 3.6 + bs.lungFill * 15;
+  ctx.save();
+  ctx.lineWidth = bs.inPause && !gasp ? 1.9 : 1.25;
+  ctx.strokeStyle = gasp ? 'rgba(239,106,91,0.68)' : bs.inPause ? 'rgba(127,208,138,0.88)' : 'rgba(233,230,216,0.34)';
+  ctx.beginPath(); ctx.arc(rx, ry, r, 0, 6.283); ctx.stroke();
+  ctx.restore();
+}
+function pulseTickAmount() {
+  const pb = S.pulseBeat || E.pulseBounceMoa(shooterNow(), S.t);
+  const amp = E.SHOOTER.heart.pulse_moa_at_rest + E.SHOOTER.heart.pulse_moa_per_bpm * Math.max(0, S.hr - E.SHOOTER.heart.rest_bpm);
+  const norm = amp > 0 ? Math.max(0, pb.y / amp) : 0;
+  return norm * (0.45 + 0.55 * Math.min(1, Math.max(0, (S.hr - 70) / 45)));
+}
 // Red dot (the 1x close combat optic): a crisp 2 MOA dot in a tube, both eyes open, the front sight
 // post and its two ears low in the glass, the top of the rifle running away from you underneath.
 function drawRedDot(w, h, cx, cy, rx, ry) {
@@ -476,9 +607,11 @@ function drawRedDot(w, h, cx, cy, rx, ry) {
   ctx.lineWidth = HR * 0.17; ctx.strokeStyle = '#0a0b09'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();
   ctx.lineWidth = 1.5; ctx.strokeStyle = '#41453d'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
   ctx.fillStyle = '#0a0b09'; ctx.fillRect(hx - HR * 0.3, hy + HR * 1.15, HR * 0.6, h); ctx.fillRect(hx - HR * 0.55, hy + HR * 1.5, HR * 1.1, h);
-  const dotR = Math.max(1.8, E.RETICLES.red_dot.dot_moa / 2 * ppm), halo = ctx.createRadialGradient(rx, ry, dotR * 0.8, rx, ry, dotR * 1.7);
-  halo.addColorStop(0, 'rgba(255,60,40,0.4)'); halo.addColorStop(1, 'rgba(255,60,40,0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(rx, ry, dotR * 1.7, 0, 6.283); ctx.fill();
-  ctx.fillStyle = '#ff3323'; ctx.beginPath(); ctx.arc(rx, ry, dotR, 0, 6.283); ctx.fill();
+  const pt = pulseTickAmount(), baseR = Math.max(1.8, E.RETICLES.red_dot.dot_moa / 2 * ppm), dotR = baseR * (1 + pt * 0.42), ryTick = ry - pt * 1.3;
+  drawPauseRing(rx, ryTick, baseR);
+  const halo = ctx.createRadialGradient(rx, ryTick, dotR * 0.7, rx, ryTick, dotR * (1.75 + pt * 0.5));
+  halo.addColorStop(0, `rgba(255,60,40,${(0.42 + pt * 0.36).toFixed(2)})`); halo.addColorStop(1, 'rgba(255,60,40,0)'); ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(rx, ryTick, dotR * (1.75 + pt * 0.5), 0, 6.283); ctx.fill();
+  ctx.fillStyle = pt > 0.25 ? '#ff5947' : '#ff3323'; ctx.beginPath(); ctx.arc(rx, ryTick, dotR, 0, 6.283); ctx.fill();
 }
 // 4x chevron optic: one eye, a thick housing, a tight eye box that shadows when the rifle moves.
 // Tip = 100 m, inside point = 200, top of the post = 300, bars for 400 to 800. All at true size.
@@ -490,9 +623,11 @@ function drawChevronOptic(w, h, cx, cy, rx, ry) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill(); }
   ctx.lineWidth = 3; ctx.strokeStyle = '#1b1d19'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
   ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR - 1, 0, 6.283); ctx.clip();
-  const P = (x, y) => [rx + x * ppm, ry + y * ppm], base = R.chevron_base_moa / 2, leg = R.chevron_leg_moa, in200 = R.marks[1].drop, bot = R.marks[2].drop - 0.5;
+  const pt = pulseTickAmount(), ryTick = ry - pt * 1.3;
+  drawPauseRing(rx, ryTick, Math.max(3, 0.7 * ppm));
+  const P = (x, y) => [rx + x * ppm, ryTick + y * ppm], base = R.chevron_base_moa / 2, leg = R.chevron_leg_moa, in200 = R.marks[1].drop, bot = R.marks[2].drop - 0.5;
   const poly = [[0, 0], [base, bot], [base - leg * 1.25, bot], [0, in200], [-(base - leg * 1.25), bot], [-base, bot]];
-  ctx.shadowColor = 'rgba(255,60,40,0.7)'; ctx.shadowBlur = 6; ctx.fillStyle = '#ff3a26'; ctx.beginPath(); poly.forEach(([x, y], i) => { const [X, Y] = P(x, y); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
+  ctx.shadowColor = `rgba(255,60,40,${(0.7 + pt * 0.3).toFixed(2)})`; ctx.shadowBlur = 6 + pt * 5; ctx.fillStyle = pt > 0.25 ? '#ff5c48' : '#ff3a26'; ctx.beginPath(); poly.forEach(([x, y], i) => { const [X, Y] = P(x, y); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }); ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0;
   ctx.strokeStyle = '#0c0d0b'; ctx.fillStyle = '#0c0d0b'; ctx.lineWidth = Math.max(1.2, 0.18 * ppm); const last = R.marks[R.marks.length - 1];
   ctx.beginPath(); ctx.moveTo(...P(0, R.marks[2].drop)); ctx.lineTo(...P(0, last.drop + 4)); ctx.stroke();
   ctx.font = `600 ${Math.max(9, ppm * 1.1)}px "Barlow Condensed", sans-serif`;
@@ -500,8 +635,12 @@ function drawChevronOptic(w, h, cx, cy, rx, ry) {
   ctx.restore();
 }
 function draw() {
-  const w = scope.clientWidth, h = scope.clientHeight, cy = h / 2; let cx = w / 2;
-  if (isRun()) cx += S.aim.x * Math.max(0, 1 - (w / 2 / ppm) / (E.DAILY.field_half_width_moa + 30)) * ppm;   // the view turns with the rifle
+  const w = scope.clientWidth, h = scope.clientHeight, scx = w / 2, scy = h / 2;
+  let cx = scx, cy = scy;
+  if (isRun()) {
+    cx += S.aim.x * Math.max(0, 1 - (scx / ppm) / (E.DAILY.field_half_width_moa + 30)) * ppm;   // the view turns with the rifle
+    if (S.optic === 'chevron_bdc') cy += S.aim.y * 0.82 * ppm;
+  }
   ctx.clearRect(0, 0, w, h);
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 7 * S.flash, (Math.random() - 0.5) * 7 * S.flash);
   if (isZero()) {
@@ -545,16 +684,11 @@ function draw() {
     for (const o of S.holes) if (o.hit) { ctx.fillStyle = '#4a4e52'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(2.5, 0.35 * ppm), 0, 6.283); ctx.fill(); }
     ctx.restore();
   }
-  // Effects where the round landed: a punch in paper, a flash on steel, dust on a miss.
-  S.fx = S.fx.filter((f) => S.t - f.t0 < 0.7);
-  for (const f of S.fx) { const a = (S.t - f.t0) / 0.7, fx = cx - f.x * ppm, fy = cy - f.y * ppm;
-    if (f.kind === 'brass') { const bx = w * 0.72 + a * w * 0.4, by = h * 0.86 - Math.sin(a * Math.PI) * h * 0.2 + (f.clock - 3) * a * 40;   // out the right side, by the ejection clock
-      ctx.save(); ctx.translate(bx, by); ctx.rotate(a * 9); ctx.fillStyle = '#c9a24a'; ctx.fillRect(-7, -2.5, 14, 5); ctx.restore(); continue; }
-    if (f.kind === 'dust') { ctx.fillStyle = `rgba(190,165,120,${0.55 * (1 - a)})`; ctx.beginPath(); ctx.arc(fx, fy - a * 14, 6 + a * 26, 0, 6.283); ctx.fill(); }
-    else if (f.kind === 'spall') { ctx.strokeStyle = `rgba(255,236,170,${1 - a})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx, fy, 3 + a * 22, 0, 6.283); ctx.stroke(); }
-    else { ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke(); } }
+  // Effects where the round landed: a punch in paper, dust puff on a hit, dirt burst on a miss.
+  S.fx = S.fx.filter((f) => S.t - f.t0 < (f.dur || 0.7));
+  drawFxLayer(w, h, cx, cy, 'front');
   const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
-  if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, cx, cy, rx, ry); else drawRedDot(w, h, cx, cy, rx, ry);
+  if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry); else drawRedDot(w, h, scx, scy, rx, ry);
   ctx.restore();
   // The shot tape, magnified in its own window: blue hold, yellow press, red after the shot, the
   // white ring where it broke, the dashed circle is the target. It clears when the next press starts.
@@ -574,6 +708,39 @@ function draw() {
 const app = $('app'); app.classList.add('game');
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
 const cleanName = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9 _.\-]/g, '').trim().slice(0, 16);
+const qp = new URLSearchParams(location.search);
+const CHALLENGE = (() => {
+  const b = qp.get('beat'), by = cleanName(qp.get('by'));
+  if (b == null || b.trim() === '' || !Number.isFinite(Number(b))) return null;
+  const sc = Math.round(Number(b)), who = by || 'CHALLENGER';
+  return { score: sc, by: who, text: `Beat ${who}: ${sc}` };
+})();
+let pracHr = Number(store.get('ht_prac_hr', 95)) || 95;
+if (![70, 95, 115].includes(pracHr)) pracHr = 95;
+let pracOptic = store.get('ht_prac_optic', 'red_dot') === 'chevron_bdc' ? 'chevron_bdc' : 'red_dot';
+function syncPracControls() {
+  [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.hr) === pracHr));
+  [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
+}
+$('pDiff').onclick = (e) => { const b = e.target.closest('[data-hr]'); if (!b) return; pracHr = Number(b.dataset.hr); store.set('ht_prac_hr', pracHr); syncPracControls(); };
+$('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (!b) return; pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncPracControls(); };
+
+function prevDayKey(k) { return new Date(Date.parse(k + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10); }
+function getRecordDays() {
+  const s = new Set(store.get('ht_streak_days_v1', []));
+  for (const r of store.get('ht_board_v1', [])) if (r && /^\d{4}-\d{2}-\d{2}$/.test(r.key)) s.add(r.key);
+  return s;
+}
+function recordDayDone(dayKey) {
+  const s = getRecordDays(); s.add(dayKey);
+  store.set('ht_streak_days_v1', [...s].sort().slice(-400));
+}
+function currentStreak(todayKey) {
+  const s = getRecordDays();
+  let cur = s.has(todayKey) ? todayKey : prevDayKey(todayKey), n = 0;
+  while (s.has(cur)) { n++; cur = prevDayKey(cur); }
+  return n;
+}
 let bannerT = 0;
 function banner(text, ms = 900) { const b = $('banner'); b.textContent = text; b.classList.toggle('on', !!text); bannerT = text ? performance.now() + ms : 0; }
 function boardHtml(el, key, meCode) {
@@ -585,20 +752,28 @@ function boardHtml(el, key, meCode) {
     const s = document.createElement('span'); s.textContent = `${r.score}  (${r.hits}/40)`; d.append(n, b, s); el.appendChild(d); });
 }
 function showMenu() {
-  G.mode = 'menu'; const key = E.dailyKey(), used = store.get('ht_used_' + key, false);
+  G.mode = 'menu'; const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = currentStreak(key);
   $('mDate').textContent = key; $('nm').value = store.get('ht_name', '');
+  const ms = $('mStreak'); ms.textContent = st === 1 ? 'Streak · 1 day' : `Streak · ${st} days`; ms.classList.toggle('hot', st > 0);
+  const mc = $('mChall'); if (CHALLENGE) { mc.textContent = CHALLENGE.text; mc.hidden = false; } else mc.hidden = true;
+  syncPracControls();
   $('goRec').disabled = !!used; $('goRec').textContent = used ? 'Record run used today' : "Today's record run";
   boardHtml($('mBoard'), key, null); $('done').hidden = true; $('menu').hidden = false; banner('');
 }
 function startGame(record, forceKey) {
   G.record = !!record; G.key = forceKey || (record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8));
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name);
+  // Record run is fixed at 115 BPM and red dot; practice uses the menu pickers.
+  S.hr = record ? 115 : pracHr;
+  S.optic = record ? 'red_dot' : pracOptic;
+  $('selHr').value = String(S.hr); $('selOptic').value = S.optic;
+  S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   if (record) store.set('ht_used_' + G.key, true);
   G.course = E.dailyCourse(G.key); for (const e of G.course.events) for (const t of e.targets) t.yMoa -= E.DAILY.horizon_rise_moa / 2;   // center the field on the sight line
   G.mode = 'zero'; S.lane = 'zero'; S.position = 'prone_supported'; S.tape = null; S.tapes = []; S.brk = null; S.later = [];
   rebuild(); G.zeroT0 = S.t; G.score = 0; G.rounds = E.DAILY.rounds;
   app.classList.remove('run'); $('menu').hidden = true; $('done').hidden = true; $('coach').className = ''; $('knob').textContent = 'PRESS';
-  setCoach('Zero. Fire 3 at the diamond.', 'Breathe out, wait for the pause, slide the trigger down and hold it.');
+  setCoach('Zero. Fire 3 at the diamond.', 'Watch the ring close on the dot, hold left side, slide the trigger down.');
 }
 function startRun() {
   if (G.mode !== 'zero') return;
@@ -620,25 +795,180 @@ function runScore(run, shot) {
   G.rounds--; G.lastShotT = S.t;
   if (run.real && shot.hit) { G.scored.add(run.tgt.id); G.hits.push({ targetId: run.tgt.id, tSec: run.rt }); G.score = E.scoreDailyRun(G.course, G.hits).score; }
 }
+function spawnDirt(x, y, distM, layer) {
+  const near = Math.max(0, Math.min(1, (300 - (distM || 150)) / 250));
+  return { kind: 'dirt', x, y, distM: distM || 150, near, layer, t0: S.t, dur: 0.44 + 0.24 * near, drift: (Math.random() * 0.6 + 0.5) * (Math.random() < 0.25 ? -1 : 1) };
+}
+function drawFxLayer(w, h, cx, cy, layer) {
+  for (const f of S.fx) {
+    const fl = f.layer || 'front';
+    if (fl !== layer) continue;
+    const dur = f.dur || 0.7, a = Math.max(0, Math.min(1, (S.t - f.t0) / dur)), fx = cx - f.x * ppm, fy = cy - f.y * ppm;
+    if (f.kind === 'brass') {
+      const bx = w * 0.72 + a * w * 0.4, by = h * 0.86 - Math.sin(a * Math.PI) * h * 0.2 + (f.clock - 3) * a * 40;
+      ctx.save(); ctx.translate(bx, by); ctx.rotate(a * 9); ctx.fillStyle = '#c9a24a'; ctx.fillRect(-7, -2.5, 14, 5); ctx.restore(); continue;
+    }
+    if (f.kind === 'dirt') {
+      // Bigger and slower at 50 m, small and quick at 300 m. Tan dust kicks up and drifts across the berm.
+      const sc = (0.38 + 0.95 * f.near) * Math.max(0.85, ppm / 2.3), rise = (1 - Math.pow(1 - a, 2.4)) * 28 * sc, dx = a * 16 * sc * f.drift;
+      const fade = Math.pow(1 - a, 1.25);
+      if (a < 0.36) {
+        const sp = 1 - a / 0.36;
+        ctx.fillStyle = `rgba(148,120,76,${(0.72 * sp).toFixed(3)})`;
+        ctx.beginPath(); ctx.moveTo(fx - 4 * sc, fy + 2 * sc); ctx.lineTo(fx + dx * 0.25, fy - rise * 1.35 - 7 * sc); ctx.lineTo(fx + 4 * sc, fy + 2 * sc); ctx.closePath(); ctx.fill();
+      }
+      const puffs = [[-0.35, 0.2, 0.72], [0.05, 0.55, 0.95], [0.42, 0.35, 0.68], [0.18, 0.92, 0.58]];
+      for (const [ox, oy, rs] of puffs) {
+        const px = fx + ox * 14 * sc + dx * (0.5 + oy * 0.6), py = fy - rise * (0.45 + oy * 0.65);
+        const rad = (3.5 + a * 16) * sc * rs;
+        ctx.fillStyle = `rgba(206,181,132,${(0.58 * fade).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(px, py, rad, 0, 6.283); ctx.fill();
+      }
+      ctx.fillStyle = `rgba(165,138,92,${(0.42 * fade).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(fx + dx * 0.3, fy - rise * 0.3, (2.5 + a * 9) * sc, 0, 6.283); ctx.fill();
+    } else if (f.kind === 'hitpuff') {
+      const sc = (0.5 + 0.55 * Math.max(0, (300 - (f.distM || 150)) / 250)) * Math.max(0.85, ppm / 2.3), fade = Math.pow(1 - a, 1.4);
+      ctx.fillStyle = `rgba(218,202,164,${(0.66 * fade).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(fx + a * 8 * sc, fy - a * 7 * sc, (2.2 + a * 8.5) * sc, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(fx - a * 5 * sc, fy - a * 4 * sc, (1.6 + a * 6) * sc, 0, 6.283); ctx.fill();
+    } else {
+      ctx.strokeStyle = `rgba(20,20,20,${0.8 * (1 - a)})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(fx, fy, 4 + a * 12, 0, 6.283); ctx.stroke();
+    }
+  }
+}
 function runLand(run, shot, why) {
   const x = run.tgt.xMoa + shot.impactXMoa, y = run.tgt.yMoa + shot.impactYMoa, hit = run.real && shot.hit;
-  S.fx.push({ kind: hit ? 'spall' : 'dust', x, y, t0: S.t });
+  if (hit) {
+    S.fx.push({ kind: 'hitpuff', x, y, distM: run.tgt.distanceM, layer: 'front', t0: S.t, dur: 0.38 });
+  } else {
+    const missHigh = run.real && shot.impactYMoa > run.tgt.halfHeightMoa;
+    const missLow = !run.real || shot.impactYMoa < -run.tgt.halfHeightMoa;
+    if (missHigh) {
+      // Flies past the top of the target: nothing shows until it reaches the back berm behind.
+      const bermTof = E.evaluateExternalBallistics(E.qualTarget(300).distanceYd, stats.muzzleVelFps).tofSec;
+      const waitS = Math.max(0.06, bermTof - shot.tofSec);
+      const bermY = Math.min(E.DAILY.horizon_rise_moa / 2 + 6.5, Math.max(E.DAILY.horizon_rise_moa / 2 - 2, y));
+      S.later.push({ at: S.t + waitS, fn: () => { S.fx.push(spawnDirt(x, bermY, 300, 'back')); } });
+      S.later.sort((a, b) => a.at - b.at);
+    } else {
+      const groundY = missLow && run.real ? Math.min(y, run.tgt.yMoa - run.tgt.halfHeightMoa + 0.3) : y;
+      S.fx.push(spawnDirt(x, groundY, run.tgt.distanceM, missLow ? 'front' : 'back'));
+    }
+  }
   if (G.mode !== 'run') return;
   if (hit) { G.down.set(run.tgt.id, S.t); buzz(15); const all = run.ev.targets.every((t) => G.scored.has(t.id));
     $('coach').className = 'good'; setCoach(`Hit. ${run.tgt.distanceM} m.`, all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : '');
     if (all && run.ev.size > 1) banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} CLEARED`, 800); }
   else { $('coach').className = 'bad'; setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up. Round wasted.', run.real ? why.line : ''); }
 }
+function challengeUrlFor(score, name) {
+  const u = new URL(location.href);
+  u.search = '';
+  u.searchParams.set('beat', String(score));
+  u.searchParams.set('by', name);
+  return u.toString();
+}
+function drawResultCard(r, code) {
+  const cv = $('dCard'), g = cv.getContext('2d'), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#1c2117'); bg.addColorStop(1, '#12150f');
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#3a4131'; g.lineWidth = 3; g.strokeRect(1.5, 1.5, W - 3, H - 3);
+  g.fillStyle = '#f0a93b'; g.fillRect(0, 0, W, 6);
+
+  // Header: HOLDTRACE + Date + Mode/Player
+  const dateLabel = G.record ? G.key : `${E.dailyKey()} · PRACTICE (${S.hr} BPM · ${S.optic === 'chevron_bdc' ? '4X' : 'DOT'})`;
+  g.fillStyle = '#f0a93b'; g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText('HOLDTRACE', 40, 56);
+  g.fillStyle = '#9aa089'; g.font = '600 22px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText((G.record ? 'DAILY RECORD RUN · ' : '') + dateLabel, 224, 54);
+  g.textAlign = 'right'; g.fillStyle = '#e9e6d8'; g.font = '700 28px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(G.name, W - 40, 55); g.textAlign = 'left';
+
+  // Big score + hits out of 40
+  g.fillStyle = '#e9e6d8'; g.font = '700 138px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(String(r.score), 38, 196);
+  const sw = g.measureText(String(r.score)).width;
+  g.fillStyle = '#7fd08a'; g.font = '700 44px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(`${r.hits}/${r.of} HITS`, 56 + sw, 145);
+  g.fillStyle = '#9aa089'; g.font = '600 23px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(`${r.pairsCleared} pairs · ${r.triplesCleared} triples · +${r.speedBonus} speed`, 56 + sw, 184);
+
+  // Streak pill if record run
+  const st = currentStreak(E.dailyKey());
+  if (st > 0) {
+    g.textAlign = 'right'; g.fillStyle = '#7fd08a'; g.font = '600 22px "Barlow Condensed", "Arial Narrow", sans-serif';
+    g.fillText(`${st}-DAY STREAK`, W - 40, 104); g.textAlign = 'left';
+  }
+
+  // Row of 40 marks (hit, miss) in course order
+  g.fillStyle = '#9aa089'; g.font = '600 18px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText('COURSE ORDER · 40 TARGETS', 40, 250);
+  const marks = [];
+  for (const ev of G.course.events) for (const t of ev.targets) marks.push({ hit: G.scored.has(t.id), ev: ev.index, size: ev.size });
+  const x0 = 40, totalW = W - 80, step = totalW / 40, barW = Math.max(8, step - 5), yTop = 268, hHit = 68, hMiss = 26;
+  marks.forEach((m, i) => {
+    const mx = x0 + i * step;
+    g.fillStyle = '#23281e';
+    g.fillRect(mx, yTop, barW, hHit);
+    if (m.hit) {
+      g.fillStyle = '#7fd08a';
+      g.fillRect(mx, yTop, barW, hHit);
+    } else {
+      g.fillStyle = '#ef6a5b';
+      g.fillRect(mx, yTop + hHit - hMiss, barW, hMiss);
+    }
+    if (i > 0 && marks[i - 1].ev === m.ev) {
+      g.fillStyle = 'rgba(240,169,59,0.55)';
+      g.fillRect(mx - 4, yTop + hHit + 6, barW + 4, 3);
+    } else if (m.size > 1) {
+      g.fillStyle = 'rgba(240,169,59,0.55)';
+      g.fillRect(mx, yTop + hHit + 6, barW, 3);
+    }
+  });
+  g.fillStyle = '#9aa089'; g.font = '500 17px "Barlow", sans-serif';
+  g.fillText(r.byDistance.map((d) => `${d.distanceM}m ${d.hits}/${d.targets}`).join('   '), 40, 378);
+
+  // Challenge bar if opened via ?beat=1240&by=NAME
+  if (CHALLENGE) {
+    const won = r.score > CHALLENGE.score, tied = r.score === CHALLENGE.score;
+    g.fillStyle = won ? 'rgba(127,208,138,0.14)' : 'rgba(240,169,59,0.13)';
+    g.strokeStyle = won ? '#7fd08a' : '#f0a93b'; g.lineWidth = 2;
+    g.fillRect(40, 400, W - 80, 50); g.strokeRect(40, 400, W - 80, 50);
+    g.fillStyle = won ? '#7fd08a' : '#f0a93b'; g.font = '700 26px "Barlow Condensed", "Arial Narrow", sans-serif';
+    g.fillText(CHALLENGE.text + (won ? '  ·  BEATEN' : tied ? '  ·  TIED' : ''), 56, 434);
+  }
+
+  // Bottom bar: Run code & date verification
+  g.strokeStyle = '#2d3326'; g.lineWidth = 1.5;
+  g.beginPath(); g.moveTo(40, 474); g.lineTo(W - 40, 474); g.stroke();
+  g.fillStyle = '#9aa089'; g.font = '600 20px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText('RUN CODE', 40, 520);
+  g.fillStyle = '#f0a93b'; g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(code, 134, 523);
+  g.textAlign = 'right'; g.fillStyle = '#9aa089'; g.font = '600 20px "Barlow Condensed", "Arial Narrow", sans-serif';
+  g.fillText(`Beat ${G.name}: ${r.score}`, W - 40, 520); g.textAlign = 'left';
+}
 function finish() {
   if (G.mode !== 'run') return; G.mode = 'done'; banner('');
   const r = E.scoreDailyRun(G.course, G.hits, E.DAILY.rounds - G.rounds), code = E.runCode(G.key, G.name, r.score, r.hits);
-  G.result = { ...r, code };
-  if (G.record) { const b = store.get('ht_board_v1', []); b.push({ key: G.key, name: G.name, score: r.score, hits: r.hits, code }); store.set('ht_board_v1', b.slice(-80)); }
+  G.result = { ...r, code, marks: G.course.events.flatMap((e) => e.targets.map((t) => (G.scored.has(t.id) ? 1 : 0))) };
+  if (G.record) {
+    recordDayDone(G.key);
+    const b = store.get('ht_board_v1', []); b.push({ key: G.key, name: G.name, score: r.score, hits: r.hits, code }); store.set('ht_board_v1', b.slice(-80));
+  }
   $('dKind').textContent = G.record ? `Record run · ${G.key} · ${G.name}` : `Practice run · ${G.name}`;
   $('dScore').textContent = r.score;
   $('dLine').textContent = `${r.hits}/${r.of} hits · ${r.pairsCleared} pairs · ${r.triplesCleared} triples · +${r.speedBonus} speed`;
   $('dDist').textContent = r.byDistance.map((d) => `${d.distanceM} m ${d.hits}/${d.targets}`).join('   ');
-  $('dCode').textContent = code; $('dCopy').textContent = 'Copy result';
+  $('dCode').textContent = code;
+  const dc = $('dChallBanner');
+  if (CHALLENGE) { dc.textContent = CHALLENGE.text + (r.score > CHALLENGE.score ? ' · Beaten!' : r.score === CHALLENGE.score ? ' · Tied!' : ''); dc.hidden = false; }
+  else dc.hidden = true;
+  drawResultCard(r, code);
+  $('dShare').textContent = 'Save / Share Picture';
+  $('dChallengeBtn').textContent = `Beat ${G.name}: ${r.score} Link`;
   boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null); $('done').hidden = false;
 }
 function gameTick() {
@@ -659,23 +989,54 @@ function drawField(w, h, cx, cy) {
   for (const m of D.distances_m) { const t = E.qualTarget(m), y = cy - (((m - 50) / 250) * D.horizon_rise_moa - D.horizon_rise_moa / 2 - t.halfHeightMoa) * ppm;
     ctx.strokeStyle = 'rgba(40,38,24,0.35)'; ctx.lineWidth = Math.max(1, 3 - m / 120); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
   }
-  for (const e of G.course.events) { if (rt < e.upS || rt > e.downS + 0.3) continue;
-    for (const t of e.targets) { const dn = G.down.get(t.id);
-      let k = Math.min(1, (rt - e.upS) / 0.14); if (dn != null) k *= Math.max(0, 1 - (S.t - dn) / 0.16); else if (rt > e.downS) k *= Math.max(0, 1 - (rt - e.downS) / 0.25);
+  drawFxLayer(w, h, cx, cy, 'back');
+  const twitchS = 0.08;
+  for (const e of G.course.events) { if (rt < e.upS || rt > e.downS + 0.35) continue;
+    for (const t of e.targets) { const dn = G.down.get(t.id), dtHit = dn != null ? S.t - dn : -1;
+      let k = Math.min(1, (rt - e.upS) / 0.14);
+      if (dn != null) { if (dtHit > twitchS) k *= Math.max(0, 1 - (dtHit - twitchS) / 0.16); }
+      else if (rt > e.downS) k *= Math.max(0, 1 - (rt - e.downS) / 0.25);
       if (k <= 0.01) continue;
-      const x = cx - t.xMoa * ppm, hw = t.halfWidthMoa * ppm; if (dn == null && rt <= e.downS && (x < -hw * 0.3 || x > w + hw * 0.3)) { const L = x < 0, ay = cy - t.yMoa * ppm;      // off to the side: point at it
-        ctx.fillStyle = '#f0a93b'; ctx.beginPath(); ctx.moveTo(L ? 6 : w - 6, ay); ctx.lineTo(L ? 26 : w - 26, ay - 13); ctx.lineTo(L ? 26 : w - 26, ay + 13); ctx.closePath(); ctx.fill(); continue; }
-      const H = t.halfHeightMoa * 2 * ppm, bot = cy - t.yMoa * ppm + H / 2, top = bot - H * k;
-      ctx.fillStyle = '#1f2f22'; ctx.strokeStyle = '#0b120c'; ctx.lineWidth = 1; ctx.beginPath();
-      const sm = t.distanceM <= 100, nk = sm ? 0.3 : 0.42, sh = sm ? 0.62 : 0.42, ns = sm ? 0.4 : 0.27, Hk = H * k;      // head and shoulders up close, full torso far
+      const tw = (dn != null && dtHit <= twitchS) ? Math.sin(dtHit * 115) * (1 - dtHit / twitchS) : 0;
+      const x = cx - t.xMoa * ppm + tw * Math.max(2.2, t.halfWidthMoa * ppm * 0.22), hw = t.halfWidthMoa * ppm;
+      const scopeR = Math.min(w, h) * 0.43, padX = S.optic === 'chevron_bdc' ? Math.max(12, w / 2 - scopeR + 10) : 6;
+      if (dn == null && rt <= e.downS && (x < padX - hw * 0.3 || x > w - padX + hw * 0.3)) {
+        const L = x < w / 2, rawAy = cy - t.yMoa * ppm, ay = S.optic === 'chevron_bdc' ? Math.max(h / 2 - scopeR * 0.65, Math.min(h / 2 + scopeR * 0.65, rawAy)) : rawAy;
+        ctx.fillStyle = '#f0a93b'; ctx.beginPath(); ctx.moveTo(L ? padX : w - padX, ay); ctx.lineTo(L ? padX + 20 : w - padX - 20, ay - 12); ctx.lineTo(L ? padX + 20 : w - padX - 20, ay + 12); ctx.closePath(); ctx.fill(); continue; }
+      const H = t.halfHeightMoa * 2 * ppm, bot = cy - t.yMoa * ppm + H / 2, top = bot - H * k * (1 - Math.abs(tw) * 0.06);
+      ctx.fillStyle = (dn != null && dtHit < twitchS) ? '#324634' : '#1f2f22'; ctx.strokeStyle = '#0b120c'; ctx.lineWidth = 1; ctx.beginPath();
+      const sm = t.distanceM <= 100, nk = sm ? 0.3 : 0.42, sh = sm ? 0.62 : 0.42, ns = sm ? 0.4 : 0.27, Hk = bot - top;      // head and shoulders up close, full torso far
       ctx.moveTo(x - hw, bot); ctx.lineTo(x - hw, top + Hk * sh); ctx.lineTo(x - hw * nk, top + Hk * ns); ctx.lineTo(x - hw * nk, top + Hk * 0.08); ctx.lineTo(x - hw * nk * 0.7, top); ctx.lineTo(x + hw * nk * 0.7, top);
       ctx.lineTo(x + hw * nk, top + Hk * 0.08); ctx.lineTo(x + hw * nk, top + Hk * ns); ctx.lineTo(x + hw, top + Hk * sh); ctx.lineTo(x + hw, bot); ctx.closePath(); ctx.fill(); ctx.stroke(); } }
 }
 $('goRec').onclick = () => startGame(true); $('goPrac').onclick = () => startGame(false);
 $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 $('mSnd').onclick = () => { $('snd').click(); $('mSnd').setAttribute('aria-pressed', soundOn); $('mSnd').textContent = soundOn ? 'Sound on' : 'Sound off'; };
-$('dCopy').onclick = async () => { const r = G.result, text = `Holdtrace Daily ${G.record ? G.key : 'practice'}: ${G.name} scored ${r.score} (${r.hits}/${r.of} hits). Code ${r.code}.`;
-  try { await navigator.clipboard.writeText(text); $('dCopy').textContent = 'Copied'; } catch (_) { $('dCopy').textContent = text; } };
+$('dShare').onclick = async () => {
+  const r = G.result; if (!r) return;
+  const cv = $('dCard'), fname = `holdtrace-${G.record ? G.key : 'practice'}-${r.code}.png`, url = challengeUrlFor(r.score, G.name);
+  const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+  if (!blob) return;
+  const file = new File([blob], fname, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: 'Holdtrace Daily', text: `Beat ${G.name}: ${r.score}`, url }); $('dShare').textContent = 'Shared'; return; }
+    catch (err) { if (err && err.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'), obj = URL.createObjectURL(blob);
+  a.href = obj; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(obj), 3000);
+  $('dShare').textContent = 'Saved Picture';
+};
+$('dChallengeBtn').onclick = async () => {
+  const r = G.result; if (!r) return;
+  const url = challengeUrlFor(r.score, G.name), title = `Beat ${G.name}: ${r.score}`;
+  if (navigator.share) {
+    try { await navigator.share({ title, text: `${title} on Holdtrace Daily`, url }); $('dChallengeBtn').textContent = 'Challenge Sent'; return; }
+    catch (err) { if (err && err.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); $('dChallengeBtn').textContent = 'Link Copied'; }
+  catch (_) { $('dChallengeBtn').textContent = url; }
+};
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks for the panel gate (tools/trigger_lab/panel_gate.py).
