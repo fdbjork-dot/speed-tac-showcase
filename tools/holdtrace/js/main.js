@@ -64,10 +64,10 @@ function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); else $('
 const breathRng = E.createSeededRng(977);
 const shooterNow = () => ({ breathPattern: S.breathPattern, heartRate: S.hr });
 function rebuild() {
-  stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger, optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : 'optic_reddot' });
+  stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger, optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : S.optic === 'irons' ? 'optic_irons' : 'optic_reddot' });
   lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
   S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
-  S.zero = E.applyBoresight(E.unzeroedState(stats, S.optic === 'chevron_bdc' ? 'meter_100' : 'combat_50_200', 'daily' + G.key));
+  S.zero = E.applyBoresight(E.unzeroedState(stats, S.optic === 'chevron_bdc' ? 'meter_100' : S.optic === 'irons' ? E.RETICLES.irons.zero_scheme : 'combat_50_200', 'daily' + G.key));
   $('zbtns').style.display = 'none'; newTrack(); resize();
 }
 function newTrack() {
@@ -212,6 +212,7 @@ function sightOffset() {
 }
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
 let lastPress = null;
+const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the top of the post at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
 const windNow = () => (G.course ? E.dailyWindAt(G.course.wind, S.t - (G.nbT0 || 0)) : 0);
 function pStop() { return G.record ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
 function fire(samples) {
@@ -338,7 +339,7 @@ function runLand(run, shot, why) {
   if (hit) { G.down.set(run.tgt.id, S.t); buzz(15); const all = run.ev.targets.every((t) => G.scored.has(t.id));
     const dir = Math.abs(shot.impactYMoa) >= Math.abs(shot.impactXMoa) ? (shot.impactYMoa < 0 ? 'low' : 'high') : (shot.impactXMoa > 0 ? 'left' : 'right');
     setCoach(run.zone === 'edge' ? `Edge, ${dir}. ${run.tgt.distanceM} m.` : `Center. ${run.tgt.distanceM} m.`,
-      all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : run.zone === 'edge' ? `Half points.${shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : ''} ${windLine(shot)}` : '',
+      all && run.ev.size > 1 ? `${run.ev.size === 3 ? 'Triple' : 'Pair'} cleared, ${run.ev.multiplier}x.` : run.zone === 'edge' ? `Half points.${S.optic === 'red_dot' && shot.impactYMoa < 0 && run.tgt.distanceM >= 250 ? ' Hold higher out here.' : S.optic === 'irons' && shot.impactYMoa > 0 && run.tgt.distanceM <= 200 ? ' Irons shoot high here: hold lower.' : ''} ${windLine(shot)}` : '',
       run.zone === 'edge' ? 'mid' : 'good');
     if (all && run.ev.size > 1) banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} · ${run.ev.multiplier}x`, 800);
   } else setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up.', run.real ? windLine(shot) || why.line : 'Round wasted. Wait for the target.', 'bad');
@@ -346,7 +347,7 @@ function runLand(run, shot, why) {
 
 // ---------------------------------------------------------------- flow
 let pracDiff = store.get('ht_prac_diff', 'medium'); if (!E.DAILY.difficulty[pracDiff]) pracDiff = 'medium';
-let pracOptic = store.get('ht_prac_optic', 'red_dot') === 'chevron_bdc' ? 'chevron_bdc' : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
+let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_optic', 'red_dot')) ? store.get('ht_prac_optic', 'red_dot') : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
 function syncMenu() {
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
@@ -426,7 +427,7 @@ function onLoaded() {
     say('Commence fire.', 'Zero: three groups of three. 60 seconds.', () => { G.mode = 'zero'; G.zeroT0 = S.t; setCoach('Zero. Fire three at the diamond.', 'Breathe out. In the pause, slide the trigger down and hold.', ''); });
   } else {
     G.mode = 'ready'; setCoach('Loaded. Watch your lane.', 'Targets come up between your red and white stakes.', '');
-    say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', G.holdoff && G.holdNote ? G.holdNote : 'Read the flags for wind. Hold high at 250 and 300.', G.holdoff ? 'mid' : ''); });
+    say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', G.holdoff && G.holdNote ? G.holdNote : `Read the flags for wind. ${HOLD_TIP[S.optic] || HOLD_TIP.red_dot}`, G.holdoff ? 'mid' : ''); });
   }
 }
 function endZero() {
@@ -573,6 +574,7 @@ function draw() {
     drawMuzzle(w, h, scx, scy);
     if (isRun() && S.optic === 'chevron_bdc') drawFourPower(w, h, cx, cy, rx, ry, s);
     else if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry);
+    else if (S.optic === 'irons') drawIrons(w, h, scx, scy, rx, ry);
     else drawRedDot(w, h, scx, scy, rx, ry);
   }
   ctx.restore();
@@ -758,6 +760,19 @@ function drawRifleTop(hx, hy, HR, h) {
   ctx.fillStyle = '#4a5058'; for (const sx of [-0.2, 0.2]) { ctx.beginPath(); ctx.arc(hx + sx * HR, hy + HR * 1.1, HR * 0.035, 0, 6.283); ctx.fill(); }
   // Charging handle latch peeking out on the left, close to your face.
   ctx.fillStyle = '#1a1c1f'; ctx.fillRect(hx - bot * 1.05, h - HR * 0.18, bot * 0.5, HR * 0.1);
+}
+// Iron sights: the rear aperture a soft ring close to your eye, the front post sharp, the target beyond it.
+// The top of the post is the aim point. The post is drawn at its real width (RETICLES.irons).
+function drawIrons(w, h, cx, cy, rx, ry) {
+  const pt = pulseTick(), ryT = ry - pt * 1.3, R = Math.min(w, h) * 0.3, ax = cx + (rx - cx) * 0.55, ay = cy + (ry - cy) * 0.55;
+  { const big = Math.max(w, h) * 2.2, g = ctx.createRadialGradient(ax, ay, R * 0.82, ax, ay, R * 1.5); g.addColorStop(0, 'rgba(12,13,11,0)'); g.addColorStop(0.35, 'rgba(12,13,11,0.82)'); g.addColorStop(1, 'rgba(12,13,11,0.96)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, R * 1.5, 0, 6.283); ctx.fill(); ctx.lineWidth = big; ctx.strokeStyle = 'rgba(12,13,11,0.96)'; ctx.beginPath(); ctx.arc(ax, ay, R * 1.5 + big / 2, 0, 6.283); ctx.stroke(); }
+  const pw = Math.max(3, E.RETICLES.irons.post_width_moa * ppm * 0.5), wingGap = pw * 3.2;
+  ctx.fillStyle = '#0e0f0d';
+  ctx.beginPath(); ctx.moveTo(rx - pw / 2, ryT); ctx.lineTo(rx + pw / 2, ryT); ctx.lineTo(rx + pw * 0.7, h); ctx.lineTo(rx - pw * 0.7, h); ctx.closePath(); ctx.fill();
+  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(rx + sg * wingGap, ryT + pw * 1.2); ctx.lineTo(rx + sg * (wingGap + pw * 0.9), ryT + pw * 1.4); ctx.lineTo(rx + sg * (wingGap + pw * 2.6), h); ctx.lineTo(rx + sg * (wingGap - pw * 0.2), h); ctx.closePath(); ctx.fill(); }
+  { const t = ryT + pw * 8.5, hw2 = wingGap + pw * 1.6; ctx.beginPath(); ctx.moveTo(rx - hw2 * 0.8, t); ctx.lineTo(rx + hw2 * 0.8, t); ctx.lineTo(rx + hw2 * 1.25, h); ctx.lineTo(rx - hw2 * 1.25, h); ctx.closePath(); ctx.fill(); }
+  drawPauseRing(rx, ryT - 2, 2);
 }
 const SCOPE = { on: false, hr: 0 };
 function drawChevronOptic(w, h, cx, cy, rx, ry) {

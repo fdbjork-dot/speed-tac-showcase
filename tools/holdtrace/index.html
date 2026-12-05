@@ -42,7 +42,7 @@ button{font:inherit;color:inherit}
   font:700 15px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;z-index:4;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #radio::before{content:"";position:absolute;left:12px;top:50%;width:8px;height:8px;margin-top:-4px;border-radius:50%;background:var(--red);box-shadow:0 0 8px var(--red)}
 #radio.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-#quit{position:absolute;left:50%;top:calc(10px + var(--safe-t));transform:translateX(-50%);width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:rgba(10,12,9,.6);color:var(--dim);font:700 16px var(--body);z-index:5}
+#quit{position:absolute;right:12px;top:calc(118px + var(--safe-t));width:38px;height:38px;border-radius:50%;border:1px solid var(--line2);background:rgba(10,12,9,.6);color:var(--dim);font:700 16px var(--body);z-index:5}
 #radio small{display:block;font:500 11px var(--body);letter-spacing:0;text-transform:none;color:var(--dim)}
 #banner{position:absolute;left:0;right:0;top:calc(108px + var(--safe-t));text-align:center;font:800 24px var(--display);letter-spacing:.14em;color:var(--amber2);text-shadow:0 2px 8px rgba(0,0,0,.85);pointer-events:none;opacity:0;transform:scale(.92);transition:opacity .15s,transform .15s;z-index:3}
 #banner.on{opacity:1;transform:scale(1)}
@@ -197,7 +197,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="lab">Difficulty</div>
       <div class="seg" id="pDiff"><button data-diff="easy">Easy ♥70</button><button data-diff="medium">Medium ♥95</button><button data-diff="hard">Hard ♥115</button></div>
       <div class="lab">Optic</div>
-      <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button></div>
+      <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
       <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>

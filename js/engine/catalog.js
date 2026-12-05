@@ -843,6 +843,9 @@ export const TAPE = {
 export const RETICLES = {
   label: 'MODELED',
   red_dot: { id: 'red_dot', name: 'Red dot (1x)', magnification: 1, dot_moa: 2.0, zero_m: null },
+  // Iron sights: a carbine front post about 0.07 in wide, roughly 17 to 19 in from the eye, covers 12 to 15 MOA.
+  // Aim with the top of the post. Zeroed for 300 m (the 25 m battlesight zero).
+  irons: { id: 'irons', name: 'Iron sights', magnification: 1, post_width_moa: 13, zero_scheme: 'battlesight_300', part: 'optic_irons' },
   chevron_bdc: {
     id: 'chevron_bdc', name: '4x chevron', magnification: 4, zero_m: 100, fov_ft_at_100yd: 36.8, eye_relief_in: 1.5,
     chevron_base_moa: 5.53, chevron_leg_moa: 0.9,

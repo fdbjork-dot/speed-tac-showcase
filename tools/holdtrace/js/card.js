@@ -14,7 +14,7 @@ export function drawResultCard(cv, { E, G, S, r, code, marks, streak, challenge,
   g.textAlign = 'right'; g.fillStyle = '#f1ebdb'; g.font = `700 30px ${D}`;
   g.fillText(G.record ? 'RECORD RUN' : 'PRACTICE', W - 64, 92);
   g.fillStyle = '#c9c4ad'; g.font = `600 24px ${D}`;
-  g.fillText(G.record ? G.key : `${E.dailyDifficulty(G.diff).name.toUpperCase()} · ${S.optic === 'chevron_bdc' ? '4X' : 'RED DOT'}`, W - 64, 126);
+  g.fillText(G.record ? G.key : `${E.dailyDifficulty(G.diff).name.toUpperCase()} · ${S.optic === 'chevron_bdc' ? '4X' : S.optic === 'irons' ? 'IRONS' : 'RED DOT'}`, W - 64, 126);
   if (streak > 0 && G.record) { g.fillStyle = '#8fd694'; g.font = `700 24px ${D}`; g.fillText(`${streak}-DAY STREAK`, W - 64, 160); }
   g.textAlign = 'left';
   // Score block.
