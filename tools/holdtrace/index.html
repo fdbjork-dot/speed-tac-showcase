@@ -88,6 +88,7 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #trig.hold #knob{background:linear-gradient(#b3ebba,#5fae6b);box-shadow:0 1px 0 #2f6a3a}
 #act{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:8px;text-align:center;background:radial-gradient(120% 90% at 50% 20%,#2a2416,#14120c)}
 #trig.actmode #act{display:flex}#trig.actmode #knob,#trig.actmode #rail,#trig.actmode #wall,#trig.actmode .cap{display:none}
+#wpn{width:min(220px,96%);height:auto;margin-bottom:2px}
 #act .arrow{font:800 44px/1 var(--display);color:var(--amber2);animation:nudge 1s ease-in-out infinite}
 #act .arrow.up{animation-name:nudgeUp}#act .arrow.tapg{animation-name:pulse}
 @keyframes nudge{50%{transform:translateY(8px)}}@keyframes nudgeUp{50%{transform:translateY(-8px)}}@keyframes pulse{50%{transform:scale(.86)}}
@@ -193,7 +194,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
   <div id="hands">
     <button id="breath" aria-label="Hold breath and aim"><div id="lungs"><div id="lung"></div></div><div id="airbar"><div id="air"></div></div><span class="t" id="bLabel">Breathing</span><small id="bSub">hold and drag to aim</small><span id="hr"><b>♥</b> <span id="hrN">80</span></span></button>
     <div id="trig" role="slider" aria-label="Trigger"><span class="cap">TRIGGER</span><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div>
-      <div id="act"><div class="arrow" id="aArrow">↓</div><b id="aLab">Drop mag</b><small id="aHow">swipe down</small><div class="dots" id="aDots"></div></div></div>
+      <div id="act"><canvas id="wpn" width="360" height="132" aria-hidden="true"></canvas><div class="arrow" id="aArrow">↓</div><b id="aLab">Drop mag</b><small id="aHow">swipe down</small><div class="dots" id="aDots"></div></div></div>
   </div>
 
   <div class="ov" id="menu"><div class="wrap">

@@ -154,6 +154,34 @@ function setPad(mode, list = []) {
   if (mode === 'trigger') { $('knob').textContent = (S.zero && S.zero.roundsFired) ? 'PRESS' : 'SLIDE ↓'; setKnob(0, 0); }
   renderAct();
 }
+// The rifle, side view, so you can see what your hands just did: magazine in, seated or out; bolt
+// forward or locked back; what is in the chamber. The part the next step works on glows.
+const PART_OF = { drop: 'mag', insert: 'mag', strip: 'mag', tap: 'mag', release: 'bolt', rack: 'bolt', lock: 'bolt', clear: 'bolt', show: 'chamber' };
+function drawWeaponState(focus) {
+  const cv = $('wpn'); if (!cv || !S.weapon) return; const g = cv.getContext('2d'), w = S.weapon, W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H); const amber = '#f2c14b', steel = '#5b5f58', dark = '#2a2c28', glow = (on) => { g.shadowColor = on ? amber : 'transparent'; g.shadowBlur = on ? 14 : 0; };
+  // Stock, lower, upper, barrel.
+  g.fillStyle = dark; g.fillRect(8, 40, 64, 30); g.fillRect(70, 46, 26, 22);
+  g.fillStyle = steel; g.fillRect(96, 30, 150, 24); g.fillRect(96, 54, 120, 26); g.fillRect(246, 36, 100, 10);
+  g.fillStyle = dark; g.fillRect(250, 26, 70, 30);   // handguard
+  // Ejection port with the bolt carrier showing through it.
+  g.fillStyle = '#121310'; g.fillRect(150, 33, 70, 18);
+  const back = w.bolt === 'locked'; glow(focus === 'bolt'); g.fillStyle = focus === 'bolt' ? '#d7c39a' : '#9a9a90'; g.fillRect(back ? 132 : 158, 36, 52, 12); glow(false);
+  // Chamber.
+  glow(focus === 'chamber'); const cx = 226, cy = 42;
+  if (w.stoppage === 'double_feed' || w.stoppage === 'double_feed_stripped') { g.fillStyle = '#c9a24a'; g.save(); g.translate(cx, cy); g.rotate(-0.35); g.fillRect(-14, -4, 26, 7); g.rotate(0.6); g.fillRect(-14, -1, 26, 7); g.restore(); }
+  else if (w.chamber !== 'empty') { g.fillStyle = '#c9a24a'; g.fillRect(cx - 14, cy - 4, 22, 8); g.fillStyle = w.chamber === 'dummy' ? '#e0602e' : '#b0703a'; g.beginPath(); g.moveTo(cx + 8, cy - 4); g.lineTo(cx + 16, cy); g.lineTo(cx + 8, cy + 4); g.fill(); }
+  else { g.strokeStyle = focus === 'chamber' ? amber : 'rgba(255,255,255,.25)'; g.lineWidth = 2; g.strokeRect(cx - 14, cy - 5, 30, 10); }
+  glow(false);
+  // Magazine: in and seated, in but low, or out (dashed outline where it goes).
+  glow(focus === 'mag'); const mx = 150, my = 80, low = w.magIn != null && !w.magSeated ? 10 : 0;
+  if (w.magIn != null) { g.fillStyle = focus === 'mag' ? '#8a8f7c' : '#6c7064'; g.beginPath(); g.moveTo(mx, my - 6 + low); g.lineTo(mx + 34, my - 6 + low); g.lineTo(mx + 40, my + 44 + low); g.lineTo(mx + 6, my + 44 + low); g.closePath(); g.fill();
+    const r = w.mags[w.magIn].rounds; g.fillStyle = '#c9a24a'; for (let i = 0; i < Math.min(10, r); i++) g.fillRect(mx + 8 + (i % 2) * 6, my + 36 + low - i * 4, 14, 3); }
+  else { g.setLineDash([5, 4]); g.strokeStyle = focus === 'mag' ? amber : 'rgba(255,255,255,.3)'; g.lineWidth = 2; g.beginPath(); g.moveTo(mx, my - 6); g.lineTo(mx + 34, my - 6); g.lineTo(mx + 40, my + 44); g.lineTo(mx + 6, my + 44); g.closePath(); g.stroke(); g.setLineDash([]); }
+  glow(false);
+  g.font = '600 15px "Barlow Condensed", sans-serif'; g.fillStyle = 'rgba(241,235,219,.75)';
+  g.fillText(back ? 'BOLT BACK' : 'BOLT FWD', 104, 22); g.fillText(w.magIn == null ? 'NO MAG' : w.magSeated ? 'MAG SEATED' : 'NOT SEATED', 200, 128);
+}
 function renderAct() {
   if (padMode === 'empty') { $('aArrow').textContent = '-'; $('aArrow').className = 'arrow'; $('aLab').textContent = 'Out of ammo'; $('aHow').textContent = 'wait for cease fire'; $('aDots').innerHTML = ''; return; }
   if (!steps.length) return;
@@ -161,6 +189,7 @@ function renderAct() {
   $('aArrow').textContent = arrow; $('aArrow').className = 'arrow ' + (GESTURE[s] === 'up' ? 'up' : GESTURE[s] === 'tapg' || GESTURE[s] === 'hold' ? 'tapg' : '');
   $('aLab').textContent = lab; $('aHow').textContent = how;
   $('aDots').innerHTML = steps.map((_, i) => `<i class="${i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}"></i>`).join('');
+  drawWeaponState(PART_OF[s]);
 }
 function classify(a, b, dt) {
   const dy = b.y - a.y, dx = b.x - a.x;
