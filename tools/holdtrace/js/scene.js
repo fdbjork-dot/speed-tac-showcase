@@ -253,7 +253,7 @@ export function createScene(E) {
     if (wpx > 5) { const sd = SH(), topY = Y(top), lw = Math.max(1, Math.min(4, wpx * 0.04));
       ctx.save(); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.clip();
       const sg = ctx.createLinearGradient(0, topY, 0, pb); sg.addColorStop(0, 'rgba(255,255,240,0.16)'); sg.addColorStop(0.35, 'rgba(255,255,240,0.03)'); sg.addColorStop(1, 'rgba(0,0,0,0.22)'); ctx.fillStyle = sg; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4);
-      tgPat ||= ctx.createPattern(speckle, 'repeat'); if (tgPat) { ctx.globalAlpha = 0.22; ctx.fillStyle = tgPat; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4); ctx.globalAlpha = 1; }
+      if (!speckle) speckle = makeSpeckle(); tgPat ||= ctx.createPattern(speckle, 'repeat'); if (tgPat) { ctx.globalAlpha = 0.22; ctx.fillStyle = tgPat; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4); ctx.globalAlpha = 1; }
       ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(255,238,200,0.3)'; ctx.save(); ctx.translate(sd.dir * lw * 0.9, lw * 0.5); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.stroke(); ctx.restore();
       ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.save(); ctx.translate(-sd.dir * lw * 0.9, -lw * 0.4); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.stroke(); ctx.restore();
       if (wpx > 9 && !fall) { let h0 = ((tg.emplacement ?? tg.id ?? 1) * 2654435761 + (opts.nb || 0) * 97) >>> 0; const r = () => ((h0 = (h0 * 1664525 + 1013904223) >>> 0) / 4294967296);

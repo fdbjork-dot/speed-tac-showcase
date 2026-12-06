@@ -27,6 +27,7 @@ button{font:inherit;color:inherit}
 #scope{position:absolute;inset:0;width:100%;height:100%;display:block}
 
 /* ---------- HUD ---------- */
+#hud .hudSm,#hud .hudTag,#hud #hWind{text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.55)}
 #hud{position:absolute;left:0;right:0;top:0;padding:calc(10px + var(--safe-t)) 12px 0;display:flex;align-items:flex-start;gap:10px;pointer-events:none;z-index:3}
 .hudL,.hudR{display:flex;flex-direction:column;gap:2px}
 .hudR{margin-left:auto;align-items:flex-end}
@@ -96,6 +97,21 @@ button{font:inherit;color:inherit}
 .spRow{display:flex;gap:6px;align-items:center}.spRow>b{flex:1;font:800 17px var(--display);color:#fff;letter-spacing:.03em}.spRow .seg{flex:none}.spRow .seg button{min-width:38px;min-height:36px;padding:0 6px}
 .spRow>button{flex:1;min-height:46px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--amber2);font:800 20px var(--display)}
 #spSend{flex:1.6;background:linear-gradient(#f6b443,#e8962a);color:#1a1408;font-size:16px;letter-spacing:.05em;text-transform:uppercase}#spSend:disabled{opacity:.45}
+.jump{position:sticky;top:0;z-index:4;margin:0 -16px;padding:8px 16px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;background:linear-gradient(rgba(12,13,10,.92),rgba(12,13,10,.72));backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.jump::-webkit-scrollbar{display:none}
+.jump a{flex:none;padding:7px 11px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.05);color:var(--ink);font:700 12px var(--display);letter-spacing:.05em;text-transform:uppercase;text-decoration:none;white-space:nowrap}
+.jump a:active{background:rgba(242,169,59,.2)}
+.card{scroll-margin-top:56px}
+details.more{border-top:1px solid var(--line);padding-top:4px}
+details.more>summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;min-height:44px;font:700 14px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+details.more>summary::-webkit-details-marker{display:none}details.more>summary::after{content:"+";color:var(--amber2);font-size:20px}details.more[open]>summary::after{content:"−"}
+.moreIn{display:grid;gap:12px;padding-top:6px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+.sel{display:grid;gap:4px}.sel span{font:700 12px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.sel select{min-height:46px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);font:700 16px var(--display);padding:0 10px}
+.toggle.tight{margin:0}
+#hWind{white-space:nowrap}
+.cork small.done{display:block;margin-top:3px;color:#8fe39a;font:700 12px var(--display);letter-spacing:.06em;text-transform:uppercase}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
@@ -142,9 +158,9 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #act .dots{display:flex;gap:5px;margin-top:4px}#act .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}#act .dots i.done{background:var(--good)}#act .dots i.now{background:var(--amber2)}
 #act.bad{animation:shake .25s}@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 @media (orientation:landscape) and (max-height:520px){#app{grid-template:"view" 1fr / 1fr;max-width:none}#hands{display:contents}#view{grid-area:view}
-#breath,#trig{grid-area:view;align-self:end;z-index:6;margin:8px;height:min(240px,calc(100% - 84px));background:rgba(12,14,11,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#breath{justify-self:start;width:138px;padding-left:46px}#trig{justify-self:end;width:138px}
-#coach,#why{left:156px;right:156px}#coach span{display:none}#breath .t{font-size:15px}#breath small{font-size:11px}
+#breath,#trig{grid-area:view;align-self:end;z-index:6;margin:8px;height:min(210px,calc(100% - 110px));background:rgba(12,14,11,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#breath{justify-self:start;width:184px;padding-left:72px}#trig{justify-self:end;width:138px}#quit{top:calc(86px + var(--safe-t));right:auto;left:12px;width:38px;height:38px}
+#coach,#why{left:202px;right:156px}#coach span{display:none}#breath .t{font-size:17px;line-height:1.05}#breath small{font-size:11px;line-height:1.2}
 #clear{top:8px;width:min(520px,60%);padding:8px 12px}#clear canvas{display:none}#clear ol{grid-template-columns:repeat(3,1fr)}#clear li{font-size:13px;padding:6px}#clear h3{font-size:20px}#clNow{font-size:17px;margin-top:6px}}
 
 /* ---------- overlays ---------- */
@@ -264,9 +280,10 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 
   <div class="ov" id="menu"><div class="wrap">
     <div class="brand"><div><h1>HOLD<em>TRACE</em></h1><div class="sub">Daily range</div></div><span class="pill" id="mStreak"><span class="dot"></span><span>No streak</span></span></div>
+    <nav class="jump" aria-label="Go to"><a role="button" tabindex="0" data-to="mToday">Record run</a><a role="button" tabindex="0" data-to="pracCard">Practice</a><a role="button" tabindex="0" data-to="drillCard">Drills</a><a role="button" tabindex="0" data-to="freeCard">Long range</a><a role="button" tabindex="0" data-to="labCard">Lab</a><a role="button" tabindex="0" data-to="corkCard" id="jCork" hidden>Corkboard</a></nav>
     <div class="spacer"></div>
     <div class="chall" id="mChall" hidden></div>
-    <div class="card">
+    <div class="card" id="mToday">
       <div><div class="kicker" id="mDate">Today</div><h2>Lane <span id="mLane">7</span>. Same targets for everyone.</h2><div class="cond" id="mCond"></div></div>
       <div class="facts"><div><b>40</b><i>targets</i></div><div><b>4×10</b><i>magazines</i></div><div><b>300</b><i>meters</i></div><div><b>1</b><i>try</i></div></div>
       <button class="cta" id="goRec">Take the line<small>Hard · heart rate 115 · red dot</small></button>
@@ -274,23 +291,40 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <input class="name" id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="YOUR NAME">
       <input class="name" id="unit" maxlength="18" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="UNIT OR TEAM (OPTIONAL)" style="font-size:15px;min-height:42px">
     </div>
-    <div class="card">
+    <div class="card" id="pracCard">
       <div><div class="kicker">Practice lane</div><h2>Unlimited. A new course every time.</h2></div>
       <div class="lab">Difficulty</div>
       <div class="seg" id="pDiff"><button data-diff="easy">Easy ♥70</button><button data-diff="medium">Medium ♥95</button><button data-diff="hard">Hard ♥115</button></div>
       <div class="lab">Optic</div>
       <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
-      <div class="toggle"><span>My real pulse<br><small style="color:var(--mute)">Stress shoot: do push-ups, read your pulse, and your real heart rate drives the sights</small></span><button class="sw" id="pPulse" aria-pressed="false" aria-label="My real pulse"></button></div>
-      <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
-      <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
-      <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
       <div class="lab">Conditions</div>
       <div class="seg" id="pCond"><button data-cond="clear">Clear</button><button data-cond="night">Night</button><button data-cond="dust">Dust storm</button><button data-cond="rain">Rain</button></div>
+      <button class="ghost" id="goPrac">Practice lane</button>
+      <details class="more"><summary>More settings</summary><div class="moreIn">
       <div class="lab">What the range tells you</div>
       <div class="toggle"><span>Show rounds left<br><small style="color:var(--mute)">Off: count your own rounds</small></span><button class="sw" id="pCount" aria-pressed="false" aria-label="Show rounds left"></button></div>
       <div class="toggle"><span>Call my reloads<br><small style="color:var(--mute)">Off: nobody tells you. The bolt locks back and the trigger goes dead. Tap your magazines, top right, to reload</small></span><button class="sw" id="pCall" aria-pressed="false" aria-label="Call my reloads"></button></div>
       <div class="toggle"><span>True-size targets<br><small style="color:var(--mute)">300 m looks and shoots like 300 m. Off: larger targets to learn on</small></span><button class="sw" id="pTrue" aria-pressed="false" aria-label="True-size targets"></button></div>
-      <button class="ghost" id="goPrac">Practice lane</button>
+      <div class="lab">Drills on the lane</div>
+      <div class="toggle"><span>My real pulse<br><small style="color:var(--mute)">Stress shoot: do push-ups, read your pulse, and your real heart rate drives the sights</small></span><button class="sw" id="pPulse" aria-pressed="false" aria-label="My real pulse"></button></div>
+      <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
+      <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
+      <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
+      </div></details>
+    </div>
+    <div class="card" id="drillCard">
+      <div><div class="kicker">Drills</div><h2>Four ways to use the long range.</h2></div>
+      <button class="cork" id="dKyl"><b>Know your limits</b><span>200 m. Every hit, the plate shrinks. One miss ends it.</span></button>
+      <button class="cork" id="dUkd"><b>Unknown distance</b><span>Five targets, nobody tells you the range. Read it off the 4x reticle.</span></button>
+      <button class="cork" id="dCold"><b>Cold bore</b><span>One round a day at long range. No sighters. Same shot for everyone.</span></button>
+      <button class="cork" id="dSpot"><b>Spotter</b><span>Someone else shoots. You read the splash and call the correction.</span></button>
+    </div>
+    <div class="card" id="freeCard">
+      <div><div class="kicker">Free play</div><h2>One target. Out to 800 meters.</h2><div class="cond">Step the range out 50 m at a time and learn the hold. True-size target, the day's air, not scored.</div></div>
+      <div class="lab">Optic</div>
+      <div class="seg" id="fOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
+      <div class="row2"><label class="sel"><span>Start at</span><select id="fDist" aria-label="Starting distance"></select></label><div class="toggle tight"><span>Crosswind<br><small style="color:var(--mute)">8 mph, gusting</small></span><button class="sw" id="fWind" aria-pressed="false" aria-label="Crosswind"></button></div></div>
+      <button class="ghost" id="goFree">Go long</button>
     </div>
     <div class="card" id="labCard">
       <div><div class="kicker">Try-it lab</div><h2>Change one thing. See what it does.</h2><div class="cond">Five rounds, then the same five with one change. Two groups side by side. Not scored.</div></div>
@@ -300,20 +334,6 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="lab">Distance</div>
       <div class="seg" id="lDist"></div>
       <button class="ghost" id="goLab">Open the lab</button>
-    </div>
-    <div class="card" id="freeCard">
-      <div><div class="kicker">Free play</div><h2>One target. Out to 800 meters.</h2><div class="cond">Step the range out 50 m at a time and learn the hold. True-size target, the day's air, not scored.</div></div>
-      <div class="lab">Optic</div>
-      <div class="seg" id="fOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
-      <div class="labAB"><label><span>Start</span><select id="fDist" aria-label="Starting distance"></select></label><div class="toggle" style="margin:0"><span>Wind</span><button class="sw" id="fWind" aria-pressed="false" aria-label="Crosswind"></button></div></div>
-      <button class="ghost" id="goFree">Go long</button>
-    </div>
-    <div class="card" id="drillCard">
-      <div><div class="kicker">Drills</div><h2>Four ways to use the long range.</h2></div>
-      <button class="cork" id="dKyl"><b>Know your limits</b><span>200 m. Every hit, the plate shrinks. One miss ends it.</span></button>
-      <button class="cork" id="dUkd"><b>Unknown distance</b><span>Five targets, nobody tells you the range. Read it off the 4x reticle.</span></button>
-      <button class="cork" id="dCold"><b>Cold bore</b><span>One round a day at long range. No sighters. Same shot for everyone.</span></button>
-      <button class="cork" id="dSpot"><b>Spotter</b><span>Someone else shoots. You read the splash and call the correction.</span></button>
     </div>
     <div class="card" id="corkCard" hidden>
       <div><div class="kicker">Corkboard</div><h2>Your groups, with what you ran.</h2><div class="cond">Saved on this phone. Tap one to open it, run it again or share it.</div></div>

@@ -379,7 +379,7 @@ function sightOffset() {
 }
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
 let lastPress = null;
-const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the lit tip of the post (level with the chevron base) at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
+const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip to 150, inside point at 200, post tip at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
 const one = () => G.lab || G.free;
 const windNow = () => windBase() * (G.cond === 'dust' ? 1.8 : 1);
 const windBase = () => (G.free ? (G.free.wind ? E.dailyWindAt(G.free.windObj, S.t - (G.nbT0 || 0)) : 0) : G.course && !G.lab ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
@@ -713,7 +713,7 @@ function syncLab() {
   [...$('lKind').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.kind === labKind));
   if (!$('lDist').children.length) $('lDist').innerHTML = E.LAB.distances_m.map((d) => `<button data-dist="${d}">${d} m</button>`).join('');
   [...$('lDist').children].forEach((x) => x.setAttribute('aria-pressed', Number(x.dataset.dist) === labDist));
-  const c = labChoice(), opts = E.LAB.kinds[labKind].options.map((id) => `<option value="${id}">${E.labOption(labKind, id).name}</option>`).join('');
+  const c = labChoice(), opts = E.LAB.kinds[labKind].options.map((id) => `<option value="${id}">${E.labOption(labKind, id).name.replace(/\s*\(.*?\)/g, '').replace(/^\d+x\d*\s+/, '')}</option>`).join('');
   $('lA').innerHTML = opts; $('lB').innerHTML = opts; $('lA').value = c.a; $('lB').value = c.b;
 }
 function setLabPick(side, id) { const c = labChoice(), other = side === 'a' ? 'b' : 'a'; if (c[other] === id) c[other] = c[side]; c[side] = id; labPick[labKind] = c; store.set('ht_lab_pick', labPick); syncLab(); }
@@ -798,9 +798,13 @@ $('lrShare').onclick = async () => { const res = shownRes; if (!res) return;
 const CORK_MAX = 12;
 function corkAdd(res) { const list = store.get('ht_cork', []) || []; list.unshift(res); store.set('ht_cork', list.slice(0, CORK_MAX)); }
 function renderCork() {
-  const list = store.get('ht_cork', []) || [], el = $('corkList'); $('corkCard').hidden = !list.length; if (!list.length) return;
+  const list = store.get('ht_cork', []) || [], el = $('corkList'); $('corkCard').hidden = !list.length; $('jCork').hidden = !list.length;
+  { const cd = store.get('ht_cold', null), b = $('dCold'); let tag = b.querySelector('small.done'); if (cd && cd.key === E.dailyKey()) { if (!tag) { tag = document.createElement('small'); tag.className = 'done'; b.appendChild(tag); } tag.textContent = `Done today: ${cd.res.head.replace(/\.$/, '')}. Tap to see it.`; } else if (tag) tag.remove(); }
+  if (!list.length) return;
   el.innerHTML = list.map((r, i) => `<button class="cork" data-i="${i}"><b>${r.head}</b><span>${new Date(r.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${r.kick.split(' · ').slice(0, 3).join(' · ')}</span></button>`).join('');
 }
+// Quick-jump chips at the top of the menu. Scroll inside the menu; never touch the address bar.
+document.querySelector('.jump').addEventListener('click', (e) => { const a = e.target.closest('[data-to]'); if (!a) return; const el = $(a.dataset.to), m = $('menu'); if (el && m) m.scrollTo({ top: el.offsetTop - 52, behavior: 'smooth' }); });
 $('corkList').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const r = (store.get('ht_cork', []) || [])[Number(b.dataset.i)]; if (r) { $('menu').hidden = true; showResult(r); } };
 $('corkClear').onclick = () => { if ($('corkClear').dataset.armed !== '1') { $('corkClear').dataset.armed = '1'; $('corkClear').textContent = 'Tap again to clear'; setTimeout(() => { $('corkClear').dataset.armed = ''; $('corkClear').textContent = 'Clear the board'; }, 2500); return; } store.set('ht_cork', []); renderCork(); };
 
@@ -1198,15 +1202,14 @@ function drawRange(w, h, cx, cy) {
   scene.drawForeground(ctx, v, cx - w / 2, G.mode === 'menu' ? 'standing_supported' : S.position);
   if (G.mode !== 'menu') { drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, cx, cy, 'tracer'); }
 }
-// The 4x: both eyes open. The wide eye keeps the range; the tube rides on the aim point and sharpens
-// as the rifle settles.
+// The 4x: both eyes open. The wide eye keeps the range; the tube rides on the aim point.
 function drawFourPower(w, h, cx, cy, rx, ry, s) {
-  S.aimVel = (S.aimVel || 0) * 0.86; const settle = 1 - Math.max(0, Math.min(1, (S.aimVel - 18) / 70));
+  S.aimVel = (S.aimVel || 0) * 0.86;
   // Free play: a wider tube, and past 400 m the picture zooms out just enough that the hold mark for that range is in view.
   const HR = Math.min(w, h) * (G.free ? 0.38 : 0.27), p1 = ppm, mag0 = E.RETICLES.chevron_bdc.magnification, rt = S.t - G.t0, nbt = S.t - (G.nbT0 || 0);
   let mag = mag0; if (G.free) { const mk = E.RETICLES.chevron_bdc.marks, d = G.free.zoomDist || G.free.distM, i = Math.max(1, mk.findIndex((q) => q.m >= d)), a0 = mk[i - 1], b0 = mk[i] || a0, need = a0.drop + (b0.drop - a0.drop) * (b0.m === a0.m ? 0 : (d - a0.m) / (b0.m - a0.m)); mag = Math.max(1.4, Math.min(mag0, HR / ((need + 7) * p1))); G.free.zoom = mag; }
   ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
-  ctx.globalAlpha = 0.25 + 0.75 * settle; ppm = p1 * mag;
+  ppm = p1 * mag;   // the glass is always solid: a real 4x does not fade when you move it
   const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm, v4 = { w, h, cx: mcx, cy: mcy, ppm };
   scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); scene.drawWind(ctx, v4, S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front'); drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, mcx, mcy, 'tracer');
   ppm = p1; ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;

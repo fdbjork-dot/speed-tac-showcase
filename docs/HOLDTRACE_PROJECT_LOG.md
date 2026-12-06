@@ -235,3 +235,10 @@ Fernandez played free play ("the best yet") and asked for next-level effects. Bu
 4. Drills: Know your limits (plate 20 percent smaller each hit at 200 m), Unknown distance (five ranges read off the reticle bars, three rounds each), Cold bore (one round a day, the same shot for everyone), Spotter (call corrections for a simulated shooter from the splash).
 
 Not built from the list: time visibly moving across a session, and more range life (birds exist at dawn and dusk). Checked by script and screenshot only; nobody has played these.
+
+## 21. Polish pass (2026-12-06 early)
+
+Fernandez: the 4x faded in and out while aiming. It did: the tube's opacity followed aim speed. Now the glass is always solid.
+Also fixed: a target texture error that could blank the range on first draw.
+Menu: quick-jump chips at the top (Record run, Practice, Drills, Long range, Lab, Corkboard), practice extras folded under More settings, drills moved up under practice, free play distance and crosswind laid out as clean rows, lab option names shortened so they fit, cold bore shows "Done today" with the result. Menu is about 300 px shorter.
+Run view: the 4x coach line is one short sentence, wind reads on one line, small HUD text has a shadow so it holds against bright sky. Landscape: the close button no longer covers the trigger pad and the breath pad text has room.
