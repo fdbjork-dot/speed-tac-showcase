@@ -1334,3 +1334,27 @@ test('trigger feel: a smooth press from the reset is clean, the same press judge
   assert.equal(E.evaluatePress(press(0.34), f.judgeTrack).call, 'slapped');
   assert.equal(E.evaluatePress(press(0.08), f.judgeTrack, { fromReset: true }).call, 'slapped');
 });
+
+test('daily themes: a wind day is the same for everyone, only its own dates change, and only the wind changes', () => {
+  // Standard days, days before the calendar starts and practice keys carry no theme.
+  assert.equal(E.dailyTheme('2026-12-06'), null); assert.equal(E.dailyTheme('2026-12-04'), null, 'a Friday before the calendar starts is not themed');
+  assert.equal(E.dailyTheme('practice-ab12cd'), null); assert.equal(E.dailyCourse('2026-12-06').theme, null);
+  const key = '2026-12-11', th = E.dailyTheme(key); assert.equal(th && th.id, 'wind', 'Fridays from the start date are wind days');
+  const a = E.dailyCourse(key), b = E.dailyCourse(key), plain = E.dailyCourse(key, undefined, null);
+  assert.deepEqual(a, b, 'same course for everyone that day'); assert.equal(a.theme.name, 'Wind day');
+  // Fair: same targets, timing, magazines, dummy and score ceiling as the plain course for that date.
+  for (const f of ['events', 'targets', 'rounds', 'mags', 'dummy', 'maxScore', 'durationS', 'positions', 'emplacements']) assert.deepEqual(a[f], plain[f], f);
+  // The wind is stronger, from the same side, with the same gust timing, and stays inside the theme's limits.
+  const W = { ...E.DAILY.wind, ...th.wind };
+  assert.ok(Math.abs(a.wind.baseMph) > Math.abs(plain.wind.baseMph) && Math.sign(a.wind.baseMph) === Math.sign(plain.wind.baseMph));
+  assert.equal(a.wind.periodS, plain.wind.periodS); assert.equal(a.wind.phase, plain.wind.phase);
+  for (let d = 0; d < 20; d++) { const k = new Date(Date.UTC(2026, 11, 11 + 7 * d)).toISOString().slice(0, 10), w = E.dailyCourse(k).wind;
+    assert.ok(Math.abs(w.baseMph) >= W.max_base_mph * W.min_base_share - 0.05 && Math.abs(w.baseMph) <= W.max_base_mph + 1e-9, `${k} ${w.baseMph}`);
+    assert.ok(Math.abs(E.dailyWindAt(w, 5)) <= W.max_base_mph + W.max_gust_mph + 1e-9); }
+  // Practice can borrow the day's theme by id; an unknown id is a plain course.
+  assert.equal(E.dailyCourse('practice-x', 'easy', 'wind').theme.id, 'wind'); assert.equal(E.dailyCourse('practice-x', 'easy', 'nope').theme, null);
+  // Even the calmest wind day pushes an unheld round out of the 300 m center; the strongest pushes it off the target.
+  const t300 = E.qualTarget(300);
+  assert.ok(E.windDriftMoa(328, W.max_base_mph * W.min_base_share, 2970) > E.dailyCenterRadiusMoa(t300));
+  assert.ok(E.windDriftMoa(328, W.max_base_mph + W.max_gust_mph, 2970) > t300.halfWidthMoa);
+});

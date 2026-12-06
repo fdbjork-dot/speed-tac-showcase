@@ -627,7 +627,7 @@ function showMenu() {
   if (CHALLENGE) { $('mChall').textContent = CHALLENGE.text; $('mChall').hidden = false; }
   $('goRec').disabled = !!used; $('goRec').firstChild.textContent = used ? 'Done for today' : 'Take the line';
   boardHtml($('mBoard'), key, null); syncMenu(); scene.setTheme(qp.get('light') || themeForKey(key));
-  { const wd = E.dailyCourse(key).wind, mph = Math.abs(wd.baseMph); $('mCond').textContent = `${THEMES[themeForKey(key)].name} · wind ${mph < 2 ? 'calm' : mph < 5 ? 'light' : 'steady'}${mph >= 2 ? ', from the ' + (wd.baseMph > 0 ? 'right' : 'left') : ''}${wd.gustMph > 2 ? ', gusting' : ''}`; }
+  { const dc = E.dailyCourse(key), wd = dc.wind, mph = Math.abs(wd.baseMph); $('mCond').textContent = `${dc.theme ? dc.theme.name + ' · ' : ''}${THEMES[themeForKey(key)].name} · wind ${mph < 2 ? 'calm' : mph < 5 ? 'light' : 'steady'}${mph >= 2 ? ', from the ' + (wd.baseMph > 0 ? 'right' : 'left') : ''}${wd.gustMph > 2 ? ', gusting' : ''}`; }
   $('done').hidden = true; $('brief').hidden = true; $('menu').hidden = false; banner('');
   rebuild(); resize();
 }
@@ -640,9 +640,9 @@ function startGame(record) {
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   G.assist = record ? presetAssist(E.DAILY.record_difficulty) : { ...pracAssist }; G.sizeDiff = record ? E.DAILY.record_difficulty : pracSizeDiff();
-  G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); setCond(record ? 'clear' : pracCond);
+  G.course = E.dailyCourse(G.key, G.sizeDiff, E.dailyTheme(E.dailyKey())); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); setCond(record ? 'clear' : pracCond);
   if (FAST) { $('menu').hidden = true; toLine(); return; }
-  $('bKick').textContent = record ? `Record run · ${E.dailyKey()}` : `Practice · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
+  $('bKick').textContent = record ? `Record run · ${E.dailyKey()}${G.course.theme ? ' · ' + G.course.theme.name : ''}` : `Practice${G.course.theme ? ' · ' + G.course.theme.name : ''} · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
   [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
   $('menu').hidden = true; $('brief').hidden = false;
 }
@@ -681,6 +681,7 @@ function onLoaded() {
     say(`You have ${DZ.seconds} seconds to zero. The clock is top right.`, `${DZ.groups} groups of ${DZ.rounds_per_group}.`); say('Commence fire.', `Zero: ${DZ.groups} groups of ${DZ.rounds_per_group}. ${DZ.seconds} seconds.`, () => { G.mode = 'zero'; G.zeroT0 = S.t; setCoach(`Zero. Fire ${DZ.rounds_per_group} at the diamond. ${DZ.seconds} s on the clock.`, S.optic === 'chevron_bdc' ? 'Put the lit tip of the post, under the chevron, on the diamond. Not the chevron tip. Fire in the pause.' : 'Breathe out. In the pause, slide the trigger down and hold.', ''); });
   } else {
     G.mode = 'ready'; setCoach('Loaded. Watch your lane.', 'Targets come up between your red and white stakes.', '');
+    if (G.course.theme && G.course.theme.id === 'wind') say('Wind day on the range. Strong crosswind all run. Read your flags and hold into it.', G.course.theme.blurb);
     say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', G.holdoff && G.holdNote ? G.holdNote : `Read the flags for wind. ${HOLD_TIP[S.optic] || HOLD_TIP.red_dot}`, G.holdoff ? 'mid' : ''); });
   }
 }

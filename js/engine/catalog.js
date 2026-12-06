@@ -958,7 +958,15 @@ export const DAILY = {
   mag_positions: ['prone_unsupported', 'prone_supported', 'kneeling_supported', 'standing_supported'],
   opening: { position: 'standing_unsupported', distance_m: 50, get_down_s: 3.0 },
   // Wind: one day's wind, the same for everyone. Full-value crosswind in mph, gusting around a base.
-  wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14] },
+  wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14], min_base_share: 0.15 },
+  // Themed days. A theme changes the whole day's course for everyone on that date, never one player's.
+  // The calendar starts on 'from' so no day that has already been played changes. weekdays: 0 = Sunday.
+  // A theme overrides only the fields it lists; everything else is the standard course.
+  course_themes: {
+    wind: { id: 'wind', name: 'Wind day', blurb: 'A strong crosswind all run, gusting on top. Read the flags and hold into it.',
+            wind: { max_base_mph: 12, max_gust_mph: 5, min_base_share: 0.6 } },
+  },
+  theme_calendar: { from: '2026-12-07', weekdays: { 5: 'wind' } },
   // Safety penalties, taken off the score.
   // not_cleared: the rifle was not unloaded and shown clear after cease fire (within clear_s seconds).
   penalties: { cross_lane: 50, after_cease_fire: 100, not_cleared: 50 }, clear_s: 15,

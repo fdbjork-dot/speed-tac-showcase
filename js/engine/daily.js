@@ -59,10 +59,22 @@ export function dailyEmplacements(difficultyId = DAILY.record_difficulty) {
   return out;
 }
 
-// The day's wind: a base crosswind and a gust on top, both seeded by the key.
-export function dailyWind(key) {
-  const W = DAILY.wind, r = createSeededRng(hashString('wind:' + key) || 1), dir = r() < 0.5 ? -1 : 1;
-  return { baseMph: Number((dir * W.max_base_mph * (0.15 + 0.85 * r())).toFixed(1)), gustMph: Number((W.max_gust_mph * r()).toFixed(1)),
+// The day's theme, from the calendar: null on a standard day and for any key that is not a date
+// (practice keys). Every player on that date gets the same theme.
+export function dailyTheme(key) {
+  const C = DAILY.theme_calendar, k = String(key || '');
+  if (!C || !/^\d{4}-\d{2}-\d{2}$/.test(k) || k < C.from) return null;
+  const id = C.weekdays[new Date(k + 'T12:00:00Z').getUTCDay()];
+  return (id && DAILY.course_themes[id]) || null;
+}
+// A theme by id (practice can borrow the day's theme), or null.
+export const courseTheme = (id) => (id && DAILY.course_themes[id]) || null;
+
+// The day's wind: a base crosswind and a gust on top, both seeded by the key. A themed day can
+// set its own limits; the seed and the draw order are the same, so a standard day never changes.
+export function dailyWind(key, theme = dailyTheme(key)) {
+  const W = { ...DAILY.wind, ...((theme && theme.wind) || {}) }, r = createSeededRng(hashString('wind:' + key) || 1), dir = r() < 0.5 ? -1 : 1;
+  return { baseMph: Number((dir * W.max_base_mph * (W.min_base_share + (1 - W.min_base_share) * r())).toFixed(1)), gustMph: Number((W.max_gust_mph * r()).toFixed(1)),
            periodS: Number((W.gust_period_s[0] + (W.gust_period_s[1] - W.gust_period_s[0]) * r()).toFixed(1)), phase: Number((r() * 6.283).toFixed(2)) };
 }
 // Crosswind (mph, + blows right to left) at a moment of the run.
@@ -103,7 +115,9 @@ export function bermImpact({ xMoa, yMoa, muzzleVelFps }) {
 }
 
 // Build the course for a key (a date, or any string for practice).
-export function dailyCourse(key, difficultyId = DAILY.record_difficulty) {
+// theme: a course theme object or id; absent = the theme of the date in the key (none for practice keys).
+export function dailyCourse(key, difficultyId = DAILY.record_difficulty, theme = dailyTheme(key)) {
+  if (typeof theme === 'string') theme = courseTheme(theme);
   const D = DAILY, rng = createSeededRng(hashString('daily:' + key) || 1);
   const events = []; let made = 0, t = D.lead_in_s, id = 0;
   const EMPL = dailyEmplacements(difficultyId), magSize = D.mags[0];
@@ -129,7 +143,7 @@ export function dailyCourse(key, difficultyId = DAILY.record_difficulty) {
   const mags = D.mags.slice(); if (dummy) mags[dummy.mag] += 1;     // the dummy is an extra round: everyone still has 40 live rounds
   const maxScore = Math.round(events.reduce((a, e) => a + e.targets.reduce((b, g) => b + g.points, 0) * e.multiplier * (1 + D.speed_bonus_share), 0));
   return { label: D.label, key, events, targets: made, rounds: D.rounds, durationS: Number((t - D.gap_s).toFixed(1)), maxScore, position: D.position,
-           mags, dummy, positions: D.mag_positions.slice(0, mags.length), opening: D.opening ? { position: D.opening.position, eventIndex: 0 } : null, wind: dailyWind(key), emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
+           mags, dummy, positions: D.mag_positions.slice(0, mags.length), opening: D.opening ? { position: D.opening.position, eventIndex: 0 } : null, wind: dailyWind(key, theme), theme: theme ? { id: theme.id, name: theme.name, blurb: theme.blurb } : null, emplacements: EMPL, laneLimitMoa: D.lane_limit_moa, lane: D.lane_number };
 }
 
 // Score a run. hits: [{ targetId, tSec, zone }] one entry per target that was hit, with when it was
