@@ -861,7 +861,7 @@ function ownTargets(rt) {
 }
 function drawRange(w, h, cx, cy) {
   const v = { w, h, cx, cy, ppm }, rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : -1, nbt = S.t - (G.nbT0 || 0);
-  scene.blitWorld(ctx, v, maxPanPx, dpr);
+  scene.blitWorld(ctx, v, maxPanPx, dpr, S.t);
   drawFx(w, h, cx, cy, 'back');
   scene.drawLife(ctx, v, S.t, G.course ? windNow() : 2);
   scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t);
@@ -880,7 +880,7 @@ function drawFourPower(w, h, cx, cy, rx, ry, s) {
   ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
   ctx.globalAlpha = 0.25 + 0.75 * settle; ppm = p1 * mag;
   const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm, v4 = { w, h, cx: mcx, cy: mcy, ppm };
-  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr); scene.drawFlags(ctx, v4, windNow(), S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
+  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
   ppm = p1; ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;
   ctx.restore();
   ctx.lineWidth = HR * 0.12; ctx.strokeStyle = 'rgba(8,9,7,0.94)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.06, 0, 6.283); ctx.stroke();
@@ -1018,6 +1018,9 @@ function drawRedDot(w, h, cx, cy, rx, ry) {
   const HR = Math.min(w, h) * 0.4, hx = cx + (rx - cx) * 0.85, hy = cy + (ry - cy) * 0.85;
   { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = 'rgba(9,11,8,0.38)'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
   const gl = ctx.createRadialGradient(hx - HR * 0.4, hy - HR * 0.5, 0, hx, hy, HR); gl.addColorStop(0, 'rgba(160,210,230,0.10)'); gl.addColorStop(1, 'rgba(120,175,195,0.03)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
+  { const eg = ctx.createRadialGradient(hx, hy, HR * 0.72, hx, hy, HR); eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(0.8, 'rgba(0,0,0,0.10)'); eg.addColorStop(1, 'rgba(0,0,0,0.42)'); ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); const cg = ctx.createLinearGradient(hx - HR, hy - HR, hx, hy - HR * 0.3); cg.addColorStop(0, 'rgba(190,120,255,0.10)'); cg.addColorStop(0.5, 'rgba(120,255,200,0.05)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = cg; ctx.lineWidth = HR * 0.22; ctx.beginPath(); ctx.arc(hx + HR * 0.12, hy + HR * 0.16, HR * 0.98, 3.5, 4.9); ctx.stroke(); ctx.restore(); }
   ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); ctx.fillStyle = 'rgba(14,15,13,0.6)';
   ctx.beginPath(); ctx.moveTo(hx - HR * 0.3, hy + HR); ctx.lineTo(hx - HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx - HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.085, hy + HR * 0.7);
   ctx.lineTo(hx - HR * 0.022, hy + HR * 0.7); ctx.lineTo(hx - HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.022, hy + HR * 0.7);
