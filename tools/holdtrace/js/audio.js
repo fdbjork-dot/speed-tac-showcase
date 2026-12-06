@@ -76,8 +76,7 @@ export function createAudio(urls) {
     // Echo off the backstop (it comes back after the round has gone there and the sound has come back).
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
     if (buf[name]) { const s = ac.createBufferSource(), g = ac.createGain(); s.buffer = buf[name]; g.gain.value = 0.16; s.connect(lp).connect(g).connect(master); s.start(t + 1.9); }
-    // Brass hitting the ground.
-    const ct = t + 0.34 + Math.random() * 0.06; if (!sample('clink', ct, 0.22, 0.95 + Math.random() * 0.1, 0.35, 0.05)) { tone(ct, 3500, 3500, 0.08, 0.04, 'sine', 0.35, 0); tone(ct + 0.09, 5200, 5200, 0.06, 0.02, 'sine', 0.35, 0); }
+    // Brass hitting the ground is played by the page when its case actually lands (brass()).
     if (hit) { const at = t + delay, near = Math.max(0.28, 1 - (distM - 50) / 360);
       noiseBurst(at, 0.09, 950 + near * 700, 0.9, 0.5 * near, 0, 3.4, 0.2); tone(at, 260 + near * 120, 160, 0.12, 0.18 * near, 'triangle', 0, 0.1); }
   }
@@ -108,6 +107,9 @@ export function createAudio(urls) {
     noiseBurst(t + 0.17, 0.03, 3200, 2, 0.25, 0.1, 3, 0); if (!sample('bolt', t + 0.24, 1.0)) { noiseBurst(t + 0.24, 0.06, 2600, 1, 0.55, 0, 3, 0.1); tone(t + 0.24, 600, 260, 0.05, 0.25); } };
   // One step of sear creep: a tiny dry tick, rougher on a gritty trigger.
   const grit = (amount = 0.5) => { if (!ok()) return; noiseBurst(ac.currentTime, 0.012, 3400 + Math.random() * 1400, 4, 0.05 + 0.09 * amount, 0, 1, 0); };
+  // One case landing: every one a little different in pitch, the skip quieter than the first strike.
+  const brass = (tone = 0.5, vol = 1) => { if (!ok()) return; const t = ac.currentTime, rate = 0.86 + tone * 0.3, pan = 0.3 + tone * 0.3; if (!sample('clink', t, 0.2 * vol, rate, pan, 0.05)) { tone2(t, 3100 + tone * 1400, vol); } };
+  const tone2 = (t, f, vol) => { tone(t, f, f, 0.07, 0.035 * vol, 'sine', 0.35, 0); tone(t + 0.07, f * 1.48, f * 1.48, 0.05, 0.018 * vol, 'sine', 0.35, 0); };
   const lockBack = () => { if (!ok()) return; if (!sample('pullback', ac.currentTime, 0.95, 1, 0.05, 0.1)) rack(); };
   const safety = () => { if (!ok()) return; if (!sample('safety', ac.currentTime, 0.7, 1, 0, 0.03)) tick(900, 0.03, 0.08); };
   const trigReset = () => { if (!ok()) return; sample('trigreset', ac.currentTime, 0.35, 1, 0, 0); };
@@ -135,7 +137,7 @@ export function createAudio(urls) {
   const tower = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 880, 880, 0.12, 0.07, 'sine', 0, 0.4); tone(t + 0.14, 660, 660, 0.16, 0.07, 'sine', 0, 0.4); };
 
   return {
-    unlock, wind, shot, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
+    unlock, wind, shot, brass, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

@@ -408,15 +408,20 @@ function fire(samples) {
   const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press, windMph, ballistics: G.free ? E.longShotBallistics({ distanceYd: run.tgt.distanceYd, muzzleVelFps: stats.muzzleVelFps, air: G.free.air, windMph }) : null })
                    : E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift, windMph });
   G.shots++;
-  if (run && G.mode !== 'fam') { runScore(run, shot, at);
+  if (run && G.mode !== 'fam') runScore(run, shot, at);
+  // Bullet trace is a practice aid: you see it through glass on a real range, but the record run is a test.
+  if (run && run.real && !G.record) {
     const tAlpha = { chevron_bdc: 0.95, red_dot: 0.5, irons: 0.4 }[S.optic] ?? 0.5;
-    S.fx.push({ kind: 'trace', t0: S.t, dur: shot.tofSec + 0.12, tof: shot.tofSec, distM: run.tgt.distanceM, ax: at.x, ay: at.y,
+    S.fx.push({ kind: 'trace', long: !!G.free, mv: stats.muzzleVelFps, air: G.free ? G.free.air : null, t0: S.t, dur: shot.tofSec + 0.12, tof: shot.tofSec, distM: run.tgt.distanceM, ax: at.x, ay: at.y,
       ix: run.tgt.xMoa + shot.impactXMoa, iy: run.tgt.yMoa + shot.impactYMoa, alpha: tAlpha }); }
-  S.heat = E.addShotHeat(S.heat); S.fx.push({ kind: 'brass', t0: S.t, clock: stats.cycle.ejectionClock, dur: 0.7 });
+  S.heat = E.addShotHeat(S.heat); S.fx.push(spawnBrass(stats.cycle.ejectionClock));
+  if (isRun() && S.position.startsWith('prone')) S.fx.push({ kind: 'mdust', t0: S.t, dur: 1.5, sx: Math.random() - 0.5, big: S.position === 'prone_unsupported' ? 1.15 : 1, wind: Math.max(-1, Math.min(1, windNow() / 10)) });
   S.smoke.push({ t0: S.t, x: Math.random() * 0.6 - 0.3 });
   const why = E.explainShot(shot, press); lastPress = press;
   S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null }; S.held = heldTp ? { ...heldTp, reset: false, moved: false } : null;
-  const peak = 5 + stats.recoilIndex * 4; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7; S.flash = 1; S.ft = { t0: performance.now(), done: false };
+  // The jump and the recovery depend on the position: prone drops back on target, standing you find it again.
+  const rr = E.recoilRecovery(S.position, stats), peak = rr.peakMoa; S.kickDyn = rr; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7;
+  if (isRun() && rr.restMoa > 0.05) { const an = Math.random() * 6.283, d = rr.restMoa * (0.5 + Math.random() * 0.7); aimPend.x += Math.cos(an) * d; aimPend.y += Math.abs(Math.sin(an)) * d * 0.8; } S.flash = 1; S.ft = { t0: performance.now(), done: false };
   trig.classList.add('hold'); $('knob').textContent = 'HOLD'; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
   buzz(40);
   const tof = shot.tofSec, ringAt = tof + lane.distanceYd * 3 / 1125;
@@ -508,10 +513,20 @@ function windLine(shot) {
   const wx = shot.parts && shot.parts.windX || 0; if (Math.abs(wx) < 1) return '';
   return `The wind pushed it ${Math.abs(wx).toFixed(1)} MOA ${wx > 0 ? 'left' : 'right'}. Watch the flags and hold ${wx > 0 ? 'right' : 'left'}.`;
 }
+// Every case leaves a little differently: speed, angle, spin, how it lands and how many times it skips.
+// The ejection clock (from the engine's cycle model) sets the general direction.
+function spawnBrass(clock) {
+  const r = Math.random, fwd = ((clock || 3.5) - 3.5) * -0.22;                 // earlier than 3:30 throws forward, later throws back
+  return { kind: 'brass', t0: S.t, dur: 1.5, clock, vx: 0.55 + r() * 0.55, vy: 0.5 + r() * 0.7, fwd: fwd + (r() - 0.5) * 0.25, spin: (8 + r() * 16) * (r() < 0.2 ? -1 : 1), tumble: r() * 6.283,
+    floor: 0.9 + r() * 0.06, rest: 0.28 + r() * 0.3, skid: 0.4 + r() * 0.5, len: 12 + r() * 4, tone: r(), clinked: 0 };
+}
 function spawnDirt(x, y, distM, layer) {
   const near = Math.max(0, Math.min(1, (300 - (distM || 150)) / 250)), parts = [];
   for (let i = 0; i < 9; i++) parts.push({ vx: (Math.random() - 0.5) * 2.4, vy: 1.2 + Math.random() * 2.6, r: 0.4 + Math.random() * 0.8 });
-  return { kind: 'dirt', x, y, distM: distM || 150, near, layer, t0: S.t, dur: 0.9 + 0.5 * near, drift: (Math.random() * 0.6 + 0.5) * (Math.random() < 0.25 ? -1 : 1), parts };
+  // The dust hangs and leans with the wind, and the strike leaves a mark you can correct from.
+  const wn = (G.course || G.free) ? windNow() : 0, drift = Math.abs(wn) > 1 ? -Math.sign(wn) * (0.6 + Math.min(1.6, Math.abs(wn) / 6)) : (Math.random() * 0.6 + 0.5) * (Math.random() < 0.25 ? -1 : 1);
+  if (layer !== 'scar') S.fx.push({ kind: 'scar', x, y, distM: distM || 150, near, layer, t0: S.t, dur: 22 });
+  return { kind: 'dirt', x, y, distM: distM || 150, near, layer, t0: S.t, dur: 1.5 + 0.9 * near, drift, parts };
 }
 // The shot call: big, at the top of the view, where the aiming hand never covers it.
 let callT = 0;
@@ -525,7 +540,8 @@ function runLand(run, shot, why) {
   else {
     { const wx = shot.parts.windX || 0; if (run.cross || run.after) {} else if (run.real && Math.abs(wx) > 1 && !E.onSilhouette(run.tgt, shot.impactXMoa - wx, shot.impactYMoa)) {} else if (run.real && Math.abs(wx) > 1) G.windCost++; }
     const missHigh = run.real && shot.impactYMoa > run.tgt.halfHeightMoa;
-    if (missHigh || !run.real) {
+    if (G.free && missHigh) { /* over the top at long range: it lands far behind, out of sight */ }
+    else if (missHigh || !run.real) {
       const bi = E.bermImpact({ xMoa: x, yMoa: y, muzzleVelFps: stats.muzzleVelFps });
       S.later.push({ at: S.t + Math.max(0.03, bi.tofSec - shot.tofSec), fn: () => S.fx.push(spawnDirt(bi.xMoa, bi.yMoa, bi.distanceM, 'back')) }); S.later.sort((a, b) => a.at - b.at);
     } else S.fx.push(spawnDirt(x, Math.min(y, run.tgt.yMoa - run.tgt.halfHeightMoa + 0.3), run.tgt.distanceM, 'front'));
@@ -970,7 +986,7 @@ function frame(now) {
   S.nudge += ((tp ? Math.max(-1, Math.min(1, (tp.cx || 0) / E.PRESS.full_drift)) * stats.triggerDisturbanceMoa * 0.5 : 0) - S.nudge) * Math.min(1, dt * 18);
   const bs = E.breathState(S.phase);
   { const pb = E.pulseState(shooterNow(), S.t); S.pulseBeat = pb; if (live() && pb.beatIndex !== S.beatIdx && pb.beat01 > 0.5) { S.beatIdx = pb.beatIndex; audio.heartbeat(S.bv ? S.bv.bpm : S.hr, canHold); } }
-  { const k = S.kick, n = 4, h = dt / n; for (let i = 0; i < n; i++) { k.vx += (-150 * k.x - 15 * k.vx) * h; k.vy += (-150 * k.y - 15 * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
+  { const k = S.kick, n = 4, h = dt / n, kd = S.kickDyn || { stiffness: 150, damping: 15 }; for (let i = 0; i < n; i++) { k.vx += (-kd.stiffness * k.x - kd.damping * k.vx) * h; k.vy += (-kd.stiffness * k.y - kd.damping * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
   S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
   { const p = sightNoKick(); S.buf.push({ t: S.t, x: p.x, y: p.y }); while (S.buf.length && S.buf[0].t < S.t - E.TAPE.window_s) S.buf.shift(); }
   while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
@@ -1036,6 +1052,7 @@ function draw() {
     else if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry);
     else if (S.optic === 'irons') drawIrons(w, h, scx, scy, rx, ry);
     else drawRedDot(w, h, scx, scy, rx, ry);
+    if (isRun()) drawBarrelHeat(w, h, rx, ry);
   }
   ctx.restore();
   if (G.mode !== 'menu') drawHandsFx(w, h);
@@ -1140,9 +1157,26 @@ function drawFx(w, h, cx, cy, layer) {
     if ((f.layer || 'front') !== layer) continue;
     const dur = f.dur || 0.7, a = Math.max(0, Math.min(1, (S.t - f.t0) / dur)), fx = cx - f.x * ppm, fy = cy - f.y * ppm;
     if (f.kind === 'brass') { if (layer !== 'front' || ppm > 4) continue;
-      const bx = w * 0.7 + a * w * 0.45, by = h * 0.84 - Math.sin(a * Math.PI) * h * 0.22 + (f.clock - 3) * a * 40;
-      ctx.save(); ctx.translate(bx, by); ctx.rotate(a * 11); const bg = ctx.createLinearGradient(-7, 0, 7, 0); bg.addColorStop(0, '#8a6a2a'); bg.addColorStop(0.5, '#f0cf78'); bg.addColorStop(1, '#a27b30');
-      ctx.fillStyle = bg; ctx.fillRect(-7, -2.4, 14, 4.8); ctx.fillStyle = '#5a4520'; ctx.fillRect(5, -2.4, 2, 4.8); ctx.restore(); continue; }
+      // Out of the port to the right, an arc, then the ground: it lands, skips and lies still.
+      const el = S.t - f.t0, gY = h * (f.floor - 0.14), x0 = w * 0.6, y0 = h * 0.66, VX = w * 0.7 * f.vx, VY = h * 0.75 * f.vy, GR = h * 3.2;
+      let t1 = el, bx, by, rot = f.tumble + el * f.spin; const tLand = (VY + Math.sqrt(VY * VY + 2 * GR * Math.max(1, gY - y0))) / GR;
+      if (t1 <= tLand) { bx = x0 + VX * t1; by = y0 - VY * t1 + GR * t1 * t1 / 2; }
+      else { if (!f.clinked) { f.clinked = 1; audio.brass && audio.brass(f.tone); }
+        const t2 = t1 - tLand, vy2 = (GR * tLand - VY) * f.rest, tB = 2 * vy2 / GR; bx = x0 + VX * tLand + VX * f.skid * Math.min(t2, tB * 1.6);
+        if (t2 < tB) { by = gY - (vy2 * t2 - GR * t2 * t2 / 2); if (f.clinked < 2 && t2 > tB * 0.98) f.clinked = 2; } else { by = gY; rot = f.tumble + (tLand + tB) * f.spin + 0.2; if (f.clinked < 2) { f.clinked = 2; audio.brass && audio.brass(f.tone, 0.5); } } }
+      bx += f.fwd * w * 0.25 * Math.min(1, el * 2); const sc = 1 - f.fwd * 0.5 * Math.min(1, el * 2), fade = el > f.dur - 0.3 ? Math.max(0, (f.dur - el) / 0.3) : 1;
+      if (bx > w + 20) continue;
+      ctx.save(); ctx.globalAlpha = fade; ctx.translate(bx, by); ctx.rotate(rot); ctx.scale(sc, sc); const L = f.len * 1.25, bg = ctx.createLinearGradient(0, -3.2, 0, 3.2); bg.addColorStop(0, '#f6dc8c'); bg.addColorStop(0.45, '#c9a046'); bg.addColorStop(1, '#7a5c22');
+      ctx.fillStyle = bg; ctx.fillRect(-L / 2, -3.2, L, 6.4); ctx.fillStyle = '#5a4520'; ctx.fillRect(L / 2 - 2.6, -3.2, 2.6, 6.4); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(-L / 2 + 1, -2.3, L - 5, 1.1); ctx.restore(); continue; }
+    if (f.kind === 'scar') { const sc = (0.38 + 0.95 * f.near) * Math.max(0.85, ppm / 2.3), al = 0.55 * Math.min(1, (f.dur - (S.t - f.t0)) / 6);
+      ctx.fillStyle = `rgba(52,38,24,${Math.max(0, al).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(fx, fy + 1, 3.2 * sc, 1.5 * sc, 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = `rgba(214,190,145,${Math.max(0, al * 0.5).toFixed(3)})`; ctx.beginPath(); ctx.ellipse(fx, fy + 2.2 * sc, 5 * sc, 1.2 * sc, 0, 0, 6.283); ctx.fill(); continue; }
+    if (f.kind === 'mdust') { if (layer !== 'front' || ppm > 4) continue;
+      // Prone: the blast lifts the dust in front of the muzzle and it hangs across the bottom of the picture.
+      const fade = Math.pow(1 - a, 1.3) * Math.min(1, a * 9), mx = w * (0.5 + f.sx * 0.06) - f.wind * a * w * 0.22, my = h * 0.76;
+      for (const [ox, oy, rs] of [[-0.3, 0, 1], [0.28, 0.05, 0.9], [0, 0.22, 1.15], [-0.5, 0.12, 0.7], [0.52, 0.16, 0.75]]) { const rad = (w * 0.16 + a * w * 0.3) * rs * f.big, px = mx + ox * w * 0.3 * (0.6 + a), py = my - (oy * h * 0.22 + a * h * 0.13);
+        const dg = ctx.createRadialGradient(px, py, 0, px, py, rad); dg.addColorStop(0, `rgba(205,182,140,${(0.4 * fade).toFixed(3)})`); dg.addColorStop(1, 'rgba(205,182,140,0)'); ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(px, py, rad, 0, 6.283); ctx.fill(); }
+      continue; }
     if (f.kind === 'dirt') {
       const sc = (0.38 + 0.95 * f.near) * Math.max(0.85, ppm / 2.3), fade = Math.pow(1 - a, 1.2);
       // Clods thrown up and falling back.
@@ -1153,8 +1187,8 @@ function drawFx(w, h, cx, cy, layer) {
       if (a < 0.3) { const sp = 1 - a / 0.3; ctx.fillStyle = `rgba(150,120,78,${(0.75 * sp).toFixed(3)})`; ctx.beginPath(); ctx.moveTo(fx - 5 * sc, fy + 2 * sc); ctx.lineTo(fx + dx * 0.25, fy - rise * 1.4 - 8 * sc); ctx.lineTo(fx + 5 * sc, fy + 2 * sc); ctx.closePath(); ctx.fill(); }
       for (const [ox, oy, rs] of [[-0.35, 0.2, 0.72], [0.05, 0.55, 0.95], [0.42, 0.35, 0.68], [0.18, 0.92, 0.58], [-0.1, 1.2, 0.5]]) {
         const px = fx + ox * 15 * sc + dx * (0.5 + oy * 0.6), py = fy - rise * (0.45 + oy * 0.65), rad = (3.5 + a * 18) * sc * rs;
-        const dg = ctx.createRadialGradient(px, py, 0, px, py, rad); dg.addColorStop(0, `rgba(214,190,145,${(0.62 * fade).toFixed(3)})`); dg.addColorStop(1, 'rgba(214,190,145,0)');
-        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(px, py, rad, 0, 6.283); ctx.fill(); }
+        const dg = ctx.createRadialGradient(px, py, 0, px, py, rad); dg.addColorStop(0, `rgba(214,190,145,${(0.8 * fade).toFixed(3)})`); dg.addColorStop(1, 'rgba(214,190,145,0)');
+        ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(px, py, rad * 1.25, 0, 6.283); ctx.fill(); }
     } else if (f.kind === 'hitpuff') {
       const sc = (0.5 + 0.55 * Math.max(0, (300 - (f.distM || 150)) / 250)) * Math.max(0.85, ppm / 2.3), fade = Math.pow(1 - a, 1.4);
       for (let i = 0; i < 6; i++) { const an = i * 1.05 + 0.3, r = a * 14 * sc; ctx.fillStyle = `rgba(60,72,42,${(0.85 * fade).toFixed(3)})`; ctx.fillRect(fx + Math.cos(an) * r, fy - Math.sin(an) * r * 0.8 + a * a * 10 * sc, 1.6 * sc, 1.6 * sc); }
@@ -1172,7 +1206,8 @@ function drawFx(w, h, cx, cy, layer) {
       if (fadeOut <= 0) continue;
       const lead = D * Math.pow(u, 0.92), tail = Math.max(35, lead - Math.max(45, D * 0.35));
       if (lead < 40) continue;
-      const pt = (r) => { const k = r / D, hIn = -2.6 + 0.0708 * r - 0.000289 * r * r, arc = hIn / (0.01145 * r), arcD = (-2.6 + 0.0708 * D - 0.000289 * D * D) / (0.01145 * D);
+      const hAt = (r) => (f.long ? E.longRangeBallistics(r * 1.0936, f.mv, f.air || undefined).dropInches : -2.6 + 0.0708 * r - 0.000289 * r * r);
+      const pt = (r) => { const k = r / D, hIn = hAt(r), arc = hIn / (0.01145 * r), arcD = hAt(D) / (0.01145 * D);
         const mx = f.ax + (f.ix - f.ax) * Math.pow(k, 1.5), my = f.ay + arc + (f.iy - f.ay - arcD) * k; return [cx - mx * ppm, cy - my * ppm]; };
       const N = 14, zoom = Math.max(0.85, ppm / 2.3);
       ctx.save(); ctx.lineCap = 'round';
@@ -1220,6 +1255,17 @@ function drawSmoke(w, h) {
   S.smoke = S.smoke.filter((p) => S.t - p.t0 < 1.8);
   for (const p of S.smoke) { const a = (S.t - p.t0) / 1.8, x = w * (0.5 + p.x * 0.1) + a * w * 0.18, y = h * 0.78 - a * h * 0.3, r = 18 + a * 90;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(210,200,185,${0.22 * (1 - a)})`); g.addColorStop(1, 'rgba(210,200,185,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); }
+}
+// A hot barrel: after a fast string, heat rises off it through the bottom of the sight picture. The engine
+// is already opening the group with the same number (barrelHeat); this is what tells you why.
+function drawBarrelHeat(w, h, scx, scy) {
+  const k = Math.max(0, Math.min(1, (S.heat - 0.2) / 0.6)); if (k <= 0.01) return; const R = Math.min(w, h) * 0.3, t = S.t;
+  ctx.save(); ctx.lineCap = 'round';
+  for (let i = 0; i < 9; i++) { const bx = scx + (i - 4) * R * 0.16, ph = i * 1.9;
+    for (const [col, off] of [['255,255,255', 0], ['40,36,30', 2.2]]) { ctx.strokeStyle = `rgba(${col},${(0.085 * k).toFixed(3)})`; ctx.lineWidth = 2.4; ctx.beginPath();
+      for (let j = 0; j <= 10; j++) { const u = j / 10, y = scy + R * (0.95 - u * 0.95), x = bx + off + Math.sin(u * 7 + t * 5.5 + ph) * (3 + u * 9) * k + Math.sin(u * 17 - t * 9 + ph) * 2 * k; j ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+      ctx.stroke(); } }
+  ctx.restore();
 }
 // Breath pause ring around the aiming mark.
 function drawPauseRing(rx, ry, baseR) {

@@ -885,6 +885,16 @@ test('long shots: resolveShot takes the solver when given it and is unchanged wi
   assert.deepEqual([E.FREE.distances_m[0], E.FREE.distances_m.at(-1)], [100, E.TRAJ.max_m]);
 });
 
+test('recoil recovery: the steadier the position, the smaller the jump and the faster the sights come back', () => {
+  const stats = E.evaluateBuildStats(E.DEFAULT_BUILD), order = ['prone_supported', 'prone_unsupported', 'kneeling_supported', 'standing_supported', 'standing_unsupported'];
+  const r = order.map((id) => E.recoilRecovery(id, stats));
+  for (let i = 1; i < r.length; i++) { assert.ok(r[i].peakMoa > r[i - 1].peakMoa); assert.ok(r[i].settleS > r[i - 1].settleS); assert.ok(r[i].restMoa > r[i - 1].restMoa); assert.ok(r[i].stiffness < r[i - 1].stiffness); }
+  for (const x of r) assert.ok(x.damping * x.damping < 4 * x.stiffness * 1.2 && x.damping > 0, 'it settles, it does not ring forever');
+  const st = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, carrier: 'carrier_speedtac' }), fl = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, carrier: 'carrier_standard' });
+  assert.deepEqual(E.recoilRecovery('kneeling_supported', st), E.recoilRecovery('kneeling_supported', fl), 'the carrier does not change recoil recovery');
+  assert.ok(E.recoilRecovery('nope').peakMoa > 0);
+});
+
 test('try-it lab: groups are measured, a small gap is called even, and the carrier is never offered', () => {
   const ring = (r, hit = true) => [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]].map(([x, y]) => ({ x: x + 1, y: y - 0.5, hit, tape: E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 }) }));
   const tight = E.labGroup(ring(1), 200), loose = E.labGroup(ring(3), 200), near = E.labGroup(ring(1.1), 200);

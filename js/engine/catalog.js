@@ -715,11 +715,13 @@ export const SHOOTER = {
   default_lean: { left: 'up_left', right: 'up_right' },
   // Wobble relative to standing unsupported.
   positions: {
-    standing_unsupported: { id: 'standing_unsupported', name: 'Standing unsupported', sway_mult: 1.00 },
-    standing_supported:   { id: 'standing_supported',   name: 'Standing supported',   sway_mult: 0.60 },
-    kneeling_supported:   { id: 'kneeling_supported',   name: 'Kneeling supported',   sway_mult: 0.50 },
-    prone_unsupported:    { id: 'prone_unsupported',    name: 'Prone unsupported',    sway_mult: 0.40 },
-    prone_supported:      { id: 'prone_supported',      name: 'Prone supported',      sway_mult: 0.22 },
+    // recoil: how the sight picture comes back after a shot. peak scales the jump, stiffness and damping are the
+    // spring that brings it back, rest_moa is how far the rifle settles from where it was (you find the target again).
+    standing_unsupported: { id: 'standing_unsupported', name: 'Standing unsupported', sway_mult: 1.00, recoil: { peak: 1.35, stiffness: 85, damping: 8.5, rest_moa: 2.4 } },
+    standing_supported:   { id: 'standing_supported',   name: 'Standing supported',   sway_mult: 0.60, recoil: { peak: 1.10, stiffness: 115, damping: 11, rest_moa: 1.4 } },
+    kneeling_supported:   { id: 'kneeling_supported',   name: 'Kneeling supported',   sway_mult: 0.50, recoil: { peak: 1.00, stiffness: 130, damping: 13, rest_moa: 1.0 } },
+    prone_unsupported:    { id: 'prone_unsupported',    name: 'Prone unsupported',    sway_mult: 0.40, recoil: { peak: 0.85, stiffness: 160, damping: 17, rest_moa: 0.5 } },
+    prone_supported:      { id: 'prone_supported',      name: 'Prone supported',      sway_mult: 0.22, recoil: { peak: 0.70, stiffness: 190, damping: 20, rest_moa: 0.2 } },
   },
   // Shooting slick vs in full kit (plate carrier, helmet): the stock sits differently and you tire faster.
   kits: {
