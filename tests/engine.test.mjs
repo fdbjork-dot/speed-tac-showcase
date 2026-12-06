@@ -885,6 +885,33 @@ test('long shots: resolveShot takes the solver when given it and is unchanged wi
   assert.deepEqual([E.FREE.distances_m[0], E.FREE.distances_m.at(-1)], [100, E.TRAJ.max_m]);
 });
 
+test('recoil recovery: the steadier the position, the smaller the jump and the faster the sights come back', () => {
+  const stats = E.evaluateBuildStats(E.DEFAULT_BUILD), order = ['prone_supported', 'prone_unsupported', 'kneeling_supported', 'standing_supported', 'standing_unsupported'];
+  const r = order.map((id) => E.recoilRecovery(id, stats));
+  for (let i = 1; i < r.length; i++) { assert.ok(r[i].peakMoa > r[i - 1].peakMoa); assert.ok(r[i].settleS > r[i - 1].settleS); assert.ok(r[i].restMoa > r[i - 1].restMoa); assert.ok(r[i].stiffness < r[i - 1].stiffness); }
+  for (const x of r) assert.ok(x.damping * x.damping < 4 * x.stiffness * 1.2 && x.damping > 0, 'it settles, it does not ring forever');
+  const st = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, carrier: 'carrier_speedtac' }), fl = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, carrier: 'carrier_standard' });
+  assert.deepEqual(E.recoilRecovery('kneeling_supported', st), E.recoilRecovery('kneeling_supported', fl), 'the carrier does not change recoil recovery');
+  assert.ok(E.recoilRecovery('nope').peakMoa > 0);
+});
+
+test('drills: plates shrink, unknown distances are spread out, cold bore is the same for everyone, a good call brings the shooter on', () => {
+  const k0 = E.kylTarget(0), k3 = E.kylTarget(3), k99 = E.kylTarget(99);
+  assert.deepEqual([k0.halfWidthMoa, k0.halfHeightMoa], [E.freeTarget(E.DRILLS.kyl.distance_m).halfWidthMoa, E.freeTarget(E.DRILLS.kyl.distance_m).halfHeightMoa]);
+  assert.ok(Math.abs(k3.halfWidthMoa / k0.halfWidthMoa - Math.pow(E.DRILLS.kyl.shrink, 3)) < 0.01); assert.equal(k99.scale, E.DRILLS.kyl.floor_scale);
+  for (const seed of [1, 2, 'abc']) { const c = E.ukdCourse(seed); assert.equal(c.length, E.DRILLS.ukd.targets); assert.deepEqual(c, E.ukdCourse(seed));
+    for (const d of c) assert.ok(d >= E.DRILLS.ukd.min_m && d <= E.DRILLS.ukd.max_m && d % E.DRILLS.ukd.step_m === 0);
+    for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) assert.ok(Math.abs(c[i] - c[j]) >= 50, 'no two targets close enough to guess one from the other'); }
+  assert.notDeepEqual(E.ukdCourse(1), E.ukdCourse(2));
+  const cb = E.coldBore('2026-12-06'); assert.deepEqual(cb, E.coldBore('2026-12-06')); assert.ok(cb.distanceM >= 300 && cb.distanceM <= 700 && Math.abs(cb.windMph) >= 2 && Math.abs(cb.windMph) <= 10);
+  assert.ok(new Set(['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((k) => E.coldBore(k).distanceM + ':' + E.coldBore(k).windMph)).size >= 3, 'the day changes the shot');
+  for (const seed of [3, 4, 5, 6]) { const sp = E.spotterSetup(seed), rng = E.createSeededRng(9); assert.ok(Math.hypot(sp.errXMoa, sp.errYMoa) >= E.DRILLS.spot.min_err_moa);
+    const first = E.spotterShot(sp, { x: 0, y: 0 }, rng); let hits = 0; const call = E.spotterCall(first);
+    for (let i = 0; i < 20; i++) hits += E.spotterShot(sp, call, rng).hit ? 1 : 0;
+    let wrong = 0; for (let i = 0; i < 20; i++) wrong += E.spotterShot(sp, { x: -call.x, y: -call.y }, rng).hit ? 1 : 0;
+    assert.ok(hits >= 12, `seed ${seed}: the right call brings most rounds on (${hits}/20)`); assert.ok(wrong < hits / 2, 'the opposite call does not'); }
+});
+
 test('try-it lab: groups are measured, a small gap is called even, and the carrier is never offered', () => {
   const ring = (r, hit = true) => [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]].map(([x, y]) => ({ x: x + 1, y: y - 0.5, hit, tape: E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 }) }));
   const tight = E.labGroup(ring(1), 200), loose = E.labGroup(ring(3), 200), near = E.labGroup(ring(1.1), 200);
@@ -1253,6 +1280,19 @@ test('pulse: tapping along gives the rate; a missed beat does not break it; rand
   const missed = taps.filter((_, i) => i !== 5); assert.ok(Math.abs(E.tapPulse(missed).bpm - 80) <= 2);
   assert.equal(E.tapPulse([0, 0.2, 1.4, 1.5, 3.9, 4.0, 4.1, 7]).ok, false); assert.equal(E.tapPulse([0, 1, 2]).ok, false);
 });
+test('body: holding the rifle up tires the arms and the wobble grows; a support brings it back; a pounding heart tunnels', () => {
+  const b = E.createBody({ baseBpm: 80, position: 'standing_unsupported' }), fresh = E.bodyView(b).posturalMoa;
+  for (let i = 0; i < 30 * 20; i++) E.bodyStep(b, 0.05, { position: 'standing_unsupported' });
+  const tired = E.bodyView(b); assert.ok(tired.fatigue > 0.6 && tired.fatigue <= 1); assert.ok(tired.posturalMoa > fresh * 1.6, 'tired arms wobble more');
+  const p = E.createBody({ baseBpm: 80, position: 'prone_unsupported' }); for (let i = 0; i < 30 * 20; i++) E.bodyStep(p, 0.05, { position: 'prone_unsupported' });
+  assert.ok(E.bodyView(p).fatigue < tired.fatigue / 2.5, 'prone tires far slower than standing');
+  for (let i = 0; i < 20 * 20; i++) E.bodyStep(b, 0.05, { position: 'prone_supported' });
+  assert.ok(E.bodyView(b).fatigue < 0.05, 'a support rests the arms');
+  const calm = E.createBody({ baseBpm: 100 }), hot = E.createBody({ baseBpm: 160 });
+  assert.equal(E.bodyView(calm).stress01, 0); assert.ok(E.bodyView(hot).stress01 === 1 && E.bodyView(hot).vision >= E.BODY.tunnel_max);
+  assert.equal(E.bodyView(calm).vision, 0, 'no tunnel at an ordinary working heart rate');
+});
+
 test('body: a measured pulse replaces the modeled heart', () => {
   const b = E.createBody({ baseBpm: 95, position: 'prone_supported' });
   for (let t = 0; t < 8; t += 1 / 60) E.bodyStep(b, 1 / 60, { position: 'standing_supported', measuredBpm: 142 });
@@ -1293,4 +1333,87 @@ test('trigger feel: a smooth press from the reset is clean, the same press judge
   const good = E.evaluatePress(press(0.34), f.judgeTrack, { fromReset: true }); assert.ok(good.broke && (good.call === 'clean' || good.call === 'ok'), good.call);
   assert.equal(E.evaluatePress(press(0.34), f.judgeTrack).call, 'slapped');
   assert.equal(E.evaluatePress(press(0.08), f.judgeTrack, { fromReset: true }).call, 'slapped');
+});
+
+test('daily themes: a wind day is the same for everyone, only its own dates change, and only the wind changes', () => {
+  // Standard days, days before the calendar starts and practice keys carry no theme.
+  assert.equal(E.dailyTheme('2026-12-06'), null); assert.equal(E.dailyTheme('2026-12-04'), null, 'a Friday before the calendar starts is not themed');
+  assert.equal(E.dailyTheme('practice-ab12cd'), null); assert.equal(E.dailyCourse('2026-12-06').theme, null);
+  const key = '2026-12-11', th = E.dailyTheme(key); assert.equal(th && th.id, 'wind', 'Fridays from the start date are wind days');
+  const a = E.dailyCourse(key), b = E.dailyCourse(key), plain = E.dailyCourse(key, undefined, null);
+  assert.deepEqual(a, b, 'same course for everyone that day'); assert.equal(a.theme.name, 'Wind day');
+  // Fair: same targets, timing, magazines, dummy and score ceiling as the plain course for that date.
+  for (const f of ['events', 'targets', 'rounds', 'mags', 'dummy', 'maxScore', 'durationS', 'positions', 'emplacements']) assert.deepEqual(a[f], plain[f], f);
+  // The wind is stronger, from the same side, with the same gust timing, and stays inside the theme's limits.
+  const W = { ...E.DAILY.wind, ...th.wind };
+  assert.ok(Math.abs(a.wind.baseMph) > Math.abs(plain.wind.baseMph) && Math.sign(a.wind.baseMph) === Math.sign(plain.wind.baseMph));
+  assert.equal(a.wind.periodS, plain.wind.periodS); assert.equal(a.wind.phase, plain.wind.phase);
+  for (let d = 0; d < 20; d++) { const k = new Date(Date.UTC(2026, 11, 11 + 7 * d)).toISOString().slice(0, 10), w = E.dailyCourse(k).wind;
+    assert.ok(Math.abs(w.baseMph) >= W.max_base_mph * W.min_base_share - 0.05 && Math.abs(w.baseMph) <= W.max_base_mph + 1e-9, `${k} ${w.baseMph}`);
+    assert.ok(Math.abs(E.dailyWindAt(w, 5)) <= W.max_base_mph + W.max_gust_mph + 1e-9); }
+  // Practice can borrow the day's theme by id; an unknown id is a plain course.
+  assert.equal(E.dailyCourse('practice-x', 'easy', 'wind').theme.id, 'wind'); assert.equal(E.dailyCourse('practice-x', 'easy', 'nope').theme, null);
+  // Even the calmest wind day pushes an unheld round out of the 300 m center; the strongest pushes it off the target.
+  const t300 = E.qualTarget(300);
+  assert.ok(E.windDriftMoa(328, W.max_base_mph * W.min_base_share, 2970) > E.dailyCenterRadiusMoa(t300));
+  assert.ok(E.windDriftMoa(328, W.max_base_mph + W.max_gust_mph, 2970) > t300.halfWidthMoa);
+});
+
+test('distance ladder: five rungs, first-round hits pay double, two misses climb on, score is the sum', () => {
+  const L = E.DRILLS.ladder; let s = E.ladderStart(); assert.equal(s.distanceM, L.distances_m[0]);
+  s = E.ladderStep(s, true); assert.equal(s.rungDone, true); assert.equal(s.rungs[0].points, 2); assert.equal(s.distanceM, 200);
+  s = E.ladderStep(s, false); assert.equal(s.rungDone, false); assert.equal(s.distanceM, 200);
+  s = E.ladderStep(s, true); assert.equal(s.rungs[1].points, 1); assert.equal(s.rungs[1].rounds, 2);
+  s = E.ladderStep(s, false); s = E.ladderStep(s, false); assert.equal(s.rungs[2].points, 0); assert.equal(s.rungs[2].hit, false); assert.equal(s.distanceM, 400);
+  s = E.ladderStep(s, true); s = E.ladderStep(s, true); assert.equal(s.done, true);
+  const after = E.ladderStep(s, true); assert.equal(after.rungs.length, 5, 'no rounds count after the top rung');
+  const sc = E.scoreLadder(s.rungs); assert.equal(sc.points, 7); assert.equal(sc.max, 10); assert.equal(sc.hits, 4); assert.equal(sc.first, 3); assert.deepEqual(sc.missed, [300]); assert.equal(sc.top, 500); assert.equal(sc.label, 'MODELED');
+  let clean = E.ladderStart(); while (!clean.done) clean = E.ladderStep(clean, true); assert.equal(E.scoreLadder(clean.rungs).points, 10); assert.equal(E.scoreLadder(clean.rungs).grade, 'Clean ladder');
+  assert.match(E.scoreLadder(clean.rungs).tip, /first try/);
+  // Every rung hit but one took a second round: the tip must not claim every rung went on the first try.
+  let late = E.ladderStart(); late = E.ladderStep(late, false); while (!late.done) late = E.ladderStep(late, true);
+  assert.equal(E.scoreLadder(late.rungs).missed.length, 0); assert.doesNotMatch(E.scoreLadder(late.rungs).tip, /first try/);
+  let none = E.ladderStart(), n = 0; while (!none.done) { none = E.ladderStep(none, false); n++; } assert.equal(n, L.distances_m.length * L.rounds); assert.equal(E.scoreLadder(none.rungs).points, 0);
+  for (const r of [sc, E.scoreLadder(clean.rungs), E.scoreLadder(none.rungs)]) for (const t of [r.grade, r.tip]) { assert.ok(!/—|official|army/i.test(t)); }
+});
+
+test('range voice: every line is clean, picks are the same for everyone, streak calls fire only at their counts', () => {
+  const lines = E.allVoiceLines(); assert.ok(lines.length >= 20);
+  for (const t of lines) { assert.ok(!/[—–]|official|army|approved|\{lane\}/i.test(t), t); assert.ok(t.length <= 90, t); }
+  assert.equal(E.towerWatchCall('2026-12-07'), E.towerWatchCall('2026-12-07'));
+  assert.ok(E.VOICE.watch_lane.map((l) => l.replace('{lane}', E.DAILY.lane_number)).includes(E.towerWatchCall('2026-12-07')));
+  // Send-off and closer follow the hit bands.
+  assert.ok(E.VOICE.sendoff[0].lines.map((l) => l.replace('{lane}', E.DAILY.lane_number)).includes(E.towerSendoff(40, 'k')));
+  assert.ok(E.VOICE.sendoff[3].lines.map((l) => l.replace('{lane}', E.DAILY.lane_number)).includes(E.towerSendoff(5, 'k')));
+  assert.equal(E.debriefCloser(31, 'k'), E.VOICE.closer[1].lines[0]);
+  // Streaks: three misses calls, four does not, six calls again; five and ten hits call; a broken streak resets.
+  assert.equal(E.streakCall([]), null);
+  assert.equal(E.streakCall([true, false, false]), null);
+  assert.equal(E.streakCall([true, false, false, false]).kind, 'bad');
+  assert.equal(E.streakCall([false, false, false, false]), null);
+  assert.ok(E.streakCall(Array(6).fill(false)));
+  assert.equal(E.streakCall(Array(5).fill(true)).kind, 'good'); assert.equal(E.streakCall(Array(6).fill(true)), null);
+  assert.equal(E.streakCall(Array(10).fill(true)).text, E.VOICE.hit_streak.ten[0]);
+  assert.equal(E.streakCall([...Array(4).fill(true), false, ...Array(4).fill(true)]), null);
+  assert.deepEqual(E.streakCall(Array(5).fill(true), 'a'), E.streakCall(Array(5).fill(true), 'a'));
+});
+
+// Physics check (job 8, 2026-12-06): M193 wind drift and the short ballistics table against Federal's published
+// AE193C table (3165 fps, 10 mph crosswind: 1.1 / 4.8 / 11.8 / 22.5 / 38.1 in at 100 to 500 yd).
+// https://www.federalpremium.com/rifle/american-eagle/american-eagle-rifle/11-AE193C.html
+test('physics: M193 crosswind drift tracks the published Federal AE193C table, and keeps growing past 350 yd', () => {
+  const published = { 100: 1.1, 200: 4.8, 300: 11.8, 400: 22.5, 500: 38.1 };
+  for (const [yd, inches] of Object.entries(published)) {
+    const d = Number(yd), got = E.windDriftMoa(d, 10, 3165) * 1.047 * d / 100;
+    assert.ok(Math.abs(got - inches) <= Math.max(0.3, inches * 0.1), `${d} yd: ${got.toFixed(2)} in vs published ${inches} in`);
+  }
+  // Drift never shrinks with distance (the table used to clamp its time of flight at 350 yd and drift fell to 0 by 500).
+  let prev = 0;
+  for (let d = 25; d <= 800; d += 25) { const moa = E.windDriftMoa(d, 10, 3000); assert.ok(moa >= prev - 1e-9, `${d} yd`); prev = moa; }
+  // Wind direction and size scale as before: twice the wind, twice the drift; a left wind pushes right.
+  assert.ok(Math.abs(E.windDriftMoa(450, 20, 3000) - 2 * E.windDriftMoa(450, 10, 3000)) < 1e-9);
+  assert.ok(E.windDriftMoa(450, -10, 3000) < 0);
+  // The short table (BC .243 G1 rows) keeps its checked shape: 300 yd on the 50 yd reference zero.
+  assert.equal(E.evaluateExternalBallistics(300, 3100).dropInches, -6.16);
+  assert.equal(E.evaluateExternalBallistics(300, 3000).tofSec, 0.3753);
 });

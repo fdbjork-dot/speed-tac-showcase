@@ -225,3 +225,20 @@ From the showcase council report Fernandez shared, four ideas fit the phone game
 Also: the shot tape now counts the hold-over and the wind hold as part of the aim.
 
 Not modeled, and not claimed: spin drift, Coriolis, groups opening as the round goes transonic. The short table and the solver differ by about half an MOA at 300 yd; unifying them would move the daily run and needs its own pass.
+
+## 20. "Do it all": effects, conditions, the body, four drills (engine 3.6, 2026-12-06 early)
+
+Fernandez played free play ("the best yet") and asked for next-level effects. Built in four batches.
+1. The shot and the rifle: recoil that depends on position (prone drops back on target, standing you find it again), brass that leaves differently every time, lands, skips and clinks, muzzle dust in prone, barrel heat shimmer after a fast string, miss dust that leans with the wind and leaves a mark, bullet trace in practice only.
+2. The world: Conditions in practice, the lab and free play. Night (tracers, the flash lights the lane, then night vision is gone for a second or two), dust storm (targets fade with distance, wind 1.8 times stronger), rain (streaks, beads on the glass).
+3. The body: arms tire holding the rifle up and the wobble grows; a pounding heart narrows vision and dulls hearing.
+4. Drills: Know your limits (plate 20 percent smaller each hit at 200 m), Unknown distance (five ranges read off the reticle bars, three rounds each), Cold bore (one round a day, the same shot for everyone), Spotter (call corrections for a simulated shooter from the splash).
+
+Not built from the list: time visibly moving across a session, and more range life (birds exist at dawn and dusk). Checked by script and screenshot only; nobody has played these.
+
+## 21. Polish pass (2026-12-06 early)
+
+Fernandez: the 4x faded in and out while aiming. It did: the tube's opacity followed aim speed. Now the glass is always solid.
+Also fixed: a target texture error that could blank the range on first draw.
+Menu: quick-jump chips at the top (Record run, Practice, Drills, Long range, Lab, Corkboard), practice extras folded under More settings, drills moved up under practice, free play distance and crosswind laid out as clean rows, lab option names shortened so they fit, cold bore shows "Done today" with the result. Menu is about 300 px shorter.
+Run view: the 4x coach line is one short sentence, wind reads on one line, small HUD text has a shadow so it holds against bright sky. Landscape: the close button no longer covers the trigger pad and the breath pad text has room.

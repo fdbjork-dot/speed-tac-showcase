@@ -88,3 +88,12 @@ export function breathCycleSeconds(baseSeconds, rawShooter, rng = null) {
 export function kitInfo(rawShooter) {
   return SHOOTER.kits[normalizeShooter(rawShooter).kit];
 }
+
+// Recoil recovery by position. Prone on a support drops back on target; standing, the rifle jumps
+// further, comes back slower and settles somewhere new. MODELED. The carrier does not enter into it.
+export function recoilRecovery(positionId, stats = null) {
+  const p = SHOOTER.positions[positionId] || SHOOTER.positions.prone_supported, r = p.recoil || { peak: 1, stiffness: 150, damping: 15, rest_moa: 0 };
+  const base = 5 + (stats && Number.isFinite(stats.recoilIndex) ? stats.recoilIndex : 0.5) * 4;
+  return { peakMoa: Number((base * r.peak).toFixed(2)), stiffness: r.stiffness, damping: r.damping, restMoa: r.rest_moa,
+    settleS: Number((4 / r.damping * 2).toFixed(2)) };      // about how long until the sights are still again
+}

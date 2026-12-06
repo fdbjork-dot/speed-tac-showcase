@@ -644,6 +644,10 @@ export const TARGET_LANES = [
 ];
 
 // 5.56 M193, 50/200 yd zero, 2.6 in sight height, sea level. Computed with a point-mass G1 model.
+// Checked 2026-12-06: a G1 point-mass solver that reproduces Federal's published AE193C table (3165 fps,
+// BC .246: 2772 / 2412 / 2080 fps and -7.6 in at 300 yd on a 200 yd zero, 1.5 in sight height, within
+// 0.3 in and 16 fps; https://www.federalpremium.com/rifle/american-eagle/american-eagle-rifle/11-AE193C.html)
+// gives these rows to within 0.2 in and 2 ms at BC .243. Pinned in tests/engine.test.mjs.
 // path_in: bullet position relative to line of sight (negative = low). Rows by muzzle velocity.
 export const BALLISTICS_TABLE = {
   distancesYd: [25, 50, 100, 200, 300, 350],
@@ -715,11 +719,13 @@ export const SHOOTER = {
   default_lean: { left: 'up_left', right: 'up_right' },
   // Wobble relative to standing unsupported.
   positions: {
-    standing_unsupported: { id: 'standing_unsupported', name: 'Standing unsupported', sway_mult: 1.00 },
-    standing_supported:   { id: 'standing_supported',   name: 'Standing supported',   sway_mult: 0.60 },
-    kneeling_supported:   { id: 'kneeling_supported',   name: 'Kneeling supported',   sway_mult: 0.50 },
-    prone_unsupported:    { id: 'prone_unsupported',    name: 'Prone unsupported',    sway_mult: 0.40 },
-    prone_supported:      { id: 'prone_supported',      name: 'Prone supported',      sway_mult: 0.22 },
+    // recoil: how the sight picture comes back after a shot. peak scales the jump, stiffness and damping are the
+    // spring that brings it back, rest_moa is how far the rifle settles from where it was (you find the target again).
+    standing_unsupported: { id: 'standing_unsupported', name: 'Standing unsupported', sway_mult: 1.00, recoil: { peak: 1.35, stiffness: 85, damping: 8.5, rest_moa: 2.4 } },
+    standing_supported:   { id: 'standing_supported',   name: 'Standing supported',   sway_mult: 0.60, recoil: { peak: 1.10, stiffness: 115, damping: 11, rest_moa: 1.4 } },
+    kneeling_supported:   { id: 'kneeling_supported',   name: 'Kneeling supported',   sway_mult: 0.50, recoil: { peak: 1.00, stiffness: 130, damping: 13, rest_moa: 1.0 } },
+    prone_unsupported:    { id: 'prone_unsupported',    name: 'Prone unsupported',    sway_mult: 0.40, recoil: { peak: 0.85, stiffness: 160, damping: 17, rest_moa: 0.5 } },
+    prone_supported:      { id: 'prone_supported',      name: 'Prone supported',      sway_mult: 0.22, recoil: { peak: 0.70, stiffness: 190, damping: 20, rest_moa: 0.2 } },
   },
   // Shooting slick vs in full kit (plate carrier, helmet): the stock sits differently and you tire faster.
   kits: {
@@ -766,6 +772,11 @@ export const BODY = {
   // Per position: breath travel (MOA per breath at rest), its sideways share, how much the pulse
   // shows, and how long a hold stays comfortable relative to prone. postural_moa: the faster body
   // sway (about 1 to 2 Hz) of balancing in the position, small prone, largest standing unsupported.
+  // Fatigue: holding the rifle up tires the arms. Per second in each position (negative = recovering);
+  // at full fatigue the body sway is (1 + fatigue_sway) times what it was. Stress: past tunnel_bpm the
+  // edges of vision close in and hearing dulls, opening again as the heart comes down.
+  fatigue_per_s: { standing_unsupported: 1 / 40, standing_supported: 1 / 110, kneeling_supported: 1 / 90, prone_unsupported: 1 / 150, prone_supported: -1 / 18 },
+  fatigue_sway: 1.3, tunnel_bpm: [124, 158], tunnel_max: 0.55,
   positions: {
     prone_supported:      { postural_moa: 0.04, breath_moa: 2.6, breath_x: 0.08, pulse_mult: 1.25, hold_mult: 1.00 },
     prone_unsupported:    { postural_moa: 0.12, breath_moa: 3.0, breath_x: 0.12, pulse_mult: 1.2, hold_mult: 1.00 },
@@ -951,7 +962,15 @@ export const DAILY = {
   mag_positions: ['prone_unsupported', 'prone_supported', 'kneeling_supported', 'standing_supported'],
   opening: { position: 'standing_unsupported', distance_m: 50, get_down_s: 3.0 },
   // Wind: one day's wind, the same for everyone. Full-value crosswind in mph, gusting around a base.
-  wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14] },
+  wind: { max_base_mph: 8, max_gust_mph: 4, gust_period_s: [7, 14], min_base_share: 0.15 },
+  // Themed days. A theme changes the whole day's course for everyone on that date, never one player's.
+  // The calendar starts on 'from' so no day that has already been played changes. weekdays: 0 = Sunday.
+  // A theme overrides only the fields it lists; everything else is the standard course.
+  course_themes: {
+    wind: { id: 'wind', name: 'Wind day', blurb: 'A strong crosswind all run, gusting on top. Read the flags and hold into it.',
+            wind: { max_base_mph: 12, max_gust_mph: 5, min_base_share: 0.6 } },
+  },
+  theme_calendar: { from: '2026-12-07', weekdays: { 5: 'wind' } },
   // Safety penalties, taken off the score.
   // not_cleared: the rifle was not unloaded and shown clear after cease fire (within clear_s seconds).
   penalties: { cross_lane: 50, after_cease_fire: 100, not_cleared: 50 }, clear_s: 15,
