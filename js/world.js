@@ -3051,6 +3051,10 @@ export class Bay02World {
         this.armoryStations.update(dt, activeCam, sunFactor);
       }
   }
+
+  syncV4HardwareOnRifle(build = {}) {
+    return this.arCycle3D?.syncV4HardwareOnRifle?.(build) || null;
+  }
 }
 
 export const CleanSheetObsidianWorld = Bay02World;

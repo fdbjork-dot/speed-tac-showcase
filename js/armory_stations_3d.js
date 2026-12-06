@@ -59,8 +59,8 @@ export const BAY02_STATIONS = {
     subtitle: '30-Rd Mags · 55/62/77gr Ammo Cans · Corkboard',
     benchCategory: 'magazine',
     worldPos: new THREE.Vector3(-3.8, 1.26, 14.4),
-    camPos: new THREE.Vector3(-1.35, 2.12, 12.6),
-    lookAt: new THREE.Vector3(-3.8, 1.24, 14.4),
+    camPos: new THREE.Vector3(-2.35, 1.98, 12.15),
+    lookAt: new THREE.Vector3(-3.8, 1.54, 14.4),
     accentHex: 0x4ade80,
   },
 };
@@ -454,7 +454,7 @@ export class ArmoryStations3D {
     const grp = new THREE.Group();
     grp.name = 'Station_BlastDoorReadyBench_5S';
     grp.position.set(def.worldPos.x, 0, def.worldPos.z);
-    grp.rotation.y = 0.42;
+    grp.rotation.y = Math.PI - 0.56; // Face inward toward Bay 02 & ready_bench camera so corkboard is front-and-center!
 
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.08, 0.96), this._mats.steelDark);
     top.position.set(0, 0.90, 0);
@@ -489,21 +489,28 @@ export class ArmoryStations3D {
       grp.add(can, lid, stripe);
     }
 
-    // Shot-Group Corkboard mounted above the Ready Bench
+    // Shot-Group Corkboard mounted above the Ready Bench (live dynamic CanvasTexture!)
     const corkFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.92, 0.06), this._mats.steelDark);
     corkFrame.position.set(0, 1.92, -0.36);
     const corkFace = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.82, 0.04), this._mats.cork);
     corkFace.position.set(0, 1.92, -0.34);
     grp.add(corkFrame, corkFace);
 
-    // Pinned paper zero target cards on corkboard
-    const paperMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
-    for (let p = 0; p < 3; p++) {
-      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.36), paperMat);
-      card.position.set(-0.42 + p * 0.42, 1.94 + (p % 2 ? 0.04 : -0.04), -0.315);
-      card.rotation.z = (p - 1) * 0.06;
-      grp.add(card);
-    }
+    this._corkCanvas = document.createElement('canvas');
+    this._corkCanvas.width = 1024;
+    this._corkCanvas.height = 512;
+    this._corkTex = new THREE.CanvasTexture(this._corkCanvas);
+    this._corkTex.colorSpace = THREE.SRGBColorSpace;
+    this._corkTex.anisotropy = 4;
+    this._corkMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.42, 0.78),
+      new THREE.MeshBasicMaterial({ map: this._corkTex })
+    );
+    this._corkMesh.name = 'ReadyBench_LiveShotGroupCorkboard';
+    this._corkMesh.position.set(0, 1.92, -0.316);
+    grp.add(this._corkMesh);
+    this._lastCorkboardSummary = null;
+    this.updateShotGroupCorkboard(null);
 
     const sign = this._makeHeaderPlacard('STATION 4 · READY-LINE BENCH', '30-Rd Mags · 55/62/77gr Ammo · Corkboard', '#4ade80');
     sign.position.set(0, 2.66, -0.34);
@@ -516,6 +523,208 @@ export class ArmoryStations3D {
     this._tagPickable(grp, def.id);
     this.stationMeshes.set(def.id, grp);
     this.group.add(grp);
+  }
+
+  updateShotGroupCorkboard(summary = null) {
+    if (!this._corkCanvas || !this._corkTex) return null;
+    const g = this._corkCanvas.getContext('2d');
+    const W = this._corkCanvas.width;
+    const H = this._corkCanvas.height;
+
+    // 1. Corkboard base with subtle grain
+    g.fillStyle = '#9a7149';
+    g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 180; i++) {
+      const rx = ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1;
+      const ry = ((Math.sin(i * 78.233) * 19341.213) % 1 + 1) % 1;
+      g.fillStyle = i % 2 === 0 ? 'rgba(65,42,20,0.22)' : 'rgba(220,185,140,0.16)';
+      g.fillRect(rx * W, ry * H, 10 + (i % 9) * 3, 4 + (i % 5) * 2);
+    }
+
+    // Top masking-tape header strip
+    g.fillStyle = '#0f172a';
+    g.fillRect(26, 18, W - 52, 46);
+    g.strokeStyle = '#f4c45a';
+    g.lineWidth = 3;
+    g.strokeRect(26, 18, W - 52, 46);
+    g.fillStyle = '#f4c45a';
+    g.font = '900 24px ui-monospace, Menlo, monospace';
+    g.textAlign = 'center';
+    g.fillText('MARICOPA BAY 02 · LIVE RANGE DOPE & SHOT-GROUP LOG', W * 0.5, 49);
+
+    const shots = Array.isArray(summary?.shots) ? summary.shots : [];
+    const totalShots = Number.isFinite(summary?.totalShots) ? summary.totalShots : shots.length;
+    const totalHits = Number.isFinite(summary?.totalHits)
+      ? summary.totalHits
+      : shots.filter((s) => s.hit).length;
+    const bestDistYd = Number.isFinite(summary?.bestDistYd) ? summary.bestDistYd : 0;
+    const opticLabel = summary?.opticLabel || 'TA31 4x32 ACOG';
+    const postureLabel = summary?.postureLabel || 'Stand 1.62m';
+    const muzzleLabel = summary?.muzzleLabel || '3-Chamber Brake';
+    const ammoLabel = summary?.ammoLabel || '55gr M193';
+    const groupMoa = Number.isFinite(summary?.groupMoa) ? summary.groupMoa : null;
+
+    // 2. Left Pinned Target Card (MOA Bullseye + Plotted Impact Dots)
+    const tx = 44;
+    const ty = 86;
+    const tw = 446;
+    const th = 398;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.38)';
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 6;
+    g.fillStyle = '#f8fafc';
+    g.fillRect(tx, ty, tw, th);
+    g.restore();
+
+    g.strokeStyle = '#cbd5e1';
+    g.lineWidth = 2;
+    g.strokeRect(tx, ty, tw, th);
+
+    // Target grid & concentric MOA rings
+    const cx = tx + tw * 0.5;
+    const cy = ty + th * 0.52;
+    g.strokeStyle = 'rgba(148,163,184,0.32)';
+    g.lineWidth = 1;
+    for (let gx = tx + 23; gx < tx + tw; gx += 28) {
+      g.beginPath(); g.moveTo(gx, ty + 34); g.lineTo(gx, ty + th - 16); g.stroke();
+    }
+    for (let gy = ty + 34; gy < ty + th - 10; gy += 28) {
+      g.beginPath(); g.moveTo(tx + 14, gy); g.lineTo(tx + tw - 14, gy); g.stroke();
+    }
+
+    const pxPerMoa = 24; // +-6 MOA fits cleanly inside bullseye card
+    for (const [rMoa, stroke, fill] of [
+      [5.5, '#64748b', null],
+      [3.5, '#334155', null],
+      [2.0, '#0f172a', 'rgba(15,23,42,0.08)'],
+      [1.0, '#dc2626', 'rgba(220,38,38,0.14)'],
+    ]) {
+      g.beginPath();
+      g.arc(cx, cy, rMoa * pxPerMoa, 0, Math.PI * 2);
+      if (fill) { g.fillStyle = fill; g.fill(); }
+      g.strokeStyle = stroke;
+      g.lineWidth = 2;
+      g.stroke();
+    }
+    // Crosshair lines
+    g.strokeStyle = 'rgba(15,23,42,0.45)';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.moveTo(cx - 145, cy); g.lineTo(cx + 145, cy);
+    g.moveTo(cx, cy - 145); g.lineTo(cx, cy + 145);
+    g.stroke();
+
+    // Card header
+    g.fillStyle = '#0f172a';
+    g.font = '800 18px ui-monospace, Menlo, monospace';
+    g.textAlign = 'left';
+    g.fillText(totalShots > 0 ? `SHOT PLOT (${shots.length} RECENT)` : '100 YD ZERO CARD', tx + 16, ty + 24);
+    g.fillStyle = '#475569';
+    g.font = '700 14px ui-monospace, Menlo, monospace';
+    g.textAlign = 'right';
+    g.fillText('1 GRID ≈ 1 MOA', tx + tw - 16, ty + 24);
+
+    // Plot shot impact dots!
+    if (shots.length > 0) {
+      shots.slice(-18).forEach((s, idx, arr) => {
+        const dx = THREE.MathUtils.clamp(Number(s.dxMoa) || 0, -6.2, 6.2);
+        const dy = THREE.MathUtils.clamp(Number(s.dyMoa) || 0, -5.8, 5.8);
+        const px = cx + dx * pxPerMoa;
+        const py = cy - dy * pxPerMoa;
+        const isLatest = idx === arr.length - 1;
+        g.beginPath();
+        g.arc(px, py, isLatest ? 9.5 : 7, 0, Math.PI * 2);
+        g.fillStyle = s.hit ? '#16a34a' : '#dc2626';
+        g.fill();
+        g.lineWidth = isLatest ? 3 : 2;
+        g.strokeStyle = isLatest ? '#facc15' : '#0f172a';
+        g.stroke();
+      });
+    } else {
+      g.fillStyle = 'rgba(15,23,42,0.72)';
+      g.font = '700 17px ui-sans-serif, system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.fillText('STEP OUTSIDE TO FIRE LIVE ROUNDS', cx, ty + th - 20);
+    }
+
+    // Red pushpin on top-center of target card
+    g.beginPath(); g.arc(cx, ty + 12, 9, 0, Math.PI * 2);
+    g.fillStyle = '#ef4444'; g.fill();
+    g.strokeStyle = '#7f1d1d'; g.lineWidth = 2; g.stroke();
+
+    // 3. Right Pinned Telemetry DOPE Card
+    const rx = 524;
+    const ry = 86;
+    const rw = 456;
+    const rh = 398;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.38)';
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 6;
+    g.fillStyle = '#0f172a';
+    g.fillRect(rx, ry, rw, rh);
+    g.restore();
+
+    g.strokeStyle = '#4ade80';
+    g.lineWidth = 3;
+    g.strokeRect(rx, ry, rw, rh);
+
+    g.fillStyle = '#4ade80';
+    g.font = '900 22px ui-monospace, Menlo, monospace';
+    g.textAlign = 'left';
+    g.fillText(totalShots > 0 ? 'LATEST RANGE TELEMETRY' : 'RANGE STANDBY · READY', rx + 24, ry + 42);
+
+    const pct = totalShots > 0 ? Math.round((totalHits / totalShots) * 100) : 0;
+    const rows = [
+      ['HITS / SHOTS', totalShots > 0 ? `${totalHits} / ${totalShots} (${pct}%)` : '0 / 0 (--%)', totalHits > 0 ? '#4ade80' : '#94a3b8'],
+      ['BEST DIST', bestDistYd > 0 ? `${bestDistYd} YD STEEL` : 'NO HITS YET', '#fef08a'],
+      ['GROUP SIZE', groupMoa !== null ? `${groupMoa.toFixed(2)} MOA` : '-- MOA', '#38d6f5'],
+      ['OPTIC', String(opticLabel).toUpperCase(), '#f8fafc'],
+      ['MUZZLE', String(muzzleLabel).toUpperCase(), '#f8fafc'],
+      ['POSTURE', String(postureLabel).toUpperCase(), '#f8fafc'],
+      ['AMMO LOAD', String(ammoLabel).toUpperCase(), '#cbd5e1'],
+    ];
+
+    let rowY = ry + 92;
+    for (const [label, val, color] of rows) {
+      g.fillStyle = '#94a3b8';
+      g.font = '700 17px ui-monospace, Menlo, monospace';
+      g.textAlign = 'left';
+      g.fillText(label, rx + 24, rowY);
+
+      g.fillStyle = color;
+      g.font = '800 20px ui-monospace, Menlo, monospace';
+      g.textAlign = 'right';
+      g.fillText(val, rx + rw - 24, rowY);
+
+      g.strokeStyle = 'rgba(148,163,184,0.18)';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(rx + 24, rowY + 12);
+      g.lineTo(rx + rw - 24, rowY + 12);
+      g.stroke();
+      rowY += 43;
+    }
+
+    // Gold pushpin on top-center of DOPE card
+    g.beginPath(); g.arc(rx + rw * 0.5, ry + 12, 9, 0, Math.PI * 2);
+    g.fillStyle = '#facc15'; g.fill();
+    g.strokeStyle = '#854d0e'; g.lineWidth = 2; g.stroke();
+
+    this._corkTex.needsUpdate = true;
+    this._lastCorkboardSummary = {
+      totalShots,
+      totalHits,
+      bestDistYd,
+      groupMoa,
+      opticLabel,
+      muzzleLabel,
+      postureLabel,
+      ammoLabel,
+      plottedCount: shots.length,
+    };
+    return this._lastCorkboardSummary;
   }
 
   _mountStationPopover() {

@@ -3454,6 +3454,37 @@ export class ARLiveCycle3D {
       this._pbrFlashHider = registerPeelShell(kit.nodes.Flash_Hider_A2, +0.005);
       if (this._pbrFlashHider) root.add(this._pbrFlashHider);
 
+      // V4 Sculpted Blender GLBs mounted directly onto Bay 02 M4A1 top rail & barrel muzzle!
+      const v4Hw = kit.v4Hardware || {};
+      this._pbrV4Acog = registerPeelShell(v4Hw.acog_ta31, +0.008);
+      if (this._pbrV4Acog) {
+        this._pbrV4Acog.name = 'Bay02_Mounted_ACOG_TA31';
+        this._pbrV4Acog.position.set(0, 0.0265, -0.072);
+        this._pbrV4Acog.visible = false;
+        root.add(this._pbrV4Acog);
+      }
+      this._pbrV4Cco = registerPeelShell(v4Hw.cco_m68, +0.008);
+      if (this._pbrV4Cco) {
+        this._pbrV4Cco.name = 'Bay02_Mounted_CCO_M68';
+        this._pbrV4Cco.position.set(0, 0.0265, -0.055);
+        this._pbrV4Cco.visible = false;
+        root.add(this._pbrV4Cco);
+      }
+      this._pbrV4Brake = registerPeelShell(v4Hw.brake_3chamber, +0.005);
+      if (this._pbrV4Brake) {
+        this._pbrV4Brake.name = 'Bay02_Mounted_Brake_3Chamber';
+        this._pbrV4Brake.position.set(0, 0, 0.388);
+        this._pbrV4Brake.visible = false;
+        root.add(this._pbrV4Brake);
+      }
+      this._pbrV4Suppressor = registerPeelShell(v4Hw.suppressor_qd556, +0.005);
+      if (this._pbrV4Suppressor) {
+        this._pbrV4Suppressor.name = 'Bay02_Mounted_Suppressor_QD556';
+        this._pbrV4Suppressor.position.set(0, 0, 0.435);
+        this._pbrV4Suppressor.visible = false;
+        root.add(this._pbrV4Suppressor);
+      }
+
       this._pbrGasMk12 = registerPeelShell(kit.nodes.Gas_Block_MK12, +0.005);
       this._pbrGasSight = registerPeelShell(kit.nodes.Gas_Block_Sight, +0.005);
       if (this._pbrGasMk12) root.add(this._pbrGasMk12);
@@ -3554,9 +3585,46 @@ export class ARLiveCycle3D {
     if (this._pbrBarrel160) {
       this._pbrBarrel160.visible = isHeavy16;
     }
-    if (this._pbrFlashHider) {
-      this._pbrFlashHider.position.z = isHeavy16 ? 0.0366 : 0.0;
+    const muzzleAdvZ = isHeavy16 ? 0.0366 : 0.0;
+    const rawSupp = String(this._v4SuppressorId || b.suppressor || '').toLowerCase();
+    const rawMuzzle = String(this._v4MuzzleDeviceId || b.muzzleDevice || 'muzzle_brake_3chamber').toLowerCase();
+    const useSupp = rawSupp.includes('supp') || rawMuzzle.includes('supp');
+    const useBrake = !useSupp && (rawMuzzle.includes('brake') || rawMuzzle.includes('3chamber'));
+    const hasV4Supp = Boolean(this._pbrV4Suppressor);
+    const hasV4Brake = Boolean(this._pbrV4Brake);
+
+    if (this._pbrV4Brake) {
+      this._pbrV4Brake.position.set(0, 0, 0.388 + muzzleAdvZ);
+      this._pbrV4Brake.visible = useBrake;
     }
+    if (this._pbrV4Suppressor) {
+      this._pbrV4Suppressor.position.set(0, 0, 0.435 + muzzleAdvZ);
+      this._pbrV4Suppressor.visible = useSupp;
+    }
+    if (this._pbrFlashHider) {
+      this._pbrFlashHider.position.z = muzzleAdvZ;
+      this._pbrFlashHider.visible = !(useSupp && hasV4Supp) && !(useBrake && hasV4Brake);
+    }
+
+    // Sculpted Blender V4 Optics (TA31 ACOG / M68 CCO) mounted on top Picatinny rail
+    const isAcog = oKind === 'prism4x';
+    const isCco = oKind === 'reddot';
+    const hasV4Acog = Boolean(this._pbrV4Acog);
+    const hasV4Cco = Boolean(this._pbrV4Cco);
+    if (this._pbrV4Acog) this._pbrV4Acog.visible = isAcog;
+    if (this._pbrV4Cco) this._pbrV4Cco.visible = isCco;
+    if (this.opticPrismGroup) this.opticPrismGroup.visible = isAcog && !hasV4Acog;
+    if (this.opticRedDotGroup) this.opticRedDotGroup.visible = isCco && !hasV4Cco;
+    if (this.scopeOpticGroup) this.scopeOpticGroup.visible = (oKind === 'lpvo');
+
+    this.v4HardwareState = {
+      optic: isAcog ? 'acog_ta31' : (isCco ? 'cco_m68' : (oKind === 'irons' ? 'irons' : 'lpvo')),
+      muzzle: useSupp ? 'suppressor_qd556' : (useBrake ? 'brake_3chamber' : 'flash_hider_a2'),
+      v4AcogVisible: Boolean(this._pbrV4Acog?.visible),
+      v4CcoVisible: Boolean(this._pbrV4Cco?.visible),
+      v4BrakeVisible: Boolean(this._pbrV4Brake?.visible),
+      v4SuppressorVisible: Boolean(this._pbrV4Suppressor?.visible),
+    };
 
     const explicitHg = String(b.handguard || '').toLowerCase();
     let useCarbineHg = false;
@@ -3579,6 +3647,36 @@ export class ARLiveCycle3D {
     const useStanag = (this.magId === 'usgi_28');
     if (this._pbrMagWindowed) this._pbrMagWindowed.visible = !useStanag;
     if (this._pbrMagStanag) this._pbrMagStanag.visible = useStanag;
+  }
+
+  setMuzzleConfig(deviceOrSuppressorId = 'muzzle_brake_3chamber') {
+    const raw = String(deviceOrSuppressorId || 'muzzle_brake_3chamber').toLowerCase();
+    if (raw.includes('supp')) {
+      this._v4MuzzleDeviceId = 'muzzle_qd_mount';
+      this._v4SuppressorId = 'supp_qd_556';
+    } else if (raw.includes('flash') || raw.includes('a2')) {
+      this._v4MuzzleDeviceId = 'muzzle_a2_flash_hider';
+      this._v4SuppressorId = null;
+    } else if (raw.includes('qd')) {
+      this._v4MuzzleDeviceId = 'muzzle_qd_mount';
+      this._v4SuppressorId = null;
+    } else {
+      this._v4MuzzleDeviceId = 'muzzle_brake_3chamber';
+      this._v4SuppressorId = null;
+    }
+    this._syncPbrBuildState();
+    return this.v4HardwareState || null;
+  }
+
+  syncV4HardwareOnRifle(buildOrConfig = {}) {
+    if (buildOrConfig?.suppressor || String(buildOrConfig?.muzzleDevice || '').includes('supp')) {
+      this.setMuzzleConfig('supp_qd_556');
+    } else if (buildOrConfig?.muzzleDevice) {
+      this.setMuzzleConfig(buildOrConfig.muzzleDevice);
+    } else {
+      this._syncPbrBuildState();
+    }
+    return this.v4HardwareState || null;
   }
 
   // ---------------------------------------------------------------------------
@@ -3842,12 +3940,12 @@ export class ARLiveCycle3D {
     for (const m of this._shoeCurvedMeshes) m.visible = !useFlatShoe;
     for (const m of this._shoeFlatMeshes) m.visible = useFlatShoe;
 
-    // 4. Optic group (Iron Sights, 1x Enclosed Red Dot, Fixed 4x Prism, 1-8x24 LPVO) (A2-A4)
+    // 4. Optic group (Iron Sights, 1x Enclosed Red Dot / M68 CCO, Fixed 4x TA31 ACOG, 1-8x24 LPVO) (A2-A4)
     const oKind = resolvedParts.optic?.visual?.opticKind || 'lpvo';
     this.equippedOpticKind = oKind;
     if (this.opticIronsGroup) this.opticIronsGroup.visible = (oKind === 'irons');
-    if (this.opticRedDotGroup) this.opticRedDotGroup.visible = (oKind === 'reddot');
-    if (this.opticPrismGroup) this.opticPrismGroup.visible = (oKind === 'prism4x');
+    if (this.opticRedDotGroup) this.opticRedDotGroup.visible = (oKind === 'reddot') && !this._pbrV4Cco;
+    if (this.opticPrismGroup) this.opticPrismGroup.visible = (oKind === 'prism4x') && !this._pbrV4Acog;
     if (this.scopeOpticGroup) this.scopeOpticGroup.visible = (oKind === 'lpvo');
     for (const fb of this._foldedBuisMeshes) {
       fb.visible = (oKind !== 'irons');

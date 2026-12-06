@@ -5432,6 +5432,7 @@
           buildBench?.setBuildPatch?.({ magazine: magId });
         },
         onEquipMuzzle: (muzzleOrSuppId) => {
+          world.arCycle3D?.setMuzzleConfig?.(muzzleOrSuppId);
           liveRange?.setMuzzleConfig?.(muzzleOrSuppId);
         },
         onEquipAmmo: (ammoId) => {
@@ -5540,6 +5541,7 @@
         onBuildChange: (b, st) => {
           ensureAudioInit();
           world.arCycle3D?.applyBenchBuild?.(b, st.parts);
+          liveRange?._syncFirstPersonRifleBuild?.(b, st);
           marvel?.syncBenchBuild?.(b, st);
           uiState.variant = st.parts.carrier.visual?.variant || 'speedtac';
           uiState.finish = b.carrierFinish === 'nitride' ? 'st2' : 'st3';
@@ -5626,6 +5628,52 @@
       const spatialHub = initSpatialHub({ world, portal, buildBench, liveRange, dailyRun, marketplace, marvel });
       syncBayDoorButtons();
 
+      function enterOutdoorRange(opts = {}) {
+        // Close all indoor popovers & drawers cleanly so zero UI interferes with the sight picture
+        world.armoryStations?.hidePopover?.();
+        buildBench?.close?.();
+        marketplace?.close?.();
+        if (dailyRun?.active) dailyRun.exit?.();
+        if (storyDirector?.active) storyDirector.stop?.();
+        if (scaleDirector?.active) scaleDirector.exit?.();
+        if (joyride?.active) joyride.exit?.();
+
+        const patch = {};
+        if (opts.optic) patch.optic = opts.optic;
+        if (opts.carrier) patch.carrier = opts.carrier;
+        if (opts.magazine) patch.magazine = opts.magazine;
+        if (opts.barrel) patch.barrel = opts.barrel;
+        if (Object.keys(patch).length > 0) {
+          buildBench?.setBuildPatch?.(patch);
+        }
+        if (opts.muzzle) {
+          world.arCycle3D?.setMuzzleConfig?.(opts.muzzle);
+          liveRange?.setMuzzleConfig?.(opts.muzzle);
+        }
+        if (opts.solar) {
+          world.rangeAtmosphere?.setSolarPreset?.(opts.solar);
+        }
+        if (!liveRange.active) {
+          liveRange.enter(buildBench.build, buildBench.stats);
+        } else {
+          liveRange._syncFirstPersonRifleBuild?.(buildBench.build, buildBench.stats);
+        }
+        if (opts.posture) {
+          liveRange.setPosture?.(opts.posture, { silent: true });
+        }
+        if (Number.isInteger(opts.lane)) {
+          liveRange.selectTargetLane?.(opts.lane, false);
+        }
+        const detailsDrawer = document.getElementById('lr-details-drawer');
+        if (detailsDrawer && !detailsDrawer.classList.contains('hidden')) {
+          detailsDrawer.classList.add('hidden');
+        }
+        if (opts.hideHint !== false) {
+          liveRange._dismissAimHint?.(true);
+        }
+        return liveRange.getTelemetry?.() || { active: Boolean(liveRange.active) };
+      }
+
       // Handles for automated browser tests. Not used by the app itself.
       window.__SPEEDTAC_DEBUG__ = {
         buildBench,
@@ -5639,6 +5687,7 @@
         armoryStations: world.armoryStations,
         rangeAtmosphere: world.rangeAtmosphere,
         focusArmoryStation: focusBay02ArmoryStation,
+        enterOutdoorRange,
         pbrRifle: SpeedTacPbrRifle,
       };
 

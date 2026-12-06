@@ -272,6 +272,12 @@ export class LiveRangeController {
     this.v4MuzzleDeviceId = 'muzzle_brake_3chamber';
     this.v4SuppressorId = null;
     this._lastMuzzleBlast = null;
+    this._corkboardShots = [];
+    this._corkboardTotalShots = 0;
+    this._corkboardTotalHits = 0;
+    this._corkboardBestDistYd = 0;
+    this._aimHintTimer = null;
+    this._aimHintFadeTimer = null;
     this.shooterProfile = { hand: 'right', breathPattern: 'vertical', kit: 'slick', nerves: 0 };
     this.fineRedDot = false;
 
@@ -1106,7 +1112,10 @@ export class LiveRangeController {
         border: 1px solid rgba(244, 196, 90, 0.35);
         color: #f8fafc;
         max-width: min(290px, 78vw);
+        opacity: 1;
+        transition: opacity 0.45s ease;
       }
+      #lr-aim-hint.fading { opacity: 0; }
       #lr-aim-hint.hidden { display: none !important; }
       #lr-aim-hint b { display: block; font-size: 13px; color: #fef08a; letter-spacing: 0.04em; }
       #lr-aim-hint span { display: block; font-size: 11px; color: #cbd5e1; margin-top: 3px; line-height: 1.35; }
@@ -2061,26 +2070,34 @@ export class LiveRangeController {
   _tryUpgradeExternalPbrRig(build) {
     const api = typeof window !== 'undefined' ? window.SpeedTacPbrRifle : null;
     if (!api || typeof api.createFirstPersonRig !== 'function') return;
+    const buildWithV4 = {
+      ...(build || {}),
+      muzzleDevice: this.v4MuzzleDeviceId || 'muzzle_brake_3chamber',
+      suppressor: this.v4SuppressorId || null,
+    };
     if (this._fpExternalRig) {
-      api.applyBuildToRig?.(this._fpExternalRig, build);
+      api.applyBuildToRig?.(this._fpExternalRig, buildWithV4);
+      api.syncV4HardwareOnRifle?.(this._fpExternalRig, buildWithV4);
       return;
     }
     try {
       const extRig = api.createFirstPersonRig({
         THREE,
-        build,
+        build: buildWithV4,
         forwardAxis: '-Z',
         position: new THREE.Vector3(0, 0, 0),
       });
       if (extRig && this._fpGunPivot) {
+        extRig.userData.hideOpticLenses = true;
         // Ensure zero 3D reticle/lens meshes block optical sightline per CLAUDE.md
         extRig.traverse((n) => {
           const nm = (n.name || '').toLowerCase();
-          if (nm.includes('reticle') || nm.includes('lens_glass')) n.visible = false;
+          if (nm.includes('reticle') || nm.includes('lens')) n.visible = false;
         });
         this._setObjectLayerRecursive(extRig, 2);
         this._fpGunPivot.add(extRig);
         this._fpExternalRig = extRig;
+        api.syncV4HardwareOnRifle?.(extRig, buildWithV4);
         if (this._fpFallbackNodes?.group) this._fpFallbackNodes.group.visible = false;
       }
     } catch (_) {
@@ -2699,6 +2716,16 @@ export class LiveRangeController {
       this.v4SuppressorId = null;
     }
     this._reticleKey = '';
+    // Propagate sculpted Blender V4 muzzle/suppressor onto both Bay 02 M4A1 and Layer-2 FP rifle!
+    this.world?.arCycle3D?.setMuzzleConfig?.(deviceOrSuppressorId);
+    if (this._fpExternalRig) {
+      const curBuild = this.getBuildAndStats?.()?.build || {};
+      window.SpeedTacPbrRifle?.syncV4HardwareOnRifle?.(this._fpExternalRig, {
+        ...curBuild,
+        muzzleDevice: this.v4MuzzleDeviceId,
+        suppressor: this.v4SuppressorId,
+      });
+    }
     const blast = this.getLiveMuzzleBlast();
     if (this.active && !this._cardOpen()) {
       this._showShotBanner(
@@ -3113,6 +3140,7 @@ export class LiveRangeController {
     window.addEventListener('pointerdown', (e) => {
       if (!this.active) return;
       if (e.target && e.target.tagName === 'CANVAS' && !e.target.closest('.lr-top-bar, #lr-coach-strip, .lr-gauges, .lr-thumb-left, .lr-thumb-right')) {
+        this._dismissAimHint(true);
         this._rangeDragging = true;
         this._lastAimMoveT = this.rangeElapsed;
       }
@@ -3749,6 +3777,81 @@ export class LiveRangeController {
     if (this.corridorGroup) this.corridorGroup.visible = false;
     this.hudEl?.classList.add('hidden');
     this.resultsModalEl?.classList.add('hidden');
+    this._clearAimHintTimers();
+    this._publishCorkboardTelemetry();
+  }
+
+  _clearAimHintTimers() {
+    if (this._aimHintTimer) {
+      clearTimeout(this._aimHintTimer);
+      this._aimHintTimer = null;
+    }
+    if (this._aimHintFadeTimer) {
+      clearTimeout(this._aimHintFadeTimer);
+      this._aimHintFadeTimer = null;
+    }
+  }
+
+  _dismissAimHint(immediate = false) {
+    this._clearAimHintTimers();
+    const ah = this.hudEl?.querySelector('#lr-aim-hint');
+    if (!ah || ah.classList.contains('hidden')) return;
+    try { localStorage.setItem('speedtac.lrAimHint.v1', '1'); } catch (_) {}
+    if (immediate) {
+      ah.classList.remove('fading');
+      ah.classList.add('hidden');
+      return;
+    }
+    ah.classList.add('fading');
+    this._aimHintFadeTimer = setTimeout(() => {
+      ah.classList.add('hidden');
+      ah.classList.remove('fading');
+      this._aimHintFadeTimer = null;
+    }, 460);
+  }
+
+  _scheduleAimHintAutoFade(delayMs = 2200) {
+    this._clearAimHintTimers();
+    const ah = this.hudEl?.querySelector('#lr-aim-hint');
+    if (!ah || ah.classList.contains('hidden')) return;
+    ah.classList.remove('fading');
+    this._aimHintTimer = setTimeout(() => {
+      this._aimHintTimer = null;
+      this._dismissAimHint(false);
+    }, delayMs);
+  }
+
+  _publishCorkboardTelemetry() {
+    const stations = this.world?.armoryStations;
+    if (!stations || typeof stations.updateShotGroupCorkboard !== 'function') return null;
+    const { build, stats } = this.getBuildAndStats();
+    const opticSpec = this.getLiveOpticSpec(build);
+    const posture = TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing;
+    const blast = this.getLiveMuzzleBlast(build);
+    const ammo = AMMO_LOADS[this.ammoId] || AMMO_LOADS.m193_55;
+    let groupMoa = null;
+    const recent = this._corkboardShots.slice(-20);
+    if (recent.length >= 2) {
+      let maxDist = 0;
+      for (let i = 0; i < recent.length; i++) {
+        for (let j = i + 1; j < recent.length; j++) {
+          const d = Math.hypot((recent[i].dxMoa || 0) - (recent[j].dxMoa || 0), (recent[i].dyMoa || 0) - (recent[j].dyMoa || 0));
+          if (d > maxDist) maxDist = d;
+        }
+      }
+      groupMoa = Number(maxDist.toFixed(2));
+    }
+    return stations.updateShotGroupCorkboard({
+      shots: recent,
+      totalShots: this._corkboardTotalShots,
+      totalHits: this._corkboardTotalHits,
+      bestDistYd: this._corkboardBestDistYd,
+      groupMoa,
+      opticLabel: opticSpec?.shortName || opticSpec?.name || stats?.parts?.optic?.shortName || 'TA31 4x32 ACOG',
+      muzzleLabel: blast?.suppressed ? 'QD 5.56 Suppressor' : (blast?.deviceName || '3-Chamber Brake'),
+      postureLabel: posture?.shortLabel || posture?.label || 'Stand 1.62m',
+      ammoLabel: ammo?.shortName || '55gr M193',
+    });
   }
 
   startNewString() {
@@ -3780,7 +3883,12 @@ export class LiveRangeController {
     const ah = this.hudEl?.querySelector('#lr-aim-hint');
     let seenHint = false;
     try { seenHint = localStorage.getItem('speedtac.lrAimHint.v1') === '1'; } catch (_) {}
-    if (ah) ah.classList.toggle('hidden', seenHint || Boolean(this.zeroUI?.active));
+    if (ah) {
+      ah.classList.remove('fading');
+      const shouldHide = seenHint || Boolean(this.zeroUI?.active);
+      ah.classList.toggle('hidden', shouldHide);
+      if (!shouldHide) this._scheduleAimHintAutoFade(2200);
+    }
     this.stringStartTime = this.rangeElapsed;
     this.lastShotTime = null;
     this.zoomPenaltyAccumSec = 0.0;
@@ -3877,17 +3985,14 @@ export class LiveRangeController {
     }
     if (!this._aimMovedInString && moveMag > 0.4) {
       this._aimMovedInString = true;
+      this._dismissAimHint(true);
       if (this.shots.length === 0) {
         this.stringStartTime = this.rangeElapsed;
       }
     }
     this._aimTravel += moveMag;
     if (this._aimTravel > 120) {
-      const ah = this.hudEl?.querySelector('#lr-aim-hint');
-      if (ah && !ah.classList.contains('hidden')) {
-        ah.classList.add('hidden');
-        try { localStorage.setItem('speedtac.lrAimHint.v1', '1'); } catch (_) {}
-      }
+      this._dismissAimHint(true);
     }
     if (this._glide) return;
 
@@ -4570,8 +4675,7 @@ export class LiveRangeController {
       this.magRoundsLeft = this.magRoundsLeft > 1 ? this.magRoundsLeft - 1 : (stats.parts.mag.capacity || 30);
     }
 
-    const ah = this.hudEl?.querySelector('#lr-aim-hint');
-    if (ah && !ah.classList.contains('hidden')) ah.classList.add('hidden');
+    this._dismissAimHint(true);
     try {
       const vib = this._gp?.pad?.vibrationActuator;
       if (vib?.playEffect) vib.playEffect('dual-rumble', { duration: 150, strongMagnitude: 0.85, weakMagnitude: 0.5 });
@@ -4999,6 +5103,23 @@ export class LiveRangeController {
     this.lastShotTime = nowT;
 
     this.shots.push({ ...shot, splitSec });
+    const shotDistYd = Number(bestNode?.def?.distanceYd ?? shot.distanceYd ?? shot.distYd ?? 100);
+    this._corkboardTotalShots += 1;
+    if (shot.hit) {
+      this._corkboardTotalHits += 1;
+      if (Number.isFinite(shotDistYd) && shotDistYd > this._corkboardBestDistYd) {
+        this._corkboardBestDistYd = shotDistYd;
+      }
+    }
+    this._corkboardShots.push({
+      hit: Boolean(shot.hit),
+      distYd: shotDistYd,
+      dxMoa: shot.impactXMoa ?? shot.dxMoa ?? 0,
+      dyMoa: shot.impactYMoa ?? shot.dyMoa ?? 0,
+      laneId: bestNode?.def?.id || shot.laneId || null,
+    });
+    if (this._corkboardShots.length > 24) this._corkboardShots.shift();
+    this._publishCorkboardTelemetry();
     if (zeroing) {
       this.zeroUI?.stampLivePaper?.(this.shots);
     }
