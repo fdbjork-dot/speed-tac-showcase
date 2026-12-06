@@ -1,4 +1,4 @@
-// Speed-Tac Precision Engineering — Real-Time Dual-Relief Cutaway Kinematics Lab
+// Speed-Tac Precision Engineering · Real-Time Dual-Relief Cutaway Kinematics Lab
 // Compliant schematic comparison (zero proprietary pocket dimensions, zero force numbers, zero third-party brand claims):
 //   LEFT:  Standard Flat Carrier Underside (Top round presses against flat steel on a closed bolt)
 //   RIGHT: Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Pockets (Two machined relief pockets clear top round)
@@ -471,7 +471,7 @@ export class CutawayPhysicsLab {
       }
     }
 
-    // 3. RIGHT-SIDE SCHEMATIC RESISTANCE READOUT (Qualitative — Zero Unverified Force Numbers)
+    // 3. RIGHT-SIDE SCHEMATIC RESISTANCE READOUT (Qualitative · Zero Unverified Force Numbers)
     const tx = cx + magW * 0.5 + 16;
     const tw = Math.max(95, x0 + w - tx - 12);
     if (tw >= 92) {

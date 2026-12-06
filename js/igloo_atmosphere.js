@@ -339,13 +339,13 @@ export class IglooAtmosphereAndScroll {
       return {
         step: '01 / 05 · THE CLOSED-BOLT WALL',
         title: 'Full 30-Round Stack Meets Flat Steel',
-        sub: 'Scroll down to push a full 30-round magazine into a closed flat carrier — watch it bind at 85% short of the catch.',
+        sub: 'Scroll down to push a full 30-round magazine into a closed flat carrier · watch it bind at 85% short of the catch.',
       };
     }
     if (u < 0.44) {
       return {
         step: '02 / 05 · SUBTRACTION ENGINEERING',
-        title: 'Take Something Away — All 30 Click Home',
+        title: 'Take Something Away · All 30 Click Home',
         sub: 'Twin underside relief pockets (U.S. Pat. 11,204,208 B1) clear the top cartridge so the catch snaps home.',
       };
     }
@@ -359,7 +359,7 @@ export class IglooAtmosphereAndScroll {
     if (u < 0.84) {
       return {
         step: '04 / 05 · IN THE BOX',
-        title: 'Stripped Carrier Only — Transfer Your Parts',
+        title: 'Stripped Carrier Only · Transfer Your Parts',
         sub: 'Keep your broken-in bolt, cam pin, firing pin, and retaining pin. Drop them straight into the Speed-Tac carrier.',
       };
     }

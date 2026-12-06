@@ -2,7 +2,7 @@
 // Features:
 //  - Cutaway Upper Receiver (12-slot Picatinny rail, ejection port, cam-pin relief track)
 //  - Barrel Extension (7 radial locking-lug mortises, 22.5 deg bolt lockup) + Twin M4 Feed Ramps + Cutaway Chamber
-//  - Cutaway Buffer Tube + Buffer Weight + 11-Coil Helical Buffer Spring (strictly behind carrier — zero impalement)
+//  - Cutaway Buffer Tube + Buffer Weight + 11-Coil Helical Buffer Spring (strictly behind carrier · zero impalement)
 //  - Cutaway Lower Receiver FCG Pocket + Animated Hammer/Trigger/Selector/Anti-Walk/Cotter Pin Insertion
 //  - Full 8 Cycles of Function (continuous & manual scrubbing via setCyclePhase)
 //  - Differential 4-Magazine Compatibility & Live Physical Magwell Swap (usgi_28, usgi_30, pmag_30, lancer_30)
@@ -39,8 +39,8 @@ export const MAG_DEFS = {
     speedtacWorks: true,
     flatForceLbs: 16.0,
     speedtacForceLbs: 15.0,
-    flatStatus: 'SEATS — DOWNLOADED BY 2 ROUNDS',
-    speedtacStatus: 'SEATS CLEANLY — CLOSED BOLT',
+    flatStatus: 'SEATS · DOWNLOADED BY 2 ROUNDS',
+    speedtacStatus: 'SEATS CLEANLY · CLOSED BOLT',
     failMode: 'none',
   },
   usgi_30: {
@@ -56,8 +56,8 @@ export const MAG_DEFS = {
     speedtacWorks: true,
     flatForceLbs: 74.0,
     speedtacForceLbs: 18.0,
-    flatStatus: 'BLOCKED — TOP ROUND HITS FLAT STEEL',
-    speedtacStatus: 'ALL 30 SEAT — CLOSED BOLT',
+    flatStatus: 'BLOCKED · TOP ROUND HITS FLAT STEEL',
+    speedtacStatus: 'ALL 30 SEAT · CLOSED BOLT',
     failMode: 'shortfall_bind',
   },
   pmag_30: {
@@ -73,8 +73,8 @@ export const MAG_DEFS = {
     speedtacWorks: true,
     flatForceLbs: 71.0,
     speedtacForceLbs: 18.0,
-    flatStatus: 'BLOCKED — UNSEATED ON CLOSED BOLT',
-    speedtacStatus: 'ALL 30 SEAT — CLOSED BOLT',
+    flatStatus: 'BLOCKED · UNSEATED ON CLOSED BOLT',
+    speedtacStatus: 'ALL 30 SEAT · CLOSED BOLT',
     failMode: 'bolt_over_base',
   },
   lancer_30: {
@@ -90,8 +90,8 @@ export const MAG_DEFS = {
     speedtacWorks: false,
     flatForceLbs: 76.0,
     speedtacForceLbs: 58.0,
-    flatStatus: 'BLOCKED — FLAT STEEL + OUT OF SPEC',
-    speedtacStatus: 'TIGHT / CHECK MAG — FIT DEPENDS ON MAG',
+    flatStatus: 'BLOCKED · FLAT STEEL + OUT OF SPEC',
+    speedtacStatus: 'TIGHT / CHECK MAG · FIT DEPENDS ON MAG',
     failMode: 'double_feed',
   },
 };
@@ -788,7 +788,7 @@ export class ARLiveCycle3D {
     this.flatBlockPlate.add(this.stockStripL, this.stockStripR);
     this.carrierPivot.add(this.flatBlockPlate);
 
-    // 2) Speed-Tac Dual-Relief (True recessed twin relief pockets along L/R underside rails — zero dimensions printed)
+    // 2) Speed-Tac Dual-Relief (True recessed twin relief pockets along L/R underside rails · zero dimensions printed)
     this.twinPocketGroup = new THREE.Group();
     this.twinPocketGroup.name = 'BCG_SpeedTacTwinReliefPockets';
     const pocketFloorMat = new THREE.MeshStandardMaterial({
@@ -1512,7 +1512,7 @@ export class ARLiveCycle3D {
     this._procBufferFallbackGroup.add(bufFrontCollar, bufBackShell, bufGlassSleeve, bufBumper, this.h2WeightStack);
     this.bufferWeightMesh.add(this._procBufferFallbackGroup);
 
-    // Sculpted Cycle-Twin Buffers (A5: Carbine, H1, H2, H3 — origin at buffer front face z = +0.18 in bufferWeightMesh!)
+    // Sculpted Cycle-Twin Buffers (A5: Carbine, H1, H2, H3 · origin at buffer front face z = +0.18 in bufferWeightMesh!)
     this._bufferFaceLocalZ = 0.18;
     this.bufferCarbineGroup = new THREE.Group();
     this.bufferCarbineGroup.name = 'bufferCarbineGroup';
@@ -1537,7 +1537,7 @@ export class ARLiveCycle3D {
     bufGroup.add(this.bufferWeightMesh);
 
     // 11-Coil Helical Stainless Buffer Spring (anchored at tubeBackZ + 0.08 -> front = 3.90 at battery!)
-    // Strictly behind carrier at full forward battery — NEVER impaled!
+    // Strictly behind carrier at full forward battery · NEVER impaled!
     this._bufSpringAnchorZ = tubeBackZ + 0.08; // 1.51m
     this._bufSpringLenBattery = (this._bufWeightBatteryZ - 0.22) - this._bufSpringAnchorZ; // ~2.40m
     const pts = [];
@@ -3801,7 +3801,7 @@ export class ARLiveCycle3D {
     if (this.etchPlaneRight) this.etchPlaneRight.visible = isSpeedTac;
     if (this.etchPlaneLeft) this.etchPlaneLeft.visible = isSpeedTac;
 
-    // 2. Carrier surface finish (Phosphate, Nitride/ST2, NP3/ST3, DLC — PBR read directly from engine catalog!)
+    // 2. Carrier surface finish (Phosphate, Nitride/ST2, NP3/ST3, DLC · PBR read directly from engine catalog!)
     if (!opts.preserveInteractiveState) {
       this.setFinish(b.carrierFinish || 'np3');
     }
@@ -4267,7 +4267,7 @@ export class ARLiveCycle3D {
           activeCycleFrac = ((t - 6.6) / 2.6) % 1.0;
         }
       } else if (t < 16.5) {
-        // ACT 3: Pre-Cut Standard Flat BCG — Differential 4-Mag Compatibility (4 x 1.825s = 7.30s)
+        // ACT 3: Pre-Cut Standard Flat BCG · Differential 4-Mag Compatibility (4 x 1.825s = 7.30s)
         this.setVariant('flat');
         railTarget = 1.0;
         cncCutting = false;
@@ -4835,7 +4835,7 @@ export class ARLiveCycle3D {
       }
     }
 
-    // B1: Spent Brass Ejection — thrown along stats.cycle.ejectionClock (1.0..5.0 decimal hours, 12:00 = +Z muzzle, 3:00 = -X right)
+    // B1: Spent Brass Ejection · thrown along stats.cycle.ejectionClock (1.0..5.0 decimal hours, 12:00 = +Z muzzle, 3:00 = -X right)
     // with speed scaled by stats.cycle.launchVelocityMps; shortStroke dribbles weakly out at 5:00!
     if (this.ejectedBrassMesh) {
       this.ejectedBrassMesh.visible = kin.ejectVis && isLiveCycle;

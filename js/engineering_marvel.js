@@ -208,7 +208,7 @@ export class EngineeringMarvelController {
     const titleEl = typeof document !== 'undefined' ? document.getElementById('mvl-cycle-ms-title') : null;
     if (titleEl) {
       titleEl.textContent = cyc.shortStroke
-        ? 'SHORT STROKE — CARRIER DID NOT COMPLETE THE CYCLE'
+        ? 'SHORT STROKE · CARRIER DID NOT COMPLETE THE CYCLE'
         : `${cyc.display.cycleMs.toFixed(1)} ms SPLIT-SECOND SHOT TIMELINE`;
     }
     this._precomputedCurves = this._buildBallisticReferenceCurves(240);
@@ -419,7 +419,7 @@ export class EngineeringMarvelController {
 
                 diffuseColor.rgb = evalMarvelRamp(uS, 1.0);
               } else {
-                // B4: FLIR Thermal gradient — chamber/barrel bloom + dynamic gasSystem block hotspot + carrier interior & gas key shot warmth!
+                // B4: FLIR Thermal gradient · chamber/barrel bloom + dynamic gasSystem block hotspot + carrier interior & gas key shot warmth!
                 float dzFwd = max(0.0, vMarvelWPos.z - (uBreechSpot.z + 0.12));
                 float dzBack = max(0.0, (uBreechSpot.z + 0.12) - vMarvelWPos.z);
                 float chamberBloom = exp(-(dzFwd * dzFwd) / max(0.20, uHeatBloomZ * uHeatBloomZ)) * exp(-dzBack * 1.65) * (0.35 + 0.65 * ${isBarrel});

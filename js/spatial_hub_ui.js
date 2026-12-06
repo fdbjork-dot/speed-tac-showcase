@@ -838,27 +838,27 @@ export class SpatialHubController {
       bar.id = 'spatial-place-bar';
       bar.setAttribute('aria-label', 'Speed-Tac Spatial Place Compass');
       bar.innerHTML = `
-        <button type="button" class="sh-station-btn" id="sh-btn-lot" data-sh-station="lot" title="Step outside to the sunlit Arizona gravel parking lot and Range Check-In Cabin">
+        <button type="button" class="sh-station-btn" id="sh-btn-lot" data-sh-station="lot" data-spatial-station="lot" title="Step outside to the sunlit Arizona gravel parking lot and Range Check-In Cabin">
           <span class="sh-num">1 ·</span>
           <span class="sh-desk-lbl">Parking Lot</span>
           <span class="sh-mob-lbl">Lot</span>
         </button>
-        <button type="button" class="sh-station-btn" id="sh-btn-bench-init" data-sh-station="bench" title="Walk into Bay 02 Armory Vise &amp; Gunsmith Build Bench">
+        <button type="button" class="sh-station-btn" id="sh-btn-bench-init" data-sh-station="bench" data-spatial-station="bench" title="Walk into Bay 02 Armory Vise &amp; Gunsmith Build Bench">
           <span class="sh-num">2 ·</span>
           <span class="sh-desk-lbl">Gunsmith Bench</span>
           <span class="sh-mob-lbl">Bench</span>
         </button>
-        <button type="button" class="sh-station-btn primary-shoot" id="sh-btn-shoot-init" data-sh-station="shoot" title="Roll open Bay 02 blast door and carry your modded rifle to the firing line">
+        <button type="button" class="sh-station-btn primary-shoot" id="sh-btn-shoot-init" data-sh-station="shoot" data-spatial-station="shoot" title="Roll open Bay 02 blast door and carry your modded rifle to the firing line">
           <span class="sh-num">3 ·</span>
           <span class="sh-desk-lbl">Step Out &amp; Shoot</span>
           <span class="sh-mob-lbl">Shoot</span>
         </button>
-        <button type="button" class="sh-station-btn" id="sh-btn-shop" data-sh-station="shop" title="Open Try-Before-You-Buy Armory Shop, Pro Presets &amp; Partner Specs">
+        <button type="button" class="sh-station-btn" id="sh-btn-shop" data-sh-station="shop" data-spatial-station="shop" title="Open Try-Before-You-Buy Armory Shop, Pro Presets &amp; Partner Specs">
           <span class="sh-num">4 ·</span>
           <span class="sh-desk-lbl">Armory Shop</span>
           <span class="sh-mob-lbl">Armory Shop</span>
         </button>
-        <button type="button" class="sh-station-btn" id="sh-btn-more" data-sh-station="more" aria-expanded="false" title="Daily Qual, Time of Day, Blast Door, Physics Blueprint, Joyride &amp; Crew Shorts">
+        <button type="button" class="sh-station-btn" id="sh-btn-more" data-sh-station="more" data-spatial-station="more" aria-expanded="false" title="Daily Qual, Time of Day, Blast Door, Physics Blueprint, Joyride &amp; Crew Shorts">
           <span>&#8943;</span>
           <span class="sh-desk-lbl">Modes &amp; Lab</span>
           <span class="sh-mob-lbl">Modes</span>
@@ -1353,7 +1353,7 @@ export class SpatialHubController {
 
         <div class="sh-sec-lbl">Range Qualification &amp; Bay 02 Blast Door</div>
         <div class="sh-modes-grid">
-          <button type="button" class="sh-mode-btn gold-accent" data-sh-mode="daily_qual">
+          <button type="button" class="sh-mode-btn gold-accent" id="spatial-opt-daily" data-sh-mode="daily_qual" data-spatial-action="daily">
             <span>&#9201; Daily Qual (Holdtrace)</span>
             <span style="font-family:var(--mono,monospace);font-size:9.5px;">40 TGT</span>
           </button>

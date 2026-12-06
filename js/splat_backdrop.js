@@ -11,26 +11,26 @@ const TIME_OF_DAY_SPLAT_GRADING = {
   midday: {
     tint: [1.02, 1.00, 0.98],
     haze: [0.86, 0.83, 0.77],
-    hazeMix: 0.10,
-    opacity: 0.96,
+    hazeMix: 0.08,
+    opacity: 0.64,
   },
   dusk: {
     tint: [1.14, 0.89, 0.68],
     haze: [0.89, 0.75, 0.57],
-    hazeMix: 0.18,
-    opacity: 0.95,
+    hazeMix: 0.14,
+    opacity: 0.64,
   },
   dawn: {
     tint: [1.04, 0.87, 0.82],
     haze: [0.85, 0.71, 0.62],
-    hazeMix: 0.20,
-    opacity: 0.94,
+    hazeMix: 0.16,
+    opacity: 0.62,
   },
   overcast: {
     tint: [0.88, 0.90, 0.93],
     haze: [0.78, 0.78, 0.76],
-    hazeMix: 0.26,
-    opacity: 0.92,
+    hazeMix: 0.20,
+    opacity: 0.60,
   },
 };
 
@@ -44,6 +44,7 @@ const SPLAT_VERTEX_SHADER = /* glsl */ `
   uniform vec2 uViewport;
   uniform float uMaxPixelRadius;
   uniform float uScaleMultiplier;
+  uniform float uMaxWorldY;
   uniform vec3 uTint;
   uniform vec3 uHazeColor;
   uniform float uHazeMix;
@@ -68,10 +69,11 @@ const SPLAT_VERTEX_SHADER = /* glsl */ `
 
   void main() {
     vec4 worldPos = modelMatrix * vec4(aCenter, 1.0);
+    float crestFade = smoothstep(uMaxWorldY, uMaxWorldY - 4.2, worldPos.y);
     vec4 viewPos = viewMatrix * worldPos;
 
-    // Cull splats behind or too close to camera near plane
-    if (viewPos.z > -0.6 || aColor.a < 0.008) {
+    // Cull splats behind camera or above sky/ridge crest so 4K Poly Haven skyline stays 100% speckle-free
+    if (viewPos.z > -0.6 || aColor.a * crestFade < 0.012) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       vQuad = vec2(0.0);
       vColor = vec4(0.0);
@@ -160,7 +162,7 @@ const SPLAT_VERTEX_SHADER = /* glsl */ `
     vec3 graded = mix(linRgb * uTint, linHaze, distFactor);
 
     vQuad = aQuad;
-    vColor = vec4(graded, clamp(aColor.a * uGlobalOpacity, 0.0, 1.0));
+    vColor = vec4(graded, clamp(aColor.a * uGlobalOpacity * crestFade, 0.0, 1.0));
   }
 `;
 
@@ -494,8 +496,9 @@ export class GaussianSplatBackdrop {
       name: 'GaussianSplatEwaMaterial',
       uniforms: {
         uViewport: { value: new THREE.Vector2(1440, 900) },
-        uMaxPixelRadius: { value: isSoftwareGl ? 22.0 : 34.0 },
-        uScaleMultiplier: { value: isSoftwareGl ? 0.96 : 1.08 },
+        uMaxPixelRadius: { value: isSoftwareGl ? 18.0 : 24.0 },
+        uScaleMultiplier: { value: isSoftwareGl ? 0.96 : 1.04 },
+        uMaxWorldY: { value: 6.4 },
         uTint: { value: new THREE.Color(...grade.tint) },
         uHazeColor: { value: new THREE.Color(...grade.haze) },
         uHazeMix: { value: grade.hazeMix },
@@ -564,6 +567,9 @@ export class GaussianSplatBackdrop {
     this.sourceUrl = opts.sourceUrl || 'memory://splat';
     this.sourceFormat = isPly ? 'ply' : 'splat';
     this.loaded = true;
+    if (this.material?.uniforms?.uMaxWorldY) {
+      this.material.uniforms.uMaxWorldY.value = opts.isCustomScene ? 9999.0 : 5.2;
+    }
 
     this._rawFloats = parsed.packedFloats;
     this._rawRgba = parsed.packedRgba;
@@ -611,7 +617,7 @@ export class GaussianSplatBackdrop {
     colAttr.setUsage(THREE.DynamicDrawUsage);
     instGeo.setAttribute('aColor', colAttr);
 
-    instGeo.instanceCount = this.splatCount;
+    instGeo.instanceCount = this._isSoftwareGl ? Math.min(this.splatCount, 4000) : this.splatCount;
     instGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 10, 20), 420);
 
     const mesh = new THREE.Mesh(instGeo, this.material);

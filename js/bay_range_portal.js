@@ -631,10 +631,10 @@ export class BayRangePortal {
     }
   }
 
-  _exitBlockingModesIfNeeded() {
+  _exitBlockingModesIfNeeded({ keepLiveRange = false } = {}) {
     const dbg = window.__CLEANSHEET_WORLD__ || window.__SPEEDTAC_DEBUG__;
     if (!dbg) return;
-    if (dbg.liveRange?.active && typeof dbg.liveRange.exit === 'function') {
+    if (!keepLiveRange && dbg.liveRange?.active && typeof dbg.liveRange.exit === 'function') {
       dbg.liveRange.exit();
     }
     if (dbg.dailyRun?.active && typeof dbg.dailyRun.exit === 'function') {
@@ -858,7 +858,7 @@ export class BayRangePortal {
 
   stepToFiringLine(opts = {}) {
     const instant = Boolean(opts.instant);
-    this._exitBlockingModesIfNeeded();
+    this._exitBlockingModesIfNeeded({ keepLiveRange: true });
 
     // Ensure Bay 02 blast door rolls open ahead of the shooter
     this.openDoor({

@@ -1,4 +1,4 @@
-// Speed-Tac Clean-Sheet Precision Hall — East Manufacturing Spine (X = +7.5m, Z = -10.5m .. +10.5m)
+// Speed-Tac Clean-Sheet Precision Hall · East Manufacturing Spine (X = +7.5m, Z = -10.5m .. +10.5m)
 // 21m Linear Magnetic Pallet Transfer Bed + Cells E1-E4 using real cloned CAD BCG sub-assemblies:
 //   E1 (Z = +7.8m): 5-Axis CNC Dual-Relief Milling Center (tilting A/B trunnion, 4-flute TiAlN end-mill, 3D curled swarf, sparks)
 //   E2 (Z = +2.6m): 6-Axis Robotic BCG & FCG Pin Insertion Cell (22.5 deg Cam Pin, axial Firing Pin, transverse Cotter Pin, FCG pins)

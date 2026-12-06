@@ -493,7 +493,7 @@ async def main():
         b = await p.chromium.launch(
             args=[
                 '--use-gl=angle',
-                '--use-angle=swiftshader',
+                '--use-angle=metal' if (os.uname().sysname == 'Darwin' and os.environ.get('USE_SWIFTSHADER') != '1') else '--use-angle=swiftshader',
                 '--enable-unsafe-swiftshader',
                 '--ignore-gpu-blocklist',
                 '--no-sandbox',
@@ -580,7 +580,7 @@ async def main():
         b2 = await p.chromium.launch(
             args=[
                 '--use-gl=angle',
-                '--use-angle=swiftshader',
+                '--use-angle=metal' if (os.uname().sysname == 'Darwin' and os.environ.get('USE_SWIFTSHADER') != '1') else '--use-angle=swiftshader',
                 '--enable-unsafe-swiftshader',
                 '--ignore-gpu-blocklist',
                 '--no-sandbox',

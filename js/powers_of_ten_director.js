@@ -31,7 +31,7 @@ const KEYFRAMES = [
   // Act 2 (5.2..9.2s): FCG Pin Insertion & 8 Cycles of Function
   { t: 6.4,  pos: [-1.76, 2.15, 6.22], look: [0.00, 2.04, 6.26], fov: 43 },
   { t: 9.0,  pos: [-2.05, 2.32, 6.65], look: [0.00, 2.22, 6.35], fov: 45 },
-  // Act 3 (9.2..16.5s): Pre-Cut Flat BCG — Differential Magazine Compatibility (0.48 Hz)
+  // Act 3 (9.2..16.5s): Pre-Cut Flat BCG · Differential Magazine Compatibility (0.48 Hz)
   { t: 10.8, pos: [-2.32, 2.08, 7.12], look: [0.00, 2.02, 6.58], fov: 46 },
   { t: 13.6, pos: [-2.25, 2.18, 6.05], look: [0.00, 2.02, 6.58], fov: 45 },
   { t: 16.2, pos: [-2.28, 2.08, 7.12], look: [0.00, 2.02, 6.58], fov: 44 },
@@ -43,7 +43,7 @@ const KEYFRAMES = [
   { t: 22.2, pos: [-2.15, 2.18, 7.25], look: [0.00, 2.02, 6.58], fov: 44 },
   { t: 22.9, pos: [-0.90, 3.45, 11.20], look: [2.80, 1.90, 7.40], fov: 46 },
   { t: 23.6, pos: [3.20, 3.10, 10.60], look: [6.80, 1.45, 7.80], fov: 48 },
-  // Act 5 (23.5..31.5s): East Spine Living Automation — Paired Entry/Dwell per Cell (oblique 3/4 framing along transfer bed)
+  // Act 5 (23.5..31.5s): East Spine Living Automation · Paired Entry/Dwell per Cell (oblique 3/4 framing along transfer bed)
   // Cell E1 (Z=+7.8): 5-Axis Trunnion + Inverted CAD BCG + 4-Flute End-Mill + Swarf
   { t: 24.0, pos: [5.65, 1.64, 8.45],  look: [7.78, 1.32, 7.80],  fov: 37 },
   { t: 25.3, pos: [5.65, 1.58, 7.15],  look: [7.80, 1.30, 7.80],  fov: 37 },

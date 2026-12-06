@@ -8,12 +8,12 @@ export const STORY_DURATION = 42.0;
 
 export const STORY_CAPTIONS = [
   { t0: 0.2,  t1: 4.5,  chap: 'CHAPTER 01 · THE PROBLEM', quote: '“There are two ways to make a thing better. You can add to it…”', sub: 'On a closed bolt, a full 30-round magazine presses directly against a standard flat carrier underside.' },
-  { t0: 4.6,  t1: 9.3,  chap: 'CHAPTER 01 · SUBTRACTION', quote: '“…or, once in a great while, you can take something away.”', sub: 'Standard flat steel leaves zero clearance — blocking catch lockup on a full 30-round stack.' },
+  { t0: 4.6,  t1: 9.3,  chap: 'CHAPTER 01 · SUBTRACTION', quote: '“…or, once in a great while, you can take something away.”', sub: 'Standard flat steel leaves zero clearance · blocking catch lockup on a full 30-round stack.' },
   { t0: 9.4,  t1: 14.0, chap: 'CHAPTER 02 · DUAL-RELIEF MACHINING', quote: '“So we went the other way.”', sub: 'Speed-Tac machines two precision relief pockets underneath the carrier (U.S. Pat. 11,204,208 B1).' },
   { t0: 14.1, t1: 18.2, chap: 'CHAPTER 02 · CLOSED-BOLT SEATING', quote: 'Seat all 30 on a closed bolt.', sub: 'Left & right relief pockets clear the top cartridge so spec 30-round magazines click cleanly home.' },
   { t0: 18.3, t1: 26.2, chap: 'CHAPTER 03 · MINIATURE JOYRIDE', quote: '“An older book counts thirty spokes on a wheel, and says it is the empty place at the center that makes the wheel of use.”', sub: 'Flying inside Speed-Tac’s recessed relief pocket & down the helical rifled barrel.' },
   { t0: 26.3, t1: 31.4, chap: 'CHAPTER 03 · HOROLOGICAL KINEMATICS', quote: 'Purposeful negative space in live 8-cycle motion.', sub: 'Direct-impingement gas pulse, 7-lug breech lockup, and right-hand brass ejection.' },
-  { t0: 31.5, t1: 35.7, chap: 'CHAPTER 04 · TRANSFER YOUR OWN PARTS', quote: '“As if you could kill time, Thoreau said, without injuring eternity.”', sub: 'Stripped 8620 steel carrier (ST2 Blacknitride™ / ST3 NP3+) — transfer your bolt, cam pin, firing pin & cotter pin.' },
+  { t0: 31.5, t1: 35.7, chap: 'CHAPTER 04 · TRANSFER YOUR OWN PARTS', quote: '“As if you could kill time, Thoreau said, without injuring eternity.”', sub: 'Stripped 8620 steel carrier (ST2 Blacknitride™ / ST3 NP3+) · transfer your bolt, cam pin, firing pin & cotter pin.' },
   { t0: 35.8, t1: 42.0, chap: 'SPEED-TAC · U.S. PAT. 11,204,208 B1', quote: '“This is Speed-Tac. Thank you for your time. We know what it is worth.”', sub: 'Try All 30. Closed Bolt.  •  Stripped carrier only  •  Fit depends on your magazine.' },
 ];
 

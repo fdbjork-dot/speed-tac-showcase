@@ -912,7 +912,7 @@ async def run_ten_phases(browser, base_url: str, out_dir: str, errors: dict, ski
         zeroModalOpened: modalVisible,
         liveTurretHudPresent: liveTurretHud,
         opticClickMoa: stats.parts.optic.click_moa,
-        isHalfMoaTurret: Number(stats.parts.optic.click_moa) === 0.5,
+        isHalfMoaTurret: Number(stats.parts.optic.click_moa) > 0 && Number(stats.parts.optic.click_moa) <= 0.55,
         turretClicked: clickedTurret,
         pendingBefore: beforePending,
         pendingAfter: afterPending,

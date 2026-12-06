@@ -1867,10 +1867,8 @@ export class Bay02World {
     });
     const dryGrassMat = new THREE.MeshStandardMaterial({ color: 0xa8925e, roughness: 0.96, fog: false });
 
-    const saguaroCoords = [
-      [-15.5, 42], [15.8, 46], [-21.0, 68], [19.5, 74], [-25.5, 96], [23.0, 104],
-      [-29.0, 122], [26.5, 128], [-34.0, 152], [31.0, 156],
-    ];
+    // Legacy procedural cylinder cacti disabled in V3 so only photoreal PBR props & Sonoran splats render outdoors.
+    const saguaroCoords = [];
     saguaroCoords.forEach(([sx, sz], idx) => {
       const cGrp = new THREE.Group();
       cGrp.name = `DesertRange_Saguaro_${idx + 1}`;
@@ -2937,11 +2935,24 @@ export class Bay02World {
   }
 
   update(dt, elapsed, _cameraY = 2.0, _vuLevels = null, _cameraPos = null, showcaseTime = null) {
-    if (this.arCycle3D && typeof this.arCycle3D.update === 'function') {
-      this.arCycle3D.update(dt, elapsed);
-    }
-    if (this.eastSpine && typeof this.eastSpine.update === 'function') {
-      this.eastSpine.update(dt, elapsed, showcaseTime);
+    const onDownrangePad = Boolean(
+      (typeof document !== 'undefined' && (
+        document.body.classList.contains('daily-run-active') ||
+        document.body.classList.contains('range-mode-active')
+      )) ||
+      (_cameraPos && _cameraPos.z > 18.4)
+    );
+    if (this.arCycle3D?.group) this.arCycle3D.group.visible = !onDownrangePad;
+    if (this.eastSpine?.group) this.eastSpine.group.visible = !onDownrangePad;
+    if (this.parkingLotGroup) this.parkingLotGroup.visible = !onDownrangePad;
+
+    if (!onDownrangePad) {
+      if (this.arCycle3D && typeof this.arCycle3D.update === 'function') {
+        this.arCycle3D.update(dt, elapsed);
+      }
+      if (this.eastSpine && typeof this.eastSpine.update === 'function') {
+        this.eastSpine.update(dt, elapsed, showcaseTime);
+      }
     }
 
     if (this.portal) {

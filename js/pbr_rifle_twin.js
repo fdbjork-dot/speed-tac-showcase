@@ -511,6 +511,14 @@ function populateRigFromKit(rig, kit) {
   rig.userData.casingPool = casingPool;
   rig.userData.casingCursor = 0;
 
+  // Inherit caller layer mask (e.g., Layer 2 in LiveRange dual-pass rendering) across async-loaded PBR children
+  const parentMask = rig.layers?.mask;
+  if (typeof parentMask === 'number') {
+    rig.traverse((child) => {
+      if (child.layers) child.layers.mask = parentMask;
+    });
+  }
+
   applyBuildToRig(rig, rig.userData.activeBuild || {});
 }
 

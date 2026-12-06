@@ -1,4 +1,4 @@
-// Speed-Tac ST-208 Tandem Starfighter Joyride — Foreman Tony & Carl Williams (1:25 Scale Inside Live AR-15!)
+// Speed-Tac ST-208 Tandem Starfighter Joyride · Foreman Tony & Carl Williams (1:25 Scale Inside Live AR-15!)
 // Features:
 //   • Blender-sculpted ST-208 Tandem Micro-Interceptor (.glb) with articulated vectored nacelles
 //   • Foreman Tony (front pilot: yellow hardhat, builder gloves on twin sticks, whipping walrus handlebar mustache)
@@ -20,7 +20,7 @@ export const JOYRIDE_STOPS = [
     title: 'Inside Speed-Tac Dual-Relief Pockets',
     desc: 'Flying razor-close beneath the bolt carrier: watch Speed-Tac’s twin machined relief channels clear the top round on a closed bolt.',
     commsSpeaker: 'TONY',
-    commsLine: '“Eyes up, Carl Williams—twin Dual-Relief channels right overhead. Full 30-round stack clears with daylight to spare!”',
+    commsLine: '“Eyes up, Carl Williams·twin Dual-Relief channels right overhead. Full 30-round stack clears with daylight to spare!”',
     tStart: 0.0,
     tEnd: 7.5,
   },
@@ -46,7 +46,7 @@ export const JOYRIDE_STOPS = [
     title: 'Helical Rifled Barrel & Projectile Flight',
     desc: 'Rocketing down the cutaway 1:7" rifled bore surrounded by 6 helical lands as the copper projectile spirals toward the muzzle.',
     commsSpeaker: 'CARL',
-    commsLine: '“Six helical lands spinning all around us! Tony, whatever you do, please don’t punch Afterburner inside the barrel—”',
+    commsLine: '“Six helical lands spinning all around us! Tony, whatever you do, please don’t punch Afterburner inside the barrel·”',
     tStart: 15.0,
     tEnd: 22.5,
   },
@@ -85,7 +85,7 @@ export const JOYRIDE_STOPS = [
     title: 'Buffer Extension Tunnel & 11-Coil Recoil Spring',
     desc: 'Threading the receiver extension behind the reciprocating H2 buffer weight as the 11-coil stainless spring compresses and returns.',
     commsSpeaker: 'TONY',
-    commsLine: '“Threading all 11 stainless buffer coils. Silky return stroke—hang tight, Carl, bringing ST-208 back around!”',
+    commsLine: '“Threading all 11 stainless buffer coils. Silky return stroke·hang tight, Carl, bringing ST-208 back around!”',
     tStart: 36.5,
     tEnd: 42.0,
   },
@@ -94,15 +94,15 @@ export const JOYRIDE_STOPS = [
 export const JOYRIDE_DURATION = 42.0;
 
 const CREW_BOOST_LINES = [
-  { speaker: 'CARL', line: '“AAAAGH TONY MY CLIPBOARD!! HANDS UP—WE JUST WENT FULL AFTERBURNER!!”' },
-  { speaker: 'TONY', line: '“Twin nacelles at 110%—mustache wax holding steady at Mach 2.4! Grab the yellow bar, Carl!”' },
+  { speaker: 'CARL', line: '“AAAAGH TONY MY CLIPBOARD!! HANDS UP·WE JUST WENT FULL AFTERBURNER!!”' },
+  { speaker: 'TONY', line: '“Twin nacelles at 110%·mustache wax holding steady at Mach 2.4! Grab the yellow bar, Carl!”' },
   { speaker: 'CARL', line: '“MY INCIDENT BEACON IS SPINNING AT 9,000 RPM!! THIS WAS NOT IN THE SHOP BRIEFING!”' },
   { speaker: 'TONY', line: '“Look at ST-208 eat up this bore! Smooth as electroless NP3+ on 8620 steel!”' },
 ];
 
 const CREW_ROLL_LINES = [
-  { speaker: 'TONY', line: '“360° horological clearance roll—check that twin-pocket symmetry, Carl Williams!”' },
-  { speaker: 'CARL', line: '“SWEET MOTHER OF MIL-SPEC—WE’RE INVERTED INSIDE AN AR-15!!”' },
+  { speaker: 'TONY', line: '“360° horological clearance roll·check that twin-pocket symmetry, Carl Williams!”' },
+  { speaker: 'CARL', line: '“SWEET MOTHER OF MIL-SPEC·WE’RE INVERTED INSIDE AN AR-15!!”' },
   { speaker: 'TONY', line: '“Zero rattle, zero bind! Keep your blue gloves inside the airframe, Carl!”' },
 ];
 
@@ -457,7 +457,7 @@ export class MiniatureJoyrideController {
     this.tonyHeadPivot.add(this.tonyMustacheL, this.tonyMustacheR);
     shipRoot.add(this.tonyBodyGroup, this.tonyHandsGroup, this.tonyHeadPivot);
 
-    // Carl Williams Groups (Stadium-Elevated Rear RIO Rumble-Seat — 42 Strikes)
+    // Carl Williams Groups (Stadium-Elevated Rear RIO Rumble-Seat · 42 Strikes)
     this.carlRootGroup = new THREE.Group();
     this.carlHeadPivot = new THREE.Group();
     this.carlHeadPivot.position.set(0, 0.0355, -0.024);
@@ -744,9 +744,9 @@ export class MiniatureJoyrideController {
     if (this.tourSpeedMult >= 3.5) {
       this._emitComms('CARL', '“4x EXPRESS TOUR?! TONY WE’RE THREADING SEVEN BOLT LUGS AT SUPERSONIC SPEED!!”', true, true);
     } else if (this.tourSpeedMult >= 1.8) {
-      this._emitComms('TONY', '“2x Starfighter Cruise set—snappy tour pace right through all 6 internal stations.”', false, true);
+      this._emitComms('TONY', '“2x Starfighter Cruise set·snappy tour pace right through all 6 internal stations.”', false, true);
     } else {
-      this._emitComms('TONY', '“1x Inspection Cruise—steady horological pass through the receiver.”', false, true);
+      this._emitComms('TONY', '“1x Inspection Cruise·steady horological pass through the receiver.”', false, true);
     }
     return this.tourSpeedMult;
   }
@@ -777,14 +777,14 @@ export class MiniatureJoyrideController {
     if (variant === 'flat') {
       this._emitComms(
         'CARL',
-        '“WHOA TONY DUCK!! Standard Flat carrier overhead—zero relief, top round is pinned solid against flat steel!”',
+        '“WHOA TONY DUCK!! Standard Flat carrier overhead·zero relief, top round is pinned solid against flat steel!”',
         true,
         true
       );
     } else {
       this._emitComms(
         'TONY',
-        '“Speed-Tac Dual-Relief restored (U.S. Pat. 11,204,208 B1)! Twin pockets overhead—all 30 click home.”',
+        '“Speed-Tac Dual-Relief restored (U.S. Pat. 11,204,208 B1)! Twin pockets overhead·all 30 click home.”',
         false,
         true
       );
@@ -802,8 +802,8 @@ export class MiniatureJoyrideController {
       this._emitComms(
         this.microFreeze ? 'TONY' : 'CARL',
         this.microFreeze
-          ? '“0.06x Horological Time-Dilation engaged—inspect every chamfer and lug at micro-scale.”'
-          : '“Time-freeze off—holding onto my blue cap again!”',
+          ? '“0.06x Horological Time-Dilation engaged·inspect every chamfer and lug at micro-scale.”'
+          : '“Time-freeze off·holding onto my blue cap again!”',
         false,
         true
       );
@@ -846,11 +846,11 @@ export class MiniatureJoyrideController {
       this.camera.fov = this._baseFovForView();
       this.camera.updateProjectionMatrix();
       if (valid === 'selfie') {
-        this._emitComms('TONY', '“Hood Selfie-Cam live! Looking sharp, Carl Williams—wave to the shop!”', false, true);
+        this._emitComms('TONY', '“Hood Selfie-Cam live! Looking sharp, Carl Williams·wave to the shop!”', false, true);
       } else if (valid === 'cockpit') {
-        this._emitComms('TONY', '“First-Person Cockpit HUD up—yellow gloves on the sticks, nose prongs locked!”', false, true);
+        this._emitComms('TONY', '“First-Person Cockpit HUD up·yellow gloves on the sticks, nose prongs locked!”', false, true);
       } else {
-        this._emitComms('CARL', '“Chase Drone locked behind ST-208—check out those twin shock-diamond plumes!”', false, true);
+        this._emitComms('CARL', '“Chase Drone locked behind ST-208·check out those twin shock-diamond plumes!”', false, true);
       }
     }
     return this.viewMode;
@@ -1062,7 +1062,7 @@ export class MiniatureJoyrideController {
         this._inEastSpineZone = true;
         this._emitComms(
           'TONY',
-          '“Buzzing the East Manufacturing Spine—5-axis CNC trunnion on E1 and laser CMM holding sub-thou!”',
+          '“Buzzing the East Manufacturing Spine·5-axis CNC trunnion on E1 and laser CMM holding sub-thou!”',
           false,
           true
         );

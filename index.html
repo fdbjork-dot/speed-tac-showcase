@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Interactive 60FPS 3D Digital Twin — Explore the AR-15 8 Cycles of Function, 1-8x24 Scope Cam, Heat/Stress/Gas Vision, 68ms Scrubbable Graph, ST-208 Joyride &amp; Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Bolt Carrier." />
+  <meta name="description" content="Interactive 60FPS 3D Digital Twin · Explore the AR-15 8 Cycles of Function, 1-8x24 Scope Cam, Heat/Stress/Gas Vision, 68ms Scrubbable Graph, ST-208 Joyride &amp; Speed-Tac U.S. Pat. 11,204,208 B1 Dual-Relief Bolt Carrier." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="Speed-Tac — Interactive 3D Engineering Digital Twin" />
+  <meta property="og:title" content="Speed-Tac · Interactive 3D Engineering Digital Twin" />
   <meta property="og:description" content="Live 60FPS 3D Cutaway Rifle: 1-8x24 Scope Cam, Heat/Stress/Gas Vision, 68ms Timeline Scrub, 3D MRI Slicer, Tony &amp; Carl ST-208 Joyride &amp; U.S. Pat. 11,204,208 B1." />
   <meta property="og:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg?v=20261203p" />
   <meta property="og:url" content="https://fdbjork-dot.github.io/speed-tac-showcase/" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://fdbjork-dot.github.io/speed-tac-showcase/og-preview.jpg?v=20261203p" />
-  <title>Speed-Tac — Precision Engineering &amp; Two-Spine Obsidian Hall (60FPS WebGL2)</title>
+  <title>Speed-Tac · Precision Engineering &amp; Two-Spine Obsidian Hall (60FPS WebGL2)</title>
   <link rel="icon" href="data:," />
   <script type="importmap">
   {
@@ -1371,10 +1371,10 @@
           <tr><th>Mag</th><th>Standard Flat</th><th>Speed-Tac</th></tr>
         </thead>
         <tbody id="sc-stress-tbody">
-          <tr data-stress-mag="usgi_28"><td>28-Rd Down</td><td>&mdash;</td><td>&mdash;</td></tr>
-          <tr data-stress-mag="usgi_30"><td>30-Rd Metal</td><td>&mdash;</td><td>&mdash;</td></tr>
-          <tr data-stress-mag="pmag_30"><td>30-Rd Polymer</td><td>&mdash;</td><td>&mdash;</td></tr>
-          <tr data-stress-mag="lancer_30"><td>Out-of-Spec</td><td>&mdash;</td><td>&mdash;</td></tr>
+          <tr data-stress-mag="usgi_28"><td>28-Rd Down</td><td>&middot;</td><td>&middot;</td></tr>
+          <tr data-stress-mag="usgi_30"><td>30-Rd Metal</td><td>&middot;</td><td>&middot;</td></tr>
+          <tr data-stress-mag="pmag_30"><td>30-Rd Polymer</td><td>&middot;</td><td>&middot;</td></tr>
+          <tr data-stress-mag="lancer_30"><td>Out-of-Spec</td><td>&middot;</td><td>&middot;</td></tr>
         </tbody>
       </table>
     </div>
@@ -1578,7 +1578,7 @@
     </div>
     <div class="joy-comms-bar" id="joy-comms-bar">
       <span class="joy-speaker-pill" id="joy-comms-speaker">&#128119; TONY</span>
-      <span class="joy-comms-line" id="joy-comms-line">&ldquo;Eyes up, Carl Williams&mdash;twin Dual-Relief channels right overhead. Full 30-round stack clears with daylight to spare!&rdquo;</span>
+      <span class="joy-comms-line" id="joy-comms-line">&ldquo;Eyes up, Carl Williams&middot;twin Dual-Relief channels right overhead. Full 30-round stack clears with daylight to spare!&rdquo;</span>
       <span class="joy-mach-pill" id="joy-mach-pill">MACH 0.8</span>
     </div>
     <div class="joy-stops">
@@ -1739,7 +1739,7 @@
     </div>
 
     <div>
-      <div class="pop-sec-lbl"><span>2. Stripped Carrier Only &mdash; Transfer Your Parts</span><span>Drop-In</span></div>
+      <div class="pop-sec-lbl"><span>2. Stripped Carrier Only &middot; Transfer Your Parts</span><span>Drop-In</span></div>
       <ul class="box-list">
         <li><span style="color:var(--mint);font-weight:800;">&#10003; IN BOX</span><span>Stripped Speed-Tac Dual-Relief Bolt Carrier + Factory-Staked Gas Key</span></li>
         <li><span style="color:var(--cyan);font-weight:800;">&#8644; TRANSFER</span><span>Your standard 7-lug Bolt, Extractor &amp; Gas Rings</span></li>
@@ -1776,7 +1776,7 @@
     <div class="modal-shell">
       <div class="modal-hdr">
         <div>
-          <h2>DUAL-RELIEF KINEMATICS CUTAWAY LAB &mdash; U.S. PAT. 11,204,208 B1</h2>
+          <h2>DUAL-RELIEF KINEMATICS CUTAWAY LAB &middot; U.S. PAT. 11,204,208 B1</h2>
           <div class="sub">
             Closed-Bolt 30-Round Magazine Seating Schematic &bull; Stripped carrier only &bull; Fit depends on your magazine.
           </div>
@@ -1817,7 +1817,7 @@
         var warn = document.getElementById('file-protocol-warn');
         var st = document.getElementById('boot-status');
         if (warn) warn.classList.remove('hidden');
-        if (st) st.textContent = 'Blocked over file:// — serve over HTTPS or python3 -m http.server 8080.';
+        if (st) st.textContent = 'Blocked over file:// · serve over HTTPS or python3 -m http.server 8080.';
       }
     })();
   </script>
@@ -1830,17 +1830,19 @@
     import { OutputPass } from './vendor/OutputPass.js';
     import { ShaderPass } from './vendor/ShaderPass.js';
 
-    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261206a';
-    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261206a';
+    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261206v3';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261206v3';
     import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261204a';
     import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261204a';
     import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261204a';
     import { GuidedStoryDirector, STORY_DURATION } from './js/guided_story.js?v=20261204a';
     import { IglooAtmosphereAndScroll } from './js/igloo_atmosphere.js?v=20261204a';
     import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261204a';
-    import { BuildBenchController } from './js/build_bench_ui.js?v=20261206a';
-    import { LiveRangeController } from './js/live_range.js?v=20261206a';
-    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261206a';
+    import { BuildBenchController } from './js/build_bench_ui.js?v=20261206v3';
+    import { LiveRangeController } from './js/live_range.js?v=20261206v3';
+    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261206v3';
+    import { SpeedTacPbrRifle } from './js/pbr_rifle_twin.js?v=20261206v3';
+    import { initSpatialHub } from './js/spatial_hub_ui.js?v=20261206v3';
     import { DAILY } from './js/engine/index.js';
 
     const _doorDailySub = document.getElementById('btn-door-daily-sub');
@@ -2091,7 +2093,7 @@
     const CYCLE_STAGE_NOTES = [
       { tag: '1·FEEDING',    text: 'Buffer spring drives carrier forward; bolt face strips the top 5.56mm round up twin M4 feed ramps.', boltDeg: '0.0°',  strokeMm: '72 mm' },
       { tag: '2·CHAMBERING', text: 'Cartridge aligns into the chrome-lined chamber; extractor claw snaps cleanly over the brass rim.',     boltDeg: '0.0°',  strokeMm: '24 mm' },
-      { tag: '3·LOCKING',    text: 'Cam pin rotates the 7-lug bolt 22.5° into barrel extension mortises — headspace & lockup 100% untouched.', boltDeg: '22.5°', strokeMm: '0 mm'  },
+      { tag: '3·LOCKING',    text: 'Cam pin rotates the 7-lug bolt 22.5° into barrel extension mortises · headspace & lockup 100% untouched.', boltDeg: '22.5°', strokeMm: '0 mm'  },
       { tag: '4·FIRING',     text: 'Hammer strikes firing pin; primer ignites 55,000 PSI charge and 62gr projectile accelerates down 1:7" rifling.', boltDeg: '22.5°', strokeMm: '0 mm'  },
       { tag: '5·UNLOCKING',  text: 'Direct-impingement gas travels back through the gas key; cam track rotates bolt 22.5° counter-clockwise.', boltDeg: '11.2°', strokeMm: '14 mm' },
       { tag: '6·EXTRACTING', text: 'Carrier moves rearward against H2 buffer & 11-coil spring; extractor pulls spent brass free from chamber.', boltDeg: '0.0°',  strokeMm: '58 mm' },
@@ -2319,8 +2321,13 @@
 
       if (d === 'home') {
         cinemaFirstMode = true;
-        document.body.classList.add('cinema-first', 'doors-front');
-        document.body.classList.remove('door-learn-active', 'door-build-active');
+        if (document.body.classList.contains('spatial-hub-active')) {
+          document.body.classList.add('cinema-first');
+          document.body.classList.remove('doors-front', 'door-learn-active', 'door-build-active');
+        } else {
+          document.body.classList.add('cinema-first', 'doors-front');
+          document.body.classList.remove('door-learn-active', 'door-build-active');
+        }
         if (dailyRun?.active) dailyRun.exit();
         if (liveRange?.active) liveRange.exit();
         if (buildBench?.isOpen) buildBench.close();
@@ -2415,10 +2422,10 @@
       const val = Number(slider?.value ?? 100);
       if (badge) {
         if (isFlat) {
-          badge.textContent = val >= 82 ? 'BLOCKED ON FLAT STEEL — CATCH CANNOT LATCH' : 'STANDARD FLAT — PUSH TO TEST 30-RD FIT';
+          badge.textContent = val >= 82 ? 'BLOCKED ON FLAT STEEL · CATCH CANNOT LATCH' : 'STANDARD FLAT · PUSH TO TEST 30-RD FIT';
           badge.classList.add('blocked');
         } else {
-          badge.textContent = val >= 94 ? 'CLICK! SPEED-TAC SEATS ALL 30 ON CLOSED BOLT' : 'SPEED-TAC DUAL-RELIEF — PUSH TO LATCH';
+          badge.textContent = val >= 94 ? 'CLICK! SPEED-TAC SEATS ALL 30 ON CLOSED BOLT' : 'SPEED-TAC DUAL-RELIEF · PUSH TO LATCH';
           badge.classList.remove('blocked');
         }
       }
@@ -2989,7 +2996,7 @@
         id: 'mag_usgi_28',
         title: '28-Round Downloaded Magazine',
         role: 'WEST SPINE • CLOSED-BOLT COMPARISON',
-        spec: 'Downloading by 2 rounds leaves feed-stack headroom so even a standard flat carrier can latch—at the cost of giving up 2 rounds of capacity.',
+        spec: 'Downloading by 2 rounds leaves feed-stack headroom so even a standard flat carrier can latch·at the cost of giving up 2 rounds of capacity.',
         legal: 'Fit depends on your magazine.',
         focus: { pos: [-1.95, 1.95, 7.15], look: [0.00, 1.85, 6.58], fov: 42 },
         matchNames: ['Magazine_usgi_28'],
@@ -4066,7 +4073,7 @@
         document.getElementById('joy-stop-title').textContent = `${stop.num} · ${stop.title}`;
         document.getElementById('joy-stop-desc').textContent = stop.desc;
       } else if (isPilot) {
-        document.getElementById('joy-stop-title').textContent = 'Manual Starfighter Stick — Full Two-Spine Hall Unlocked!';
+        document.getElementById('joy-stop-title').textContent = 'Manual Starfighter Stick · Full Two-Spine Hall Unlocked!';
         document.getElementById('joy-stop-desc').textContent = 'Fly inside the rifle or across to East CNC & Robots! [WASD] cruise, [Shift] Afterburner, [R] Barrel Roll, [T] Cam.';
       }
 
@@ -4378,7 +4385,7 @@
 
     const PRESENTER_CUES = {
       1: {
-        title: 'Cue 1 · Standard Flat Carrier — 30-Round Stack Bind',
+        title: 'Cue 1 · Standard Flat Carrier · 30-Round Stack Bind',
         sub: 'Full 30-round spec magazine pressed against a closed flat bolt carrier: top cartridge contacts flat steel short of catch engagement.',
         run: () => {
           if (joyride?.active) joyride.exit();
@@ -4391,7 +4398,7 @@
         },
       },
       2: {
-        title: 'Cue 2 · Speed-Tac Dual-Relief — All 30 Rounds Seat',
+        title: 'Cue 2 · Speed-Tac Dual-Relief · All 30 Rounds Seat',
         sub: 'Twin underside relief pockets give the top cartridge stack room to rise cleanly until the magazine catch clicks home.',
         run: () => {
           if (joyride?.active) joyride.exit();
@@ -4414,7 +4421,7 @@
         },
       },
       4: {
-        title: 'Cue 4 · Stripped Carrier Only — ST2 / ST3 & Parts Transfer',
+        title: 'Cue 4 · Stripped Carrier Only · ST2 / ST3 & Parts Transfer',
         sub: 'Includes stripped Speed-Tac carrier + staked gas key. Transfer your own bolt, cam pin, firing pin, and retaining pin.',
         run: () => {
           setFinishMode(uiState.finish === 'st3' ? 'st2' : 'st3');
@@ -4436,7 +4443,7 @@
         },
       },
       6: {
-        title: 'Cue 6 · Miniature Joyride — Inside the Relief Pocket',
+        title: 'Cue 6 · Miniature Joyride · Inside the Relief Pocket',
         sub: '1:25 micro-probe hovering razor-close beneath the Speed-Tac relief pocket with 3D holographic telemetry checkpoints.',
         run: () => {
           toggleJoyride(true);
@@ -5025,7 +5032,7 @@
           nextVar === 'speedtac' ? 'SPEED-TAC DUAL-RELIEF ACTIVE' : 'STANDARD FLAT CARRIER ACTIVE',
           nextVar === 'speedtac'
             ? 'Twin machined relief pockets now visible right above the top round!'
-            : 'Flat steel underside restored — observe zero clearance over the 30-round stack.',
+            : 'Flat steel underside restored · observe zero clearance over the 30-round stack.',
           3000
         );
       });
@@ -5528,10 +5535,12 @@
 
       const portal = window.SpeedTacPortal || world.portal || null;
       const marketplace = buildBench?.marketplace || window.SpeedTacMarketplace || null;
+      SpeedTacPbrRifle.loadKit(renderer).catch(() => {});
+      const spatialHub = initSpatialHub({ world, portal, buildBench, liveRange, dailyRun, marketplace, marvel });
       syncBayDoorButtons();
 
       // Handles for automated browser tests. Not used by the app itself.
-      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, dailyRun, marvel, world, portal, marketplace };
+      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, dailyRun, marvel, world, portal, marketplace, spatialHub, pbrRifle: SpeedTacPbrRifle };
 
       // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
       const prevCinemaEnabled = cinemaPass.enabled;
@@ -5692,6 +5701,8 @@
         dailyRun,
         portal,
         marketplace,
+        spatialHub,
+        pbrRifle: SpeedTacPbrRifle,
         cutawayLab,
         audio,
         presets: CAMERA_PRESETS,
@@ -5875,7 +5886,7 @@
       }
 
       bootBar.style.width = '100%';
-      bootStatus.textContent = 'Obsidian Hall Ready — 60FPS WebGL2 Active';
+      bootStatus.textContent = 'Obsidian Hall Ready · 60FPS WebGL2 Active';
       if (SCALE_CINEMA_MODE || AUDIT_MODE) {
         bootOverlay.classList.add('fade-out');
         bootOverlay.style.display = 'none';
