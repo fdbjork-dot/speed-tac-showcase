@@ -1,5 +1,5 @@
 // Speed-Tac Interactive Parts Build Bench & Goal Scoring UI (build_bench_ui.js)
-// Data-driven UI rendered directly from parts_catalog.js + sim_math.js.
+// Data-driven UI rendered strictly from js/engine/index.js: ZERO physics or stat math in UI.
 // Every part and stat displays a [MODELED] badge or Speed-Tac's gold [VERIFIED SLOT] badge.
 
 import {
@@ -9,7 +9,7 @@ import {
   BARREL_LININGS,
   BUFFERS,
   GAS_SYSTEMS,
-  PARTS_BY_ID,
+  GAS_PORTS,
   getPartsForSlot,
   DEFAULT_BUILD,
 } from './engine/catalog.js';
@@ -21,6 +21,21 @@ import {
   evaluatePartGoalImpacts,
 } from './engine/index.js';
 
+import {
+  MarketplaceDrawer,
+  parseBuildQueryParams,
+  buildPartnerSpecLink,
+} from './marketplace_drawer.js';
+
+const UI_BENCH_SLOTS = [
+  ...BENCH_SLOTS,
+  { id: 'buffer_gas', label: '6 · Buffer & Gas', shortLabel: '6 · Buffer & Gas', icon: '🔩' },
+];
+
+function cleanNoEmDash(str) {
+  return String(str || '').replace(/\u2014/g, '·').replace(/&mdash;/g, '&middot;');
+}
+
 export class BuildBenchController {
   constructor({ onBuildChange = null, onLaunchRange = null, onFocusSlotCamera = null, onTriggerMagTest = null, onReturnToDoors = null } = {}) {
     this.onBuildChange = onBuildChange;
@@ -29,8 +44,13 @@ export class BuildBenchController {
     this.onTriggerMagTest = onTriggerMagTest;
     this.onReturnToDoors = onReturnToDoors;
 
-    this.build = normalizeBuild({ ...DEFAULT_BUILD });
-    this.previousBuild = normalizeBuild({ ...DEFAULT_BUILD });
+    const bootQuery = parseBuildQueryParams(window.location.search);
+    const initialRaw = bootQuery.hasBuildParam
+      ? { ...DEFAULT_BUILD, ...bootQuery.patch }
+      : { ...DEFAULT_BUILD };
+
+    this.build = normalizeBuild(initialRaw);
+    this.previousBuild = normalizeBuild(initialRaw);
     this.stats = evaluateBuildStats(this.build);
     this.previousStats = this.stats;
 
@@ -41,7 +61,60 @@ export class BuildBenchController {
     this.rootEl = null;
     this._injectStyles();
     this._mountDom();
+    this.marketplace = new MarketplaceDrawer({ benchController: this });
     this.render();
+
+    // Hydrate 3D scene, HUD, Bay Door, or Range once main boot finishes constructing controllers
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (window.__SPEEDTAC_DEBUG__) {
+          window.__SPEEDTAC_DEBUG__.marketplace = this.marketplace;
+        }
+        if (bootQuery.hasBuildParam || bootQuery.openBayDoor || bootQuery.mode || bootQuery.openMarketplace) {
+          this.hydrateFromUrlParams(window.location.search, { isBoot: true });
+        }
+      });
+    });
+  }
+
+  hydrateFromUrlParams(searchStr = window.location.search, { isBoot = false } = {}) {
+    const parsed = parseBuildQueryParams(searchStr);
+    if (parsed.hasBuildParam) {
+      this.setBuildPatch(parsed.patch, { notify: true, recordPrev: false });
+    }
+
+    const rawParams = new URLSearchParams(searchStr || '');
+    const forceDoors = rawParams.get('doors') === '1';
+
+    if (parsed.mode === 'range' || parsed.mode === 'shoot') {
+      window.SpeedTacPortal?.openDoor?.();
+      window.__SPEEDTAC_DEBUG__?.portal?.openDoor?.();
+      const shootBtn = document.getElementById('btn-cin-scopecam');
+      if (shootBtn && document.body.classList.contains('doors-front')) {
+        shootBtn.click();
+      } else if (this.onLaunchRange) {
+        this.onLaunchRange(this.build, this.stats);
+      }
+    } else if (
+      !forceDoors &&
+      (parsed.openBayDoor || parsed.mode === 'bench' || parsed.mode === 'build' || (isBoot && parsed.hasBuildParam))
+    ) {
+      const benchBtn = document.getElementById('btn-cin-bench');
+      if (benchBtn && document.body.classList.contains('doors-front')) {
+        benchBtn.click();
+      } else if (!this.isOpen) {
+        this.open();
+      }
+      if (parsed.openBayDoor) {
+        window.SpeedTacPortal?.openDoor?.();
+        window.__SPEEDTAC_DEBUG__?.portal?.openDoor?.();
+      }
+    }
+
+    if (parsed.openMarketplace) {
+      this.marketplace?.open();
+    }
+    return parsed;
   }
 
   _injectStyles() {
@@ -54,8 +127,8 @@ export class BuildBenchController {
         left: 50%;
         bottom: 12px;
         transform: translateX(-50%);
-        width: min(1180px, calc(100vw - 24px));
-        max-height: calc(100vh - 108px);
+        width: min(1200px, calc(100vw - 24px));
+        max-height: calc(100vh - 104px);
         overflow-y: auto;
         z-index: 36;
         background: rgba(9, 13, 21, 0.94);
@@ -63,7 +136,7 @@ export class BuildBenchController {
         border-radius: 14px;
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
         backdrop-filter: blur(16px);
-        padding: 10px 14px 11px;
+        padding: 9px 14px 10px;
         color: #f1f5f9;
         font-family: var(--sans, -apple-system, BlinkMacSystemFont, sans-serif);
         pointer-events: auto;
@@ -74,15 +147,15 @@ export class BuildBenchController {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
+        gap: 8px;
         flex-wrap: wrap;
-        padding-bottom: 8px;
+        padding-bottom: 7px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.10);
       }
       .bb-goal-cluster {
         display: flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
         flex-wrap: wrap;
       }
       .bb-eyebrow {
@@ -119,12 +192,12 @@ export class BuildBenchController {
         background: rgba(15, 23, 42, 0.9);
         border: 1px solid rgba(56, 214, 245, 0.45);
         border-radius: 999px;
-        padding: 3px 11px;
+        padding: 3px 10px;
         font-family: var(--mono, monospace);
-        font-size: 11.5px;
+        font-size: 11px;
       }
       .bb-score-num {
-        font-size: 14px;
+        font-size: 13.5px;
         font-weight: 900;
         color: #4ade80;
       }
@@ -133,13 +206,30 @@ export class BuildBenchController {
         font-size: 10.5px;
         color: #38d6f5;
       }
+      .bb-cta-market {
+        background: linear-gradient(135deg, rgba(28, 22, 11, 0.96), rgba(14, 20, 33, 0.96));
+        color: #fef08a;
+        border: 1.5px solid #f4c45a;
+        border-radius: 999px;
+        padding: 5px 12px;
+        font-size: 11px;
+        font-weight: 900;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+        box-shadow: 0 0 14px rgba(244, 196, 90, 0.22);
+        transition: all 0.15s ease;
+      }
+      .bb-cta-market:hover {
+        background: linear-gradient(135deg, rgba(244, 196, 90, 0.28), rgba(28, 22, 11, 0.98));
+        color: #ffffff;
+      }
       .bb-cta-range {
         background: linear-gradient(135deg, #f4c45a, #d97706);
         color: #090d15;
         border: none;
         border-radius: 999px;
-        padding: 6px 15px;
-        font-size: 12px;
+        padding: 6px 14px;
+        font-size: 11.5px;
         font-weight: 900;
         letter-spacing: 0.02em;
         cursor: pointer;
@@ -147,13 +237,54 @@ export class BuildBenchController {
       }
       .bb-cta-range:hover { filter: brightness(1.08); }
 
+      /* Compact Equipped Build Receipt Bar inside Bench */
+      .bb-receipt-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 5px;
+        padding: 4px 9px;
+        border-radius: 8px;
+        background: rgba(13, 19, 31, 0.88);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        font-size: 10px;
+      }
+      .bb-rcp-items {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-family: var(--mono, monospace);
+        color: #cbd5e1;
+      }
+      .bb-rcp-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .bb-rcp-link {
+        font-family: var(--mono, monospace);
+        font-size: 10px;
+        font-weight: 800;
+        color: #fef08a;
+        text-decoration: none;
+        padding: 2px 8px;
+        border-radius: 5px;
+        border: 1px solid rgba(244, 196, 90, 0.55);
+        background: rgba(244, 196, 90, 0.14);
+      }
+      .bb-rcp-link:hover { filter: brightness(1.1); }
+
       /* Goal Part Impact Row */
       .bb-impact-row {
         display: flex;
         align-items: center;
         gap: 6px;
         flex-wrap: wrap;
-        padding: 5px 0 6px;
+        padding: 4px 0 5px;
         font-size: 10.5px;
         border-bottom: 1px solid rgba(255, 255, 255, 0.07);
       }
@@ -176,7 +307,7 @@ export class BuildBenchController {
         justify-content: space-between;
         gap: 6px;
         flex-wrap: wrap;
-        margin-top: 7px;
+        margin-top: 6px;
       }
       .bb-tabs-left {
         display: flex;
@@ -187,14 +318,14 @@ export class BuildBenchController {
         background: rgba(18, 25, 38, 0.9);
         border: 1px solid rgba(255, 255, 255, 0.13);
         border-radius: 8px;
-        padding: 5px 10px;
+        padding: 4px 9px;
         color: #cbd5e1;
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 700;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
-        gap: 6px;
+        gap: 5px;
       }
       .bb-slot-tab span.eq-sub {
         font-family: var(--mono, monospace);
@@ -234,12 +365,29 @@ export class BuildBenchController {
         color: #fef3c7;
       }
 
+      /* Live Cycle Twin Strip inside Slot 6 (Buffer & Gas) */
+      .bb-cycle-twin-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 6px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        background: rgba(14, 24, 38, 0.92);
+        border: 1px solid rgba(56, 214, 245, 0.36);
+        font-family: var(--mono, monospace);
+        font-size: 10.5px;
+        color: #e2e8f0;
+      }
+
       /* Part Cards Grid */
       .bb-cards-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
         gap: 7px;
-        margin-top: 7px;
+        margin-top: 6px;
       }
       .bb-part-card {
         text-align: left;
@@ -316,27 +464,27 @@ export class BuildBenchController {
         box-shadow: 0 0 8px rgba(244, 196, 90, 0.25);
       }
 
-      /* 7-Stat Telemetry Strip */
+      /* 9-Stat Telemetry Strip */
       .bb-stats-grid {
         display: grid;
         grid-template-columns: repeat(9, minmax(0, 1fr));
         gap: 6px;
-        margin-top: 8px;
-        padding-top: 7px;
+        margin-top: 7px;
+        padding-top: 6px;
         border-top: 1px solid rgba(255, 255, 255, 0.10);
       }
       @media (max-width: 1020px) {
         .bb-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       }
-      /* P2: Closed-Bolt 30-Round Test First Card inside Build Bench */
+      /* Closed-Bolt 30-Round Test Card inside Build Bench */
       .bb-closedbolt-card {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
         flex-wrap: wrap;
-        margin-top: 6px;
-        padding: 6px 10px;
+        margin-top: 5px;
+        padding: 5px 10px;
         border-radius: 10px;
         background: linear-gradient(135deg, rgba(244, 196, 90, 0.12), rgba(15, 23, 42, 0.90));
         border: 1px solid rgba(244, 196, 90, 0.44);
@@ -396,7 +544,7 @@ export class BuildBenchController {
         .bb-slot-tab span.eq-sub,
         .bb-kbd-hint { display: none !important; }
         .bb-goal-btn, .bb-score-pill { white-space: nowrap; flex-shrink: 0; }
-        .bb-impact-row { display: none; }
+        .bb-impact-row, .bb-receipt-bar { display: none; }
         .bb-slot-tabs { margin-top: 4px; gap: 4px; }
         .bb-tabs-left, .bb-props-bar {
           flex-wrap: nowrap;
@@ -406,7 +554,7 @@ export class BuildBenchController {
           gap: 4px;
         }
         .bb-slot-tab, .bb-prop-btn { white-space: nowrap; flex-shrink: 0; }
-        .bb-goal-btn, .bb-slot-tab, .bb-cta-range, .bb-prop-chip, #build-bench-dock button {
+        .bb-goal-btn, .bb-slot-tab, .bb-cta-range, .bb-cta-market, .bb-prop-chip, #build-bench-dock button {
           min-height: 44px;
           min-width: 44px;
         }
@@ -496,14 +644,15 @@ export class BuildBenchController {
   }
 
   open(slotId = null) {
-    if (slotId && BENCH_SLOTS.some((s) => s.id === slotId)) {
-      this.activeSlot = slotId;
+    const normalizedSlot = (slotId === 'buffer' || slotId === 'gas') ? 'buffer_gas' : slotId;
+    if (normalizedSlot && UI_BENCH_SLOTS.some((s) => s.id === normalizedSlot)) {
+      this.activeSlot = normalizedSlot;
     }
     this.isOpen = true;
     this.rootEl?.classList.remove('hidden');
     this.render();
-    if (slotId && this.onFocusSlotCamera) {
-      this.onFocusSlotCamera(this.activeSlot);
+    if (normalizedSlot && this.onFocusSlotCamera) {
+      this.onFocusSlotCamera(this.activeSlot === 'buffer_gas' ? 'carrier' : this.activeSlot);
     }
   }
 
@@ -542,6 +691,9 @@ export class BuildBenchController {
     }
 
     this.render();
+    if (this.marketplace?.isOpen) {
+      this.marketplace.render();
+    }
     if (notify && this.onBuildChange) {
       this.onBuildChange(this.build, this.stats, this.previousStats);
     }
@@ -552,14 +704,16 @@ export class BuildBenchController {
     if (label === 'VERIFIED_RESERVED' || label === 'VERIFIED') {
       return `<span class="cred-badge verified" title="Reserved slot for Speed-Tac verified physical test &amp; CAD telemetry (U.S. Pat. 11,204,208 B1)">★ ${customText || 'VERIFIED SLOT'}</span>`;
     }
-    return `<span class="cred-badge modeled" title="Modeled engineering baseline value — upgradeable to manufacturer Verified data">MODELED</span>`;
+    return `<span class="cred-badge modeled" title="Modeled engineering baseline value · upgradeable to manufacturer Verified data">MODELED</span>`;
   }
 
   _partMetaLine(part) {
     if (part.slot === 'carrier') {
-      // Recoil comes from the engine's cycle twin for this carrier in the current build, not a fixed number.
       const asIf = evaluateBuildStats({ ...this.build, carrier: part.id });
-      return `${part.weight.toFixed(1)} oz · Seat Interf: ${Math.round(part.seating_interference * 100)}% · Recoil ${asIf.cycle.recoilFactor.toFixed(2)}x · Brass ${asIf.cycle.ejectionClockText}`;
+      const seatSummary = asIf.seating.latched
+        ? `Seats ${asIf.seating.roundsSeated}/${asIf.seating.roundsSeated}`
+        : `Stalls ${asIf.seating.stopPct}%`;
+      return `${part.weight.toFixed(1)} oz · ${seatSummary} · Recoil ${asIf.cycle.recoilFactor.toFixed(2)}x · Brass ${asIf.cycle.ejectionClockText}`;
     }
     if (part.slot === 'trigger') {
       return `${part.pull_weight.toFixed(1)} lb · ${part.stages}-Stage · Disturb ${part.disturbance_rel.toFixed(2)}x · Split ${part.split_mult.toFixed(2)}x`;
@@ -610,7 +764,7 @@ export class BuildBenchController {
       const presets = maxM <= 6 ? [1, 3, 6] : [1, 4, 8];
       return `<span class="bb-eyebrow" style="color:#94a3b8;">Throw Lever:</span>` +
         presets.map((z) => `
-          <button class="bb-prop-btn ${Math.abs(b.lpvoZoom - z) < 0.5 ? 'active' : ''}" data-bb-zoom="${z}">${z}x</button>
+          <button class="bb-prop-btn ${b.lpvoZoom === z ? 'active' : ''}" data-bb-zoom="${z}">${z}x</button>
         `).join('');
     }
     if (s === 'barrel') {
@@ -631,12 +785,74 @@ export class BuildBenchController {
       const seat = this.stats.seating;
       return `
         <span style="font-family:var(--mono);font-size:10.5px;color:${seat.latched ? '#4ade80' : '#f87171'};margin-right:6px;">
-          ${seat.statusText}
+          ${cleanNoEmDash(seat.statusText)}
         </span>
         <button class="bb-prop-btn active" id="bb-btn-magtest">👉 Replay Closed-Bolt Seating</button>
       `;
     }
+    if (s === 'buffer_gas') {
+      const gasBtns = Object.values(GAS_SYSTEMS).map((gs) => `
+        <button class="bb-prop-btn ${b.gasSystem === gs.id ? 'active' : ''}" data-bb-gas="${gs.id}" title="${gs.name} (${gs.port_psi} PSI port)">
+          ${gs.shortName}
+        </button>
+      `).join('');
+      const portBtns = Object.values(GAS_PORTS).map((gp) => `
+        <button class="bb-prop-btn ${b.gasPort === gp.id ? 'active' : ''}" data-bb-gasport="${gp.id}" title="${gp.name} (drive ${gp.drive.toFixed(2)}x)">
+          ${gp.name}
+        </button>
+      `).join('');
+      const lwToggle = b.carrier === 'carrier_lightweight'
+        ? `<button class="bb-prop-btn ${b.gasTuned ? 'active' : ''}" id="bb-btn-gastune" title="Adjustable Gas Block overrides fixed port">💨 Adj Block: ${b.gasTuned ? 'ON' : 'OFF'}</button>`
+        : '';
+      return `<span class="bb-eyebrow" style="color:#94a3b8;">Gas Length:</span>${gasBtns}<span class="bb-eyebrow" style="color:#94a3b8;margin-left:4px;">Gas Port:</span>${portBtns}${lwToggle}`;
+    }
     return '';
+  }
+
+  _renderSlotCardsHtml() {
+    const b = this.build;
+    if (this.activeSlot === 'buffer_gas') {
+      const bufferBlurbs = {
+        buffer_carbine: '3.0 oz standard 3-steel-weight buffer. Fastest carrier launch speed & highest RPM; pairs cleanly with Mid Gas.',
+        buffer_h1: '3.8 oz 1-tungsten carbine buffer. Moderates carrier launch speed and bolt unlock residual pressure on 14.5" barrels.',
+        buffer_h2: '4.6 oz 2-tungsten patrol duty buffer. Softens buffer impact energy (J) and centers ejection near 3:30-4:00.',
+        buffer_h3: '5.4 oz 3-tungsten heavy buffer. Maximum reciprocating mass for overgassed ports; slowest RPM & softest impulse.',
+      };
+      return Object.values(BUFFERS).map((buf) => {
+        const isAct = b.buffer === buf.id;
+        const asIf = evaluateBuildStats({ ...b, buffer: buf.id });
+        const cycMeta = asIf.cycle.shortStroke
+          ? `Launch ${asIf.cycle.launchVelocityMps} m/s · SHORT STROKE (Undergassed)`
+          : `Launch ${asIf.cycle.launchVelocityMps} m/s · Impact ${asIf.cycle.bufferImpactJ} J · ${asIf.cycle.cyclicRpm} RPM · Brass ${asIf.cycle.ejectionClockText} · Recoil ${asIf.recoilIndex}x`;
+        return `
+          <button class="bb-part-card ${isAct ? 'active' : ''}" data-bb-buffer-card="${buf.id}">
+            <div class="bb-card-hdr">
+              <span class="bb-card-title">${buf.name} (${buf.weight_oz.toFixed(1)} oz)</span>
+              ${this._badgeHtml(buf.label || 'MODELED')}
+            </div>
+            <div class="bb-card-desc">${bufferBlurbs[buf.id] || buf.name}</div>
+            <div class="bb-card-meta">${cycMeta}</div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    const slotParts = getPartsForSlot(this.activeSlot);
+    const activePartId = b[this.activeSlot];
+    return slotParts.map((p) => {
+      const isAct = p.id === activePartId;
+      const isVer = p.label === 'VERIFIED_RESERVED' || p.label === 'VERIFIED';
+      return `
+        <button class="bb-part-card ${isAct ? 'active' : ''} ${isVer ? 'verified-gold' : ''}" data-bb-pick="${p.id}" data-bb-pick-slot="${p.slot}">
+          <div class="bb-card-hdr">
+            <span class="bb-card-title">${cleanNoEmDash(p.shortName)}</span>
+            ${this._badgeHtml(p.label, isVer ? 'VERIFIED SLOT' : '')}
+          </div>
+          <div class="bb-card-desc">${cleanNoEmDash(p.summary)}</div>
+          <div class="bb-card-meta">${cleanNoEmDash(this._partMetaLine(p))}</div>
+        </button>
+      `;
+    }).join('');
   }
 
   render() {
@@ -657,44 +873,43 @@ export class BuildBenchController {
     const impactChipsHtml = impacts.map((imp) => {
       const cls = imp.delta > 0 ? 'pos' : (imp.delta < 0 ? 'neg' : '');
       const sign = imp.delta > 0 ? `+${imp.delta}` : `${imp.delta}`;
-      return `<span class="bb-impact-chip ${cls}">${imp.partName}: <b>${imp.delta === 0 ? 'baseline' : sign}</b></span>`;
+      return `<span class="bb-impact-chip ${cls}">${cleanNoEmDash(imp.partName)}: <b>${imp.delta === 0 ? 'baseline' : sign}</b></span>`;
     }).join('');
 
-    // 5 Slot tabs
+    // 6 Slot tabs (Carriers, Triggers, Optics, Barrels, Magazines, 6 · Buffer & Gas)
     const equippedBySlot = {
       carrier: st.parts.carrier.shortName,
       trigger: st.parts.trigger.shortName,
       optic: st.parts.optic.shortName,
       barrel: st.parts.barrel.shortName,
       magazine: st.parts.mag.shortName,
+      buffer_gas: `${st.parts.buffer.shortName} · ${st.parts.gasSystem.shortName}`,
     };
-    const slotTabsHtml = BENCH_SLOTS.map((sl) => `
+    const slotTabsHtml = UI_BENCH_SLOTS.map((sl) => `
       <button class="bb-slot-tab ${this.activeSlot === sl.id ? 'active' : ''}" data-bb-slot="${sl.id}">
         <span>${sl.icon} ${sl.shortLabel}</span>
-        <span class="eq-sub">${equippedBySlot[sl.id]}</span>
+        <span class="eq-sub">${cleanNoEmDash(equippedBySlot[sl.id])}</span>
       </button>
     `).join('');
 
-    // Cards for active slot
-    const slotParts = getPartsForSlot(this.activeSlot);
-    const activePartId = b[this.activeSlot];
-    const cardsHtml = slotParts.map((p) => {
-      const isAct = p.id === activePartId;
-      const isVer = p.label === 'VERIFIED_RESERVED' || p.label === 'VERIFIED';
-      return `
-        <button class="bb-part-card ${isAct ? 'active' : ''} ${isVer ? 'verified-gold' : ''}" data-bb-pick="${p.id}" data-bb-pick-slot="${p.slot}">
-          <div class="bb-card-hdr">
-            <span class="bb-card-title">${p.shortName}</span>
-            ${this._badgeHtml(p.label, isVer ? 'VERIFIED SLOT' : '')}
-          </div>
-          <div class="bb-card-desc">${p.summary}</div>
-          <div class="bb-card-meta">${this._partMetaLine(p)}</div>
-        </button>
-      `;
-    }).join('');
+    const cardsHtml = this._renderSlotCardsHtml();
 
-    // 9 Live Stat Boxes (every stat shows real units + 0-100 bar + MODELED / VERIFIED badge!)
-    // Badges come from the engine's per-stat labels. Only seating can carry the carrier's label.
+    const cycleStripHtml = this.activeSlot === 'buffer_gas'
+      ? `
+        <div class="bb-cycle-twin-strip" id="bb-cycle-twin-strip" aria-label="Live Cycle Twin Telemetry">
+          <span style="color:#f4c45a;font-weight:800;">CYCLE TWIN LIVE:</span>
+          <span>Recip: <b>${st.cycle.reciprocatingOz} oz</b></span>
+          <span>Launch: <b>${st.cycle.launchVelocityMps} m/s</b></span>
+          <span>Unlock: <b>${st.cycle.unlockMs} ms (${st.cycle.residualPsi} PSI)</b></span>
+          <span>Buffer Hit: <b style="color:#7dd3fc;">${st.cycle.bufferImpactJ} J</b></span>
+          <span>Rate: <b>${st.cycle.shortStroke ? 'SHORT STROKE' : `${st.cycle.cyclicRpm} RPM`}</b></span>
+          <span>Brass: <b style="color:${st.cycle.shortStroke ? '#f87171' : '#4ade80'};">${st.cycle.ejectionClockText} (${st.cycle.ejectionLabel})</b></span>
+          <span>Recoil: <b>${st.recoilIndex}x</b></span>
+        </div>
+      `
+      : '';
+
+    // 9 Live Stat Boxes (every stat and bar comes strictly from evaluateBuildStats(build))
     const L = st.labels;
     const seatVal = st.seating.latched
       ? `Seats ${st.seating.roundsSeated}/${st.seating.roundsSeated}`
@@ -702,16 +917,16 @@ export class BuildBenchController {
     const cycVal = st.cycle.shortStroke
       ? 'Short stroke'
       : `${st.cycle.cyclicRpm} RPM · ${st.cycle.ejectionClockText}`;
-    const cycPct = st.cycle.shortStroke ? 8 : Math.max(10, Math.round(100 - Math.abs(st.cycle.ejectionClock - 3.75) * 34));
+    const cycPct = st.cycle.shortStroke ? 8 : st.planeScores.recoil;
     const statItems = [
       { id: 'weight', lbl: 'Weight', val: `${st.weightLb} lb`, title: `${st.weightOz} oz`, pct: st.planeScores.handling, badge: 'MODELED' },
       { id: 'balance', lbl: 'Balance', val: `${st.balanceIn}" fwd`, pct: st.planeScores.handling, badge: 'MODELED' },
       { id: 'recoil', lbl: 'Recoil', val: `${st.recoilIndex}x · ${st.splitTimeSec.toFixed(2)}s`, pct: st.planeScores.recoil, badge: 'MODELED' },
       { id: 'reliability', lbl: 'Reliability', val: `${st.mrbs.toLocaleString()} MRBS`, pct: st.planeScores.reliability, badge: L.reliability },
-      { id: 'durability', lbl: 'Durability', val: `${(st.serviceLifeRds / 1000).toFixed(1)}k rds`, pct: st.planeScores.durability, badge: 'MODELED' },
+      { id: 'durability', lbl: 'Durability', val: `${st.serviceLifeRds.toLocaleString()} rds`, pct: st.planeScores.durability, badge: 'MODELED' },
       { id: 'trigger', lbl: 'Trigger', val: `${st.pullWeightLb} lb · ±${st.triggerDisturbanceMoa}'`, pct: st.planeScores.trigger, badge: 'MODELED' },
       { id: 'precision', lbl: 'Precision', val: `${st.coldMoa} MOA · ${st.hitProb300Pct}%`, pct: st.planeScores.accuracy300, badge: 'MODELED' },
-      { id: 'reload', lbl: 'Reload', val: seatVal, pct: st.seating.latched ? 100 : st.seating.stopPct * 0.6, badge: L.seating, badgeTxt: 'SLOT' },
+      { id: 'reload', lbl: 'Reload', val: seatVal, pct: st.seating.stopPct, badge: L.seating, badgeTxt: 'SLOT' },
       { id: 'cycle', lbl: 'Cycle', val: cycVal, pct: cycPct, badge: L.cycle },
     ];
     const statsHtml = statItems.map((si) => `
@@ -725,6 +940,8 @@ export class BuildBenchController {
       </button>
     `).join('');
 
+    const directBuyUrl = buildPartnerSpecLink('carrier_speedtac', 'speedtac_direct', b.carrierFinish);
+
     this.rootEl.innerHTML = `
       <div class="bb-top-bar">
         <div class="bb-goal-cluster">
@@ -736,10 +953,14 @@ export class BuildBenchController {
           </span>
           ${this.lastSwapGoalDeltaText ? `<span class="bb-delta-strip">Δ ${this.lastSwapGoalDeltaText}</span>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <button class="bb-prop-btn" id="bb-btn-doors" title="Return to Three Doors Home">☰ Doors</button>
-          <button class="bb-cta-range" id="bb-btn-shoot-range" title="Test this exact rifle build at 25, 100 &amp; 300m!">🎯 Shoot<span class="bb-kbd-hint"> on Live Range [O]</span></button>
-          <button class="bb-prop-btn" id="bb-btn-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">× Close</button>
+        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;">
+          <button type="button" class="bb-cta-market" id="bb-btn-marketplace" title="Open Try-Before-You-Buy Armory Marketplace, Presets &amp; Partner Specs">
+            🏛️ ARMORY MARKETPLACE · TRY &amp; BUY
+          </button>
+          <button type="button" class="bb-prop-btn" id="bb-btn-share-link" title="Copy shareable URL for this exact rifle build">🔗 Share Build</button>
+          <button type="button" class="bb-prop-btn" id="bb-btn-doors" title="Return to Three Doors Home">☰ Doors</button>
+          <button type="button" class="bb-cta-range" id="bb-btn-shoot-range" title="Test this exact rifle build at 25, 100 &amp; 300m!">🎯 Shoot<span class="bb-kbd-hint"> on Live Range [O]</span></button>
+          <button type="button" class="bb-prop-btn" id="bb-btn-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">× Close</button>
         </div>
       </div>
 
@@ -749,12 +970,32 @@ export class BuildBenchController {
           <span class="bb-cb-status ${st.seating.latched ? 'ok' : 'blocked'}">
             ${st.seating.latched ? `CLICK! SEATS ${st.seating.roundsSeated}/${st.seating.roundsSeated}` : `BLOCKED AT ${st.seating.stopPct}%`}
           </span>
-          <span class="bb-cb-disc" style="font-family:var(--mono);font-size:9.5px;color:#94a3b8;">Stripped carrier only · Fit depends on your magazine.</span>
+          <span class="bb-cb-disc" style="font-family:var(--mono);font-size:9.5px;color:#94a3b8;">U.S. Pat. 11,204,208 B1 · Stripped carrier only · Fit depends on your magazine.</span>
         </div>
         <div class="bb-cb-right">
           <button class="bb-prop-btn ${b.carrier === 'carrier_standard' ? 'active' : ''}" id="bb-cb-flat">1 · Flat Carrier</button>
           <button class="bb-prop-btn ${b.carrier === 'carrier_speedtac' ? 'active' : ''}" id="bb-cb-speedtac">2 · Speed-Tac</button>
           <button class="bb-prop-btn active" id="bb-cb-push">👉 Test 30-Rd Push</button>
+        </div>
+      </div>
+
+      <div class="bb-receipt-bar" id="bb-equipped-receipt" aria-label="Equipped Build Receipt">
+        <div class="bb-rcp-items">
+          <span style="color:#f4c45a;font-weight:800;">RECEIPT:</span>
+          <span>${cleanNoEmDash(st.parts.carrier.shortName)} (${st.parts.finish.shortName})</span>
+          <span>·</span>
+          <span>${cleanNoEmDash(st.parts.trigger.shortName)}</span>
+          <span>·</span>
+          <span>${cleanNoEmDash(st.parts.optic.shortName)}</span>
+          <span>·</span>
+          <span>${cleanNoEmDash(st.parts.barrel.shortName)}</span>
+          <span>·</span>
+          <span>${cleanNoEmDash(st.parts.mag.shortName)}</span>
+          <span>·</span>
+          <span>${st.parts.buffer.shortName}/${st.parts.gasSystem.shortName}</span>
+        </div>
+        <div class="bb-rcp-actions">
+          <a class="bb-rcp-link" href="${directBuyUrl}" target="_blank" rel="noopener noreferrer">Buy Speed-Tac ST2/ST3 Direct ↗</a>
         </div>
       </div>
 
@@ -768,6 +1009,8 @@ export class BuildBenchController {
         <div class="bb-props-bar">${this._renderSlotPropertiesHtml()}</div>
       </div>
 
+      ${cycleStripHtml}
+
       <div class="bb-cards-grid">${cardsHtml}</div>
 
       <div class="bb-stats-grid">${statsHtml}</div>
@@ -779,6 +1022,14 @@ export class BuildBenchController {
   _bindRenderedEvents() {
     if (!this.rootEl) return;
 
+    this.rootEl.querySelector('#bb-btn-marketplace')?.addEventListener('click', () => {
+      this.marketplace?.open('all');
+    });
+
+    this.rootEl.querySelector('#bb-btn-share-link')?.addEventListener('click', () => {
+      this.marketplace?.copyShareLink({ mode: 'bench' });
+    });
+
     this.rootEl.querySelectorAll('[data-bb-goal]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setBuildPatch({ goal: btn.dataset.bbGoal }, { recordPrev: false });
@@ -789,7 +1040,9 @@ export class BuildBenchController {
       btn.addEventListener('click', () => {
         this.activeSlot = btn.dataset.bbSlot;
         this.render();
-        if (this.onFocusSlotCamera) this.onFocusSlotCamera(this.activeSlot);
+        if (this.onFocusSlotCamera) {
+          this.onFocusSlotCamera(this.activeSlot === 'buffer_gas' ? 'carrier' : this.activeSlot);
+        }
       });
     });
 
@@ -798,6 +1051,12 @@ export class BuildBenchController {
         const slot = btn.dataset.bbPickSlot;
         const partId = btn.dataset.bbPick;
         this.setBuildPatch({ [slot]: partId });
+      });
+    });
+
+    this.rootEl.querySelectorAll('[data-bb-buffer-card]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setBuildPatch({ buffer: btn.dataset.bbBufferCard });
       });
     });
 
@@ -816,6 +1075,12 @@ export class BuildBenchController {
     this.rootEl.querySelectorAll('[data-bb-gas]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.setBuildPatch({ gasSystem: btn.dataset.bbGas });
+      });
+    });
+
+    this.rootEl.querySelectorAll('[data-bb-gasport]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setBuildPatch({ gasPort: btn.dataset.bbGasport });
       });
     });
 
@@ -943,9 +1208,9 @@ export class BuildBenchController {
         val: st.seating.latched ? `Seats ${st.seating.roundsSeated}/${st.seating.roundsSeated} cleanly` : `Stalls at ${st.seating.stopPct}% (+1.65s retry)`,
         badge: st.labels.seating,
         what: 'Whether a fully loaded magazine compresses its top round far enough past the bolt carrier underside on a closed bolt for the magazine catch to click home.',
-        drivers: `${p.carrier.name} (interference ${Math.round(p.carrier.seating_interference * 100)}%) + ${p.mag.name} (${p.mag.capacity} rds)`,
+        drivers: `${p.carrier.name} + ${p.mag.name} (${p.mag.capacity} rds)`,
         provenance: st.labels.seating === 'VERIFIED_RESERVED'
-          ? '★ VERIFIED SLOT (RESERVED): U.S. Pat. 11,204,208 B1 Dual-Relief underside geometry by Carl Williams. Reserved for physical force-gauge & CAD telemetry. Stripped carrier only — fit depends on your magazine. Speed-Tac receives ZERO advantage on any other stat.'
+          ? '★ VERIFIED SLOT (RESERVED): U.S. Pat. 11,204,208 B1 Dual-Relief underside geometry by Carl Williams. Reserved for physical force-gauge & CAD telemetry. Stripped carrier only · fit depends on your magazine. Speed-Tac receives ZERO advantage on any other stat.'
           : 'MODELED closed-bolt spring stack interference.',
       },
       cycle: {
@@ -953,7 +1218,7 @@ export class BuildBenchController {
         val: st.cycle.shortStroke ? 'SHORT STROKE' : `${st.cycle.cyclicRpm} RPM · Brass @ ${st.cycle.ejectionClockText}`,
         badge: st.labels.cycle,
         what: '68 ms gas-port blowdown, bolt unlock residual pressure, carrier launch speed, buffer impact velocity, cyclic rate, and brass ejection clock direction.',
-        drivers: `${p.gasSystem.shortName} · ${p.carrier.shortName} · ${p.buffer.shortName} · Unlock ${st.cycle.unlockMs} ms (${st.cycle.residualPsi} psi)`,
+        drivers: `${p.gasSystem.shortName} · ${p.gasPort.name} · ${p.carrier.shortName} · ${p.buffer.shortName} · Unlock ${st.cycle.unlockMs} ms (${st.cycle.residualPsi} psi)`,
         provenance: 'MODELED physics twin (js/engine/cycle.js) driving both the 3D cutaway rifle and range brass ejection.',
       },
     };
@@ -987,13 +1252,13 @@ export class BuildBenchController {
 
           <div style="margin-top:12px;background:rgba(15,23,42,0.92);border:1px solid ${sp.badge === 'VERIFIED_RESERVED' ? '#f4c45a' : 'rgba(148,163,184,0.32)'};border-radius:12px;padding:14px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <div style="font-size:16px;font-weight:900;color:#f8fafc;">${sp.name}</div>
+              <div style="font-size:16px;font-weight:900;color:#f8fafc;">${cleanNoEmDash(sp.name)}</div>
               ${this._badgeHtml(sp.badge, sp.badge === 'VERIFIED_RESERVED' ? 'VERIFIED SLOT' : '')}
             </div>
-            <div style="font-family:var(--mono,monospace);font-size:20px;font-weight:900;color:#fef08a;margin-top:6px;">${sp.val}</div>
-            <div style="font-size:12.5px;color:#e2e8f0;line-height:1.48;margin-top:8px;"><b>What it is:</b> ${sp.what}</div>
-            <div style="font-size:12px;color:#7dd3fc;line-height:1.45;margin-top:8px;font-family:var(--mono,monospace);"><b>Equipped inputs:</b> ${sp.drivers}</div>
-            <div style="font-size:12px;color:#cbd5e1;line-height:1.48;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);"><b>Provenance (${sp.badge === 'VERIFIED_RESERVED' ? 'VERIFIED SLOT' : 'MODELED'}):</b> ${sp.provenance}</div>
+            <div style="font-family:var(--mono,monospace);font-size:20px;font-weight:900;color:#fef08a;margin-top:6px;">${cleanNoEmDash(sp.val)}</div>
+            <div style="font-size:12.5px;color:#e2e8f0;line-height:1.48;margin-top:8px;"><b>What it is:</b> ${cleanNoEmDash(sp.what)}</div>
+            <div style="font-size:12px;color:#7dd3fc;line-height:1.45;margin-top:8px;font-family:var(--mono,monospace);"><b>Equipped inputs:</b> ${cleanNoEmDash(sp.drivers)}</div>
+            <div style="font-size:12px;color:#cbd5e1;line-height:1.48;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,0.1);"><b>Provenance (${sp.badge === 'VERIFIED_RESERVED' ? 'VERIFIED SLOT' : 'MODELED'}):</b> ${cleanNoEmDash(sp.provenance)}</div>
           </div>
         </div>
       `;
