@@ -1,4 +1,4 @@
-// Speed-Tac Clean-Sheet Obsidian Hall — Pure Positional Industrial WebAudio Foley
+// Speed-Tac Clean-Sheet Obsidian Hall - Pure Positional Industrial WebAudio Foley
 // Preserves DynamicsCompressorNode peak limiting, ConvolverNode industrial hall IR,
 // and HRTF PannerNode spatialization synced to the unified 38.0s 6-Act timeline.
 
@@ -35,13 +35,22 @@ export class SpatialAudioEngine {
     // Positional industrial ambient buses
     this._ambientBuses = [];
     this._noiseBuf = null;
+    this._foleyRaw = new Map();
+    this._foleyDecoding = new Set();
     this._foleyBuffers = new Map();
-    this._foleyLoading = false;
+    this._foleyPrefetched = false;
     this._audioUnlocked = false;
     this._recoveryBound = false;
+    this._touchUnlockBound = false;
+    this._rubGain = null;
+    this._shotFlip = 0;
     this._lastListenerPos = null;
     this._vuFoleyBoost = 0;
     this._onMixerChange = null;
+
+    // Pre-fetch all CC0 AR-15 handling & shot recordings up front and bind first-touch iOS unlock
+    this._prefetchFoleyRaw();
+    this._bindRecoveryHandlers();
 
     // Acoustic telemetry for Precision HUD
     this.acousticState = {
@@ -125,9 +134,27 @@ export class SpatialAudioEngine {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.ctx && (this.ctx.state === 'suspended' || this.ctx.state === 'interrupted')) {
         this._configureAudioSession();
-        try { this.ctx.resume().catch(() => {}); } catch (_) {}
+        try { this.ctx.resume().then(() => this._decodePendingFoley()).catch(() => {}); } catch (_) {}
       }
     });
+    if (!this._touchUnlockBound) {
+      this._touchUnlockBound = true;
+      const onFirstGesture = () => {
+        if (this.muted) return;
+        this._configureAudioSession();
+        this._ensureSilentMediaPlayback();
+        if (!this.ctx) {
+          this.init();
+        } else if (this.ctx.state !== 'running' || !this._audioUnlocked) {
+          try { this.ctx.resume().then(() => this._decodePendingFoley()).catch(() => {}); } catch (_) {}
+          this._playSilentUnlockPulse();
+        }
+        this._decodePendingFoley();
+      };
+      for (const ev of ['touchstart', 'pointerdown', 'touchend', 'pointerup', 'click', 'keydown']) {
+        document.addEventListener(ev, onFirstGesture, { passive: true, capture: true });
+      }
+    }
   }
 
   init() {
@@ -181,11 +208,13 @@ export class SpatialAudioEngine {
 
     this._noiseBuf = this._createNoiseBuffer(1.5);
     this._setupPositionalIndustrialBuses();
+    this._setupTriggerTakeupBus();
     this._preloadFoleyStems();
     try {
-      if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+      if (this.ctx.state !== 'running') this.ctx.resume().then(() => this._decodePendingFoley()).catch(() => {});
     } catch (_) {}
     this._playSilentUnlockPulse();
+    this._decodePendingFoley();
 
     this.startedAt = this.ctx.currentTime;
     this.enabled = !this.muted;
@@ -391,6 +420,36 @@ export class SpatialAudioEngine {
       case 'barrel_roll':
         this.playBarrelRollWhir(null);
         break;
+      case 'shot_556':
+        this.playShot556({ hit: false, pos: null });
+        break;
+      case 'shot_far':
+        this.playFarShot(0.35, 2);
+        break;
+      case 'mag_insert':
+        this.playMagInsert(true, null);
+        break;
+      case 'mag_detach':
+        this.playMagDetach(null);
+        break;
+      case 'bolt_drop':
+        this.playBoltDrop(null);
+        break;
+      case 'bolt_pull_back':
+        this.playBoltPullBack(null);
+        break;
+      case 'full_rack':
+        this.playFullRack(null);
+        break;
+      case 'dry_fire':
+        this.playDryFire(null);
+        break;
+      case 'safety':
+        this.playSafetyClick(null);
+        break;
+      case 'trigger_reset':
+        this.playTriggerReset(null);
+        break;
       default:
         return false;
     }
@@ -570,30 +629,102 @@ export class SpatialAudioEngine {
     }
   }
 
-  _preloadFoleyStems() {
-    if (this._foleyLoading || !this.ctx) return;
-    this._foleyLoading = true;
-    const stems = [
-      'mag_seat_click',
-      'flat_stack_thud',
-      'bolt_lug_lockup',
-      'brass_eject_clink',
-      'sear_hammer_snap',
-      'cnc_carbide_cut',
+  _setupTriggerTakeupBus() {
+    if (!this.ctx || this._rubGain) return;
+    try {
+      const sr = this.ctx.sampleRate;
+      const nb = this.ctx.createBuffer(1, sr, sr);
+      const dd = nb.getChannelData(0);
+      for (let i = 0; i < sr; i++) dd[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      const flt = this.ctx.createBiquadFilter();
+      this._rubGain = this.ctx.createGain();
+      src.buffer = nb;
+      src.loop = true;
+      flt.type = 'bandpass';
+      flt.frequency.value = 2400;
+      flt.Q.value = 1.2;
+      this._rubGain.gain.value = 0;
+      src.connect(flt);
+      flt.connect(this._rubGain);
+      this._rubGain.connect(this.foleyMasterGain || this.masterGain);
+      src.start();
+    } catch (_) {}
+  }
+
+  _foleyManifest() {
+    return [
+      ['ar15_556_shot_1', 'ar15_556_shot_1.wav'],
+      ['ar15_556_shot_2', 'ar15_556_shot_2.wav'],
+      ['ar15_556_shot_far', 'ar15_556_shot_far.mp3'],
+      ['ar15_mag_insert', 'ar15_mag_insert.mp3'],
+      ['ar15_mag_detach', 'ar15_mag_detach.mp3'],
+      ['ar15_bolt_drop', 'ar15_bolt_drop.mp3'],
+      ['ar15_bolt_pull_back', 'ar15_bolt_pull_back.mp3'],
+      ['ar15_full_rack', 'ar15_full_rack.mp3'],
+      ['ar15_dry_fire', 'ar15_dry_fire.mp3'],
+      ['ar15_safety', 'ar15_safety.mp3'],
+      ['ar15_trigger_reset', 'ar15_trigger_reset.mp3'],
+      ['flat_stack_thud', 'flat_stack_thud.mp3'],
+      ['mag_seat_click', 'mag_seat_click.mp3'],
+      ['bolt_lug_lockup', 'bolt_lug_lockup.mp3'],
+      ['brass_eject_clink', 'brass_eject_clink.mp3'],
+      ['sear_hammer_snap', 'sear_hammer_snap.mp3'],
+      ['cnc_carbide_cut', 'cnc_carbide_cut.mp3'],
     ];
-    for (const name of stems) {
-      const url = new URL(`../assets/audio/foley/${name}.mp3`, import.meta.url).href;
+  }
+
+  _prefetchFoleyRaw() {
+    if (this._foleyPrefetched || typeof fetch !== 'function') return;
+    this._foleyPrefetched = true;
+    for (const [key, filename] of this._foleyManifest()) {
+      let url = `./assets/audio/foley/${filename}`;
+      try {
+        url = new URL(`../assets/audio/foley/${filename}`, import.meta.url).href;
+      } catch (_) {}
       fetch(url)
         .then((r) => (r.ok ? r.arrayBuffer() : null))
-        .then((ab) => (ab && this.ctx ? this.ctx.decodeAudioData(ab) : null))
-        .then((audioBuf) => {
-          if (audioBuf) this._foleyBuffers.set(name, audioBuf);
+        .then((ab) => {
+          if (ab) {
+            this._foleyRaw.set(key, ab);
+            this._decodePendingFoley();
+          }
         })
         .catch(() => { /* fallback to procedural modal synth if offline */ });
     }
   }
 
-  _playSample(name, dest, gainVal = 0.85, pitchSpread = 0.035) {
+  _decodePendingFoley() {
+    if (!this.ctx) return;
+    for (const [key, ab] of this._foleyRaw.entries()) {
+      if (!ab || this._foleyBuffers.has(key) || this._foleyDecoding.has(key)) continue;
+      this._foleyDecoding.add(key);
+      this.ctx.decodeAudioData(ab.slice(0))
+        .then((audioBuf) => {
+          if (audioBuf) this._foleyBuffers.set(key, audioBuf);
+          this._foleyRaw.delete(key);
+          this._foleyDecoding.delete(key);
+        })
+        .catch(() => {
+          this._foleyDecoding.delete(key);
+        });
+    }
+  }
+
+  _preloadFoleyStems() {
+    this._prefetchFoleyRaw();
+    this._decodePendingFoley();
+  }
+
+  getLoadedStems() {
+    return Array.from(this._foleyBuffers.keys());
+  }
+
+  getBuffer(name) {
+    return this._foleyBuffers.get(name) || null;
+  }
+
+  _playSample(name, dest, gainVal = 0.85, pitchSpread = 0.035, startOffsetSec = 0) {
     const buf = this._foleyBuffers.get(name);
     if (!buf || !dest || !this.ctx) return false;
     const src = this.ctx.createBufferSource();
@@ -603,8 +734,258 @@ export class SpatialAudioEngine {
     g.gain.value = gainVal;
     src.connect(g);
     g.connect(dest);
-    src.start(this.ctx.currentTime);
+    src.start(this.ctx.currentTime + Math.max(0, startOffsetSec));
     return true;
+  }
+
+  // --- Real CC0 AR-15 Handling & Range Audio Methods (with Procedural Synth Fallbacks) ---
+
+  playMagSeatClick(pos = HALL_SPINE_POS.west) {
+    this.playMagSeat(true, pos);
+  }
+
+  playFlatStackBind(pos = HALL_SPINE_POS.west) {
+    this.playMagSeat(false, pos);
+  }
+
+  playMagInsert(seated = true, pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+    const playedInsert = this._playSample('ar15_mag_insert', out, seated ? 0.92 : 0.62, seated ? 0.025 : 0.04, 0);
+    if (seated) {
+      if (!this._playSample('mag_seat_click', out, 0.86, 0.025, playedInsert ? 0.085 : 0.05)) {
+        if (!playedInsert) this.playMagSeat(true, pos);
+      }
+    } else {
+      if (!this._playSample('flat_stack_thud', out, 0.94, 0.03, playedInsert ? 0.075 : 0.02)) {
+        this.playMagSeat(false, pos);
+      }
+    }
+  }
+
+  playMagDetach(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+    if (this._playSample('ar15_mag_detach', out, 0.90, 0.03, 0)) {
+      // Subtle floor/caliche drop thud after magazine clears magwell
+      this._modalBurst(out, t + 0.56, [[118, 46, 0.18, 0.13]], 'sine');
+      this._burstNoise(out, t + 0.57, 0.11, 860, 0.8, 0.10);
+      return;
+    }
+    this._burstNoise(out, t, 0.024, 2400, 2.2, 0.12);
+    this._burstNoise(out, t + 0.03, 0.11, 2500, 3.2, 0.18);
+    this._modalBurst(out, t + 0.42, [[120, 48, 0.24, 0.14]], 'sine');
+    this._burstNoise(out, t + 0.43, 0.12, 900, 0.7, 0.12);
+  }
+
+  playPalmTap(latchedAfter = true, pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+    this._modalBurst(out, t, [[128, 48, 0.34, 0.12]], 'sine');
+    this._burstNoise(out, t, 0.06, 460, 0.9, 0.22);
+    if (latchedAfter) {
+      if (!this._playSample('mag_seat_click', out, 0.88, 0.02, 0.035)) {
+        this._modalBurst(out, t + 0.04, [[2180, 1780, 0.16, 0.055], [4120, 3680, 0.11, 0.065]], 'sine');
+      }
+    }
+  }
+
+  playBoltDrop(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    if (this._playSample('ar15_bolt_drop', out, 0.96, 0.025, 0)) return;
+    this.playBoltLockup(pos);
+  }
+
+  playBoltPullBack(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    if (this._playSample('ar15_bolt_pull_back', out, 0.92, 0.025, 0)) return;
+    if (this._playSample('ar15_full_rack', out, 0.85, 0.025, 0)) return;
+    const t = this.ctx.currentTime;
+    this._burstNoise(out, t, 0.15, 1750, 3.0, 0.22);
+    this._modalBurst(out, t + 0.02, [[920, 1480, 0.05, 0.13]], 'sawtooth');
+  }
+
+  playFullRack(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    if (this._playSample('ar15_full_rack', out, 0.96, 0.025, 0)) return;
+    const pulled = this._playSample('ar15_bolt_pull_back', out, 0.88, 0.02, 0);
+    if (!this._playSample('ar15_bolt_drop', out, 0.94, 0.02, 0.22)) {
+      if (!pulled) {
+        const t = this.ctx.currentTime;
+        this._burstNoise(out, t, 0.16, 1700, 3.2, 0.24);
+      }
+      this.playBoltLockup(pos);
+    }
+  }
+
+  playDryFire(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    if (this._playSample('ar15_dry_fire', out, 0.90, 0.02, 0)) return;
+    this.playSearHammerSnap(pos);
+  }
+
+  playSafetyClick(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    if (this._playSample('ar15_safety', out, 0.78, 0.02, 0)) return;
+    const t = this.ctx.currentTime;
+    this._modalBurst(out, t, [[1850, 1180, 0.14, 0.028]], 'square');
+    this._burstNoise(out, t, 0.018, 3200, 2.6, 0.14);
+  }
+
+  playTriggerReset(pos = null) {
+    this.ensureRunning();
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    if (this._playSample('ar15_trigger_reset', out, 0.56, 0.02, 0)) return;
+    const t = this.ctx.currentTime;
+    this._modalBurst(out, t, [[2480, 1720, 0.15, 0.026], [4150, 3900, 0.08, 0.024]], 'triangle');
+  }
+
+  playCreepGrit(amount = 0.5) {
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const t = this.ctx.currentTime;
+    const out = this.foleyMasterGain || this.masterGain;
+    const freq = 3400 + Math.random() * 1400;
+    const peak = Math.min(0.18, 0.045 + 0.085 * Math.max(0.05, Math.min(1.0, amount)));
+    this._burstNoise(out, t, 0.013, freq, 4.0, peak);
+  }
+
+  playTriggerWallTick(freq = 900, dur = 0.045, gain = 0.09) {
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = 'square';
+    o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(this.foleyMasterGain || this.masterGain);
+    o.start(t);
+    o.stop(t + dur + 0.006);
+  }
+
+  setTriggerTakeupSpeed(speed = 0) {
+    if (!this.ctx) return;
+    if (!this._rubGain) this._setupTriggerTakeupBus();
+    if (!this._rubGain) return;
+    try {
+      const target = (this._isAudioReady() && this.foleyEnabled) ? Math.min(0.05, Math.max(0, speed) * 0.035) : 0;
+      this._rubGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.03);
+    } catch (_) {}
+  }
+
+  playFarShot(pan = 0, lane = 2) {
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled) return;
+    const t = this.ctx.currentTime + 0.01;
+    let dest = this.foleyMasterGain || this.masterGain;
+    if (pan && this.ctx.createStereoPanner) {
+      const sp = this.ctx.createStereoPanner();
+      sp.pan.value = Math.max(-1, Math.min(1, pan));
+      sp.connect(dest);
+      dest = sp;
+    }
+    if (Math.abs(lane) > 1 && this._playSample('ar15_556_shot_far', dest, 0.52, 0.03, 0)) return;
+    const shotKey = (this._shotFlip++ & 1) ? 'ar15_556_shot_2' : 'ar15_556_shot_1';
+    const b = this._foleyBuffers.get(shotKey) || this._foleyBuffers.get('ar15_556_shot_1');
+    if (b) {
+      const src = this.ctx.createBufferSource();
+      const lp = this.ctx.createBiquadFilter();
+      const g = this.ctx.createGain();
+      src.buffer = b;
+      src.playbackRate.value = 0.96 + Math.random() * 0.06;
+      lp.type = 'lowpass';
+      lp.frequency.value = Math.abs(lane) === 1 ? 4200 : 2600;
+      g.gain.value = Math.abs(lane) === 1 ? 0.40 : 0.24;
+      src.connect(lp).connect(g).connect(dest);
+      src.start(t);
+    } else {
+      this._burstNoise(dest, t, 0.34, 820, 0.55, 0.24);
+    }
+  }
+
+  playShot556({ hit = false, delaySec = 0.45, distM = 100, recoilIdx = 1.0, pos = null, steel = false } = {}) {
+    this.ensureRunning();
+    this.setTriggerTakeupSpeed(0);
+    const out = this._oneShotPanner(pos);
+    if (!out) return;
+    const t = this.ctx.currentTime;
+    const shotKey = (this._shotFlip++ & 1) ? 'ar15_556_shot_2' : 'ar15_556_shot_1';
+    const shotBuf = this._foleyBuffers.get(shotKey) || this._foleyBuffers.get('ar15_556_shot_1') || this._foleyBuffers.get('ar15_556_shot_2');
+
+    if (shotBuf) {
+      const src = this.ctx.createBufferSource();
+      const g = this.ctx.createGain();
+      src.buffer = shotBuf;
+      src.playbackRate.value = 0.985 + Math.random() * 0.03;
+      g.gain.value = Math.min(1.05, 0.92 * Math.max(0.82, Math.min(1.18, recoilIdx)));
+      src.connect(g).connect(out);
+      src.start(t);
+
+      // Outdoor desert berm/canyon return echo
+      const echoSrc = this.ctx.createBufferSource();
+      const lp = this.ctx.createBiquadFilter();
+      const eg = this.ctx.createGain();
+      echoSrc.buffer = shotBuf;
+      lp.type = 'lowpass';
+      lp.frequency.value = 920;
+      eg.gain.value = 0.14;
+      echoSrc.connect(lp).connect(eg).connect(this.masterGain);
+      echoSrc.start(t + 1.65);
+    } else {
+      // Procedural 5.56 muzzle crack + low chest thump fallback
+      this._burstNoise(out, t, 0.36, 1150, 0.65, 0.42 * Math.min(1.3, recoilIdx));
+      this._modalBurst(out, t, [[138, 40, 0.38, 0.22]], 'triangle');
+    }
+
+    // Ejected brass clink
+    const clinkDelay = 0.32 + Math.random() * 0.05;
+    if (!this._playSample('brass_eject_clink', out, 0.24, 0.05, clinkDelay)) {
+      this._modalBurst(out, t + clinkDelay, [[3520, 3520, 0.045, 0.09], [5240, 5240, 0.025, 0.09]], 'sine');
+    }
+
+    // Delayed target impact (AR500 steel ring or E/F silhouette thwack)
+    if (hit) {
+      const at = t + Math.max(0.03, delaySec);
+      const near = Math.max(0.28, 1 - (distM - 50) / 360);
+      if (steel) {
+        for (const f of [1560, 2345, 3910]) {
+          const osc = this.ctx.createOscillator();
+          const pg = this.ctx.createGain();
+          osc.type = f > 3000 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(f, at);
+          osc.frequency.exponentialRampToValueAtTime(f * 0.985, at + 0.72);
+          pg.gain.setValueAtTime(0.0001, at);
+          pg.gain.linearRampToValueAtTime(0.11 * near, at + 0.006);
+          pg.gain.exponentialRampToValueAtTime(0.0008, at + 0.76);
+          osc.connect(pg).connect(this.masterGain);
+          osc.start(at);
+          osc.stop(at + 0.78);
+        }
+      } else {
+        this._burstNoise(out, at, 0.09, 950 + near * 700, 0.9, 0.42 * near);
+        this._modalBurst(out, at, [[distM > 180 ? 1180 : 1680, 920, 0.20 * near, 0.48]], 'sine');
+      }
+    }
   }
 
   // --- Pure Industrial Foley Methods (SCOPE.md Contract 5) ---
@@ -1073,7 +1454,7 @@ export class SpatialAudioEngine {
 
       if (typeof state.cycleIdx === 'number' && state.cycleIdx !== this._lastStateSnapshot.cycleIdx) {
         this._lastStateSnapshot.cycleIdx = state.cycleIdx;
-        // Only fire lockup clack when actively cycling — never when entering closed-bolt mag_test/cnc_cut!
+        // Only fire lockup clack when actively cycling - never when entering closed-bolt mag_test/cnc_cut!
         if (state.cycleIdx === 2 && modeNow === 'cycle' && prevMode === 'cycle') {
           this.playBoltLockup(HALL_SPINE_POS.west);
         }

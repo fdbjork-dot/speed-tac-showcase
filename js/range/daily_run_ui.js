@@ -1,4 +1,4 @@
-// Speed-Tac 3D Showcase — Holdtrace Daily Run Controller
+// Speed-Tac 3D Showcase - Holdtrace Daily Run Controller
 // Reuses the Outdoor Range camera, corridor & audio; every hit, zone, score,
 // sway, breath, zero, press and berm impact is decided by js/engine/.
 
@@ -99,6 +99,9 @@ export class DailyRunController {
       hits: 0,
       breath: { holding: false, holdElapsed: 0, exhausted: 0, fatigueAccum: 0 },
       track: null,
+      feel: null,
+      held: null,
+      glide: null,
       mustLift: false,
       ft: null,
       zero: null,
@@ -147,11 +150,14 @@ export class DailyRunController {
     this._camPitchRad = 0;
     this._camFov = E.RANGE.view_fov_1x_deg;
 
-    // Practice preferences, Real Pulse & Tilt-to-Aim
+    // Practice preferences, Real Pulse, Rifle Source (Standard Issue vs My Bench Build) & Tilt-to-Aim
     let phr = Number(store.get('ht_prac_hr', 95)) || 95;
     if (![70, 95, 115].includes(phr)) phr = 95;
     this._pracHr = phr;
-    this._pracOptic = store.get('ht_prac_optic', 'red_dot') === 'chevron_bdc' ? 'chevron_bdc' : 'red_dot';
+    const savedOpt = store.get('ht_prac_optic', 'red_dot');
+    this._pracOptic = ['red_dot', 'chevron_bdc', 'lpvo', 'irons'].includes(savedOpt) ? savedOpt : 'red_dot';
+    this._pracRifle = store.get('ht_prac_rifle', 'standard') === 'bench' ? 'bench' : 'standard';
+    this._pracLpvoMag = Number(store.get('ht_prac_lpvo_mag', 4)) || 4;
     this._pracPulse = Boolean(store.get('ht_prac_pulse', false));
     this._useRealPulse = false;
     this._realBpm = null;
@@ -169,14 +175,18 @@ export class DailyRunController {
     this._callTimer = null;
     this._hrShown = null;
 
-    // Controls state
+    // Controls, smooth movement & Gamepad state
     this._tp = null;
     this._K = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
     this._leftPtr = null;
+    this._leftOnPad = false;
     this._bLast = null;
     this._aimPtr = null;
     this._aimLast = null;
     this._aimT = 0;
+    this._lastMoveT = 0;
+    this._aimTravel = 0;
+    this._GP = { on: false, hold: false, pad: null, btn: {}, rt: 0, dT: 0 };
     this._shiftHeld = false;
     this._spaceSqueeze = null;
     this._bannerT = 0;
@@ -258,10 +268,20 @@ export class DailyRunController {
     const files = [
       ['shot1', '../../assets/audio/foley/ar15_556_shot_1.wav'],
       ['shot2', '../../assets/audio/foley/ar15_556_shot_2.wav'],
+      ['shotfar', '../../assets/audio/foley/ar15_556_shot_far.mp3'],
       ['clink', '../../assets/audio/foley/brass_eject_clink.mp3'],
       ['magseat', '../../assets/audio/foley/mag_seat_click.mp3'],
+      ['flatthud', '../../assets/audio/foley/flat_stack_thud.mp3'],
       ['bolt', '../../assets/audio/foley/bolt_lug_lockup.mp3'],
       ['hammer', '../../assets/audio/foley/sear_hammer_snap.mp3'],
+      ['maginsert', '../../assets/audio/foley/ar15_mag_insert.mp3'],
+      ['magdetach', '../../assets/audio/foley/ar15_mag_detach.mp3'],
+      ['boltdrop', '../../assets/audio/foley/ar15_bolt_drop.mp3'],
+      ['fullrack', '../../assets/audio/foley/ar15_full_rack.mp3'],
+      ['pullback', '../../assets/audio/foley/ar15_bolt_pull_back.mp3'],
+      ['dryfire', '../../assets/audio/foley/ar15_dry_fire.mp3'],
+      ['safety', '../../assets/audio/foley/ar15_safety.mp3'],
+      ['trigreset', '../../assets/audio/foley/ar15_trigger_reset.mp3'],
     ];
     for (const [k, rel] of files) {
       const url = new URL(rel, import.meta.url).href;
@@ -525,8 +545,18 @@ export class DailyRunController {
     } catch (_) {}
   }
 
+  _rumble(ms, strong) {
+    try {
+      const a = this._GP?.pad && this._GP.pad.vibrationActuator;
+      if (a && a.playEffect) {
+        a.playEffect('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: strong * 0.6 });
+      }
+    } catch (_) {}
+  }
+
   _buzz(ms) {
     try {
+      if (this._GP?.on) this._rumble(ms * 4, Math.min(1, ms / 40));
       if (navigator.vibrate) navigator.vibrate(ms);
       else this._root?.querySelector('#dr-hxl')?.click();
     } catch (_) {}
@@ -552,31 +582,81 @@ export class DailyRunController {
   }
 
   _clickSfx() {
-    if (!this._playBuffer('hammer', 0.72, 1.0)) this._tick(2200, 0.03, 0.22);
+    if (!this._soundOn) return;
+    if (this._playBuffer('dryfire', 0.90, 1.0)) return;
+    if (!this._playBuffer('hammer', 0.72, 1.0)) this._tick(2200, 0.03);
   }
   _magOutSfx() {
     if (!this._soundOn) return;
-    if (!this._playBuffer('hammer', 0.22, 1.5)) this._tick(2000, 0.02, 0.08);
-    this._tick(260, 0.09, 0.16);
+    if (this._playBuffer('magdetach', 0.90, 1.0)) return;
+    if (!this._playBuffer('hammer', 0.22, 1.5)) this._tick(2000, 0.02);
+    this._tick(260, 0.09);
   }
   _magInSfx(seated = true) {
     if (!this._soundOn) return;
-    if (!this._playBuffer('magseat', seated ? 0.85 : 0.35, seated ? 1.0 : 0.85, 0.04)) {
-      this._tick(seated ? 1600 : 900, 0.04, 0.18);
+    const played = this._playBuffer('maginsert', seated ? 0.92 : 0.55, seated ? 1.0 : 0.92);
+    if (seated) {
+      if (!this._playBuffer('magseat', 0.85, 1.0, played ? 0.08 : 0.04) && !played) {
+        this._tick(1600, 0.04);
+      }
+    } else if (!this._playBuffer('flatthud', 0.92, 1.0, played ? 0.07 : 0.02)) {
+      this._tick(900, 0.05);
     }
   }
   _boltReleaseSfx() {
     if (!this._soundOn) return;
-    if (!this._playBuffer('bolt', 0.92, 1.0)) this._tick(520, 0.06, 0.28);
+    if (this._playBuffer('boltdrop', 0.98, 1.0)) return;
+    if (!this._playBuffer('bolt', 0.92, 1.0)) this._tick(520, 0.06);
   }
   _rackSfx() {
     if (!this._soundOn) return;
-    if (!this._playBuffer('bolt', 0.95, 1.0, 0.16)) this._tick(620, 0.06, 0.28);
+    if (this._playBuffer('fullrack', 0.98, 1.0)) return;
+    if (!this._playBuffer('bolt', 0.95, 1.0, 0.16)) this._tick(620, 0.06);
+  }
+  _lockBackSfx() {
+    if (!this._soundOn) return;
+    if (this._playBuffer('pullback', 0.95, 1.0)) return;
+    this._rackSfx();
+  }
+  _safetySfx() {
+    if (!this._soundOn) return;
+    if (this._playBuffer('safety', 0.78, 1.0)) return;
+    this._tick(900, 0.03);
+  }
+  _trigResetSfx() {
+    if (!this._soundOn) return;
+    if (this._playBuffer('trigreset', 0.42, 1.0)) return;
+    this._tick(2100, 0.02);
+  }
+  _gritSfx(amount = 0.5) {
+    if (!this._soundOn) return;
+    if (this.audio?.playCreepGrit) {
+      this.audio.playCreepGrit(amount);
+      return;
+    }
+    const ac = this._unlockAudio();
+    if (!ac) return;
+    try {
+      const n = Math.max(1, Math.floor(ac.sampleRate * 0.012));
+      const b = ac.createBuffer(1, n, ac.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+      const s = ac.createBufferSource();
+      const fl = ac.createBiquadFilter();
+      const g = ac.createGain();
+      s.buffer = b;
+      fl.type = 'bandpass';
+      fl.frequency.value = 3400 + Math.random() * 1400;
+      fl.Q.value = 4.0;
+      g.gain.value = 0.05 + 0.09 * amount;
+      s.connect(fl).connect(g).connect(ac.destination);
+      s.start(ac.currentTime);
+    } catch (_) {}
   }
   _tapSfx() {
     if (!this._soundOn) return;
-    this._playBuffer('magseat', 0.35, 0.8, 0.01);
-    this._tick(180, 0.07, 0.28);
+    this._playBuffer('magseat', 0.45, 0.85, 0.015);
+    this._tick(180, 0.07);
   }
 
   // ---- 3D World Builders (Zero 25m Paper + 18 Fixed Pop-Up Qualification Emplacements)
@@ -1359,14 +1439,15 @@ export class DailyRunController {
       #dr-breath.on { background: rgba(35, 42, 38, 0.94); border-color: #38d6f5; }
       #dr-breath.gasp { border-color: #ef6a5b; color: #ef6a5b; }
       #dr-trig {
-        width: 116px;
-        border-radius: 14px;
+        width: 124px;
+        border-radius: 16px;
         border: 1px solid #343a2c;
-        background: rgba(28, 32, 24, 0.90);
+        background: radial-gradient(120% 90% at 50% 10%, #1d2118, #121410);
         position: relative;
         touch-action: none;
         pointer-events: auto;
         -webkit-touch-callout: none;
+        overflow: hidden;
       }
       #dr-trig::before {
         content: "TRIGGER";
@@ -1377,47 +1458,90 @@ export class DailyRunController {
         text-align: center;
         font-size: 11px;
         font-weight: 800;
-        letter-spacing: 0.12em;
+        letter-spacing: 0.14em;
         color: #9aa089;
+        z-index: 2;
       }
-      #dr-rail {
+      #dr-trgv {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #dr-rail, #dr-wall, #dr-knob {
+        display: none !important;
+      }
+      #dr-trig.actmode #dr-trgv {
+        display: none !important;
+      }
+      #dr-aim-hint {
         position: absolute;
         left: 50%;
-        top: 30px;
-        width: 6px;
-        margin-left: -3px;
-        border-radius: 3px;
-        background: #343a2c;
+        top: 44%;
+        transform: translate(-50%, -50%);
+        z-index: 4;
+        pointer-events: none;
+        text-align: center;
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: rgba(10, 12, 9, 0.76);
+        border: 1px solid rgba(255, 240, 210, 0.22);
+        width: min(268px, 76%);
       }
-      #dr-wall {
-        position: absolute;
-        left: 50%;
-        width: 34px;
-        height: 3px;
-        margin-left: -17px;
-        background: #f0a93b;
-        display: none;
+      #dr-aim-hint[hidden] { display: none !important; }
+      #dr-aim-hint b {
+        display: block;
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: #ffd27f;
       }
-      #dr-knob {
-        will-change: transform;
-        position: absolute;
-        left: 50%;
-        top: 30px;
-        width: 76px;
-        height: 52px;
-        margin: -10px 0 0 -38px;
-        border-radius: 12px;
-        background: linear-gradient(#d8dde3, #8e969e);
-        box-shadow: 0 3px 0 #50575e;
-        display: grid;
-        place-items: center;
-        color: #2a2f33;
+      #dr-aim-hint span {
+        display: block;
+        margin-top: 5px;
         font-size: 12px;
-        font-weight: 900;
-        letter-spacing: 0.08em;
+        line-height: 1.38;
+        color: #e9e6d8;
       }
-      #dr-trig.live #dr-knob { background: linear-gradient(#f6c46f, #d98f1e); box-shadow: 0 2px 0 #7a4f0c; }
-      #dr-trig.hold #dr-knob { background: linear-gradient(#a9e3b1, #5fae6b); box-shadow: 0 1px 0 #2f6a3a; }
+      #dr-aim-hint i {
+        display: block;
+        width: 30px;
+        height: 30px;
+        margin: 0 auto 7px;
+        border-radius: 50%;
+        border: 2px solid #ffd27f;
+        background: rgba(255, 210, 127, 0.20);
+        animation: drAimSwipe 1.6s ease-in-out infinite;
+      }
+      @keyframes drAimSwipe { 0%, 100% { transform: translateX(-42px); } 50% { transform: translateX(42px); } }
+      #dr-lpvo-zoom {
+        position: absolute;
+        right: 144px;
+        bottom: calc(204px + env(safe-area-inset-bottom, 0px));
+        z-index: 5;
+        min-height: 42px;
+        min-width: 68px;
+        border-radius: 999px;
+        border: 1px solid #f0a93b;
+        background: rgba(20, 24, 17, 0.92);
+        color: #ffcf7a;
+        font-size: 12.5px;
+        font-weight: 800;
+        padding: 0 12px;
+        cursor: pointer;
+        pointer-events: auto;
+      }
+      #dr-lpvo-zoom[hidden] { display: none !important; }
+      #dr-pRifleInfo {
+        font-size: 11.5px;
+        line-height: 1.35;
+        color: #cbd5e1;
+        padding: 6px 9px;
+        border-radius: 7px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(240, 169, 59, 0.24);
+      }
       #dr-act {
         position: absolute;
         inset: 0;
@@ -1694,7 +1818,9 @@ export class DailyRunController {
           <div id="dr-wind"></div>
         </div>
         <div id="dr-call" aria-live="polite"><b></b><small></small></div>
-        <div id="dr-hint">Left half: hold breath &amp; drag aim · Right: slide trigger</div>
+        <div id="dr-hint">Drag anywhere to aim · Hold breath pad or pause 0.18 s · Right: slide trigger</div>
+        <div id="dr-aim-hint" hidden><i></i><b>DRAG ANYWHERE TO AIM</b><span>Slide on the range or breath pad. Flick toward a target to swing close; pause 0.18 s to hold breath.</span></div>
+        <button id="dr-lpvo-zoom" hidden type="button" title="Cycle LPVO magnification">LPVO 4x</button>
         <div id="dr-banner"></div>
         <div id="dr-coach">
           <div id="dr-ctext"><b></b><span></span></div>
@@ -1712,6 +1838,7 @@ export class DailyRunController {
             <span id="dr-hr"><b>&#9829;</b> <span id="dr-hrN">115</span></span>
           </button>
           <div id="dr-trig" role="slider" aria-label="Trigger slide">
+            <canvas id="dr-trgv" aria-hidden="true"></canvas>
             <div id="dr-rail"></div>
             <div id="dr-wall"></div>
             <div id="dr-knob">PRESS</div>
@@ -1739,11 +1866,18 @@ export class DailyRunController {
             <li><b>Run.</b> ${E.DAILY.targets} 3D pop-up targets, ${E.DAILY.rounds} rounds, 50 to 300 m. Opening shot standing unsupported, then four 10-round magazines across positions.</li>
             <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
             <li><b>Center circle pays full, edge pays half.</b> Breathing moves the sight: press in the pause. Hold high at 250 and 300 m.</li>
-            <li><b>Left pad</b> holds your breath and drags aim. <b>Right thumb</b> slides the trigger, reloads, clears, and unloads on cease fire.</li>
+            <li><b>Drag anywhere</b> or on the breath pad to aim. <b>Right thumb</b> slides the trigger (hold and ease to green to ride the reset), reloads, clears, and unloads on cease fire.</li>
           </ol>
           <label>Name on the board<input id="dr-nm" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="YOUR NAME"></label>
           <button class="dr-big" id="dr-goRec">Today's record run</button>
           <div class="dr-pracBox">
+            <div class="dr-pracRow"><i>Practice rifle (never affects record run)</i>
+              <div class="dr-chips" id="dr-pRifle">
+                <button class="dr-chip" data-rifle="standard" aria-pressed="true">Standard Issue</button>
+                <button class="dr-chip" data-rifle="bench" aria-pressed="false">My Bench Build</button>
+              </div>
+              <div id="dr-pRifleInfo">Standard modeled carbine (Mil-Spec trigger, select optic below)</div>
+            </div>
             <div class="dr-pracRow"><i>Practice difficulty (heart rate)</i>
               <div class="dr-chips" id="dr-pDiff">
                 <button class="dr-chip" data-hr="70" aria-pressed="false">Easy · 70</button>
@@ -1752,9 +1886,11 @@ export class DailyRunController {
               </div>
             </div>
             <div class="dr-pracRow"><i>Practice optic</i>
-              <div class="dr-chips" id="dr-pOptic">
-                <button class="dr-chip" data-optic="red_dot" aria-pressed="true">Red dot</button>
-                <button class="dr-chip" data-optic="chevron_bdc" aria-pressed="false">4x chevron</button>
+              <div class="dr-chips" id="dr-pOptic" style="flex-wrap:wrap;">
+                <button class="dr-chip" data-optic="red_dot" aria-pressed="true">1x Red Dot</button>
+                <button class="dr-chip" data-optic="chevron_bdc" aria-pressed="false">4x Chevron</button>
+                <button class="dr-chip" data-optic="lpvo" aria-pressed="false">1-6x LPVO</button>
+                <button class="dr-chip" data-optic="irons" aria-pressed="false">Iron Sights</button>
               </div>
             </div>
             <div class="dr-toggle">
@@ -1764,11 +1900,11 @@ export class DailyRunController {
             <button class="dr-big ghost" id="dr-goPrac">Practice run</button>
           </div>
           <div class="dr-toggle">
-            <span>Tilt to aim <small id="dr-tiltState" style="display:inline;color:#9aa089"></small><small>Tip and turn phone like a rifle. Left pad still drags.</small></span>
+            <span>Tilt to aim <small id="dr-tiltState" style="display:inline;color:#9aa089"></small><small>Tip and turn phone like a rifle. Drag still aims.</small></span>
             <button class="dr-sw" id="dr-mTilt" aria-pressed="false" aria-label="Tilt to aim"></button>
           </div>
           <div class="dr-board" id="dr-mBoard"></div>
-          <p class="dr-fine">Everyone gets the same modeled rifle, red dot, ${E.dailyDifficulty(E.DAILY.record_difficulty).heartRate} BPM heart rate, sight error and ${E.DAILY.targets} targets on the record run. One record run a day on this phone, honor system. MODELED simulation and game, not official or Army-approved.</p>
+          <p class="dr-fine">Everyone gets the same modeled rifle, red dot, ${E.dailyDifficulty(E.DAILY.record_difficulty).heartRate} BPM heart rate, sight error and ${E.DAILY.targets} targets on the record run. One record run a day on this phone, honor system. MODELED simulation and game for entertainment only.</p>
           <div class="dr-row">
             <button class="dr-chip" id="dr-mSnd" aria-pressed="true" style="flex:1;color:#12140f;background:#7fd08a;border-color:#7fd08a;">Sound on</button>
             <button class="dr-chip" id="dr-mExit" style="flex:1;">Back to Doors</button>
@@ -1807,7 +1943,7 @@ export class DailyRunController {
             <button class="dr-big ghost" id="dr-dDoors">Doors</button>
           </div>
           <div class="dr-board" id="dr-dBoard"></div>
-          <p class="dr-fine">To claim a record score, screen record the run and show this card with the code at the end. MODELED simulation, not official training.</p>
+          <p class="dr-fine">To claim a record score, screen record the run and show this card with the code at the end. MODELED simulation for entertainment only.</p>
         </div>
       </div>
       <label for="dr-hx" id="dr-hxl" aria-hidden="true"><input type="checkbox" id="dr-hx" switch tabindex="-1"></label>
@@ -1843,15 +1979,13 @@ export class DailyRunController {
       }
     }
 
-    // Left half breath-hold + drag-aim; right view drag-aim (trackpad drag on breath pad keeps view clear)
-    const isLeftPadZone = (e) => {
+    // Drag anywhere on the range OR on the breath pad to move the rifle (Section 15 smooth movement)
+    const isAimZone = (e) => {
       if (this.G.mode !== 'zero' && this.G.mode !== 'run') return false;
-      if (e.target.closest('#dr-trig, #dr-zbtns, #dr-top, button, input')) {
-        return Boolean(e.target.closest('#dr-breath'));
-      }
+      if (e.target.closest('#dr-trig, #dr-zbtns, #dr-top, #dr-lpvo-zoom, .dr-ov')) return false;
       if (e.target.closest('#dr-breath')) return true;
-      const ar = root.getBoundingClientRect();
-      return e.clientX <= ar.left + ar.width * 0.5;
+      if (e.target.closest('button, a, input')) return false;
+      return true;
     };
 
     window.addEventListener('deviceorientation', (e) => {
@@ -1861,41 +1995,92 @@ export class DailyRunController {
 
     const aimMove = (dx, dy, ts) => {
       const S = this.S;
+      if (Math.hypot(dx, dy) > 1.2) this._lastMoveT = S.t;
       if (!this.isRun()) {
         S.aim.x -= (dx / this._ppm) * 0.45;
         S.aim.y -= (dy / this._ppm) * 0.45;
+        this._aimTravel += Math.hypot(dx, dy);
         return;
       }
       const dtm = Math.max(4, Math.min(60, ts - this._aimT));
       this._aimT = ts;
       const v = Math.hypot(dx, dy) / dtm;
       const flickMoa = Math.min(3.4, Math.pow(Math.max(0, v - 0.07), 1.2) * 7.2);
-      const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;
-      const g = 0.75 / (this._ppm * fine) + flickMoa;
+      const magScale = S.optic === 'chevron_bdc'
+        ? E.RETICLES.chevron_bdc.magnification * 0.6
+        : S.optic === 'lpvo'
+          ? Math.max(1, (this._stats?.activeMag || 4) * 0.6)
+          : 1;
+      let g = 0.75 / (this._ppm * magScale) + flickMoa;
       const F = E.DAILY.lane_limit_moa + 40;
+      if (S.glide) return;
+      this._aimTravel += Math.hypot(dx, dy);
+      if (this._aimTravel > 160) {
+        const ah = this.$('#dr-aim-hint');
+        if (ah && !ah.hidden) {
+          ah.hidden = true;
+          store.set('ht_aimhint2', true);
+        }
+      }
+      const vis = this._upTargets();
+      // Flick toward a standing target: swing to it and stop ~1.5 target widths short so the shooter finishes the aim
+      if (v > 0.6 && vis.length) {
+        const magD = Math.hypot(dx, dy) || 1;
+        const ux = -dx / magD;
+        const uy = -dy / magD;
+        let best = null;
+        let bs = 0;
+        for (const t of vis) {
+          const tx = t.xMoa - S.aim.x;
+          const ty = t.yMoa - S.aim.y;
+          const d = Math.hypot(tx, ty);
+          if (d < t.halfWidthMoa * 3) continue;
+          const c = (tx * ux + ty * uy) / d;
+          const score = c / (1 + d / 200);
+          if (c > 0.8 && score > bs) {
+            bs = score;
+            best = { t, tx, ty, d };
+          }
+        }
+        if (best) {
+          const k = 1 - Math.min(0.5, (best.t.halfWidthMoa * 1.6) / best.d);
+          S.glide = {
+            fx: S.aim.x,
+            fy: S.aim.y,
+            tx: S.aim.x + best.tx * k,
+            ty: S.aim.y + best.ty * k,
+            t0: S.t,
+            dur: 0.13 + Math.min(0.1, best.d / 1500),
+          };
+          S.aimVel = 200;
+          return;
+        }
+      }
+      // Slow drag near a target: 50% settle damping inside the target silhouette
+      if (v < 0.3) {
+        for (const t of vis) {
+          const d = Math.max(Math.abs(S.aim.x - t.xMoa) / t.halfWidthMoa, Math.abs(S.aim.y - t.yMoa) / t.halfHeightMoa);
+          if (d < 2.5) {
+            g *= d < 1 ? 0.5 : 0.5 + (0.5 * (d - 1)) / 1.5;
+            break;
+          }
+        }
+      }
       S.aimVel = Math.max(S.aimVel || 0, (Math.hypot(dx, dy) * g) / (dtm / 1000));
       S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g));
       S.aim.y = Math.max(-40, Math.min(34, S.aim.y - dy * g));
     };
 
-    view.addEventListener('pointerdown', (e) => {
-      if (this.G.mode !== 'zero' && this.G.mode !== 'run') return;
-      if (e.target.closest('#dr-top, #dr-zbtns')) return;
-      if (isLeftPadZone(e) && this._leftPtr === null) {
+    root.addEventListener('pointerdown', (e) => {
+      if (isAimZone(e) && this._leftPtr === null) {
         this._leftPtr = e.pointerId;
-        this.S.breath.holding = true;
+        this._leftOnPad = Boolean(e.target.closest('#dr-breath'));
+        this._lastMoveT = this.S.t;
+        this.S.breath.holding = this._leftOnPad || this._shiftHeld;
         this._bLast = [e.clientX, e.clientY];
         this._aimT = e.timeStamp;
         this.$('#dr-hint').style.display = 'none';
         try { (e.target.closest('#dr-breath') || view).setPointerCapture(e.pointerId); } catch (_) {}
-        return;
-      }
-      if (!e.target.closest('#dr-trig') && this._aimPtr === null) {
-        this._aimPtr = e.pointerId;
-        this._aimLast = [e.clientX, e.clientY];
-        this._aimT = e.timeStamp;
-        this.$('#dr-hint').style.display = 'none';
-        try { view.setPointerCapture(e.pointerId); } catch (_) {}
       }
     });
 
@@ -1904,27 +2089,39 @@ export class DailyRunController {
       if (e.pointerId === this._leftPtr && this._bLast) {
         aimMove(e.clientX - this._bLast[0], e.clientY - this._bLast[1], e.timeStamp);
         this._bLast = [e.clientX, e.clientY];
-      } else if (e.pointerId === this._aimPtr && this._aimLast) {
-        aimMove(e.clientX - this._aimLast[0], e.clientY - this._aimLast[1], e.timeStamp);
-        this._aimLast = [e.clientX, e.clientY];
       }
     });
 
     const padEnd = (e) => {
       if (e.pointerId === this._leftPtr) {
         this._leftPtr = null;
+        this._leftOnPad = false;
         this._bLast = null;
         if (!this._shiftHeld) this.S.breath.holding = false;
-      }
-      if (e.pointerId === this._aimPtr) {
-        this._aimPtr = null;
-        this._aimLast = null;
       }
     };
     window.addEventListener('pointerup', padEnd);
     window.addEventListener('pointercancel', padEnd);
 
-    // Trigger slide & right-pad rifle action gestures (reload, malfunction, unload & show clear)
+    // LPVO zoom cycle in Practice Run (1x -> 3x -> 6x) + mouse wheel zoom
+    this.$('#dr-lpvo-zoom')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.G.record || this.S.optic !== 'lpvo') return;
+      const cur = this._pracLpvoMag || 4;
+      this._pracLpvoMag = cur < 2.2 ? 3 : cur < 5 ? 6 : 1;
+      store.set('ht_prac_lpvo_mag', this._pracLpvoMag);
+      this._syncLpvoZoomStats();
+    });
+    root.addEventListener('wheel', (e) => {
+      if (!this.active || this.G.record || this.S.optic !== 'lpvo' || !this._liveMode()) return;
+      e.preventDefault();
+      const step = -e.deltaY * 0.005;
+      this._pracLpvoMag = Math.max(1, Math.min(6, Number(((this._pracLpvoMag || 4) + step).toFixed(1))));
+      store.set('ht_prac_lpvo_mag', this._pracLpvoMag);
+      this._syncLpvoZoomStats();
+    }, { passive: false });
+
+    // Trigger slide, Engine 3.2 riding-the-reset & right-pad rifle action gestures
     trig.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (this._padMode === 'off') return;
@@ -1944,6 +2141,7 @@ export class DailyRunController {
         this._finishFollowThrough((performance.now() - this.S.ft.t0) / 1000);
       }
       this.S.mustLift = false;
+      this.S.held = null;
       trig.classList.remove('hold');
       this.$('#dr-knob').textContent = 'PRESS';
       this._tp = {
@@ -1957,16 +2155,22 @@ export class DailyRunController {
         walled: false,
         through: false,
         moved: false,
+        grit: null,
         len: this._slideLen(e.clientY),
       };
       trig.classList.add('live');
     });
 
     trig.addEventListener('pointermove', (e) => {
-      if (this._tp && e.pointerId === this._tp.id) {
-        this._tp.x = e.clientX;
-        this._tp.y = e.clientY;
-        this._tp.moved = true;
+      const t = (this._tp && e.pointerId === this._tp.id)
+        ? this._tp
+        : (this.S.held && e.pointerId === this.S.held.id)
+          ? this.S.held
+          : null;
+      if (t) {
+        t.x = e.clientX;
+        t.y = e.clientY;
+        t.moved = true;
       }
     });
 
@@ -1977,22 +2181,14 @@ export class DailyRunController {
         if (this._padMode !== 'trigger') this.doStep(g);
         return;
       }
-      if (!this._tp && !this.S.mustLift) return;
-      if (this.S.brk && this.S.brk.released == null) this.S.brk.released = this.S.t;
-      if (this._tp && Math.abs(this._tp.y - this._tp.y0) < 14 && !this.S.pending && this._padMode === 'trigger') {
+      const mine = (this._tp && (!e || e.pointerId === undefined || e.pointerId === this._tp.id))
+        || (this.S.held && (!e || e.pointerId === undefined || e.pointerId === this.S.held.id));
+      if (!mine && !(this.S.mustLift && !this._tp && !this.S.held)) return;
+      if (this._tp && !this._tp.fromReset && Math.abs(this._tp.y - this._tp.y0) < 14 && !this.S.pending && this._padMode === 'trigger') {
         this.$('#dr-coach').className = 'mid';
         this._setCoach('Slide it down. Do not tap.', '');
       }
-      if (this.S.ft && !this.S.ft.done) {
-        this._finishFollowThrough((performance.now() - this.S.ft.t0) / 1000);
-      }
-      if (this._tp && (!e || e.pointerId === undefined || e.pointerId === this._tp.id)) {
-        this._tp = null;
-      }
-      this.S.mustLift = false;
-      trig.classList.remove('live', 'hold');
-      if (this._padMode === 'trigger') this.$('#dr-knob').textContent = this.S.pending ? 'DECIDE' : 'PRESS';
-      this._setKnob(0, 0);
+      this._liftTrigger();
     };
     trig.addEventListener('pointerup', tEnd);
     trig.addEventListener('pointercancel', tEnd);
@@ -2032,6 +2228,25 @@ export class DailyRunController {
     this.$('#dr-zAdjust').onclick = () => this._nextGroup(true);
     this.$('#dr-zLeave').onclick = () => this._nextGroup(false);
 
+    this.$('#dr-pRifle')?.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rifle]');
+      if (!b) return;
+      this._pracRifle = b.dataset.rifle === 'bench' ? 'bench' : 'standard';
+      store.set('ht_prac_rifle', this._pracRifle);
+      if (this._pracRifle === 'bench' && this.getBuildAndStats) {
+        const { build } = this.getBuildAndStats();
+        const optMap = { optic_reddot: 'red_dot', optic_prism4x: 'chevron_bdc', optic_lpvo: 'lpvo', optic_irons: 'irons' };
+        if (build?.optic && optMap[build.optic]) {
+          this._pracOptic = optMap[build.optic];
+          store.set('ht_prac_optic', this._pracOptic);
+        }
+        if (Number.isFinite(build?.lpvoZoom)) {
+          this._pracLpvoMag = build.lpvoZoom;
+          store.set('ht_prac_lpvo_mag', this._pracLpvoMag);
+        }
+      }
+      this._syncPracControls();
+    });
     this.$('#dr-pDiff').onclick = (e) => {
       const b = e.target.closest('[data-hr]');
       if (!b) return;
@@ -2203,6 +2418,7 @@ export class DailyRunController {
     document.body.classList.add('daily-run-active');
     this._root.classList.remove('hidden');
 
+    window.SpeedTacPortal?.openDoor?.({ source: 'dailyRun' });
     if (typeof this.world?.openRangeDoor === 'function') {
       this.world.openRangeDoor();
     }
@@ -2295,6 +2511,21 @@ export class DailyRunController {
   }
 
   _syncPracControls() {
+    const pRifle = this.$('#dr-pRifle');
+    if (pRifle) {
+      [...pRifle.children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.rifle === this._pracRifle)));
+    }
+    const rInfo = this.$('#dr-pRifleInfo');
+    if (rInfo) {
+      if (this._pracRifle === 'bench' && this.getBuildAndStats) {
+        const { stats } = this.getBuildAndStats();
+        rInfo.textContent = stats
+          ? `My Bench Build: ${stats.parts.carrier.shortName} · ${stats.parts.trigger.shortName} · ${stats.parts.barrel.shortName} · ${stats.parts.buffer.shortName} Buffer`
+          : 'My Bench Build equipped';
+      } else {
+        rInfo.textContent = 'Standard Issue: modeled baseline carbine (Mil-Spec trigger, select optic below)';
+      }
+    }
     [...this.$('#dr-pDiff').children].forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.hr) === this._pracHr)));
     [...this.$('#dr-pOptic').children].forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.optic === this._pracOptic)));
     this.$('#dr-pPulse')?.setAttribute('aria-pressed', String(this._pracPulse));
@@ -2495,9 +2726,9 @@ export class DailyRunController {
       release: () => this._boltReleaseSfx(),
       tap: () => this._tapSfx(),
       rack: () => this._rackSfx(),
-      lock: () => this._rackSfx(),
+      lock: () => this._lockBackSfx(),
       clear: () => this._rackSfx(),
-      show: () => this._tick(900, 0.03, 0.08),
+      show: () => this._safetySfx(),
     })[s]?.();
     this._buzz(s === 'release' || s === 'rack' ? 30 : 15);
     if (s === 'insert' && r.event === 'out_of_magazines') {
@@ -2707,6 +2938,7 @@ export class DailyRunController {
 
   _newTrack() {
     this.S.track = E.triggerTrack(this._stats, this.S.rng);
+    this.S.feel = E.triggerFeel(this._stats, this.S.track);
     const rail = this.$('#dr-rail');
     const wall = this.$('#dr-wall');
     const trig = this.$('#dr-trig');
@@ -2725,10 +2957,164 @@ export class DailyRunController {
     this._K.squash = squash;
   }
 
+  _liftTrigger() {
+    if (this.S.brk && this.S.brk.released == null) {
+      this.S.brk.released = this.S.t;
+      this._trigResetSfx();
+    }
+    if (this.S.ft && !this.S.ft.done) {
+      this._finishFollowThrough((performance.now() - this.S.ft.t0) / 1000);
+    }
+    this._tp = null;
+    this.S.held = null;
+    this.S.mustLift = false;
+    const trig = this.$('#dr-trig');
+    if (trig) trig.classList.remove('live', 'hold');
+    if (this._padMode === 'trigger') {
+      const knob = this.$('#dr-knob');
+      if (knob) knob.textContent = this.S.pending ? 'DECIDE' : 'PRESS';
+    }
+    this._setKnob(0, 0);
+  }
+
+  // Engine 3.2 Side-View Trigger Blade & Feel Gauge:
+  // Slack -> WALL (short on 1-stage, long take-up on Match Two-Stage) -> Creep -> Red hidden break band -> Overtravel -> Green RESET
+  _drawTrigger() {
+    const cv = this.$('#dr-trgv');
+    const trig = this.$('#dr-trig');
+    const f = this.S.feel;
+    if (!cv || !trig || !f || this._padMode !== 'trigger') return;
+    const w = trig.clientWidth;
+    const h = trig.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    const y = this._K.y;
+    const live = Boolean(this._tp || this._spaceSqueeze);
+    const held = Boolean(this.S.held) || trig.classList.contains('hold');
+    const gx = 17;
+    const gt = 34;
+    const gb = Math.max(gt + 76, h - 50);
+    const Y = (v) => gt + (gb - gt) * v;
+    const bar = (a, b, col, wd = 6) => {
+      g.fillStyle = col;
+      g.fillRect(gx - wd / 2, Y(a), wd, Y(b) - Y(a));
+    };
+
+    bar(0, 1, 'rgba(255,255,255,0.08)');
+    bar(0, f.wallAt, 'rgba(255,255,255,0.12)');
+    bar(f.wallAt, f.breakFrom, 'rgba(242,193,75,0.40)');
+    bar(f.breakFrom, f.breakTo, 'rgba(255,107,85,0.64)', 10);
+    g.fillStyle = '#f2c14b';
+    g.fillRect(gx - 9, Y(f.wallAt) - 1, 18, 2.5);
+    if (held || (this._tp && this._tp.fromReset)) {
+      g.fillStyle = '#8fe39a';
+      g.fillRect(gx - 9, Y(f.resetAt) - 1, 18, 2.5);
+    }
+    g.font = '700 8.5px "Barlow Condensed", sans-serif';
+    g.textAlign = 'left';
+    g.fillStyle = 'rgba(241,235,219,0.62)';
+    g.fillText('WALL', gx + 10, Y(f.wallAt) + 3);
+    g.fillText('BREAK', gx + 10, Y((f.breakFrom + f.breakTo) / 2) + 3);
+    if (held || (this._tp && this._tp.fromReset)) {
+      g.fillStyle = 'rgba(143,227,154,0.88)';
+      g.fillText('RESET', gx + 10, Y(f.resetAt) + 3);
+    }
+    g.beginPath();
+    g.arc(gx, Y(Math.min(1, y)), 5.5, 0, Math.PI * 2);
+    g.fillStyle = held ? '#8fe39a' : live ? '#ffd27f' : '#e2e6ea';
+    g.fill();
+
+    // Receiver lower block, trigger guard, and swinging curved/flat trigger blade
+    const gl = 58;
+    const px = gl + (w - gl - 10) * 0.52;
+    const py = 50;
+    const ang = Math.min(y, 1) * 0.42;
+    const bl = Math.max(44, gb - py - 10);
+    const k = bl / 82;
+    const isFlatShoe = this._stats?.parts?.shoe?.id === 'flat';
+
+    g.fillStyle = '#2c2f2a';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(gl - 4, 30, w - gl - 4, 20, 4);
+    else g.rect(gl - 4, 30, w - gl - 4, 20);
+    g.fill();
+
+    g.strokeStyle = '#3d4039';
+    g.lineWidth = 5;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(gl, 50);
+    g.quadraticCurveTo(gl - 2, gb + 6, gl + 16, gb + 8);
+    g.lineTo(w - 22, gb + 8);
+    g.quadraticCurveTo(w - 9, gb + 6, w - 10, 50);
+    g.stroke();
+
+    g.save();
+    g.translate(px, py);
+    g.rotate(-ang);
+    g.scale(k, k);
+    const gr = g.createLinearGradient(-14, 0, 10, 0);
+    const c1 = held ? '#b3ebba' : live ? '#ffd27f' : '#e2e6ea';
+    const c2 = held ? '#5fae6b' : live ? '#e0921f' : '#8f979e';
+    gr.addColorStop(0, c1);
+    gr.addColorStop(1, c2);
+    g.fillStyle = gr;
+    g.shadowColor = live ? 'rgba(255,190,90,0.5)' : 'transparent';
+    g.shadowBlur = live ? 10 : 0;
+    g.beginPath();
+    if (isFlatShoe) {
+      g.moveTo(-6, -2);
+      g.lineTo(-9, 82);
+      g.lineTo(3, 81);
+      g.lineTo(6, -2);
+    } else {
+      g.moveTo(-8, -2);
+      g.quadraticCurveTo(-20, 42, -6, 82);
+      g.lineTo(5, 80);
+      g.quadraticCurveTo(-6, 42, 8, -2);
+    }
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    g.fillStyle = '#1a1c18';
+    g.beginPath();
+    g.arc(px, py, 3.5, 0, Math.PI * 2);
+    g.fill();
+
+    const base = this.$('#dr-knob')?.textContent || 'PRESS';
+    const lab = live
+      ? (this._tp?.atWall ? 'WALL' : y < f.wallAt - 0.01 ? 'SLACK' : 'PRESS')
+      : this.S.held
+        ? (this.S.ft && this.S.ft.done ? 'EASE OUT' : 'HOLD')
+        : base;
+    g.textAlign = 'center';
+    g.font = '800 14px "Barlow Condensed", sans-serif';
+    g.fillStyle = held ? '#8fe39a' : live ? '#ffd27f' : 'rgba(241,235,219,0.88)';
+    g.fillText(lab, w / 2, gb + 26);
+
+    g.font = '600 9.5px "Barlow Condensed", sans-serif';
+    g.fillStyle = 'rgba(241,235,219,0.54)';
+    g.fillText(
+      this.S.held ? 'ease out to green' : live ? (f.stages === 2 ? '2-stage glass wall' : '') : this._GP.on ? 'right trigger' : 'slide down anywhere',
+      w / 2,
+      gb + 40
+    );
+  }
+
   _drawKnob(dt) {
-    const a = Math.min(1, dt * (this._tp || this._spaceSqueeze ? 26 : 14));
+    const a = Math.min(1, dt * (this._tp || this.S.held || this._spaceSqueeze ? 30 : 14));
     this._K.y += (this._K.ty - this._K.y) * a;
     this._K.x += (this._K.tx - this._K.x) * a;
+    this._drawTrigger();
     const trig = this.$('#dr-trig');
     const travelPx = Math.max(56, (trig?.clientHeight || 186) - 72);
     const knob = this.$('#dr-knob');
@@ -2737,10 +3123,14 @@ export class DailyRunController {
     }
   }
 
+  _wallStop() {
+    return this.S.feel && this.S.feel.stages === 2 ? 0.14 : 0.07;
+  }
+
   _slideNeed() {
     const st = 0.06 + 0.08 * (this._stats.parts.trigger.pull_rel ?? 1);
     const b = 0.97;
-    return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + (this.S.track.wallAt != null ? 0.14 : 0);
+    return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + this._wallStop();
   }
 
   _slideLen(startY) {
@@ -2749,47 +3139,194 @@ export class DailyRunController {
     return Math.max(46, Math.min(want, room));
   }
 
-  _pressProgress(tp = this._tp) {
-    const wall = this.S.track.wallAt;
-    const stop = 0.14;
+  _pressProgress(t = this._tp) {
+    const f = this.S.feel || E.triggerFeel(this._stats, this.S.track);
+    const wall = f.wallAt;
+    const stop = this._wallStop();
     const stiff = 0.06 + 0.08 * (this._stats.parts.trigger.pull_rel ?? 1);
-    const len = tp.len;
-    let raw = Math.max(0, (tp.y - tp.y0) / len);
+    const len = t.len || 1;
+    let raw = t.gp ? t.raw : Math.max(0, (t.y - t.y0) / len);
     let squash = 0;
-    if (wall != null) {
-      const rw = (1 - Math.sqrt(Math.max(0, 1 - 4 * stiff * wall))) / (2 * stiff);
-      if (raw >= rw && raw < rw + stop) {
-        squash = (raw - rw) / stop;
-        raw = rw;
-        if (!tp.walled) {
-          tp.walled = true;
-          this._tick(900, 0.05);
-          this._buzz(10);
-        }
-      } else if (raw >= rw + stop) {
-        raw -= stop;
-        if (!tp.through) {
-          tp.through = true;
-          this._tick(600, 0.04);
-        }
+    t.atWall = false;
+    const rw = (1 - Math.sqrt(Math.max(0, 1 - 4 * stiff * wall))) / (2 * stiff);
+    if (raw >= rw && raw < rw + stop) {
+      squash = (raw - rw) / stop;
+      raw = rw;
+      t.atWall = true;
+      if (!t.walled) {
+        t.walled = true;
+        this._tick(900, 0.05);
+        this._buzz(10);
+      }
+    } else if (raw >= rw + stop) {
+      raw -= stop;
+      if (!t.through) {
+        t.through = true;
+        this._tick(600, 0.04);
       }
     }
-    const y = raw - stiff * raw * raw;
+    const y = Math.min(1, Math.max(0, raw - stiff * raw * raw));
+    // Creep: subtle sear-grit ticks between wall and break, scaled by trigger pull/stages
+    if (t === this._tp && y > wall + 0.01) {
+      const step = Math.floor((y - wall) / Math.max(0.02, (f.breakTo - wall) / f.creepTicks));
+      if (t.grit != null && step > t.grit) {
+        this._gritSfx(f.grit);
+        if (navigator.vibrate) {
+          try { navigator.vibrate(3); } catch (_) {}
+        }
+      }
+      t.grit = step;
+    }
     return {
-      y: Math.min(1, Math.max(0, y)),
-      x: -(tp.x - tp.x0) / len,
-      xPx: Math.max(-24, Math.min(24, tp.x - tp.x0)),
+      y,
+      x: t.gp ? 0 : -(t.x - t.x0) / len,
+      xPx: t.gp ? 0 : Math.max(-24, Math.min(24, t.x - t.x0)),
       squash,
     };
   }
 
+  _upTargets() {
+    if (this.G.mode !== 'run' || !this.G.course) return [];
+    const rt = this.S.t - this.G.t0;
+    const out = [];
+    for (const e of this.G.course.events) {
+      if (rt < e.upS + 0.08 || rt > e.downS) continue;
+      for (const t of e.targets) {
+        if (!this.G.down.has(t.id) && !this.G.scored.has(t.id)) out.push(t);
+      }
+    }
+    return out;
+  }
+
+  _gpPoll(dt) {
+    let gp = null;
+    try {
+      const list = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const x of list) {
+        if (x && x.connected && x.buttons.length > 7) { gp = x; break; }
+      }
+    } catch (_) {}
+    if (!gp) {
+      if (this._GP.on) {
+        this._GP.on = false;
+        this._GP.pad = null;
+        if (this._GP.hold && this._leftPtr === null && !this._shiftHeld) this.S.breath.holding = false;
+        this._GP.hold = false;
+      }
+      return;
+    }
+    if (!this._GP.on) {
+      this._GP.on = true;
+      this._banner('CONTROLLER CONNECTED', 1500);
+      this._unlockAudio();
+    }
+    this._GP.pad = gp;
+
+    const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
+    const ax = dz(gp.axes[0] || 0);
+    const ay = dz(gp.axes[1] || 0);
+    if ((ax || ay) && this._liveMode()) {
+      const fine = this.S.optic === 'chevron_bdc' ? 0.45 : this.S.optic === 'lpvo' ? Math.max(0.35, 1.8 / (this._stats?.activeMag || 4)) : 1;
+      const sp = (v) => Math.sign(v) * (7 * Math.abs(v) + 75 * Math.abs(v) ** 3) * fine;
+      const F = E.DAILY.lane_limit_moa + 40;
+      const k = this.isRun() ? 1 : 0.3;
+      this.S.aim.x = Math.max(-F, Math.min(F, this.S.aim.x - sp(ax) * dt * k));
+      this.S.aim.y = Math.max(-40, Math.min(34, this.S.aim.y - sp(ay) * dt * k));
+      this.S.aimVel = Math.max(this.S.aimVel || 0, Math.hypot(sp(ax), sp(ay)) * k);
+    }
+
+    const hold = (gp.buttons[6]?.value || 0) > 0.3 || Boolean(gp.buttons[4]?.pressed);
+    if (hold !== this._GP.hold) {
+      this._GP.hold = hold;
+      if (this._leftPtr === null && !this._shiftHeld) this.S.breath.holding = hold;
+    }
+
+    const rt = gp.buttons[7]?.value || 0;
+    const trig = this.$('#dr-trig');
+    if (this._padMode === 'trigger') {
+      const raw = rt * this._slideNeed() * 1.04;
+      if (!this._tp && !this.S.held && !this.S.mustLift && rt > 0.04 && this._liveMode() && !this.S.pending) {
+        this._tp = { id: 'gp', gp: true, raw, x0: 0, x: 0, y0: 0, y: 0, t0: performance.now(), samples: [], walled: false, through: false, moved: true, grit: null, len: 1 };
+        trig?.classList.remove('hold');
+        trig?.classList.add('live');
+      }
+      const t = (this._tp && this._tp.gp) ? this._tp : (this.S.held && this.S.held.gp) ? this.S.held : null;
+      if (t) {
+        if (raw !== t.raw) { t.raw = raw; t.moved = true; }
+        if (rt < 0.02) this._liftTrigger();
+      } else if (this.S.mustLift && !this._tp && !this.S.held && rt < 0.02 && this._GP.rt >= 0.02) {
+        this._liftTrigger();
+      }
+    } else if (this._padMode !== 'off') {
+      const edge = (i) => {
+        const nowP = Boolean(gp.buttons[i]?.pressed);
+        const wasP = Boolean(this._GP.btn[i]);
+        this._GP.btn[i] = nowP;
+        return nowP && !wasP ? 'down' : !nowP && wasP ? 'up' : null;
+      };
+      const d = edge(13);
+      if (d === 'down') this._GP.dT = performance.now();
+      if (d === 'up') this.doStep(performance.now() - (this._GP.dT || 0) > 420 ? 'downlong' : 'down');
+      if (edge(12) === 'down') this.doStep('up');
+      if (edge(0) === 'down') this.doStep('tapg');
+      if (edge(1) === 'down') this.doStep('hold');
+    }
+    this._GP.rt = rt;
+  }
+
+  _syncLpvoZoomStats() {
+    if (this.G.record || this.S.optic !== 'lpvo') {
+      const zb = this.$('#dr-lpvo-zoom');
+      if (zb) zb.hidden = true;
+      return;
+    }
+    const baseBuild = (this._pracRifle === 'bench' && this.getBuildAndStats)
+      ? (this.getBuildAndStats().build || E.DEFAULT_BUILD)
+      : E.DEFAULT_BUILD;
+    this._stats = E.evaluateBuildStats({
+      ...baseBuild,
+      optic: 'optic_lpvo',
+      lpvoZoom: this._pracLpvoMag || 4,
+    });
+    const zb = this.$('#dr-lpvo-zoom');
+    if (zb) {
+      zb.hidden = !this._liveMode();
+      zb.textContent = `LPVO ${(this._stats.activeMag || 4).toFixed(1).replace(/\.0$/, '')}x`;
+    }
+  }
+
   _rebuild() {
     const S = this.S;
-    this._stats = E.evaluateBuildStats({
-      ...E.DEFAULT_BUILD,
-      trigger: S.trigger,
-      optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : 'optic_reddot',
-    });
+    const isBenchPrac = !this.G.record && this._pracRifle === 'bench' && Boolean(this.getBuildAndStats);
+    const benchBuild = isBenchPrac ? (this.getBuildAndStats().build || E.DEFAULT_BUILD) : null;
+    const opticPartId = this.G.record
+      ? 'optic_reddot'
+      : S.optic === 'chevron_bdc'
+        ? 'optic_prism4x'
+        : S.optic === 'lpvo'
+          ? 'optic_lpvo'
+          : S.optic === 'irons'
+            ? 'optic_irons'
+            : 'optic_reddot';
+
+    // Record run is ALWAYS 100% locked to Standard Issue (Mil-Spec trigger, 1x Red Dot)
+    if (isBenchPrac && benchBuild) {
+      S.trigger = benchBuild.trigger || 'trig_milspec';
+      this._stats = E.evaluateBuildStats({
+        ...benchBuild,
+        optic: opticPartId,
+        lpvoZoom: opticPartId === 'optic_lpvo' ? (this._pracLpvoMag || benchBuild.lpvoZoom || 4) : benchBuild.lpvoZoom,
+      });
+    } else {
+      S.trigger = 'trig_milspec';
+      this._stats = E.evaluateBuildStats({
+        ...E.DEFAULT_BUILD,
+        trigger: 'trig_milspec',
+        optic: opticPartId,
+        lpvoZoom: opticPartId === 'optic_lpvo' ? (this._pracLpvoMag || 4) : 4,
+      });
+    }
+
     this._lane = this.isZero()
       ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 }
       : { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
@@ -2798,14 +3335,26 @@ export class DailyRunController {
     S.hits = 0;
     S.aim = { x: 0, y: 0 };
     S.aimVel = 0;
+    S.glide = null;
+    S.held = null;
     S.group = [];
     S.groupNo = 1;
     S.pending = null;
+    const zeroScheme = S.optic === 'chevron_bdc'
+      ? 'meter_100'
+      : S.optic === 'irons'
+        ? E.RETICLES.irons.zero_scheme
+        : 'combat_50_200';
     S.zero = E.applyBoresight(
-      E.unzeroedState(this._stats, S.optic === 'chevron_bdc' ? 'meter_100' : 'combat_50_200', 'daily' + this.G.key)
+      E.unzeroedState(this._stats, zeroScheme, 'daily' + this.G.key)
     );
     this._zeroDirty = true;
     this.$('#dr-zbtns').style.display = 'none';
+    const zb = this.$('#dr-lpvo-zoom');
+    if (zb) {
+      zb.hidden = this.G.record || S.optic !== 'lpvo';
+      if (!zb.hidden) zb.textContent = `LPVO ${(this._stats.activeMag || 4).toFixed(1).replace(/\.0$/, '')}x`;
+    }
     this._tally();
     this._newTrack();
     this._resizeCanvas();
@@ -2856,6 +3405,10 @@ export class DailyRunController {
     goRec.disabled = Boolean(used);
     goRec.textContent = used ? 'Record run used today' : "Today's record run";
     this._boardHtml(this.$('#dr-mBoard'), key, null);
+    const zb = this.$('#dr-lpvo-zoom');
+    if (zb) zb.hidden = true;
+    const ah = this.$('#dr-aim-hint');
+    if (ah) ah.hidden = true;
     this.$('#dr-pulseModal').hidden = true;
     this.$('#dr-done').hidden = true;
     this.$('#dr-menu').hidden = false;
@@ -2928,12 +3481,20 @@ export class DailyRunController {
     this.$('#dr-done').hidden = true;
     this.$('#dr-coach').className = '';
     this.$('#dr-hint').style.display = '';
+    this._aimTravel = 0;
+    const ah = this.$('#dr-aim-hint');
+    if (ah) ah.hidden = Boolean(store.get('ht_aimhint2', false));
     this._setPad('trigger');
+    const buildTag = (!record && this._pracRifle === 'bench')
+      ? ` (${this._stats.parts.trigger.shortName} · ${this._stats.parts.optic.shortName})`
+      : '';
     this._setCoach(
-      `Zero. Fire ${this.DZ.rounds_per_group} at the diamond.`,
+      `Zero${buildTag}. Fire ${this.DZ.rounds_per_group} at the diamond.`,
       S.optic === 'chevron_bdc'
         ? 'Put the lit tip of the post, under the chevron, on the diamond.'
-        : 'Hold left pad & drag aim. Slide trigger on right.'
+        : S.optic === 'irons'
+          ? 'Put the top of the front post at the center of the diamond.'
+          : 'Drag anywhere to aim. Slide trigger on right.'
     );
     this._tally();
   }
@@ -3125,11 +3686,16 @@ export class DailyRunController {
     const S = this.S;
     const G = this.G;
     if (this._padMode !== 'trigger') return;
-    const press = E.evaluatePress(samples, S.track);
+    const heldTp = this._tp;
+    const feel = S.feel || E.triggerFeel(this._stats, S.track);
+    const press = E.evaluatePress(samples, feel.judgeTrack, { fromReset: Boolean(this._tp && this._tp.fromReset) });
     const trig = this.$('#dr-trig');
     if (trig) trig.classList.remove('live');
     this._tp = null;
+    S.held = null;
     S.mustLift = true;
+    const ah = this.$('#dr-aim-hint');
+    if (ah && !ah.hidden) ah.hidden = true;
 
     const pull = E.pullTrigger(S.weapon, { rng: S.rng, pStop: this._pStop() });
     S.weapon = pull.w;
@@ -3199,6 +3765,7 @@ export class DailyRunController {
 
     const why = E.explainShot(shot, press);
     S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null };
+    S.held = heldTp ? { ...heldTp, reset: false, moved: false } : null;
     const peak = 5 + this._stats.recoilIndex * 4;
     S.kick.vy += peak * 19;
     S.kick.vx += (S.rng() - 0.35) * peak * 7;
@@ -3460,9 +4027,11 @@ export class DailyRunController {
     g.fillStyle = '#f0a93b';
     g.fillRect(0, 0, W, 6);
 
+    const opticTag = { chevron_bdc: '4X', lpvo: 'LPVO', irons: 'IRONS', red_dot: 'DOT' }[this.S.optic] || 'DOT';
+    const rifleTag = (!this.G.record && this._pracRifle === 'bench') ? ' · BENCH BUILD' : '';
     const dateLabel = this.G.record
       ? this.G.key
-      : `${E.dailyKey()} · PRACTICE (${this.S.hr} BPM · ${this.S.optic === 'chevron_bdc' ? '4X' : 'DOT'})`;
+      : `${E.dailyKey()} · PRACTICE (${this.S.hr} BPM · ${opticTag}${rifleTag})`;
     g.fillStyle = '#f0a93b';
     g.font = '700 36px "Barlow Condensed", "Arial Narrow", sans-serif';
     g.fillText('HOLDTRACE', 40, 56);
@@ -3873,6 +4442,136 @@ export class DailyRunController {
     };
   }
 
+  _drawIronsOptic(g, w, h, cx, cy, rx, ry, ppm) {
+    const pt = this._pulseTickAmount();
+    const ryT = ry - pt * 1.3;
+    const R = Math.min(w, h) * 0.30;
+    const ax = cx + (rx - cx) * 0.55;
+    const ay = cy + (ry - cy) * 0.55;
+
+    const big = Math.max(w, h) * 2.2;
+    const rg = g.createRadialGradient(ax, ay, R * 0.82, ax, ay, R * 1.5);
+    rg.addColorStop(0, 'rgba(12,13,11,0)');
+    rg.addColorStop(0.35, 'rgba(12,13,11,0.82)');
+    rg.addColorStop(1, 'rgba(12,13,11,0.96)');
+    g.fillStyle = rg;
+    g.beginPath();
+    g.arc(ax, ay, R * 1.5, 0, Math.PI * 2);
+    g.fill();
+    g.lineWidth = big;
+    g.strokeStyle = 'rgba(12,13,11,0.96)';
+    g.beginPath();
+    g.arc(ax, ay, R * 1.5 + big / 2, 0, Math.PI * 2);
+    g.stroke();
+
+    const pw = Math.max(3.2, E.RETICLES.irons.post_width_moa * ppm * 0.5);
+    const wingGap = pw * 3.2;
+    g.fillStyle = '#0e0f0d';
+    g.beginPath();
+    g.moveTo(rx - pw / 2, ryT);
+    g.lineTo(rx + pw / 2, ryT);
+    g.lineTo(rx + pw * 0.7, h);
+    g.lineTo(rx - pw * 0.7, h);
+    g.closePath();
+    g.fill();
+    for (const sg of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(rx + sg * wingGap, ryT + pw * 1.2);
+      g.lineTo(rx + sg * (wingGap + pw * 0.9), ryT + pw * 1.4);
+      g.lineTo(rx + sg * (wingGap + pw * 2.6), h);
+      g.lineTo(rx + sg * (wingGap - pw * 0.2), h);
+      g.closePath();
+      g.fill();
+    }
+    this._drawPauseRing(g, rx, ryT - 2, 2.5);
+  }
+
+  _drawLpvoOptic(g, w, h, cx, cy, rx, ry, ppm, bothEyesOpen, tubeR = 0, settle = 1) {
+    const spec = E.reticleSpec(this._stats);
+    const HR = bothEyesOpen ? tubeR : Math.min(w, h) * 0.43;
+    const hx = bothEyesOpen ? rx : cx + (rx - cx) * 0.3;
+    const hy = bothEyesOpen ? ry : cy + (ry - cy) * 0.3;
+
+    if (!bothEyesOpen) {
+      const big = Math.max(w, h) * 2.4;
+      g.lineWidth = big;
+      g.strokeStyle = '#050605';
+      g.beginPath();
+      g.arc(hx, hy, HR + big / 2, 0, Math.PI * 2);
+      g.stroke();
+    }
+
+    const kx = this.S.kick.x + this.S.nudge;
+    const ky = this.S.kick.y;
+    const sh = Math.min(1, Math.hypot(kx, ky) / 6 + (bothEyesOpen ? (1 - settle) * 0.22 : 0));
+    if (sh > 0.02) {
+      const sg = g.createRadialGradient(hx + kx * 8, hy - ky * 8, HR * (1 - 0.50 * sh), hx, hy, HR * 1.02);
+      sg.addColorStop(0, 'rgba(0,0,0,0)');
+      sg.addColorStop(1, 'rgba(0,0,0,0.90)');
+      g.fillStyle = sg;
+      g.beginPath();
+      g.arc(hx, hy, HR, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    g.lineWidth = bothEyesOpen ? Math.max(8, HR * 0.09) : 3;
+    g.strokeStyle = 'rgba(18,16,14,0.95)';
+    g.beginPath();
+    g.arc(hx, hy, HR + (bothEyesOpen ? HR * 0.04 : 0), 0, Math.PI * 2);
+    g.stroke();
+
+    g.save();
+    g.beginPath();
+    g.arc(hx, hy, HR - 1, 0, Math.PI * 2);
+    g.clip();
+
+    const pt = this._pulseTickAmount();
+    const ryTick = ry - pt * 1.3;
+    this._drawPauseRing(g, rx, ryTick, Math.max(3, 0.8 * ppm));
+
+    const px = (moa) => moa * ppm;
+    const hsR = Math.max(5, px(spec.horseshoeRadiusMoa || 4.8));
+    const outerGap = Math.max(hsR * 1.35, px(6.2));
+    const reach = px((spec.hashEveryMoa || 2) * (spec.hashCount || 10));
+
+    g.strokeStyle = 'rgba(12,15,20,0.92)';
+    g.lineWidth = Math.max(1.1, px(0.16));
+    g.beginPath();
+    g.moveTo(rx - reach, ryTick); g.lineTo(rx - outerGap, ryTick);
+    g.moveTo(rx + outerGap, ryTick); g.lineTo(rx + reach, ryTick);
+    g.moveTo(rx, ryTick + outerGap); g.lineTo(rx, ryTick + reach * 1.15);
+    g.stroke();
+
+    g.strokeStyle = '#ff2a1f';
+    g.lineWidth = Math.max(2.0, px(0.60));
+    g.beginPath();
+    g.arc(rx, ryTick, hsR, Math.PI * 0.76, Math.PI * 0.24, false);
+    g.stroke();
+
+    const dotR = Math.max(1.8, px((spec.dotMoa || 0.65) / 2));
+    g.fillStyle = '#ff2a1f';
+    g.beginPath();
+    g.arc(rx, ryTick, dotR, 0, Math.PI * 2);
+    g.fill();
+
+    g.font = '700 10px "Barlow Condensed", sans-serif';
+    g.textBaseline = 'middle';
+    for (const m of (spec.marks || [])) {
+      const my = ryTick + px(m.belowAimMoa);
+      const half = Math.max(5, px(1.3));
+      g.strokeStyle = '#ef4444';
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.moveTo(rx - half, my);
+      g.lineTo(rx + half, my);
+      g.stroke();
+      g.fillStyle = '#fca5a5';
+      g.textAlign = 'left';
+      g.fillText(String(m.distanceYd), rx + half + 4, my);
+    }
+    g.restore();
+  }
+
   _drawOverlay(w, h, rx, ry, settle) {
     const g = this._ctx;
     g.clearRect(0, 0, w, h);
@@ -3891,12 +4590,19 @@ export class DailyRunController {
       this._drawChevronOptic(g, w, h, scx, scy, rx, ry, this._ppm * mag, true, HR, settle);
     } else if (this.S.optic === 'chevron_bdc') {
       this._drawChevronOptic(g, w, h, scx, scy, rx, ry, this._ppm * E.RETICLES.chevron_bdc.magnification, false);
+    } else if (this.S.optic === 'lpvo') {
+      const mag = Math.max(1, this._stats?.activeMag || 4);
+      const bothOpen = this.isRun() && mag > 1.15;
+      const HR = Math.min(w, h) * 0.29;
+      this._drawLpvoOptic(g, w, h, scx, scy, rx, ry, this._ppm * (this.isRun() ? mag : 1), bothOpen, HR, settle);
+    } else if (this.S.optic === 'irons') {
+      this._drawIronsOptic(g, w, h, scx, scy, rx, ry, this._ppm);
     } else {
       this._drawRedDot(g, w, h, scx, scy, rx, ry, this._ppm);
     }
 
-    // Only 1x Red Dot shows edge pointers if a target sits completely outside the screen; 4x NEVER shows pointer arrows!
-    if (this.isRun() && this.S.optic !== 'chevron_bdc' && this.G.course) {
+    // Only 1x optics show edge pointers if a target sits completely outside the screen; 4x chevron NEVER shows pointer arrows!
+    if (this.isRun() && this.S.optic !== 'chevron_bdc' && !(this.S.optic === 'lpvo' && (this._stats?.activeMag || 4) > 1.5) && this.G.course) {
       const rt = this.S.t - this.G.t0;
       const ev = this.G.course.events.find((e) => rt >= e.upS && rt <= e.downS);
       if (ev) {
@@ -3953,8 +4659,21 @@ export class DailyRunController {
 
     if (this._bannerT && now > this._bannerT) this._banner('');
 
-    // Body model (heart rate, lungs, breath debt, tremor & tunnel vision)
+    // Flick-to-target glide & 0.18s auto-breath-hold when dragging directly on the range
     const b = S.breath;
+    if (S.glide) {
+      const u = Math.min(1, (S.t - S.glide.t0) / S.glide.dur);
+      const e2 = 1 - (1 - u) ** 3;
+      S.aim.x = S.glide.fx + (S.glide.tx - S.glide.fx) * e2;
+      S.aim.y = S.glide.fy + (S.glide.ty - S.glide.fy) * e2;
+      S.aimVel = Math.max(S.aimVel || 0, 120 * (1 - u));
+      if (u >= 1) S.glide = null;
+    }
+    if (this._leftPtr !== null && !this._leftOnPad && !this._shiftHeld) {
+      b.holding = !S.glide && (S.t - this._lastMoveT > 0.18);
+    }
+
+    // Body model (heart rate, lungs, breath debt, tremor & tunnel vision)
     if (!S.body) {
       S.body = E.createBody({ baseBpm: S.hr, position: S.position || 'prone_supported', kit: 'full_kit', seed: 4242 });
     }
@@ -4033,11 +4752,9 @@ export class DailyRunController {
       ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe')
       : bs.inPause
         ? 'press now'
-        : this.isRun()
-          ? 'hold and drag to aim'
-          : 'hold to stop';
+        : 'drag anywhere to aim';
 
-    // Trigger slide / Space squeeze progress
+    // Trigger slide / Space squeeze / Engine 3.2 Riding the Reset / Gamepad RT
     if (this._spaceSqueeze && !this._spaceSqueeze.fired && S.track && this._padMode === 'trigger') {
       const elSec = (now - this._spaceSqueeze.t0) / 1000;
       const yProg = Math.min(1, elSec / Math.max(0.55, E.PRESS.good_press_s * 1.1));
@@ -4049,6 +4766,12 @@ export class DailyRunController {
       }
     } else if (this._tp && S.track && this._padMode === 'trigger') {
       const p = this._pressProgress(this._tp);
+      // A press from the reset starts its clock when the finger presses rearward again, not while resting at reset
+      if (this._tp.fromReset && p.y <= (this._tp.minY ?? p.y) + 0.008) {
+        this._tp.minY = Math.min(this._tp.minY ?? p.y, p.y);
+        this._tp.samples = [];
+        this._tp.t0 = now;
+      }
       if (this._tp.moved || !this._tp.samples.length) {
         this._tp.samples.push({ t: (now - this._tp.t0) / 1000, y: p.y, x: p.x });
         this._tp.moved = false;
@@ -4063,6 +4786,31 @@ export class DailyRunController {
     } else {
       this._takeup(0);
     }
+
+    // Riding the reset: hold through recoil, ease forward to the green RESET click, press again on the shorter clock
+    if (S.held && S.feel && this._padMode === 'trigger') {
+      const p = this._pressProgress(S.held);
+      this._setKnob(Math.min(S.feel.overtravelTo, Math.max(p.y, 0)), p.xPx, 0);
+      if (!S.held.reset && S.held.moved && p.y <= S.feel.resetAt) {
+        S.held.reset = true;
+        this._trigResetSfx();
+        this._buzz(12);
+        if (S.brk && S.brk.released == null) S.brk.released = S.t;
+        if (S.ft && !S.ft.done) this._finishFollowThrough((now - S.ft.t0) / 1000);
+        if (this._liveMode() && !S.pending) {
+          this._tp = { ...S.held, t0: now, samples: [], minY: null, fromReset: true, walled: true, through: true, moved: true, grit: null, ly: null };
+          S.held = null;
+          S.mustLift = false;
+          const trig = this.$('#dr-trig');
+          trig?.classList.remove('hold');
+          trig?.classList.add('live');
+        }
+      }
+    } else if (S.held) {
+      S.held = null;
+    }
+
+    this._gpPoll(sdt);
     this._drawKnob(sdt);
     if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) {
       this._finishFollowThrough(E.PRESS.follow_through_s);
@@ -4189,21 +4937,23 @@ export class DailyRunController {
     this.renderer.autoClear = true;
     this.renderer.render(this.scene, this.camera);
 
-    // 2. If 4x chevron both-eyes-open during Run, render 4x zoomed view into _scopeRT and composite inside tube circle
-    if (this.isRun() && this.S.optic === 'chevron_bdc' && this._stats) {
+    // 2. If 4x chevron or magnified LPVO both-eyes-open during Run, render zoomed view into _scopeRT and composite inside tube circle
+    const tubeMag = this.S.optic === 'chevron_bdc'
+      ? E.RETICLES.chevron_bdc.magnification
+      : (this.S.optic === 'lpvo' ? Math.max(1, this._stats?.activeMag || 4) : 1);
+    if (this.isRun() && tubeMag > 1.15 && this._stats) {
       const { sightY, eyeZ } = this._eyeOrigin();
       const s = this._sightOffset();
       const aimX = s.x + this.S.nudge;
       const aimY = s.y;
-      const HR = Math.min(w, h) * 0.27;
+      const HR = Math.min(w, h) * (this.S.optic === 'lpvo' ? 0.29 : 0.27);
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const wantSz = Math.max(128, Math.round(HR * 2 * dpr));
       if (this._scopeRT.width !== wantSz || this._scopeRT.height !== wantSz) {
         this._scopeRT.setSize(wantSz, wantSz);
       }
 
-      // Vertical FOV of the square 4x tube matches 2*HR pixels at 4*ppm!
-      const halfHeightMoa = HR / (this._ppm * E.RETICLES.chevron_bdc.magnification);
+      const halfHeightMoa = HR / (this._ppm * tubeMag);
       const tubeFovDeg = (2 * Math.atan(halfHeightMoa * Math.tan(MOA_TO_RAD))) * (180 / Math.PI);
       this._cam4x.fov = tubeFovDeg;
       this._cam4x.aspect = 1.0;
@@ -4354,6 +5104,9 @@ export class DailyRunController {
       score: this.G.score,
       hits: this.G.hits.length,
       shotsInRun: this.G.shots,
+      feel: this.S.feel ? { wallAt: this.S.feel.wallAt, resetAt: this.S.feel.resetAt, stages: this.S.feel.stages, grit: this.S.feel.grit } : null,
+      pracRifle: this._pracRifle,
+      optic: this.S.optic,
       coachHasTape: Boolean(this.$('#dr-dCoach .tapeCv')),
     };
   }
