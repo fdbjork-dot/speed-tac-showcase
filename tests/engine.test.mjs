@@ -833,6 +833,48 @@ const tape = ({ wobble = 0.03, off = { x: 0, y: 0 }, drift = 0 } = {}) =>
   Array.from({ length: 100 }, (_, i) => { const t = -1.1 + i * 0.017;
     return { t, x: off.x + wobble * Math.sin(t * 9) + drift * t, y: off.y + wobble * Math.cos(t * 7) }; });
 
+test('try-it lab: groups are measured, a small gap is called even, and the carrier is never offered', () => {
+  const ring = (r, hit = true) => [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]].map(([x, y]) => ({ x: x + 1, y: y - 0.5, hit, tape: E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 }) }));
+  const tight = E.labGroup(ring(1), 200), loose = E.labGroup(ring(3), 200), near = E.labGroup(ring(1.1), 200);
+  assert.equal(tight.n, 5); assert.equal(tight.centerX, 1); assert.equal(tight.centerY, -0.5);
+  assert.equal(tight.meanRadiusMoa, 0.8); assert.equal(tight.extremeSpreadMoa, 2); assert.ok(loose.meanRadiusIn > tight.meanRadiusIn * 2.9);
+  assert.equal(E.labGroup([], 100).n, 0);
+  for (const [kind, k] of Object.entries(E.LAB.kinds)) for (const id of k.options) assert.ok(E.labOption(kind, id), `${kind} ${id} resolves`);
+  assert.ok(!('carrier' in E.LAB.kinds), 'the carrier changes seating only: it has nothing to show on a group');
+  assert.ok(!JSON.stringify(E.LAB.kinds).includes('speedtac'));
+  const A = E.labOption('optic', 'optic_reddot'), B = E.labOption('optic', 'optic_prism4x');
+  const win = E.compareLab({ kind: 'optic', a: { option: A, group: loose }, b: { option: B, group: tight }, distanceM: 200 });
+  assert.equal(win.winner, 'b'); assert.ok(win.lines[0].startsWith(`Tighter with ${B.name}`)); assert.equal(win.label, 'MODELED');
+  const even = E.compareLab({ kind: 'optic', a: { option: A, group: tight }, b: { option: B, group: near }, distanceM: 200 });
+  assert.equal(even.winner, 'even'); assert.ok(!even.lines.join(' ').includes('Tighter'), 'no winner is named inside the noise');
+  for (const r of [win, even]) assert.ok(/small sample/.test(r.caveat), 'every result carries the small-sample caveat');
+  const short = E.compareLab({ kind: 'optic', a: { option: A, group: E.labGroup(ring(1).slice(0, 2), 200) }, b: { option: B, group: tight }, distanceM: 200 });
+  assert.equal(short.winner, 'none');
+  const P = (id) => E.labOption('position', id);
+  const pos = E.compareLab({ kind: 'position', a: { option: P('prone_supported'), group: tight }, b: { option: P('standing_unsupported'), group: loose }, distanceM: 100 });
+  assert.equal(pos.winner, 'a'); assert.ok(pos.lines.some((l) => /times the wobble/.test(l)));
+  const T = (id) => E.labOption('trigger', id);
+  assert.ok(T('trig_milspec').pullLb > 0 && E.compareLab({ kind: 'trigger', a: { option: T('trig_milspec'), group: tight }, b: { option: T('trig_twostage'), group: tight } }).lines.some((l) => /lb/.test(l)));
+  assert.ok(![win, even, pos].some((r) => /—/.test(r.lines.join(' ') + r.caveat)));
+});
+
+test('shot lesson: a miss says where and why, a hit says what the tape saw, and never contradicts either', () => {
+  const good = E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 });
+  const breath = E.analyzeTape({ samples: tape(), breakT: 0, inPause: false, ringMoa: 4 });
+  const hitL = E.shotLesson({ why: { cause: 'hit', line: 'Hit.' }, tape: breath, hit: true });
+  assert.equal(hitL.focus, 'breath'); assert.equal(hitL.line, breath.line); assert.equal(hitL.score, breath.total);
+  const zeroMiss = { cause: 'zero', line: 'Missed 4.0 in low. Your zero is carrying it 3.5 in low. That one is the sights, not you.' };
+  const z = E.shotLesson({ why: zeroMiss, tape: good, hit: false });
+  assert.equal(z.focus, 'zero'); assert.equal(z.line, zeroMiss.line, 'a zero miss is never blamed on the shooter');
+  const aimMiss = { cause: 'aim', line: 'Missed 3.0 in high. The sights were 3.0 in off when it broke.' };
+  const a = E.shotLesson({ why: aimMiss, tape: breath, hit: false });
+  assert.equal(a.focus, 'breath'); assert.ok(a.line.startsWith('Missed 3.0 in high. ') && a.line.endsWith(breath.line));
+  assert.equal(E.shotLesson({ why: aimMiss, tape: good, hit: false }).line, aimMiss.line);
+  const none = E.shotLesson({ why: aimMiss, tape: { ok: false }, hit: false });
+  assert.equal(none.score, null); assert.equal(none.line, aimMiss.line);
+  assert.equal(E.shotLesson({ hit: true }).line, 'Hit.');
+});
+
 test('shot tape: scores the hold, the aim, the press, the breath and the follow-through', () => {
   const good = E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 });
   assert.ok(good.ok && good.total >= 90 && good.call === 'good', `clean shot ${good.total} ${good.call}`);
