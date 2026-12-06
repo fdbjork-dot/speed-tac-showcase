@@ -25,6 +25,8 @@ import {
   MarketplaceDrawer,
   parseBuildQueryParams,
   buildPartnerSpecLink,
+  resolveRifleVisualStyle,
+  syncVisualStyleToPbrRifle,
 } from './marketplace_drawer.js';
 
 const UI_BENCH_SLOTS = [
@@ -32,8 +34,11 @@ const UI_BENCH_SLOTS = [
   { id: 'buffer_gas', label: '6 · Buffer & Gas', shortLabel: '6 · Buffer & Gas', icon: '🔩' },
 ];
 
+const BB_EM_DASH_RE = new RegExp('\\u2014', 'g');
+const BB_MDASH_ENT_RE = new RegExp('&' + 'mdash;', 'g');
+
 function cleanNoEmDash(str) {
-  return String(str || '').replace(/\u2014/g, '·').replace(/&mdash;/g, '&middot;');
+  return String(str || '').replace(BB_EM_DASH_RE, '·').replace(BB_MDASH_ENT_RE, '&middot;');
 }
 
 export class BuildBenchController {
@@ -57,11 +62,13 @@ export class BuildBenchController {
     this.activeSlot = 'carrier';
     this.isOpen = false;
     this.lastSwapGoalDeltaText = '';
+    this.visualOverride = { handguard: null };
 
     this.rootEl = null;
     this._injectStyles();
     this._mountDom();
     this.marketplace = new MarketplaceDrawer({ benchController: this });
+    syncVisualStyleToPbrRifle(this.build, this.visualOverride);
     this.render();
 
     // Hydrate 3D scene, HUD, Bay Door, or Range once main boot finishes constructing controllers
@@ -533,15 +540,33 @@ export class BuildBenchController {
         .bb-top-bar {
           gap: 5px;
           padding-bottom: 5px;
-          flex-wrap: nowrap;
+          flex-wrap: wrap;
         }
         .bb-goal-cluster {
           flex-wrap: nowrap;
           overflow-x: auto;
           scrollbar-width: none;
           gap: 4px;
-          flex: 1 1 auto;
+          flex: 1 1 100%;
           min-width: 0;
+        }
+        .bb-actions-cluster {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 5px;
+        }
+        .bb-actions-cluster #bb-btn-bay-door,
+        .bb-actions-cluster #bb-btn-share-link,
+        .bb-actions-cluster #bb-btn-doors {
+          display: none !important;
+        }
+        .bb-actions-cluster #bb-btn-shoot-range {
+          flex: 1 1 auto;
+          justify-content: center;
+          display: inline-flex;
+          align-items: center;
         }
         .bb-goal-cluster::-webkit-scrollbar,
         .bb-tabs-left::-webkit-scrollbar,
@@ -680,8 +705,12 @@ export class BuildBenchController {
       this.previousBuild = { ...this.build };
       this.previousStats = this.stats;
     }
+    if (patch && ('barrel' in patch) && this.visualOverride) {
+      this.visualOverride.handguard = null;
+    }
     this.build = normalizeBuild({ ...this.build, ...patch });
     this.stats = evaluateBuildStats(this.build);
+    syncVisualStyleToPbrRifle(this.build, this.visualOverride);
 
     // Format per-goal delta summary ("Competition +6 · Precision -2")
     if (recordPrev && this.previousStats) {
@@ -766,27 +795,42 @@ export class BuildBenchController {
           </button>
         `).join('');
     }
-    if (s === 'optic' && b.optic === 'optic_lpvo') {
-      const maxM = this.stats.parts.optic.max_mag || 6;
-      const presets = maxM <= 6 ? [1, 3, 6] : [1, 4, 8];
-      return `<span class="bb-eyebrow" style="color:#94a3b8;">Throw Lever:</span>` +
-        presets.map((z) => `
-          <button class="bb-prop-btn ${b.lpvoZoom === z ? 'active' : ''}" data-bb-zoom="${z}">${z}x</button>
-        `).join('');
+    if (s === 'optic') {
+      const curVis = resolveRifleVisualStyle(b, this.visualOverride);
+      const hgPills = `
+        <span class="bb-eyebrow" style="color:#94a3b8;">Trim:</span>
+        <button class="bb-prop-btn ${curVis.handguardId === 'kac_quad' ? 'active' : ''}" data-bb-hg="kac_quad" title="KAC RAS Quad-Rail forend visual trim">KAC Quad-Rail</button>
+        <button class="bb-prop-btn ${curVis.handguardId === 'm4_ribbed' ? 'active' : ''}" data-bb-hg="m4_ribbed" title="M4 Carbine Ribbed drop-in forend visual trim">M4 Carbine Ribbed</button>
+      `;
+      if (b.optic === 'optic_lpvo') {
+        const maxM = this.stats.parts.optic.max_mag || 6;
+        const presets = maxM <= 6 ? [1, 3, 6] : [1, 4, 8];
+        return `<span class="bb-eyebrow" style="color:#94a3b8;">Throw Lever:</span>` +
+          presets.map((z) => `
+            <button class="bb-prop-btn ${b.lpvoZoom === z ? 'active' : ''}" data-bb-zoom="${z}">${z}x</button>
+          `).join('') + hgPills;
+      }
+      return hgPills;
     }
     if (s === 'barrel') {
+      const curVis = resolveRifleVisualStyle(b, this.visualOverride);
       const gasBtns = Object.values(GAS_SYSTEMS).map((gs) => `
         <button class="bb-prop-btn ${b.gasSystem === gs.id ? 'active' : ''}" data-bb-gas="${gs.id}" title="${gs.name}">
           ${gs.shortName}
         </button>
       `).join('');
+      const hgBtns = `
+        <span class="bb-eyebrow" style="color:#94a3b8;margin-left:4px;">Handguard:</span>
+        <button class="bb-prop-btn ${curVis.handguardId === 'kac_quad' ? 'active' : ''}" data-bb-hg="kac_quad">KAC Quad-Rail</button>
+        <button class="bb-prop-btn ${curVis.handguardId === 'm4_ribbed' ? 'active' : ''}" data-bb-hg="m4_ribbed">M4 Carbine Ribbed</button>
+      `;
       return `<span class="bb-eyebrow" style="color:#94a3b8;">Bore Lining:</span>` +
         Object.values(BARREL_LININGS).map((ln) => `
           <button class="bb-prop-btn ${b.barrelLining === ln.id ? 'active' : ''}" data-bb-lining="${ln.id}">
             ${ln.name}
           </button>
         `).join('') +
-        `<span class="bb-eyebrow" style="color:#94a3b8;margin-left:4px;">Gas:</span>${gasBtns}`;
+        `<span class="bb-eyebrow" style="color:#94a3b8;margin-left:4px;">Gas:</span>${gasBtns}${hgBtns}`;
     }
     if (s === 'magazine') {
       const seat = this.stats.seating;
@@ -849,6 +893,12 @@ export class BuildBenchController {
     return slotParts.map((p) => {
       const isAct = p.id === activePartId;
       const isVer = p.label === 'VERIFIED_RESERVED' || p.label === 'VERIFIED';
+      const trimPreview = (p.slot === 'barrel' || p.slot === 'optic')
+        ? resolveRifleVisualStyle({ ...b, [p.slot]: p.id }, isAct ? this.visualOverride : {})
+        : null;
+      const trimLine = trimPreview
+        ? `<div class="bb-card-trim" style="font-family:var(--mono,monospace);font-size:9.5px;color:#fcd34d;">&#9670; ${trimPreview.combinedTag}</div>`
+        : '';
       return `
         <button class="bb-part-card ${isAct ? 'active' : ''} ${isVer ? 'verified-gold' : ''}" data-bb-pick="${p.id}" data-bb-pick-slot="${p.slot}">
           <div class="bb-card-hdr">
@@ -856,6 +906,7 @@ export class BuildBenchController {
             ${this._badgeHtml(p.label, isVer ? 'VERIFIED SLOT' : '')}
           </div>
           <div class="bb-card-desc">${cleanNoEmDash(p.summary)}</div>
+          ${trimLine}
           <div class="bb-card-meta">${cleanNoEmDash(this._partMetaLine(p))}</div>
         </button>
       `;
@@ -948,6 +999,7 @@ export class BuildBenchController {
     `).join('');
 
     const directBuyUrl = buildPartnerSpecLink('carrier_speedtac', 'speedtac_direct', b.carrierFinish);
+    const curVisStyle = resolveRifleVisualStyle(b, this.visualOverride);
 
     this.rootEl.innerHTML = `
       <div class="bb-top-bar">
@@ -960,16 +1012,16 @@ export class BuildBenchController {
           </span>
           ${this.lastSwapGoalDeltaText ? `<span class="bb-delta-strip">Δ ${this.lastSwapGoalDeltaText}</span>` : ''}
         </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;">
+        <div class="bb-actions-cluster" style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;">
           <button type="button" class="bb-prop-btn ${window.SpeedTacPortal?.isOpen?.() ? 'active' : ''}" id="bb-btn-bay-door" title="Roll open or close Bay 02 North Armored Blast Door straight ahead of M4 muzzle">
             🚪 ${window.SpeedTacPortal?.isOpen?.() ? 'BAY DOOR: OPEN' : 'OPEN BAY DOOR'}
           </button>
           <button type="button" class="bb-cta-market" id="bb-btn-marketplace" title="Open Try-Before-You-Buy Armory Marketplace, Presets &amp; Partner Specs">
-            🏛️ ARMORY MARKETPLACE · TRY &amp; BUY
+            🏛️ Shop<span class="bb-kbd-hint"> · Try &amp; Buy</span>
           </button>
           <button type="button" class="bb-prop-btn" id="bb-btn-share-link" title="Copy shareable URL for this exact rifle build">🔗 Share Build</button>
-          <button type="button" class="bb-prop-btn" id="bb-btn-doors" title="Return to Three Doors Home">☰ Doors</button>
-          <button type="button" class="bb-cta-range" id="bb-btn-shoot-range" title="Test this exact rifle build at 25, 100 &amp; 300m!">🎯 Shoot<span class="bb-kbd-hint"> on Live Range [O]</span></button>
+          <button type="button" class="bb-prop-btn" id="bb-btn-doors" title="Return to Place Hub">☰ Hub</button>
+          <button type="button" class="bb-cta-range" id="bb-btn-shoot-range" title="Open Bay 02 blast door and carry this exact rifle build out to the firing line!">🎯 Carry Rifle to Firing Line -&gt;<span class="bb-kbd-hint"> [O]</span></button>
           <button type="button" class="bb-prop-btn" id="bb-btn-close" style="border-color:rgba(239,68,68,0.5);color:#fca5a5;">× Close</button>
         </div>
       </div>
@@ -1003,6 +1055,8 @@ export class BuildBenchController {
           <span>${cleanNoEmDash(st.parts.mag.shortName)}</span>
           <span>·</span>
           <span>${st.parts.buffer.shortName}/${st.parts.gasSystem.shortName}</span>
+          <span>·</span>
+          <span style="color:#7dd3fc;">&#9670; ${curVisStyle.combinedTag}</span>
         </div>
         <div class="bb-rcp-actions">
           <a class="bb-rcp-link" href="${directBuyUrl}" target="_blank" rel="noopener noreferrer">Buy Speed-Tac ST2/ST3 Direct ↗</a>
@@ -1122,6 +1176,14 @@ export class BuildBenchController {
       });
     });
 
+    this.rootEl.querySelectorAll('[data-bb-hg]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.visualOverride = { ...this.visualOverride, handguard: btn.dataset.bbHg };
+        syncVisualStyleToPbrRifle(this.build, this.visualOverride);
+        this.render();
+      });
+    });
+
     this.rootEl.querySelector('#bb-btn-magtest')?.addEventListener('click', () => {
       if (this.onTriggerMagTest) this.onTriggerMagTest(this.build, this.stats);
     });
@@ -1138,11 +1200,21 @@ export class BuildBenchController {
       if (this.onTriggerMagTest) this.onTriggerMagTest(this.build, this.stats);
     });
     this.rootEl.querySelector('#bb-btn-doors')?.addEventListener('click', () => {
-      if (this.onReturnToDoors) this.onReturnToDoors();
-      else this.close();
+      if (window.SpeedTacSpatialHub && document.body.classList.contains('spatial-hub-active')) {
+        this.close();
+        window.SpeedTacSpatialHub.sync?.();
+      } else if (this.onReturnToDoors) {
+        this.onReturnToDoors();
+      } else {
+        this.close();
+      }
     });
 
     this.rootEl.querySelector('#bb-btn-shoot-range')?.addEventListener('click', () => {
+      const portal = window.SpeedTacPortal || window.__SPEEDTAC_DEBUG__?.portal;
+      portal?.openDoor?.({ fromUser: true, frameCamera: false });
+      portal?.stepToFiringLine?.({ fromUser: true });
+      syncVisualStyleToPbrRifle(this.build, this.visualOverride);
       if (this.onLaunchRange) this.onLaunchRange(this.build, this.stats);
     });
 

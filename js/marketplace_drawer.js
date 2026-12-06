@@ -187,8 +187,96 @@ export const MARKETPLACE_CATEGORIES = [
   { id: 'buffer_gas', label: '6 · Buffers & Gas' },
 ];
 
+const MP_EM_DASH_RE = new RegExp('\\u2014', 'g');
+const MP_MDASH_ENT_RE = new RegExp('&' + 'mdash;', 'g');
+
 function cleanNoEmDash(text) {
-  return String(text || '').replace(/\u2014/g, '·').replace(/&mdash;/g, '&middot;');
+  return String(text || '').replace(MP_EM_DASH_RE, '·').replace(MP_MDASH_ENT_RE, '&middot;');
+}
+
+// Pure visual-only Handguard & Sight Trim resolver mapped from barrel/optic build presets.
+// Zero physics or stat impact: keeps evaluateBuildStats(build) 100% honest while giving SpeedTacPbrRifle visual variety.
+export function resolveRifleVisualStyle(rawBuild = DEFAULT_BUILD, override = {}) {
+  const b = rawBuild || DEFAULT_BUILD;
+  const forcedHg = override?.handguard;
+  let handguardId = 'kac_quad';
+  if (forcedHg === 'kac_quad' || forcedHg === 'm4_ribbed') {
+    handguardId = forcedHg;
+  } else if (b.barrel === 'barrel_light' || b.optic === 'optic_irons') {
+    handguardId = 'm4_ribbed';
+  } else {
+    handguardId = 'kac_quad';
+  }
+  const handguardTag = handguardId === 'kac_quad' ? 'KAC Quad-Rail' : 'M4 Carbine Ribbed';
+
+  let sightId = 'a2_fsp_flip';
+  let sightTag = 'A2 FSP + Folding Rear';
+  if (b.optic === 'optic_irons') {
+    sightId = 'carry_handle';
+    sightTag = 'Carry Handle + A2 FSP';
+  } else if (b.barrel === 'barrel_heavy' || b.gasSystem === 'gas_mid') {
+    sightId = 'mk12_lowpro';
+    sightTag = 'MK12 Low-Pro Gas Block';
+  }
+
+  return {
+    handguardId,
+    handguardTag,
+    sightId,
+    sightTag,
+    combinedTag: `${handguardTag} · ${sightTag}`,
+  };
+}
+
+export function syncVisualStyleToPbrRifle(rawBuild = DEFAULT_BUILD, override = {}) {
+  const style = resolveRifleVisualStyle(rawBuild, override);
+  if (typeof window === 'undefined') return style;
+  window.__SPEEDTAC_VISUAL_STYLE__ = style;
+
+  const useKac = style.handguardId === 'kac_quad';
+  const useCarry = style.sightId === 'carry_handle';
+  const useLowPro = style.sightId === 'mk12_lowpro';
+
+  const applyNodes = (root) => {
+    if (!root || typeof root.getObjectByName !== 'function') return;
+    const kac = root.handguardKac || root.getObjectByName('handguardKac') || root.getObjectByName('Handguard_KAC_RIS');
+    const carb = root.handguardCarbine || root.getObjectByName('handguardCarbine') || root.getObjectByName('Handhuard_Carbine');
+    if (kac && carb) {
+      kac.visible = useKac;
+      carb.visible = !useKac;
+    }
+    const carry = root.carryHandle || root.getObjectByName('carryHandle') || root.getObjectByName('Rearsight_Carry_Handle');
+    const rearFlip = root.ironRear || root.getObjectByName('ironRear') || root.getObjectByName('Iron_Sight_A2');
+    if (carry) carry.visible = useCarry;
+    if (rearFlip && carry) rearFlip.visible = !useCarry && rawBuild?.optic !== 'optic_lpvo';
+    const gbMk12 = root.getObjectByName('Gas_Block_MK12');
+    const gbFsp = root.getObjectByName('Gas_Block_sight');
+    if (gbMk12 && gbFsp) {
+      gbMk12.visible = useLowPro;
+      gbFsp.visible = !useLowPro;
+    }
+  };
+
+  try {
+    const pbrApi = window.SpeedTacPbrRifle;
+    const dbg = window.__SPEEDTAC_DEBUG__;
+    if (typeof pbrApi?.applyVisualStyle === 'function') {
+      pbrApi.applyVisualStyle(style, rawBuild);
+    }
+    const fpRig = dbg?.liveRange?.fpRifleRig || dbg?.liveRange?._fpRifleRig || null;
+    if (fpRig) {
+      if (typeof pbrApi?.applyBuildToRig === 'function') {
+        pbrApi.applyBuildToRig(fpRig, { ...rawBuild, handguardStyle: style.handguardId, sightStyle: style.sightId });
+      }
+      applyNodes(fpRig);
+    }
+    const benchRifle = dbg?.world?.arCycle3D?.pbrRoot || dbg?.world?.arCycle3D?.group || null;
+    if (benchRifle) {
+      applyNodes(benchRifle);
+    }
+  } catch (_) {}
+
+  return style;
 }
 
 // URL Deep-Link Parser & Builder
@@ -618,8 +706,8 @@ export class MarketplaceDrawer {
       }
 
       .mp-btn {
-        min-height: 40px;
-        padding: 7px 13px;
+        min-height: 44px;
+        padding: 8px 14px;
         border-radius: 9px;
         border: 1px solid rgba(255, 255, 255, 0.18);
         background: rgba(17, 24, 39, 0.9);
@@ -1325,11 +1413,13 @@ export class MarketplaceDrawer {
       { lbl: `Barrel: ${p.barrel.shortName} (${p.lining.name})`, verified: false },
       { lbl: `Mag: ${p.mag.shortName}`, verified: false },
       { lbl: `Buffer/Gas: ${p.buffer.shortName} · ${p.gasSystem.shortName}`, verified: false },
+      { lbl: `Trim: ${resolveRifleVisualStyle(curBuild, this.bench?.visualOverride).combinedTag}`, verified: false },
     ].map((c) => `<span class="mp-rcp-chip ${c.verified ? 'verified' : ''}">${c.verified ? '&#9733; ' : ''}${cleanNoEmDash(c.lbl)}</span>`).join('');
 
     // 2. 4 One-Click Pro Loadout Presets
     const presetsHtml = MARKETPLACE_PRESETS.map((pr) => {
       const prStats = evaluateBuildStats(pr.build);
+      const prVis = resolveRifleVisualStyle(pr.build);
       const isAct = this._presetMatchesBuild(pr.build, curBuild);
       const goalDef = GOAL_PROFILES[pr.build.goal] || GOAL_PROFILES.duty;
       return `
@@ -1340,6 +1430,7 @@ export class MarketplaceDrawer {
           </div>
           <div class="mp-preset-name">${pr.name}</div>
           <div class="mp-preset-desc">${pr.desc}</div>
+          <div style="font-family:var(--mono,monospace);font-size:9.5px;color:#7dd3fc;margin-top:2px;">&#9670; ${prVis.combinedTag}</div>
         </button>
       `;
     }).join('');
@@ -1430,6 +1521,14 @@ export class MarketplaceDrawer {
         ? `<a class="mp-btn gold-solid" href="${buildPartnerSpecLink('carrier_speedtac', 'speedtac_direct', curBuild.carrierFinish)}" target="_blank" rel="noopener noreferrer">Buy Direct at Speed-Tac.com &#8599;</a>`
         : `<button type="button" class="mp-btn gold-outline" data-mp-partner="${item.key}">Check Partner Spec / Availability &#8599;</button>`;
 
+      const candBuild = { ...curBuild, ...item.patch };
+      const candVis = (item.category === 'barrel' || item.category === 'optic')
+        ? resolveRifleVisualStyle(candBuild)
+        : null;
+      const visTrimChip = candVis
+        ? `<div style="margin-top:5px;display:inline-flex;align-items:center;gap:5px;font-family:var(--mono,monospace);font-size:9.5px;color:#7dd3fc;background:rgba(56,214,245,0.10);border:1px solid rgba(56,214,245,0.32);border-radius:5px;padding:2px 7px;">&#9670; Visual Trim: ${candVis.combinedTag}</div>`
+        : '';
+
       return `
         <article class="mp-card ${equipped ? 'equipped' : ''} ${isVerified ? 'verified-card' : ''}" data-mp-card="${item.key}">
           <div>
@@ -1444,6 +1543,7 @@ export class MarketplaceDrawer {
               }
             </div>
             <div class="mp-card-summary" style="margin-top:6px;">${item.summary}</div>
+            ${visTrimChip}
           </div>
 
           <div>
@@ -1506,10 +1606,13 @@ export class MarketplaceDrawer {
           <div class="mp-title">Interactive Spec Drawer, Honest Deltas &amp; Direct / Partner Slots</div>
         </div>
         <div class="mp-hdr-actions">
+          <button type="button" class="mp-btn gold-solid" id="mp-btn-carry-firing-line" title="Open Bay 02 blast door and carry this exact rifle build out to the firing line">
+            &#127919; Carry Rifle to Firing Line -&gt;
+          </button>
           <button type="button" class="mp-btn cyan-outline" id="mp-btn-copy-link" title="Copy shareable URL for this exact rifle build">
             &#128279; Share / Copy Build Link
           </button>
-          <a class="mp-btn gold-solid" href="${buildPartnerSpecLink('carrier_speedtac', 'speedtac_direct', curBuild.carrierFinish)}" target="_blank" rel="noopener noreferrer">
+          <a class="mp-btn gold-outline" href="${buildPartnerSpecLink('carrier_speedtac', 'speedtac_direct', curBuild.carrierFinish)}" target="_blank" rel="noopener noreferrer">
             Buy Direct at Speed-Tac.com &#8599;
           </a>
           <button type="button" class="mp-btn close-btn" id="mp-btn-close" aria-label="Close Armory Marketplace">&times; Close</button>
@@ -1626,6 +1729,20 @@ export class MarketplaceDrawer {
 
     this.drawerEl.querySelector('#mp-btn-close')?.addEventListener('click', () => this.close());
 
+    this.drawerEl.querySelector('#mp-btn-carry-firing-line')?.addEventListener('click', () => {
+      this.close();
+      this._openBayDoorIfAvailable();
+      window.SpeedTacPortal?.stepToFiringLine?.({ fromUser: true });
+      if (this.bench) {
+        syncVisualStyleToPbrRifle(this.bench.build, this.bench.visualOverride);
+        if (this.bench.onLaunchRange) {
+          this.bench.onLaunchRange(this.bench.build, this.bench.stats);
+          return;
+        }
+      }
+      window.__SPEEDTAC_DEBUG__?.liveRange?.enter?.();
+    });
+
     this.drawerEl.querySelector('#mp-btn-copy-link')?.addEventListener('click', () => {
       this.copyShareLink();
     });
@@ -1634,6 +1751,7 @@ export class MarketplaceDrawer {
       btn.addEventListener('click', () => {
         const pr = MARKETPLACE_PRESETS.find((p) => p.id === btn.dataset.mpPreset);
         if (!pr || !this.bench) return;
+        if (this.bench.visualOverride) this.bench.visualOverride.handguard = null;
         this.bench.setBuildPatch(pr.build);
         if (pr.build.carrierFinish === 'nitride' || pr.build.carrierFinish === 'np3') {
           this.flagshipFinish = pr.build.carrierFinish;
