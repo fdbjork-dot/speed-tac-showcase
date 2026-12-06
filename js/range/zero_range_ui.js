@@ -1,5 +1,5 @@
-// Zero Range UI (Table IV style: boresight, 25 m group and zero, confirm at distance).
-// Owns the 25 m paper target, the setup card and the "walk downrange" group card.
+// Zero Range UI (Table IV style: boresight, 25 m / 100 m group and zero, tactile 0.5 MOA turrets, confirm at 300 m).
+// Owns the 25 m / 100 m paper target, live tactile scope turret pod, setup card, and "walk downrange" group card.
 // All zero math lives in js/engine/zero.js. This file draws and wires buttons only.
 import * as THREE from '../../vendor/three.module.js';
 import {
@@ -14,12 +14,14 @@ import {
   analyzeZeroGroup,
   coachGroup,
   scoreZero,
+  moaToInches,
   moaToInchesAtZero,
 } from '../engine/index.js';
 
 const MOA_TO_RAD = (Math.PI / 180) / 60;
 const STORE_KEY = 'speedtac.zero.v1';
-const Z_DIST = 21.0; // scene units from the eye to the paper; size is set by true angle
+const Z_DIST_25M = 21.0;  // scene units from eye to 25 m paper; size is set by true angle
+const Z_DIST_100M = 54.0; // scene units from eye to 100 m paper; size is set by true angle
 
 const SHARPIE_COLORS = [
   { name: 'Red',    hex: '#dc2626', fill: 'rgba(220,38,38,0.12)' },
@@ -29,11 +31,43 @@ const SHARPIE_COLORS = [
   { name: 'Orange', hex: '#ea580c', fill: 'rgba(234,88,12,0.12)' },
 ];
 
-function drawZeroSilhouette(g, cx, cy, ppm) {
+function drawZeroSilhouette(g, cx, cy, ppm, distMode = '25m') {
+  g.save();
+  if (distMode === '100m') {
+    // Crisp 100m High-Visibility Precision MOA Diamond Bullseye (2 MOA orange diamond + 1 MOA white X-ring)
+    const rOuter = ppm * 2.0;
+    const rInner = ppm * 0.85;
+    g.fillStyle = '#1e293b';
+    g.beginPath();
+    g.moveTo(cx, cy - rOuter * 1.35);
+    g.lineTo(cx + rOuter * 1.35, cy);
+    g.lineTo(cx, cy + rOuter * 1.35);
+    g.lineTo(cx - rOuter * 1.35, cy);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = '#ea580c';
+    g.beginPath();
+    g.moveTo(cx, cy - rInner * 1.25);
+    g.lineTo(cx + rInner * 1.25, cy);
+    g.lineTo(cx, cy + rInner * 1.25);
+    g.lineTo(cx - rInner * 1.25, cy);
+    g.closePath();
+    g.fill();
+
+    g.strokeStyle = '#f8fafc';
+    g.lineWidth = Math.max(1.4, ppm * 0.12);
+    g.beginPath();
+    g.moveTo(cx - ppm * 1.8, cy); g.lineTo(cx + ppm * 1.8, cy);
+    g.moveTo(cx, cy - ppm * 1.8); g.lineTo(cx, cy + ppm * 1.8);
+    g.stroke();
+    g.restore();
+    return;
+  }
+
   // Scaled M4/M16A2-style 25m -> 300m head-and-shoulders aiming silhouette (~6.2 MOA W x 10.2 MOA H)
   const sw = ppm * 3.1;
   const sh = ppm * 5.2;
-  g.save();
   g.fillStyle = '#252c23';
   g.beginPath();
   g.moveTo(cx - sw, cy + sh * 0.88);
@@ -59,39 +93,46 @@ function drawZeroSilhouette(g, cx, cy, ppm) {
   g.restore();
 }
 
-function makePaperTexture() {
-  const c = document.createElement('canvas');
-  c.width = 496; c.height = 640;
-  const g = c.getContext('2d');
-  g.fillStyle = '#f4f1e8'; g.fillRect(0, 0, c.width, c.height);
-  const ppm = c.width / (ZERO.paper_half_width_moa * 2);
-  for (let i = -20; i <= 20; i++) {
-    const x = c.width / 2 + i * ppm;
-    const y = c.height / 2 + i * ppm;
-    g.strokeStyle = i % 5 === 0 ? 'rgba(30,30,30,0.42)' : 'rgba(40,40,40,0.20)';
-    g.lineWidth = i % 5 === 0 ? 1.6 : 1.0;
-    if (x >= 0 && x <= c.width) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); }
-    if (y >= 0 && y <= c.height) { g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); }
+function findExtremeSpreadPair(pts) {
+  if (!pts || pts.length < 2) return null;
+  let bestD = -1;
+  let pair = null;
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      const d = Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y);
+      if (d > bestD) {
+        bestD = d;
+        pair = { a: pts[i], b: pts[j], moa: d };
+      }
+    }
   }
-  drawZeroSilhouette(g, c.width / 2, c.height / 2, ppm);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  return pair;
 }
 
 export class ZeroRangeUI {
   constructor(lr) {
     this.lr = lr;
     this.active = false;
+    this.zeroDistanceMode = '25m';    // '25m' | '100m'
+    this.turretPodVisible = false;    // toggled on in Free Shoot or auto-shown in Precision Zero
+    this.manualTurretUnlock = false;
     this.zeros = this._load();        // optic id -> zero state the player built
     this.pending = { x: 0, y: 0 };    // clicks dialed on the card, not yet applied
     this._attempt = 0;
+    this._totalTurretClicksSession = 0;
     this._groupHistory = [];          // colored Sharpie group walk history for current zero session
+    this._paperCanvas = null;
+    this._paperTex = null;
     this._buildPaperTarget();
     this._mountModal();
+    this._mountLiveTurretPod();
   }
 
-  _playGerberTurretClick() {
+  _playGerberTurretClick(dir = 'up', clickMoa = 0.5) {
+    if (this.lr?.audio?.playTurretClick) {
+      this.lr.audio.playTurretClick(dir, clickMoa);
+      return;
+    }
     try {
       navigator.vibrate?.(6);
       const ctx = this.lr?.audio?.ctx;
@@ -127,7 +168,7 @@ export class ZeroRangeUI {
         osc.frequency.setValueAtTime(f, now + idx * 0.14);
         bp.type = 'bandpass';
         bp.frequency.setValueAtTime(1150, now);
-        bp.Q.value = 2.4; // bullhorn PA speaker timbre
+        bp.Q.value = 2.4;
         g.gain.setValueAtTime(0.09, now + idx * 0.14);
         g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.16);
         osc.connect(bp); bp.connect(g); g.connect(ctx.destination);
@@ -166,44 +207,409 @@ export class ZeroRangeUI {
     return z.confirmed ? `Your ${name} · ${scoreZero(z)}/100` : `NOT ZEROED (${name})`;
   }
 
+  _currentZeroDistYd() {
+    return this.zeroDistanceMode === '100m' ? 100 : ZERO.distance_yd;
+  }
+
+  _moaToInCurrent(moa) {
+    return this.zeroDistanceMode === '100m' ? moaToInches(moa, 100) : moaToInchesAtZero(moa);
+  }
+
   // ---- 3D paper target ----------------------------------------------------
+  _redraw3DPaperTexture(shots = []) {
+    if (!this._paperCanvas) {
+      this._paperCanvas = document.createElement('canvas');
+      this._paperCanvas.width = 512;
+      this._paperCanvas.height = 660;
+    }
+    const c = this._paperCanvas;
+    const g = c.getContext('2d');
+    g.fillStyle = '#f4f1e8';
+    g.fillRect(0, 0, c.width, c.height);
+    const ppm = c.width / (ZERO.paper_half_width_moa * 2);
+    for (let i = -22; i <= 22; i++) {
+      const x = c.width / 2 + i * ppm;
+      const y = c.height / 2 + i * ppm;
+      g.strokeStyle = i % 5 === 0 ? 'rgba(30,30,30,0.44)' : 'rgba(40,40,40,0.20)';
+      g.lineWidth = i % 5 === 0 ? 1.7 : 1.0;
+      if (x >= 0 && x <= c.width) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, c.height); g.stroke(); }
+      if (y >= 0 && y <= c.height) { g.beginPath(); g.moveTo(0, y); g.lineTo(c.width, y); g.stroke(); }
+    }
+    drawZeroSilhouette(g, c.width / 2, c.height / 2, ppm, this.zeroDistanceMode);
+
+    // Header banner printed on top margin of 3D M4 zero target
+    g.fillStyle = '#1e293b';
+    g.font = '800 13px ui-monospace, Menlo, monospace';
+    g.textAlign = 'center';
+    g.fillText(
+      this.zeroDistanceMode === '100m' ? '100M PRECISION MOA TARGET (1 SQ = 1.05")' : '25M M4 ZERO TARGET (1 SQ = 1 MOA)',
+      c.width / 2,
+      20
+    );
+
+    // Stamp live bullet holes + Extreme Spread caliper right onto the 3D sheet!
+    if (shots && shots.length > 0) {
+      // Note: paper mesh has rotation.y = Math.PI, so canvas +X maps to world +X (shooter's left)
+      const X = (moa) => c.width / 2 + moa * ppm;
+      const Y = (moa) => c.height / 2 - moa * ppm;
+      const pts = shots.map((s) => ({ x: s.impactXMoa ?? s.x ?? 0, y: s.impactYMoa ?? s.y ?? 0 }));
+      const es = findExtremeSpreadPair(pts);
+      if (es) {
+        g.save();
+        g.strokeStyle = '#dc2626';
+        g.lineWidth = 2.2;
+        g.setLineDash([5, 3]);
+        g.beginPath();
+        g.moveTo(X(es.a.x), Y(es.a.y));
+        g.lineTo(X(es.b.x), Y(es.b.y));
+        g.stroke();
+        g.setLineDash([]);
+        g.restore();
+      }
+      for (const p of pts) {
+        g.fillStyle = '#09090b';
+        g.beginPath();
+        g.arc(X(p.x), Y(p.y), Math.max(4.0, 0.44 * ppm), 0, Math.PI * 2);
+        g.fill();
+        g.strokeStyle = '#fde047';
+        g.lineWidth = 1.4;
+        g.stroke();
+      }
+    }
+
+    if (!this._paperTex) {
+      this._paperTex = new THREE.CanvasTexture(c);
+      this._paperTex.colorSpace = THREE.SRGBColorSpace;
+    } else {
+      this._paperTex.needsUpdate = true;
+    }
+    return this._paperTex;
+  }
+
   _buildPaperTarget() {
     const lr = this.lr;
     const ar = lr.world?.arCycle3D;
     const eyeZ = (ar?.boltFaceZ ?? 7.65) - 3.36;
     const sightY = (ar?.boreY ?? 2.40) + 0.96;
-    const halfW = Z_DIST * Math.tan(ZERO.paper_half_width_moa * MOA_TO_RAD);
-    const halfH = Z_DIST * Math.tan(ZERO.paper_half_height_moa * MOA_TO_RAD);
+    this._eyeZ = eyeZ;
+    this._sightY = sightY;
+
     const grp = new THREE.Group();
     grp.name = 'ZeroRange_25m_Target';
     grp.visible = false;
+
+    const halfW = Z_DIST_25M * Math.tan(ZERO.paper_half_width_moa * MOA_TO_RAD);
+    const halfH = Z_DIST_25M * Math.tan(ZERO.paper_half_height_moa * MOA_TO_RAD);
+
     const backer = new THREE.Mesh(
       new THREE.PlaneGeometry(halfW * 3.2, halfH * 3.0),
       new THREE.MeshBasicMaterial({ color: 0x8a6a45, side: THREE.DoubleSide })
     );
-    backer.position.set(0, sightY, eyeZ + Z_DIST + 0.04);
+    backer.position.set(0, 0, 0.04);
+
     const paper = new THREE.Mesh(
       new THREE.PlaneGeometry(halfW * 2, halfH * 2),
-      new THREE.MeshBasicMaterial({ map: makePaperTexture(), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+      new THREE.MeshBasicMaterial({
+        map: this._redraw3DPaperTexture([]),
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+      })
     );
-    paper.position.set(0, sightY, eyeZ + Z_DIST);
+    paper.position.set(0, 0, 0);
     paper.rotation.y = Math.PI; // face the shooter
+
     const post = new THREE.Mesh(
       new THREE.BoxGeometry(halfW * 0.25, sightY, halfW * 0.25),
       new THREE.MeshBasicMaterial({ color: 0x5b4630 })
     );
-    post.position.set(0, sightY / 2 - halfH, eyeZ + Z_DIST + 0.08);
-    grp.add(backer, paper, post);
+    post.position.set(0, -sightY * 0.5 - halfH, 0.08);
+
+    const standInner = new THREE.Group();
+    standInner.position.set(0, sightY, eyeZ + Z_DIST_25M);
+    standInner.add(backer, paper, post);
+    grp.add(standInner);
+
     lr.corridorGroup?.add(grp);
     this.group = grp;
-    // Shape the node like a Live Range target node so the shared shot code can use it.
+    this._standInner = standInner;
+    this._baseHalfW25 = halfW;
+
     this.node = {
-      def: { id: 'zero25m', distanceYd: ZERO.distance_yd, plateRadiusIn: 4.0, zDistFromEye: Z_DIST, label: '25 M ZERO' },
+      def: { id: 'zero25m', distanceYd: ZERO.distance_yd, plateRadiusIn: 4.0, zDistFromEye: Z_DIST_25M, label: '25 M ZERO' },
       yawRad: 0,
       worldRadius: halfW * 0.12,
-      worldPos: new THREE.Vector3(0, sightY, eyeZ + Z_DIST),
-      swingAngle: 0, swingVel: 0,
+      worldPos: new THREE.Vector3(0, sightY, eyeZ + Z_DIST_25M),
+      swingAngle: 0,
+      swingVel: 0,
       platePivot: new THREE.Group(),
+    };
+  }
+
+  setZeroDistanceMode(mode = '25m') {
+    const next = mode === '100m' ? '100m' : '25m';
+    this.zeroDistanceMode = next;
+    const zDist = next === '100m' ? Z_DIST_100M : Z_DIST_25M;
+    const scaleRatio = zDist / Z_DIST_25M;
+    if (this._standInner) {
+      this._standInner.position.set(0, this._sightY, this._eyeZ + zDist);
+      this._standInner.scale.setScalar(scaleRatio);
+    }
+    this.node.def = {
+      id: next === '100m' ? 'zero100m' : 'zero25m',
+      distanceYd: next === '100m' ? 100 : ZERO.distance_yd,
+      plateRadiusIn: next === '100m' ? 8.0 : 4.0,
+      zDistFromEye: zDist,
+      label: next === '100m' ? '100 M ZERO' : '25 M ZERO',
+    };
+    this.node.worldRadius = this._baseHalfW25 * 0.12 * scaleRatio;
+    this.node.worldPos.set(0, this._sightY, this._eyeZ + zDist);
+    this._redraw3DPaperTexture(this.lr?.shots || []);
+    if (this.active) {
+      this.lr?.startNewString?.();
+      this.lr?._showShotBanner?.(
+        next === '100m'
+          ? '<b>100m Precision Paper</b> · 1 sq = 1.05" (1 MOA) · Dial 0.5 MOA turrets to center group'
+          : '<b>25m M4 Zero Sheet</b> · Prone supported · Breathe out, pause, slide trigger smoothly',
+        true,
+        'mid'
+      );
+    }
+    this.syncLiveTurretPod();
+  }
+
+  stampLivePaper(shots) {
+    if (!this.active) return;
+    this._redraw3DPaperTexture(shots);
+    this.syncLiveTurretPod();
+  }
+
+  // ---- Tactile Live Scope Turret Dial Pod (#zr-live-turret-pod) -----------
+  _mountLiveTurretPod() {
+    const hud = this.lr?.hudEl;
+    if (!hud) return;
+    const pod = document.createElement('div');
+    pod.id = 'zr-live-turret-pod';
+    pod.className = 'zr-live-pod hidden';
+    pod.setAttribute('aria-label', 'Tactile scope turret dial');
+    pod.innerHTML = `
+      <div class="zr-pod-hdr">
+        <span id="zr-pod-title">SCOPE TURRETS · 0.5 MOA/CLK</span>
+        <div class="zr-pod-dist-pills" id="zr-pod-dist-bar">
+          <button type="button" class="zr-mini-pill active" data-zr-dist="25m">25m</button>
+          <button type="button" class="zr-mini-pill" data-zr-dist="100m">100m</button>
+          <button type="button" class="zr-mini-pill gold" data-zr-dist="300m">300m</button>
+        </div>
+      </div>
+      <div class="zr-pod-body">
+        <canvas id="zr-turret-drum-canvas" width="68" height="68" aria-hidden="true"></canvas>
+        <div class="zr-pod-dpad">
+          <button type="button" class="zr-tbtn" data-lr-turret="up" title="Dial Elevation UP (+0.5 MOA)">▲ UP</button>
+          <div class="zr-pod-midrow">
+            <button type="button" class="zr-tbtn" data-lr-turret="left" title="Dial Windage LEFT (+0.5 MOA)">◀ L</button>
+            <button type="button" class="zr-tbtn" data-lr-turret="right" title="Dial Windage RIGHT (-0.5 MOA)">R ▶</button>
+          </div>
+          <button type="button" class="zr-tbtn" data-lr-turret="down" title="Dial Elevation DOWN (-0.5 MOA)">▼ DN</button>
+        </div>
+      </div>
+      <div class="zr-pod-readout" id="zr-pod-readout">ELEV 0.0' (0) · WIND 0.0' (0)</div>
+      <div class="zr-pod-es" id="zr-pod-es">GROUP ES: --" (-- MOA)</div>
+    `;
+    for (const ev of ['pointerdown', 'pointerup', 'click']) {
+      pod.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    hud.appendChild(pod);
+    this.livePodEl = pod;
+
+    pod.querySelectorAll('[data-lr-turret]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.clickLiveTurret(btn.dataset.lrTurret, 1);
+      });
+    });
+    pod.querySelectorAll('[data-zr-dist]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.dataset.zrDist;
+        if (d === '300m') {
+          this.leave();
+          this.lr?.setRangeMode?.('free_chrono');
+          this.lr?.selectTargetLane?.(2, true);
+          this.lr?.startNewString?.();
+          this.lr?._showShotBanner?.('<b>300m Zero Confirm</b> · Ring the 300m IPSC silhouette with your dialed zero!', true, 'good');
+          return;
+        }
+        if (!this.active) {
+          this.openDirect(d);
+        } else {
+          this.setZeroDistanceMode(d);
+        }
+      });
+    });
+  }
+
+  clickLiveTurret(dir = 'up', steps = 1) {
+    const lr = this.lr;
+    if (!lr) return null;
+    const { stats } = lr.getBuildAndStats();
+    let z = this.zeroFor(stats);
+    const n = Math.max(1, Math.round(Number(steps) || 1));
+    let dx = 0;
+    let dy = 0;
+    if (dir === 'up') dy = n;
+    else if (dir === 'down') dy = -n;
+    else if (dir === 'left') dx = n;
+    else if (dir === 'right') dx = -n;
+    if (dx === 0 && dy === 0) return z;
+
+    z = { ...applyClicks(z, dx, dy), factory: false };
+    this._set(stats, z);
+    this._totalTurretClicksSession += Math.abs(dx) + Math.abs(dy);
+    this._playGerberTurretClick(dir, z.clickMoa);
+    lr._reticleKey = '';
+    lr._syncHudLabels?.();
+    this.syncLiveTurretPod();
+
+    const stepMoa = (n * z.clickMoa).toFixed(2).replace(/\.00$/, '.0');
+    const dirLabel = dir.toUpperCase();
+    const totElev = (z.clicksY * z.clickMoa).toFixed(1);
+    const totWind = (z.clicksX * z.clickMoa).toFixed(1);
+    lr._showShotBanner?.(
+      `<b>TURRET CLICK: ${dirLabel} ${n}</b> (${stepMoa} MOA) · Dialed: ELEV ${z.clicksY >= 0 ? '+' : ''}${totElev}' / WIND ${z.clicksX >= 0 ? 'L' : 'R'}${Math.abs(Number(totWind)).toFixed(1)}'`,
+      true,
+      'good'
+    );
+    return z;
+  }
+
+  _drawKnurledDrum(cv, clicksX, clicksY, clickMoa) {
+    if (!cv) return;
+    const g = cv.getContext('2d');
+    const w = cv.width, h = cv.height;
+    const cx = w / 2, cy = h / 2, r = Math.min(w, h) * 0.43;
+    g.clearRect(0, 0, w, h);
+
+    // Anodized turret cap ring
+    const grad = g.createRadialGradient(cx - r * 0.25, cy - r * 0.25, r * 0.1, cx, cy, r);
+    grad.addColorStop(0, '#334155');
+    grad.addColorStop(0.7, '#141b26');
+    grad.addColorStop(1, '#090d14');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(244, 196, 90, 0.65)';
+    g.lineWidth = 1.6;
+    g.stroke();
+
+    // Rotating knurled MOA hash ticks driven by clicksY + clicksX
+    const rotRad = ((clicksY + clicksX) * 12 * Math.PI) / 180;
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(rotRad);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const major = i % 4 === 0;
+      g.strokeStyle = major ? '#f4c45a' : 'rgba(203, 213, 225, 0.42)';
+      g.lineWidth = major ? 1.8 : 1.0;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * (r - (major ? 8 : 5)), Math.sin(a) * (r - (major ? 8 : 5)));
+      g.lineTo(Math.cos(a) * (r - 1.5), Math.sin(a) * (r - 1.5));
+      g.stroke();
+    }
+    g.restore();
+
+    // Fixed index witness triangle at 12 o'clock
+    g.fillStyle = '#38d6f5';
+    g.beginPath();
+    g.moveTo(cx, cy - r - 1);
+    g.lineTo(cx - 4, cy - r - 6);
+    g.lineTo(cx + 4, cy - r - 6);
+    g.closePath();
+    g.fill();
+
+    // Center MOA readout
+    g.fillStyle = '#fef08a';
+    g.font = '900 10px ui-monospace, Menlo, monospace';
+    g.textAlign = 'center';
+    const elevMoa = clicksY * clickMoa;
+    g.fillText(`${elevMoa >= 0 ? '+' : ''}${elevMoa.toFixed(1)}'`, cx, cy + 1);
+    g.fillStyle = '#94a3b8';
+    g.font = '700 7.5px ui-monospace, Menlo, monospace';
+    g.fillText(`${clickMoa} MOA`, cx, cy + 11);
+  }
+
+  syncLiveTurretPod() {
+    if (!this.livePodEl || !this.lr) return;
+    const show = Boolean(this.lr.active && (this.active || this.turretPodVisible));
+    this.livePodEl.classList.toggle('hidden', !show);
+    if (!show) return;
+
+    const { stats } = this.lr.getBuildAndStats();
+    const z = this.zeroFor(stats);
+    const titleEl = this.livePodEl.querySelector('#zr-pod-title');
+    if (titleEl) titleEl.textContent = `TURRETS · ${z.clickMoa} MOA/CLK`;
+
+    const distBar = this.livePodEl.querySelector('#zr-pod-dist-bar');
+    if (distBar) {
+      distBar.style.display = this.active ? 'inline-flex' : 'none';
+      distBar.querySelectorAll('[data-zr-dist]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.zrDist === this.zeroDistanceMode);
+      });
+    }
+
+    const elevMoa = z.clicksY * z.clickMoa;
+    const windMoa = z.clicksX * z.clickMoa;
+    const rdEl = this.livePodEl.querySelector('#zr-pod-readout');
+    if (rdEl) {
+      const eTxt = elevMoa === 0 ? 'ELEV 0.0\'' : `${elevMoa > 0 ? 'UP' : 'DN'} ${Math.abs(elevMoa).toFixed(1)}' (${Math.abs(z.clicksY)})`;
+      const wTxt = windMoa === 0 ? 'WIND 0.0\'' : `${windMoa > 0 ? 'L' : 'R'} ${Math.abs(windMoa).toFixed(1)}' (${Math.abs(z.clicksX)})`;
+      rdEl.textContent = `${eTxt} · ${wTxt}`;
+    }
+
+    const esEl = this.livePodEl.querySelector('#zr-pod-es');
+    if (esEl) {
+      const shots = this.lr.shots || [];
+      if (shots.length >= 2) {
+        const pts = shots.map((s) => ({ x: s.impactXMoa, y: s.impactYMoa }));
+        const es = findExtremeSpreadPair(pts);
+        const esMoa = es ? es.moa : 0;
+        const esIn = this.active
+          ? this._moaToInCurrent(esMoa)
+          : moaToInches(esMoa, shots[shots.length - 1]?.distanceYd || 100);
+        esEl.textContent = `GROUP ES: ${esIn.toFixed(2)}" (${esMoa.toFixed(2)} MOA · ${shots.length} rds)`;
+        esEl.style.color = esMoa <= 3.5 ? '#86efac' : '#fde68a';
+      } else {
+        esEl.textContent = this.active
+          ? `FIRE 5-RD GROUP @ ${this.zeroDistanceMode.toUpperCase()}`
+          : 'DIAL ELEV / WIND HOLD ANYTIME';
+        esEl.style.color = '#94a3b8';
+      }
+    }
+
+    this._drawKnurledDrum(
+      this.livePodEl.querySelector('#zr-turret-drum-canvas'),
+      z.clicksX,
+      z.clicksY,
+      z.clickMoa
+    );
+  }
+
+  getTelemetry(stats) {
+    const z = this.zeroFor(stats);
+    return {
+      active: Boolean(this.active),
+      distanceMode: this.zeroDistanceMode,
+      clickMoa: z.clickMoa,
+      clicksX: z.clicksX,
+      clicksY: z.clicksY,
+      elevMoa: Number((z.clicksY * z.clickMoa).toFixed(2)),
+      windMoa: Number((z.clicksX * z.clickMoa).toFixed(2)),
+      totalSessionTurretClicks: this._totalTurretClicksSession,
+      confirmed: Boolean(z.confirmed),
+      factory: Boolean(z.factory),
+      zeroErrorMoa: Number(zeroErrorMoa(z).toFixed(2)),
+      groupsFired: z.groupsFired,
+      roundsFired: z.roundsFired,
     };
   }
 
@@ -215,21 +621,44 @@ export class ZeroRangeUI {
     else this._enterRange();
   }
 
+  // Direct 1-tap entry used by the 5-mode Precision Zero tab: boresights if factory so player is on the line immediately!
+  openDirect(distMode = '25m') {
+    const { stats } = this.lr.getBuildAndStats();
+    let z = this.zeroFor(stats);
+    if (z.factory) {
+      this._attempt += 1;
+      this._groupHistory = [];
+      z = applyBoresight(unzeroedState(stats, 'battlesight_300', `direct${this._attempt}-${Date.now() % 100000}`));
+      this._set(stats, z);
+    }
+    this.zeroDistanceMode = distMode === '100m' ? '100m' : '25m';
+    this._enterRange();
+  }
+
   _enterRange() {
     const lr = this.lr;
     this.active = true;
     this.pending = { x: 0, y: 0 };
+    this.setZeroDistanceMode(this.zeroDistanceMode);
     this.group.visible = true;
     for (const n of lr.targetNodes) n.group.visible = false;
+    if (lr.duelingTreeGroup) lr.duelingTreeGroup.visible = false;
+    if (lr.texasStarGroup) lr.texasStarGroup.visible = false;
     lr.userYawRad = 0; lr.userPitchRad = 0;
     lr.hudEl?.querySelectorAll('[data-lr-lane]').forEach((b) => b.classList.remove('active'));
     lr.hudEl?.querySelector('#lr-btn-zero')?.classList.add('active');
     this.modal.classList.add('hidden');
     lr._reticleKey = '';
-    lr.barrelHeat = 0; // walking downrange to read the target lets the barrel cool
+    lr.barrelHeat = 0;
+    this._redraw3DPaperTexture([]);
     lr.startNewString();
+    this.syncLiveTurretPod();
     this._playTowerPaChime('hot');
-    lr._showShotBanner?.('<b>Prone supported</b> · Breathe out, pause, slide trigger smoothly', true, 'mid');
+    lr._showShotBanner?.(
+      `<b>Precision Zero (${this.zeroDistanceMode})</b> · Breathe out, pause, squeeze trigger · Dial 0.5 MOA turrets`,
+      true,
+      'mid'
+    );
   }
 
   leave() {
@@ -240,6 +669,7 @@ export class ZeroRangeUI {
     this.lr.hudEl?.querySelector('#lr-btn-zero')?.classList.remove('active');
     this.modal.classList.add('hidden');
     this.lr._reticleKey = '';
+    this.syncLiveTurretPod();
   }
 
   // ---- cards --------------------------------------------------------------
@@ -251,7 +681,7 @@ export class ZeroRangeUI {
     const st = document.createElement('style');
     st.textContent = `
       #zero-range-modal.hidden { display: none !important; }
-      .zr-card { width: min(860px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: rgba(9,13,21,0.97);
+      .zr-card { width: min(880px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow-y: auto; -webkit-overflow-scrolling: touch; background: rgba(9,13,21,0.97);
         border: 1px solid rgba(217,164,65,0.5); border-radius: 14px; padding: 14px 16px; color: #e2e8f0; font-family: var(--sans, system-ui); box-sizing: border-box; }
       .zr-eyebrow { font-family: var(--mono, monospace); font-size: 10.5px; font-weight: 800; color: #f4c45a; letter-spacing: .04em; }
       .zr-row { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 8px; align-items: flex-start; }
@@ -264,17 +694,118 @@ export class ZeroRangeUI {
       .zr-kv { font-family: var(--mono, monospace); font-size: 11.5px; line-height: 1.55; }
       .zr-kv b { color: #f4c45a; }
       .zr-dial { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-family: var(--mono, monospace); font-size: 12px; }
-      .zr-dial span.v { min-width: 112px; text-align: center; font-weight: 800; color: #7dd3fc; }
+      .zr-dial span.v { min-width: 126px; text-align: center; font-weight: 800; color: #7dd3fc; }
       .zr-note { font-size: 12px; color: #cbd5e1; margin-top: 6px; line-height: 1.45; }
       .zr-details { margin-top: 8px; border-top: 1px solid rgba(255,255,255,0.10); padding-top: 6px; }
-      .zr-details summary { font-family: var(--mono, monospace); font-size: 11px; font-weight: 800; color: #94a3b8; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-      #zr-target { width: 320px; max-width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 8px; display: block; }
-      @media (max-width: 680px) {
+      .zr-details summary { font-family: var(--mono, monospace); font-size: 11px; font-weight: 800; color: #94a3b8; cursor: pointer; min-height: 36px; display: flex; align-items: center; }
+      #zr-target { width: 332px; max-width: 100%; height: auto; aspect-ratio: 1 / 1; border-radius: 8px; display: block; border: 1px solid rgba(255,255,255,0.18); }
+
+      /* Live Tactile Scope Turret Pod on Firing Line */
+      .zr-live-pod {
+        position: absolute;
+        right: 10px;
+        top: 104px;
+        width: 234px;
+        background: rgba(8, 13, 23, 0.90);
+        border: 1px solid rgba(244, 196, 90, 0.48);
+        border-radius: 13px;
+        padding: 8px 9px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.62);
+        pointer-events: auto;
+        z-index: 8;
+        box-sizing: border-box;
+      }
+      .zr-live-pod.hidden { display: none !important; }
+      .zr-pod-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 4px;
+        flex-wrap: wrap;
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 900;
+        color: #f4c45a;
+        letter-spacing: 0.04em;
+      }
+      .zr-pod-dist-pills { display: inline-flex; gap: 3px; }
+      .zr-mini-pill {
+        min-height: 28px;
+        min-width: 34px;
+        padding: 0 6px;
+        border-radius: 6px;
+        border: 1px solid rgba(255,255,255,0.2);
+        background: rgba(15, 23, 38, 0.9);
+        color: #cbd5e1;
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .zr-mini-pill.active { border-color: #38d6f5; color: #7dd3fc; background: rgba(56,214,245,0.18); }
+      .zr-mini-pill.gold { border-color: rgba(244,196,90,0.55); color: #fef08a; }
+      .zr-pod-body {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 6px;
+      }
+      .zr-pod-dpad {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+        flex: 1;
+      }
+      .zr-pod-midrow { display: flex; gap: 4px; width: 100%; justify-content: center; }
+      .zr-tbtn {
+        min-height: 44px;
+        min-width: 58px;
+        padding: 0 8px;
+        border-radius: 8px;
+        border: 1px solid rgba(244, 196, 90, 0.42);
+        background: rgba(17, 25, 40, 0.95);
+        color: #f8fafc;
+        font-family: var(--mono, monospace);
+        font-size: 10.5px;
+        font-weight: 900;
+        cursor: pointer;
+      }
+      .zr-tbtn:hover { border-color: #f4c45a; background: rgba(244, 196, 90, 0.18); color: #fef08a; }
+      .zr-tbtn:active { transform: scale(0.95); }
+      .zr-pod-readout {
+        margin-top: 6px;
+        font-family: var(--mono, monospace);
+        font-size: 10px;
+        font-weight: 800;
+        color: #7dd3fc;
+        text-align: center;
+      }
+      .zr-pod-es {
+        margin-top: 2px;
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 800;
+        color: #86efac;
+        text-align: center;
+      }
+
+      @media (max-width: 760px) {
         .zr-card { padding: 11px 12px; }
         .zr-row { gap: 8px; margin-top: 6px; }
-        #zr-target { width: min(204px, calc(100vw - 44px)); margin: 0 auto; }
+        #zr-target { width: min(208px, calc(100vw - 44px)); margin: 0 auto; }
         .zr-kv { font-size: 11px; line-height: 1.4; }
         .zr-note { font-size: 11.5px; margin-top: 4px; }
+        .zr-live-pod {
+          top: 98px;
+          right: 6px;
+          width: 186px;
+          padding: 6px;
+        }
+        #zr-turret-drum-canvas { display: none; }
+        .zr-mini-pill { min-height: 44px; min-width: 44px; }
       }
     `;
     document.head.appendChild(st);
@@ -284,17 +815,22 @@ export class ZeroRangeUI {
 
   _showSetupCard(stats, current) {
     let scheme = current.factory ? 'battlesight_300' : current.scheme;
+    let distChoice = this.zeroDistanceMode;
     const draw = () => {
       this.modal.innerHTML = `
         <div class="zr-card" role="dialog" aria-label="Zero Range setup">
-          <div class="zr-eyebrow">25 M ZERO · ${ZERO.round_budget} ROUNDS · <span style="color:#94a3b8">MODELED</span></div>
+          <div class="zr-eyebrow">PRECISION ZERO · ${ZERO.round_budget} ROUNDS · <span style="color:#94a3b8">MODELED</span></div>
           <h3 style="font-size:19px;font-weight:900;margin:4px 0 2px;">Zero your ${stats.parts.optic.shortName}</h3>
-          <div class="zr-note">Boresight to get on paper, fire 5-round groups from prone supported, and walk a tight group onto the mark (${stats.parts.optic.click_moa} MOA per click).</div>
+          <div class="zr-note">Boresight to get on paper, fire 5-round groups from prone supported, and dial tactile <b>${stats.parts.optic.click_moa} MOA / click</b> turrets onto the mark.</div>
           <div class="zr-row">
             <div class="zr-col">
-              <div class="zr-eyebrow">1 · ZERO SCHEME</div>
+              <div class="zr-eyebrow">1 · ZERO SCHEME &amp; PAPER DISTANCE</div>
               <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
                 ${Object.values(ZERO_SCHEMES).map((s) => `<button class="zr-btn ${s.id === scheme ? 'sel' : ''}" data-zr-scheme="${s.id}">${s.name}</button>`).join('')}
+              </div>
+              <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
+                <button class="zr-btn ${distChoice === '25m' ? 'sel' : ''}" data-zr-paperdist="25m">25m M4 Zero Sheet</button>
+                <button class="zr-btn ${distChoice === '100m' ? 'sel' : ''}" data-zr-paperdist="100m">100m MOA Grid</button>
               </div>
               <div class="zr-note">${scheme === 'battlesight_300'
                 ? 'Hold center at 300; prints slightly high in between.'
@@ -310,14 +846,16 @@ export class ZeroRangeUI {
             </div>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px;">
-            <span style="font-family:var(--mono,monospace);font-size:10.5px;color:#38d6f5;">🎖️ 40-Target Qualification uses this zero next</span>
+            <span style="font-family:var(--mono,monospace);font-size:10.5px;color:#38d6f5;">🎖️ 40-Target Qualification &amp; 300m Steel use this zero next</span>
             <button class="zr-btn" data-zr-cancel>Cancel</button>
           </div>
         </div>`;
       this.modal.querySelectorAll('[data-zr-scheme]').forEach((b) => b.addEventListener('click', () => { scheme = b.dataset.zrScheme; draw(); }));
+      this.modal.querySelectorAll('[data-zr-paperdist]').forEach((b) => b.addEventListener('click', () => { distChoice = b.dataset.zrPaperdist; draw(); }));
       this.modal.querySelectorAll('[data-zr-start]').forEach((b) => b.addEventListener('click', () => {
         this._attempt += 1;
         this._groupHistory = [];
+        this.zeroDistanceMode = distChoice;
         let z = unzeroedState(stats, scheme, `attempt${this._attempt}-${Date.now() % 100000}`);
         if (b.dataset.zrStart === 'bore') z = applyBoresight(z);
         this._set(stats, z);
@@ -340,8 +878,9 @@ export class ZeroRangeUI {
     if (a.zeroed) zero = { ...zero, confirmed: true };
     this._set(stats, zero);
     lr._syncHudLabels?.();
+    this.manualTurretUnlock = false;
 
-    // Fix the shooter before touching the sights: only pre-load clicks when coachGroup says touchSights === true!
+    // Fix the shooter before touching the sights: pre-load clicks when coachGroup says touchSights === true!
     this.pending = c.touchSights ? { x: a.recommend.clicksX, y: a.recommend.clicksY } : { x: 0, y: 0 };
     const shots = lr.shots.map((s) => ({ x: s.impactXMoa, y: s.impactYMoa }));
     if (zero.groupsFired === 1) this._groupHistory = [];
@@ -364,6 +903,8 @@ export class ZeroRangeUI {
 
     const draw = () => {
       const p = this.pending;
+      const canDial = Boolean(c.touchSights || this.manualTurretUnlock);
+      const esInches = a.groupMoa != null ? this._moaToInCurrent(a.groupMoa).toFixed(2) : '--';
       const sharpieLegend = this._groupHistory.map((gh) =>
         `<span style="display:inline-flex;align-items:center;gap:3px;font-family:var(--mono,monospace);font-size:10.5px;color:${gh.sharpie.hex};font-weight:800;">● G${gh.groupNum}${gh.groupMoa != null ? ` (${gh.groupMoa}')` : ''}</span>`
       ).join(' &nbsp;');
@@ -374,7 +915,7 @@ export class ZeroRangeUI {
       ].filter(Boolean);
       const applyLabel = !a.readable
         ? 'Shoot again'
-        : c.touchSights
+        : canDial
           ? (clickParts.length ? `Adjust: ${clickParts.join(', ')} & shoot` : 'Confirm group')
           : 'Leave sights & shoot again';
 
@@ -383,11 +924,18 @@ export class ZeroRangeUI {
       this.modal.innerHTML = `
         <div class="zr-card" role="dialog" aria-label="Zero target">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="zr-eyebrow">GROUP ${zero.groupsFired} · ${zero.roundsFired}/${ZERO.round_budget} RDS · <span style="color:#94a3b8">MODELED</span></span>
+            <span class="zr-eyebrow">GROUP ${zero.groupsFired} · ${this.zeroDistanceMode.toUpperCase()} · ${zero.roundsFired}/${ZERO.round_budget} RDS · <span style="color:#94a3b8">MODELED</span></span>
             <span>${sharpieLegend}</span>
           </div>
           <h3 style="font-size:18px;font-weight:900;margin:4px 0 2px;color:${headColor};">${c.line}</h3>
           <div class="zr-note" style="margin-top:2px;">${c.detail}</div>
+
+          ${a.readable ? `
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;padding:6px 10px;border-radius:9px;background:rgba(15,23,38,0.88);border:1px solid rgba(56,214,245,0.28);font-family:var(--mono,monospace);font-size:11px;">
+            <span>EXTREME SPREAD: <b style="color:#fef08a;">${esInches}" (${a.groupMoa} MOA)</b></span>
+            <span>OFFSET: <b style="color:#7dd3fc;">${describe(a.offXMoa, 'L', 'R')}, ${describe(a.offYMoa, 'HIGH', 'LOW')}</b></span>
+            <span>TURRET STEP: <b style="color:#f4c45a;">${zero.clickMoa} MOA / CLICK</b></span>
+          </div>` : ''}
 
           <div class="zr-row">
             <div class="zr-col" style="flex:0 0 auto;width:auto;"><canvas id="zr-target" width="400" height="400"></canvas></div>
@@ -406,31 +954,40 @@ export class ZeroRangeUI {
                   <button class="zr-btn" data-zr-act="bench">Bench</button>
                 </div>` : `
                 ${a.readable ? `
-                <div class="zr-eyebrow" style="margin-top:6px;color:${c.touchSights ? '#f4c45a' : '#94a3b8'};">
-                  ${c.touchSights ? '🔧 SIGHT CLICKS (GERBER / TURRET)' : '🔒 SIGHTS LOCKED (TIGHTEN GROUP ≤ 4 MOA FIRST)'}
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;">
+                  <div class="zr-eyebrow" style="color:${canDial ? '#f4c45a' : '#94a3b8'};">
+                    ${canDial ? `🔧 TACTILE SCOPE TURRETS (${zero.clickMoa} MOA / CLICK)` : '🔒 COACH LOCK (TIGHTEN GROUP <= 4 MOA FIRST)'}
+                  </div>
+                  ${!c.touchSights ? `<button class="zr-btn" data-zr-unlock style="min-height:36px;padding:4px 8px;font-size:10.5px;">${this.manualTurretUnlock ? 'Lock' : 'Manual Dial'}</button>` : ''}
                 </div>
-                <div class="zr-dial">
-                  <button class="zr-btn" data-zr-dial="y-" ${c.touchSights ? '' : 'disabled'}>↓ Down</button>
-                  <span class="v">${p.y === 0 ? 'ELEV 0' : `${p.y > 0 ? 'UP' : 'DOWN'} ${Math.abs(p.y)} clk`}</span>
-                  <button class="zr-btn" data-zr-dial="y+" ${c.touchSights ? '' : 'disabled'}>↑ Up</button>
-                </div>
-                <div class="zr-dial">
-                  <button class="zr-btn" data-zr-dial="x-" ${c.touchSights ? '' : 'disabled'}>→ Right</button>
-                  <span class="v">${p.x === 0 ? 'WIND 0' : `${p.x > 0 ? 'LEFT' : 'RIGHT'} ${Math.abs(p.x)} clk`}</span>
-                  <button class="zr-btn" data-zr-dial="x+" ${c.touchSights ? '' : 'disabled'}>← Left</button>
+                <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
+                  <canvas id="zr-modal-drum" width="64" height="64" style="flex-shrink:0;"></canvas>
+                  <div style="flex:1;">
+                    <div class="zr-dial">
+                      <button class="zr-btn" data-zr-dial="y-" ${canDial ? '' : 'disabled'}>↓ Down</button>
+                      <span class="v">${p.y === 0 ? 'ELEV 0.0\'' : `${p.y > 0 ? 'UP' : 'DOWN'} ${Math.abs(p.y)} (${(Math.abs(p.y) * zero.clickMoa).toFixed(1)}')`}</span>
+                      <button class="zr-btn" data-zr-dial="y+" ${canDial ? '' : 'disabled'}>↑ Up</button>
+                    </div>
+                    <div class="zr-dial">
+                      <button class="zr-btn" data-zr-dial="x-" ${canDial ? '' : 'disabled'}>→ Right</button>
+                      <span class="v">${p.x === 0 ? 'WIND 0.0\'' : `${p.x > 0 ? 'LEFT' : 'RIGHT'} ${Math.abs(p.x)} (${(Math.abs(p.x) * zero.clickMoa).toFixed(1)}')`}</span>
+                      <button class="zr-btn" data-zr-dial="x+" ${canDial ? '' : 'disabled'}>← Left</button>
+                    </div>
+                  </div>
                 </div>` : ''}
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
                   <button class="zr-btn primary" data-zr-act="apply">${applyLabel}</button>
-                  ${c.touchSights ? '<button class="zr-btn" data-zr-act="leave">Leave sights</button>' : ''}
+                  ${canDial ? '<button class="zr-btn" data-zr-act="leave">Leave sights</button>' : ''}
                   ${zero.boresighted ? '' : '<button class="zr-btn" data-zr-act="bore">Boresight now</button>'}
+                  <button class="zr-btn" data-zr-act="confirm300" title="Test current zero at 300m steel">300m Steel</button>
                   <button class="zr-btn" data-zr-act="bench">Bench</button>
                 </div>`}
 
               <details class="zr-details">
-                <summary>Details &amp; numbers ▾</summary>
+                <summary>Details &amp; MOA measurements ▾</summary>
                 <div class="zr-kv" style="margin-top:4px;">
                   ${a.readable ? `
-                  Group size: <b>${a.groupMoa} MOA</b> (${moaToInchesAtZero(a.groupMoa).toFixed(2)}" @ 25 m)<br>
+                  Extreme Spread: <b>${esInches}"</b> (<b>${a.groupMoa} MOA</b> @ ${this.zeroDistanceMode})<br>
                   Center vs mark: <b>${describe(a.offXMoa, 'left', 'right')}</b>, <b>${describe(a.offYMoa, 'high', 'low')}</b><br>
                   Rings: <b>${a.inInner}/${a.shots}</b> in 4' · <b>${a.inOuter}/${a.shots}</b> in 6' · Click: <b>${zero.clickMoa} MOA</b>`
                   : `Holes on paper: <b>${a.onPaper} / ${a.shots}</b>`}
@@ -441,16 +998,31 @@ export class ZeroRangeUI {
           </div>
         </div>`;
       this._drawTarget(this.modal.querySelector('#zr-target'), shots, a);
+      this._drawKnurledDrum(
+        this.modal.querySelector('#zr-modal-drum'),
+        zero.clicksX + p.x,
+        zero.clicksY + p.y,
+        zero.clickMoa
+      );
+      this.modal.querySelector('[data-zr-unlock]')?.addEventListener('click', () => {
+        this.manualTurretUnlock = !this.manualTurretUnlock;
+        if (this.manualTurretUnlock && this.pending.x === 0 && this.pending.y === 0) {
+          this.pending = { x: a.recommend.clicksX, y: a.recommend.clicksY };
+        }
+        draw();
+      });
       this.modal.querySelectorAll('[data-zr-dial]').forEach((b) => b.addEventListener('click', () => {
         if (b.disabled) return;
         const [axis, sign] = b.dataset.zrDial.split('');
         this.pending[axis] += sign === '+' ? 1 : -1;
-        this._playGerberTurretClick();
+        this._totalTurretClicksSession += 1;
+        const dirName = axis === 'y' ? (sign === '+' ? 'up' : 'down') : (sign === '+' ? 'left' : 'right');
+        this._playGerberTurretClick(dirName, zero.clickMoa);
         draw();
       }));
       this.modal.querySelectorAll('[data-zr-act]').forEach((b) => b.addEventListener('click', () => {
-        if (b.dataset.zrAct === 'apply' && c.touchSights && (this.pending.x !== 0 || this.pending.y !== 0)) {
-          this._playGerberTurretClick();
+        if (b.dataset.zrAct === 'apply' && (c.touchSights || this.manualTurretUnlock) && (this.pending.x !== 0 || this.pending.y !== 0)) {
+          this._playGerberTurretClick('up', zero.clickMoa);
         }
         this._act(b.dataset.zrAct, stats, a, c);
       }));
@@ -463,7 +1035,7 @@ export class ZeroRangeUI {
     const lr = this.lr;
     let zero = this.zeroFor(stats);
     if (action === 'apply') {
-      if (analysis.readable && (!coach || coach.touchSights) && (this.pending.x !== 0 || this.pending.y !== 0)) {
+      if (analysis.readable && (!coach || coach.touchSights || this.manualTurretUnlock) && (this.pending.x !== 0 || this.pending.y !== 0)) {
         zero = applyClicks(zero, this.pending.x, this.pending.y);
       }
       this._set(stats, zero);
@@ -484,6 +1056,7 @@ export class ZeroRangeUI {
       this.open();
     } else if (action === 'confirm300' || action === 'confirm100') {
       this.leave();
+      lr.setRangeMode?.('free_chrono');
       lr.selectTargetLane(action === 'confirm300' ? 2 : 1);
       lr.startNewString();
     } else if (action === 'bench') {
@@ -493,7 +1066,7 @@ export class ZeroRangeUI {
     }
   }
 
-  // The zero target as the shooter sees it downrange: 1 MOA grid, scaled silhouette, directional helpers, Sharpie group circles & holes.
+  // The zero target as the shooter sees it downrange: 1 MOA grid, scaled silhouette, ES caliper, Sharpie group circles & holes.
   _drawTarget(cv, shots, a) {
     if (!cv) return;
     const g = cv.getContext('2d');
@@ -514,15 +1087,14 @@ export class ZeroRangeUI {
     g.fillStyle = 'rgba(30, 41, 59, 0.78)';
     g.font = '800 10px ui-monospace, Menlo, monospace';
     g.textAlign = 'center';
-    g.fillText('▲ IMPACT LOW → DIAL UP', cx, 13);
-    g.fillText('▼ IMPACT HIGH → DIAL DOWN', cx, H - 44);
+    g.fillText('▲ IMPACT LOW -> DIAL UP', cx, 13);
+    g.fillText('▼ IMPACT HIGH -> DIAL DOWN', cx, H - 44);
     g.save();
     g.translate(12, cy); g.rotate(-Math.PI / 2); g.fillText('◀ DIAL RIGHT', 0, 0); g.restore();
     g.save();
     g.translate(W - 12, cy); g.rotate(Math.PI / 2); g.fillText('DIAL LEFT ▶', 0, 0); g.restore();
 
-    // Scaled 300m olive-charcoal aiming silhouette at point of aim
-    drawZeroSilhouette(g, cx, cy, ppm);
+    drawZeroSilhouette(g, cx, cy, ppm, this.zeroDistanceMode);
 
     // Zero offset mark and 4 MOA / 6 MOA rings
     const mx = X(a.mark.x), my = Y(a.mark.y);
@@ -542,7 +1114,6 @@ export class ZeroRangeUI {
     hist.forEach((gh, idx) => {
       const isLatest = idx === hist.length - 1;
       const col = gh.sharpie.hex;
-      // Sharpie hand-circled loop around the group
       if (gh.readable && gh.centerXMoa !== null) {
         const gx = X(gh.centerXMoa), gy = Y(gh.centerYMoa);
         const radPx = Math.max(14, ((gh.groupMoa || 2.5) * 0.54 + 0.55) * ppm);
@@ -565,6 +1136,33 @@ export class ZeroRangeUI {
         }
         g.restore();
       }
+      // Extreme Spread (ES) caliper line on latest group
+      if (isLatest) {
+        const inPaperShots = gh.shots.filter((s) => Math.abs(s.x) <= span && Math.abs(s.y) <= span);
+        const es = findExtremeSpreadPair(inPaperShots);
+        if (es) {
+          const ax = X(es.a.x), ay = Y(es.a.y);
+          const bx = X(es.b.x), by = Y(es.b.y);
+          g.save();
+          g.strokeStyle = '#0f172a';
+          g.lineWidth = 2.0;
+          g.setLineDash([3, 2]);
+          g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+          g.setLineDash([]);
+          const midX = (ax + bx) * 0.5;
+          const midY = (ay + by) * 0.5 - 8;
+          const esIn = this._moaToInCurrent(es.moa).toFixed(2);
+          const tag = `ES ${esIn}" (${es.moa.toFixed(2)}')`;
+          g.font = '900 10px ui-monospace, Menlo, monospace';
+          const tw = g.measureText(tag).width + 8;
+          g.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          g.fillRect(midX - tw / 2, midY - 10, tw, 14);
+          g.fillStyle = '#fef08a';
+          g.textAlign = 'center';
+          g.fillText(tag, midX, midY);
+          g.restore();
+        }
+      }
       // Bullet holes for this group
       for (const s of gh.shots) {
         if (Math.abs(s.x) > span || Math.abs(s.y) > span) continue;
@@ -581,8 +1179,8 @@ export class ZeroRangeUI {
 
     g.textAlign = 'left';
     g.fillStyle = '#1e293b'; g.font = '800 10.5px ui-monospace, Menlo, monospace';
-    g.fillText('1 sq = 1 MOA (¼" @ 25m · 1" @ 100m · 3" @ 300m)', 8, H - 25);
-    g.fillStyle = '#15803d'; g.fillText('Green 4\' ring = zero mark · Sharpie G1/G2/G3 = groups', 8, H - 10);
+    g.fillText('1 sq = 1 MOA (0.26" @ 25m · 1.05" @ 100m · 3.14" @ 300m)', 8, H - 25);
+    g.fillStyle = '#15803d'; g.fillText('Green 4\' ring = zero mark · Caliper = Extreme Spread (ES)', 8, H - 10);
     const off = shots.length - shots.filter((s) => Math.abs(s.x) <= span && Math.abs(s.y) <= span).length;
     if (off > 0) { g.fillStyle = '#b91c1c'; g.fillText(`${off} round(s) off paper`, 8, 26); }
   }
