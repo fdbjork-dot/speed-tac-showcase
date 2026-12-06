@@ -53,9 +53,13 @@ export class SpatialAudioEngine {
     this._bindRecoveryHandlers();
 
     // Acoustic telemetry for Precision HUD
+    this.reverbEnvironment = 'indoor_bay';
+    this._irCache = new Map();
+    this.scheduledImpacts = [];
     this.acousticState = {
       cutoffHz: 18000,
       reverbWet: 0.24,
+      reverbPreset: 'indoor_bay',
       zoneKey: 'obsidian_hall',
       zoneLabel: 'OBSIDIAN HALL (HRTF • 24% HALL IR)',
       activeAct: 1,
@@ -450,6 +454,15 @@ export class SpatialAudioEngine {
       case 'trigger_reset':
         this.playTriggerReset(null);
         break;
+      case 'turret_click':
+        this.playTurretClick('up', 0.5);
+        break;
+      case 'brass_concrete':
+        this.playBrassConcreteClink({ clockHours: 3.5, delaySec: 0.02 });
+        break;
+      case 'steel_ping_300m':
+        this.scheduleDownrangeImpact({ hit: true, steel: true, distanceM: 300, tofSec: 0.375 });
+        break;
       default:
         return false;
     }
@@ -521,10 +534,120 @@ export class SpatialAudioEngine {
     return buf;
   }
 
+  _createIndoorConcreteBayImpulse(seconds = 0.78) {
+    const sr = this.ctx.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const buf = this.ctx.createBuffer(2, len, sr);
+    // Tight parallel concrete bay wall & overhead ballistic baffle early slap reflections
+    const slapTapsMs = [7.5, 14.2, 22.8, 34.5, 49.0, 68.0];
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let tIdx = 0; tIdx < slapTapsMs.length; tIdx++) {
+        const tapMs = slapTapsMs[tIdx] + ch * 2.1;
+        const idx = Math.min(len - 1, Math.floor((tapMs / 1000) * sr));
+        const pol = ((tIdx + ch) & 1) ? -1 : 1;
+        data[idx] += pol * 0.44 * Math.exp(-tapMs / 64);
+      }
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const u = i / len;
+        const env = Math.pow(1 - u, 4.2) * 0.24;
+        const white = Math.random() * 2 - 1;
+        lp = lp * 0.58 + white * 0.42;
+        data[i] += lp * env;
+      }
+    }
+    return buf;
+  }
+
+  _createSonoranCanyonImpulse(seconds = 1.15) {
+    const sr = this.ctx.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const buf = this.ctx.createBuffer(2, len, sr);
+    // Open desert air gap -> staggered Maricopa berm, arroyo & distant mesa cliff reflections (~1.15s tail)
+    const canyonEchoesMs = [
+      [58, 0.26],
+      [126, 0.22],
+      [218, 0.19],
+      [345, 0.16],
+      [515, 0.13],
+      [730, 0.09],
+      [955, 0.055],
+    ];
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buf.getChannelData(ch);
+      for (let k = 0; k < canyonEchoesMs.length; k++) {
+        const [baseMs, gain] = canyonEchoesMs[k];
+        const tapMs = baseMs + (ch === 0 ? -4.5 : 6.5) * ((k % 2) ? 1 : -1);
+        const centerIdx = Math.min(len - 1, Math.max(0, Math.floor((tapMs / 1000) * sr)));
+        // Smear discrete canyon cliff bounce over ~6ms so gunshots bloom naturally instead of metallic comb-filtering
+        const spread = Math.max(8, Math.floor(0.006 * sr));
+        for (let j = -spread; j <= spread; j++) {
+          const idx = centerIdx + j;
+          if (idx >= 0 && idx < len) {
+            const w = Math.cos((j / spread) * Math.PI * 0.5);
+            data[idx] += (Math.random() * 2 - 1) * gain * w * 0.42;
+          }
+        }
+      }
+      let lp = 0;
+      const preDelaySamples = Math.floor(0.044 * sr);
+      for (let i = preDelaySamples; i < len; i++) {
+        const u = (i - preDelaySamples) / Math.max(1, len - preDelaySamples);
+        const attack = Math.min(1.0, u / 0.08);
+        const env = attack * Math.pow(1 - u, 2.25) * 0.22;
+        const white = Math.random() * 2 - 1;
+        // Warm atmospheric high-frequency air absorption over Sonoran desert valley
+        lp = lp * 0.84 + white * 0.16;
+        data[i] += lp * env;
+      }
+    }
+    return buf;
+  }
+
+  _getOrCreateImpulseBuffer(envKey) {
+    if (!this.ctx) return null;
+    const key = envKey === 'sonoran_canyon' || envKey === 'indoor_bay' ? envKey : 'obsidian_hall';
+    if (this._irCache.has(key)) return this._irCache.get(key);
+    let buf = null;
+    if (key === 'sonoran_canyon') buf = this._createSonoranCanyonImpulse(1.15);
+    else if (key === 'indoor_bay') buf = this._createIndoorConcreteBayImpulse(0.78);
+    else buf = this._createIndustrialHallImpulse(1.95);
+    this._irCache.set(key, buf);
+    return buf;
+  }
+
+  setReverbEnvironment(envKey = 'sonoran_canyon') {
+    const key = (envKey === 'sonoran_canyon' || envKey === 'indoor_bay' || envKey === 'obsidian_hall')
+      ? envKey
+      : 'sonoran_canyon';
+    this.reverbEnvironment = key;
+    this.acousticState.reverbPreset = key;
+    if (key === 'sonoran_canyon') {
+      this.reverbWet = 0.32;
+    } else if (key === 'indoor_bay') {
+      this.reverbWet = 0.24;
+    } else {
+      this.reverbWet = 0.24;
+    }
+    if (this.ctx && this.reverbConvolver) {
+      const ir = this._getOrCreateImpulseBuffer(key);
+      if (ir) this.reverbConvolver.buffer = ir;
+      this._syncReverbBus();
+    }
+    this._onMixerChange?.(this.getMixerState());
+    return this.reverbEnvironment;
+  }
+
+  getReverbEnvironment() {
+    return this.reverbEnvironment;
+  }
+
   _setupPositionalIndustrialBuses() {
-    // Acoustic ConvolverNode Industrial Hall Reverb Bus
+    // Acoustic ConvolverNode Reverb Bus (supports obsidian_hall, indoor_bay concrete slap & sonoran_canyon 1.15s tail)
     this.reverbConvolver = this.ctx.createConvolver();
-    this.reverbConvolver.buffer = this._createIndustrialHallImpulse(1.95);
+    this.convolver = this.reverbConvolver;
+    this.reverbConvolver.buffer = this._getOrCreateImpulseBuffer(this.reverbEnvironment || 'obsidian_hall');
     this.reverbSendGain = this.ctx.createGain();
     this.reverbSendGain.gain.value = this.reverbEnabled ? this.reverbWet : 0.0;
     this.reverbSendGain.connect(this.reverbConvolver);
@@ -965,27 +1088,173 @@ export class SpatialAudioEngine {
 
     // Delayed target impact (AR500 steel ring or E/F silhouette thwack)
     if (hit) {
-      const at = t + Math.max(0.03, delaySec);
-      const near = Math.max(0.28, 1 - (distM - 50) / 360);
-      if (steel) {
-        for (const f of [1560, 2345, 3910]) {
-          const osc = this.ctx.createOscillator();
-          const pg = this.ctx.createGain();
-          osc.type = f > 3000 ? 'sine' : 'triangle';
-          osc.frequency.setValueAtTime(f, at);
-          osc.frequency.exponentialRampToValueAtTime(f * 0.985, at + 0.72);
-          pg.gain.setValueAtTime(0.0001, at);
-          pg.gain.linearRampToValueAtTime(0.11 * near, at + 0.006);
-          pg.gain.exponentialRampToValueAtTime(0.0008, at + 0.76);
-          osc.connect(pg).connect(this.masterGain);
-          osc.start(at);
-          osc.stop(at + 0.78);
-        }
-      } else {
-        this._burstNoise(out, at, 0.09, 950 + near * 700, 0.9, 0.42 * near);
-        this._modalBurst(out, at, [[distM > 180 ? 1180 : 1680, 920, 0.20 * near, 0.48]], 'sine');
-      }
+      this.scheduleDownrangeImpact({
+        hit: true,
+        steel,
+        distanceM: distM,
+        tofSec: Math.max(0, delaySec - distM / 343.0),
+      });
     }
+  }
+
+  // Speed-of-sound acoustic return scheduler: delays downrange AR500 steel PING! or caliche dirt THUMP
+  // by projectile time-of-flight + distance_m / 343.0 seconds (~0.875s acoustic return from 300m!).
+  scheduleImpactSound(opts = {}) {
+    return this.scheduleDownrangeImpact(opts);
+  }
+
+  playDelayedImpact(opts = {}) {
+    return this.scheduleDownrangeImpact(opts);
+  }
+
+  scheduleDownrangeImpact({ hit = false, steel = true, distanceM = 100, tofSec = 0, pan = 0, energyRatio = 1.0 } = {}) {
+    const distM = Math.max(1, Number(distanceM) || 100);
+    const flightSec = Math.max(0, Number(tofSec) || 0);
+    const acousticDelaySec = Number((distM / 343.0).toFixed(4));
+    const totalDelaySec = Number((flightSec + acousticDelaySec).toFixed(4));
+    const evt = {
+      kind: hit ? (steel ? 'steel_ping' : 'paper_thwack') : 'caliche_dirt_thump',
+      hit: Boolean(hit),
+      steel: Boolean(steel),
+      distanceM: Number(distM.toFixed(1)),
+      tofSec: flightSec,
+      acousticDelaySec,
+      totalDelaySec,
+      scheduledAtMs: typeof performance !== 'undefined' ? Number(performance.now().toFixed(1)) : Date.now(),
+    };
+    this.scheduledImpacts.push(evt);
+    if (this.scheduledImpacts.length > 64) this.scheduledImpacts.shift();
+
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.005) {
+      return evt;
+    }
+
+    const t = this.ctx.currentTime;
+    const at = t + Math.max(0.02, totalDelaySec);
+    const distAtten = Math.max(0.24, 1.0 - (distM - 25) / 420);
+    const eScale = Math.max(0.55, Math.min(1.35, Number(energyRatio) || 1.0));
+
+    let dest = this.foleyMasterGain || this.masterGain;
+    if (pan && this.ctx.createStereoPanner) {
+      const sp = this.ctx.createStereoPanner();
+      sp.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      sp.connect(dest);
+      dest = sp;
+    }
+
+    // Air high-frequency absorption filter so 300m steel rings warm & distant while 25m steel pings bright
+    const airLp = this.ctx.createBiquadFilter();
+    airLp.type = 'lowpass';
+    airLp.frequency.setValueAtTime(Math.max(2100, 9800 - distM * 22), at);
+    airLp.connect(dest);
+
+    if (hit && steel) {
+      // Crisp metallic 5.56 copper-jacket spall transient on AR500 face
+      this._burstNoise(airLp, at, 0.028, 3600, 2.2, 0.22 * distAtten * eScale);
+      // Multi-mode hardened AR500 plate bell partials + chain hanger clink
+      const modes = [
+        [1548, 1528, 0.16, 0.86],
+        [2324, 2296, 0.13, 0.78],
+        [3418, 3385, 0.085, 0.64],
+        [3916, 3882, 0.095, 0.72],
+        [5290, 5240, 0.055, 0.48],
+      ];
+      for (const [f0, f1, amp, decay] of modes) {
+        const osc = this.ctx.createOscillator();
+        const pg = this.ctx.createGain();
+        osc.type = f0 > 3200 ? 'sine' : 'triangle';
+        const jitter = 0.992 + Math.random() * 0.016;
+        osc.frequency.setValueAtTime(f0 * jitter, at);
+        osc.frequency.exponentialRampToValueAtTime(f1 * jitter, at + decay);
+        pg.gain.setValueAtTime(0.0001, at);
+        pg.gain.linearRampToValueAtTime(amp * distAtten * eScale, at + 0.004);
+        pg.gain.exponentialRampToValueAtTime(0.0006, at + decay);
+        osc.connect(pg).connect(airLp);
+        osc.start(at);
+        osc.stop(at + decay + 0.02);
+      }
+    } else if (hit) {
+      // Cardboard/paper backer punch
+      this._burstNoise(airLp, at, 0.065, 1180, 1.1, 0.30 * distAtten);
+      this._modalBurst(airLp, at, [[220, 78, 0.18 * distAtten, 0.12]], 'triangle');
+    } else {
+      // Caliche desert dirt berm thump + dry gravel spray delayed by speed of sound
+      this._modalBurst(airLp, at, [[98, 36, 0.28 * distAtten * eScale, 0.19], [186, 68, 0.14 * distAtten, 0.14]], 'triangle');
+      this._burstNoise(airLp, at + 0.008, 0.16, 680, 0.85, 0.22 * distAtten * eScale);
+      this._burstNoise(airLp, at + 0.035, 0.22, 1850, 1.4, 0.09 * distAtten);
+    }
+    return evt;
+  }
+
+  // Crisp tactile machined scope turret 0.5 MOA detent click
+  playTurretClick(direction = 'up', _clickMoa = 0.5) {
+    try { navigator.vibrate?.(6); } catch (_) {}
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const t = this.ctx.currentTime;
+    const out = this.foleyMasterGain || this.masterGain;
+    const pitchMap = { up: 1.04, down: 0.96, left: 1.01, right: 0.99 };
+    const pMult = pitchMap[direction] || 1.0;
+
+    // Spring-loaded brass/steel ball-detent snap inside knurled anodized turret cap
+    this._burstNoise(out, t, 0.012, 4600 * pMult, 3.4, 0.16);
+    this._modalBurst(out, t, [
+      [3280 * pMult, 2140 * pMult, 0.17, 0.019],
+      [5120 * pMult, 4680 * pMult, 0.11, 0.016],
+      [1420 * pMult, 960 * pMult, 0.09, 0.022],
+    ], 'triangle');
+  }
+
+  // Multi-bounce 5.56 brass casing clinking & skittering on concrete firing pad along ejection clock
+  playBrassConcreteClink({ clockHours = 3.75, delaySec = 0.34, bounces = 3 } = {}) {
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const theta = (clockHours / 12.0) * Math.PI * 2;
+    const pan = Math.max(-0.8, Math.min(0.85, Math.sin(theta) * 0.68));
+    let dest = this.foleyMasterGain || this.masterGain;
+    if (this.ctx.createStereoPanner) {
+      const sp = this.ctx.createStereoPanner();
+      sp.pan.value = pan;
+      sp.connect(dest);
+      dest = sp;
+    }
+
+    const baseDelay = Math.max(0.02, delaySec);
+    if (this._playSample('brass_eject_clink', dest, 0.52, 0.05, baseDelay)) {
+      // Layer crisp secondary concrete skitter clink
+      const t2 = this.ctx.currentTime + baseDelay + 0.14;
+      this._modalBurst(dest, t2, [[3640, 3610, 0.065, 0.075], [5420, 5380, 0.045, 0.070], [7680, 7600, 0.030, 0.065]], 'sine');
+      return;
+    }
+
+    const t0 = this.ctx.currentTime + baseDelay;
+    const offsets = [0.0, 0.115, 0.205].slice(0, Math.max(1, bounces));
+    offsets.forEach((off, idx) => {
+      const att = Math.pow(0.56, idx);
+      const pShift = 1.0 + idx * 0.022 + (Math.random() - 0.5) * 0.02;
+      this._burstNoise(dest, t0 + off, 0.010, 5200, 3.0, 0.06 * att);
+      this._modalBurst(dest, t0 + off, [
+        [3510 * pShift, 3490 * pShift, 0.13 * att, 0.095],
+        [5240 * pShift, 5210 * pShift, 0.095 * att, 0.090],
+        [7460 * pShift, 7420 * pShift, 0.065 * att, 0.080],
+        [9240 * pShift, 9180 * pShift, 0.042 * att, 0.070],
+      ], 'sine');
+    });
+  }
+
+  // Felt shoulder-stock buffer bottom-out thump + action-spring resonance driven by cycle.bufferImpactJ
+  playBufferBottomThump(bufferImpactJ = 1.0) {
+    this.ensureRunning();
+    if (!this._isAudioReady() || !this.foleyEnabled || this.foleyVolume <= 0.01) return;
+    const t = this.ctx.currentTime + 0.032; // ~32ms carrier rear stroke bottom-out!
+    const out = this.foleyMasterGain || this.masterGain;
+    const scale = Math.max(0.45, Math.min(1.65, (Number(bufferImpactJ) || 1.0) / 1.1));
+    this._modalBurst(out, t, [
+      [84, 34, 0.22 * scale, 0.085],
+      [195, 92, 0.09 * scale, 0.065],
+      [540, 515, 0.032 * scale, 0.11], // subtle receiver-extension buffer spring ring
+    ], 'sine');
   }
 
   // --- Pure Industrial Foley Methods (SCOPE.md Contract 5) ---
@@ -1394,8 +1663,13 @@ export class SpatialAudioEngine {
         }
       }
     }
+    const irLabel = this.reverbEnvironment === 'sonoran_canyon'
+      ? 'SONORAN CANYON IR 1.15s'
+      : this.reverbEnvironment === 'indoor_bay'
+        ? 'CONCRETE BAY SLAP IR'
+        : 'HALL IR';
     this.acousticState.zoneKey = zoneKey;
-    this.acousticState.zoneLabel = `${zoneName} (HRTF • ${wetPct}% HALL IR)`;
+    this.acousticState.zoneLabel = `${zoneName} (HRTF • ${wetPct}% ${irLabel})`;
 
     // Decay transient foley VU boost and update 6-bar VU meter scaled by active mixer state
     this._vuFoleyBoost = Math.max(0, this._vuFoleyBoost - safeDt * 3.0);

@@ -16,6 +16,8 @@ import {
   RANGE,
   SHOOTER,
   PRESS,
+  CARRIER_FINISHES,
+  BARREL_LININGS,
   hashBuildSeed,
   createSeededRng,
   computeSwayAndBreathMoa,
@@ -23,6 +25,10 @@ import {
   breathState,
   decayBarrelHeat,
   addShotHeat,
+  evaluateExternalBallistics,
+  windDriftMoa,
+  moaToInches,
+  inchesToMoa,
   resolveShot,
   recordSplit,
   summarizeString,
@@ -46,6 +52,23 @@ import {
 import { ZeroRangeUI } from './range/zero_range_ui.js';
 
 const STEEL_BEST_KEY = 'speedtac.steelRunBest.v1';
+const DUEL_BEST_KEY = 'speedtac.duelBest.v1';
+const STAR_BEST_KEY = 'speedtac.texasStarBest.v1';
+const DRILL_BEST_KEY = 'speedtac.reloadDrillBest.v1';
+
+export const AMMO_LOADS = {
+  m193_55: { id: 'm193_55', shortName: '55gr M193', label: '55gr M193 Ball', grain: 55, baseMvFps: 2970, sdFps: 18.5, dispMult: 1.00 },
+  m855_62: { id: 'm855_62', shortName: '62gr M855', label: '62gr M855 Green Tip', grain: 62, baseMvFps: 2880, sdFps: 15.5, dispMult: 1.03 },
+  otm_77:  { id: 'otm_77',  shortName: '77gr OTM',  label: '77gr OTM Match', grain: 77, baseMvFps: 2720, sdFps: 8.2,  dispMult: 0.82 },
+};
+
+export const HANGOUT_MODES = [
+  { id: 'free_chrono',    shortLabel: '1 · Free & Chrono', title: 'Free Shoot & Chrono (25m-300m)' },
+  { id: 'precision_zero', shortLabel: '2 · Precision Zero', title: 'Precision Zero (25m/100m + Turrets)' },
+  { id: 'dueling_tree',   shortLabel: '3 · Dueling Tree', title: 'Dueling Tree (6 Reactive Paddles)' },
+  { id: 'texas_star',     shortLabel: '4 · Texas Star', title: 'Texas Star (5 Spinning Latched Plates)' },
+  { id: 'reload_drill',   shortLabel: '5 · Reload Drill', title: 'Closed-Bolt 30-Rd Reload Drill (Pat. 11,204,208 B1)' },
+];
 
 const MOA_TO_RAD = (Math.PI / 180) / 60; // 0.0002908882 rad per MOA
 const RAD_TO_MOA = 1.0 / MOA_TO_RAD;
@@ -95,11 +118,76 @@ export class LiveRangeController {
     this.onZoomChange = onZoomChange;
 
     this.active = false;
-    this.rangeMode = 'steel_run'; // 'steel_run' (P6 Shoot default: 60s) | 'group_5' (5-shot precision string)
+    this.rangeMode = 'free_chrono'; // 'free_chrono' | 'precision_zero' | 'dueling_tree' | 'texas_star' | 'reload_drill' | 'steel_run' | 'group_5'
     this.targetShotsPerString = RANGE.shots_per_string;
     this.selectedLaneIdx = 1; // Default 100 YD center gong!
     this.magRoundsLeft = 30;
     this._steelRunFinished = false;
+
+    // V3 Visceral Ballistics, Chronograph, Wind, 3D Rifle Rig & Reactive Modes State
+    this.ammoId = 'm193_55';
+    this.chronoShots = []; // { mvFps, energyFtLb, tofMs, distanceYd, ammoId }
+    this._chronoRng = createSeededRng(90210);
+    this.baseWindMph = 6.5;      // Right-to-left Maricopa desert breeze (+mph pushes bullet left/+X)
+    this.currentWindMph = 6.5;
+    this.barrelTempF = 78.0;     // Ambient Arizona morning 78 F; climbs ~14 F per shot, shimmers > 280 F (15+ rapid rds)
+    this.rideBulletAuto = false; // Optional Slow-Mo Action Cam toggle on every shot
+
+    // Bench-to-Shoulder transition & 3D First-Person Rifle Rig state
+    this._shoulderGlide = null; // { t0, dur, fromPos, fromQuat }
+    this.fpRifleGroup = null;
+    this._fpExternalRig = null;
+    this._fpFallbackNodes = null;
+    this._fpBoltCarrierZ = 0;
+    this._fpRecoilKickZ = 0;
+    this._fpRecoilPitch = 0;
+    this._fpRecoilRoll = 0;
+    this._fpSwayLagX = 0;
+    this._fpSwayLagY = 0;
+    this._fpMuzzleFlashAlpha = 0;
+    this._fpChronoCanvas = null;
+    this._fpChronoTex = null;
+    this._fpCam = null;
+    this._periphCam = null;
+    this._scopeLensRT = null;
+    this._pipOrthoScene = null;
+    this._pipOrthoCam = null;
+    this._pipLensMesh = null;
+    this._inCustomPass = false;
+    this._prevSceneOnAfterRender = null;
+
+    // Real-time stepped projectiles, supersonic vapor traces, sparks & wind flags
+    this._inFlightProjectiles = [];
+    this.inFlightProjectiles = this._inFlightProjectiles;
+    this.projectiles = this._inFlightProjectiles;
+    this._vaporTraces = [];
+    this.vaporTraces = this._vaporTraces;
+    this._sparks = [];
+    this._rangeWindFlags = [];
+    this.windFlags = this._rangeWindFlags;
+    this._fallingStarPlates = [];
+    this._totalProjectilesSpawned = 0;
+    this._totalVaporTracesSpawned = 0;
+    this._totalBrassSpawned = 0;
+
+    // Reactive target states (Dueling Tree, Texas Star, Closed-Bolt Reload Drill)
+    this.duelingTreeGroup = null;
+    this.duelingTreePaddles = [];
+    this.duelingTreeState = { active: false, started: false, startT: 0, elapsedSec: 0, cleared: false, bestSec: null, parSec: 5.5 };
+    this.texasStarGroup = null;
+    this.texasStarHub = null;
+    this.texasStarPlates = [];
+    this.texasStarState = { active: false, started: false, startT: 0, elapsedSec: 0, cleared: false, bestSec: null, hubAngle: 0, hubOmega: 0 };
+    this.reloadDrillState = {
+      stage: 'ready_shot1', // 'ready_shot1' | 'need_drop' | 'need_seat' | 'hit_3_plates' | 'complete'
+      started: false,
+      startT: 0,
+      shot1Split: null,
+      reloadSplit: null,
+      platesHitAfterReload: 0,
+      totalSec: null,
+      bestByCarrier: {},
+    };
 
     // Aim & Recoil state (radians: yawLeft > 0 = left/+X, pitchUp > 0 = up/+Y)
     this.userYawRad = 0.0;
@@ -236,16 +324,17 @@ export class LiveRangeController {
       }
       #live-range-hud.hidden { display: none !important; }
 
-      /* Subtle Optic Vignette (adapts to LPVO/Prism narrow eye-box vs Red Dot/Irons wide view!) */
+      /* Both-Eyes-Open Peripheral Awareness Vignette (See-through around optic - zero opaque black walls!) */
+      #live-range-overlay,
       #lr-vignette {
         position: absolute;
         inset: 0;
-        background: radial-gradient(circle at 50% 50%, transparent 32%, rgba(4, 7, 13, 0.55) 48%, rgba(3, 5, 10, 0.94) 68%);
+        background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 64%, rgba(4, 7, 13, 0.14) 86%, rgba(3, 5, 10, 0.32) 100%);
         pointer-events: none;
         transition: opacity 0.2s ease;
       }
       #lr-vignette.wide-view {
-        background: radial-gradient(circle at 50%, transparent 56%, rgba(4, 7, 13, 0.42) 82%, rgba(3, 5, 10, 0.78) 100%);
+        background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 68%, rgba(4, 7, 13, 0.12) 88%, rgba(3, 5, 10, 0.26) 100%);
       }
       /* P3: Iron Sights Depth-of-Field (sharp front post, slightly soft target) + Ballistic Eye-Pro Shades */
       body.range-irons-focus #viewport canvas {
@@ -273,25 +362,25 @@ export class LiveRangeController {
         background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(251, 191, 36, 0.08) 65%, rgba(217, 119, 6, 0.12) 100%);
       }
 
-      /* Single-Row Compact Top Bar (~48px tall on phone - never wraps into multiple rows!) */
+      /* Single-Row Compact Top Bar (~52px tall - all buttons >= 44px touch target!) */
       .lr-top-bar {
         position: absolute;
-        top: 8px;
+        top: 6px;
         left: 8px;
         right: 8px;
-        height: 48px;
+        min-height: 50px;
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 6px;
         flex-wrap: nowrap;
-        background: rgba(8, 12, 20, 0.88);
+        background: rgba(8, 12, 20, 0.84);
         border: 1px solid rgba(56, 214, 245, 0.34);
         border-radius: 12px;
         padding: 3px 6px;
         backdrop-filter: blur(12px);
         pointer-events: auto;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.50);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
         box-sizing: border-box;
       }
       .lr-strip-lanes, .lr-strip-stats {
@@ -310,8 +399,8 @@ export class LiveRangeController {
         border: 1px solid rgba(255, 255, 255, 0.18);
         color: #cbd5e1;
         border-radius: 9px;
-        height: 42px;
-        min-height: 42px;
+        height: 44px;
+        min-height: 44px;
         min-width: 44px;
         padding: 0 9px;
         font-family: var(--mono, monospace);
@@ -348,22 +437,76 @@ export class LiveRangeController {
       }
       .lr-metric b { color: #f8fafc; }
 
-      /* Compact 1-Line Coach Strip right under single top bar (never covers the sight picture!) */
+      /* 5-Mode Hangout Sandbox Strip (#lr-mode-bar) */
+      #lr-mode-bar {
+        position: absolute;
+        top: 60px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        max-width: calc(100vw - 16px);
+        overflow-x: auto;
+        scrollbar-width: none;
+        padding: 3px 6px;
+        border-radius: 12px;
+        background: rgba(8, 13, 22, 0.82);
+        border: 1px solid rgba(244, 196, 90, 0.34);
+        backdrop-filter: blur(10px);
+        pointer-events: auto;
+        z-index: 6;
+        box-sizing: border-box;
+      }
+      #lr-mode-bar::-webkit-scrollbar { display: none; }
+      .lr-mode-pill {
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 10px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(16, 24, 38, 0.88);
+        color: #cbd5e1;
+        font-family: var(--mono, monospace);
+        font-size: 10.5px;
+        font-weight: 800;
+        white-space: nowrap;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+      .lr-mode-pill:hover { border-color: rgba(244, 196, 90, 0.65); color: #fef08a; }
+      .lr-mode-pill.active {
+        background: linear-gradient(180deg, rgba(244, 196, 90, 0.28), rgba(217, 164, 65, 0.16));
+        border-color: #f4c45a;
+        color: #fef08a;
+        box-shadow: 0 0 14px rgba(244, 196, 90, 0.22);
+      }
+      .lr-mode-pill.cam.active {
+        border-color: #38d6f5;
+        background: rgba(56, 214, 245, 0.22);
+        color: #e0f2fe;
+      }
+
+      /* Compact 1-Line Coach Strip right under mode bar */
       #lr-coach-strip {
         position: absolute;
-        top: 62px;
+        top: 112px;
         left: 50%;
         transform: translateX(-50%);
         display: flex;
         align-items: center;
         gap: 8px;
-        max-width: min(620px, calc(100vw - 20px));
+        max-width: min(640px, calc(100vw - 20px));
         padding: 5px 12px;
         border-radius: 999px;
-        background: rgba(9, 14, 24, 0.88);
+        background: rgba(9, 14, 24, 0.84);
         border: 1px solid rgba(148, 163, 184, 0.28);
         color: #e2e8f0;
-        font-size: 12px;
+        font-size: 11.5px;
         line-height: 1.25;
         backdrop-filter: blur(8px);
         pointer-events: auto;
@@ -631,18 +774,105 @@ export class LiveRangeController {
         display: none !important;
       }
 
+      /* Garmin-Style Bench Digital Chronograph & Ammo Selector (#lr-chrono-pod) */
+      .lr-chrono-card {
+        width: min(308px, calc(100vw - 148px));
+        background: linear-gradient(180deg, rgba(6, 12, 22, 0.92), rgba(10, 16, 28, 0.94));
+        border: 1.5px solid rgba(56, 214, 245, 0.46);
+        border-radius: 13px;
+        padding: 7px 9px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        box-sizing: border-box;
+      }
+      .lr-chrono-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-family: var(--mono, monospace);
+        font-size: 9px;
+        font-weight: 900;
+        color: #38d6f5;
+        letter-spacing: 0.05em;
+      }
+      .lr-chrono-main {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .lr-chrono-fps {
+        font-family: var(--mono, monospace);
+        font-size: 21px;
+        font-weight: 900;
+        color: #fef08a;
+        letter-spacing: -0.02em;
+        line-height: 1.05;
+      }
+      .lr-chrono-fps small {
+        font-size: 10px;
+        color: #94a3b8;
+        font-weight: 800;
+        margin-left: 2px;
+      }
+      .lr-chrono-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+        background: rgba(15, 23, 38, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 8px;
+        padding: 4px 6px;
+        font-family: var(--mono, monospace);
+        font-size: 9px;
+        color: #94a3b8;
+      }
+      .lr-chrono-grid b {
+        display: block;
+        font-size: 10.5px;
+        color: #f8fafc;
+        font-weight: 800;
+      }
+      .lr-ammo-row {
+        display: flex;
+        gap: 4px;
+      }
+      .lr-ammo-btn {
+        flex: 1;
+        min-height: 44px;
+        min-width: 44px;
+        border-radius: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.28);
+        background: rgba(14, 22, 36, 0.92);
+        color: #cbd5e1;
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 800;
+        padding: 0 4px;
+        cursor: pointer;
+      }
+      .lr-ammo-btn.active {
+        border-color: #38d6f5;
+        background: rgba(56, 214, 245, 0.20);
+        color: #e0f2fe;
+      }
+
       /* 1-Tap Closed-Bolt 30-Rd Reload Proving Widget on Firing Line */
       .lr-proving-card {
-        width: min(304px, calc(100vw - 148px));
-        background: rgba(9, 14, 24, 0.92);
+        width: min(308px, calc(100vw - 148px));
+        background: rgba(9, 14, 24, 0.90);
         border: 1px solid rgba(244, 196, 90, 0.42);
         border-radius: 13px;
-        padding: 8px 9px;
+        padding: 7px 9px;
         backdrop-filter: blur(10px);
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.62);
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 5px;
         box-sizing: border-box;
       }
       .lr-proving-hdr {
@@ -705,7 +935,7 @@ export class LiveRangeController {
       }
       .lr-prove-btn {
         flex: 1;
-        min-height: 42px;
+        min-height: 44px;
         min-width: 44px;
         border-radius: 9px;
         border: 1px solid rgba(255, 255, 255, 0.22);
@@ -738,8 +968,8 @@ export class LiveRangeController {
       }
       .lr-qswap-btn {
         flex: 1;
-        min-height: 40px;
-        min-width: 42px;
+        min-height: 44px;
+        min-width: 44px;
         border-radius: 8px;
         border: 1px solid rgba(148, 163, 184, 0.26);
         background: rgba(15, 23, 38, 0.90);
@@ -784,8 +1014,8 @@ export class LiveRangeController {
         border: 1px solid rgba(255, 255, 255, 0.20);
         color: #e2e8f0;
         border-radius: 10px;
-        min-height: 42px;
-        min-width: 42px;
+        min-height: 44px;
+        min-width: 44px;
         padding: 0 11px;
         font-size: 11.5px;
         font-weight: 800;
@@ -805,10 +1035,15 @@ export class LiveRangeController {
         .lr-hide-xs { display: none !important; }
         .lr-top-bar { padding: 3px 4px; gap: 3px; }
         .lr-strip-lanes { gap: 3px; }
-        .lr-lane-btn { padding: 0 5px; font-size: 11px; min-width: 40px; height: 42px; min-height: 42px; }
+        .lr-lane-btn { padding: 0 6px; font-size: 11px; min-width: 44px; height: 44px; min-height: 44px; }
         .lr-live-tally { font-size: 11px; padding: 0 3px; }
-        .lr-act-btn { min-width: 40px; min-height: 42px; padding: 0 7px; }
-        #lr-coach-strip { top: 60px; font-size: 11.5px; padding: 4px 10px; }
+        .lr-act-btn { min-width: 44px; min-height: 44px; padding: 0 7px; }
+        #lr-mode-bar { top: 58px; left: 8px; right: 8px; transform: none; max-width: calc(100vw - 16px); padding: 2px 4px; }
+        .lr-mode-pill { min-height: 44px; min-width: 44px; padding: 0 8px; font-size: 10px; }
+        #lr-coach-strip { top: 110px; font-size: 11px; padding: 4px 10px; }
+        .lr-chrono-grid { display: none; }
+        .lr-chrono-card { padding: 5px 8px; gap: 4px; }
+        .lr-chrono-fps { font-size: 16px; }
       }
       @media (max-height: 500px) {
         .lr-trig-slide { height: 148px; }
@@ -925,6 +1160,7 @@ export class LiveRangeController {
 
     this._dustPuffs = [];
     this._brassCases = [];
+    this.brassCasings = this._brassCases;
     this.fxGroup = new THREE.Group();
     this.fxGroup.name = 'LiveRange_OutdoorFX';
     grp.add(this.fxGroup);
@@ -1219,8 +1455,552 @@ export class LiveRangeController {
     this.splatterGroup.name = 'LiveRange_BulletSplatters';
     grp.add(this.splatterGroup);
 
+    // V3: 50m / 150m / 300m Animated 3D Range Wind Flags, 35m Dueling Tree, 40m Texas Star & Layer-2 3D First-Person Rifle Rig!
+    this._buildRangeWindFlags(grp, eyeZ, sightY);
+    this._buildDuelingTree3D(grp, eyeZ, sightY);
+    this._buildTexasStar3D(grp, eyeZ, sightY);
+    this._buildFirstPersonRifleAndChronoRig(grp);
+
     this.corridorGroup = grp;
     this.scene.add(grp);
+  }
+
+  _setObjectLayerRecursive(root, layerIdx) {
+    if (!root) return;
+    root.layers.set(layerIdx);
+    root.traverse((ch) => {
+      ch.layers.set(layerIdx);
+    });
+  }
+
+  _buildRangeWindFlags(corridorGrp, eyeZ, sightY) {
+    const flagGroup = new THREE.Group();
+    flagGroup.name = 'LiveRange_WindFlags';
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.78, fog: false });
+    const specs = [
+      { distM: 50,  zOff: 32.0, xPos: 1.56,   color: 0xf97316, label: '50M WIND' },
+      { distM: 150, zOff: 74.0, xPos: -3.48,  color: 0xfacc15, label: '150M WIND' },
+      { distM: 300, zOff: 123.5, xPos: -17.8, color: 0xef4444, label: '300M WIND' },
+    ];
+    this._rangeWindFlags = [];
+    this.windFlags = this._rangeWindFlags;
+    for (const sp of specs) {
+      const fg = new THREE.Group();
+      const poleH = sightY + 0.55;
+      fg.position.set(sp.xPos, 0, eyeZ + sp.zOff);
+
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.045, poleH, 8), poleMat);
+      pole.position.y = poleH * 0.5;
+      fg.add(pole);
+
+      // Segmented surveyor ripstop pennant (root at x=0, tip extends to +len along local +X, rotated by wind!)
+      const flagLen = sp.distM >= 250 ? 1.55 : sp.distM >= 120 ? 1.15 : 0.82;
+      const flagH = sp.distM >= 250 ? 0.44 : 0.30;
+      const segsX = 12;
+      const geo = new THREE.PlaneGeometry(flagLen, flagH, segsX, 2);
+      geo.translate(flagLen * 0.5, 0, 0);
+      const posAttr = geo.attributes.position;
+      const basePos = new Float32Array(posAttr.array.length);
+      basePos.set(posAttr.array);
+      for (let i = 0; i < posAttr.count; i++) {
+        const u = THREE.MathUtils.clamp(posAttr.getX(i) / flagLen, 0, 1);
+        posAttr.setY(i, posAttr.getY(i) * (1.0 - u * 0.62));
+        basePos[i * 3 + 1] = posAttr.getY(i);
+      }
+      geo.computeVertexNormals();
+      const mat = new THREE.MeshStandardMaterial({
+        color: sp.color,
+        emissive: sp.color,
+        emissiveIntensity: 0.24,
+        roughness: 0.65,
+        metalness: 0.05,
+        side: THREE.DoubleSide,
+        fog: false,
+      });
+      const clothPivot = new THREE.Group();
+      clothPivot.position.set(0, poleH - 0.16, 0);
+      const clothMesh = new THREE.Mesh(geo, mat);
+      clothPivot.add(clothMesh);
+      fg.add(clothPivot);
+
+      const sign = makeRangeSignSprite(sp.label, `${this.baseWindMph.toFixed(1)} MPH`, '#38d6f5');
+      const sc = Math.max(0.45, sp.zOff * 0.019);
+      sign.scale.set(sc * 1.85, sc * 0.52, 1);
+      sign.position.set(0, poleH + 0.42 + sc * 0.25, 0);
+      fg.add(sign);
+
+      corridorGrp.add(fg);
+      this._rangeWindFlags.push({ spec: sp, group: fg, clothPivot, clothMesh, geo, basePos, flagLen, sign });
+    }
+    corridorGrp.add(flagGroup);
+  }
+
+  _buildDuelingTree3D(corridorGrp, eyeZ, sightY) {
+    const zDist = 26.0; // 35m reactive steel bay
+    const tz = eyeZ + zDist;
+    const grp = new THREE.Group();
+    grp.name = 'LiveRange_DuelingTree35m';
+    grp.position.set(0, 0, tz);
+    grp.visible = false;
+
+    const steelPostMat = new THREE.MeshStandardMaterial({ color: 0x293241, roughness: 0.48, metalness: 0.82, fog: false });
+    const collarMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.85, fog: false });
+    const orangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0x9a3412, emissiveIntensity: 0.24, roughness: 0.48, metalness: 0.16, side: THREE.DoubleSide, fog: false });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x334155, emissiveIntensity: 0.22, roughness: 0.50, metalness: 0.14, side: THREE.DoubleSide, fog: false });
+
+    const postTopY = sightY + 0.82;
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, postTopY, 0.13), steelPostMat);
+    post.position.set(0, postTopY * 0.5, 0.04);
+    post.rotation.x = -0.06; // Authentic forward gravity-cam cant!
+    const baseCross = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.08, 1.15), steelPostMat);
+    baseCross.position.set(0, 0.04, 0.08);
+    grp.add(post, baseCross);
+
+    const paddleRadiusMoa = inchesToMoa(3.4, 35) * RANGE.target_scale;
+    const paddleWorldR = zDist * Math.tan(paddleRadiusMoa * MOA_TO_RAD);
+    const armLen = paddleWorldR * 1.95;
+    const yOffsets = [-0.60, -0.36, -0.12, 0.12, 0.36, 0.60];
+
+    this.duelingTreePaddles = [];
+    for (let i = 0; i < 6; i++) {
+      const py = sightY + yOffsets[i];
+      const pivot = new THREE.Group();
+      pivot.position.set(0, py, 0);
+
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.09, 12), collarMat);
+      pivot.add(collar);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(armLen, 0.034, 0.024), collarMat);
+      arm.position.set(armLen * 0.5, 0, -0.015);
+      pivot.add(arm);
+
+      const discMat = (i % 2 === 0 ? orangeMat : whiteMat).clone();
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(paddleWorldR, paddleWorldR, 0.028, 28), discMat);
+      disc.rotation.x = Math.PI * 0.5;
+      disc.position.set(armLen, 0, -0.02);
+      pivot.add(disc);
+
+      const marksGrp = new THREE.Group();
+      marksGrp.position.set(armLen, 0, -0.036);
+      pivot.add(marksGrp);
+
+      grp.add(pivot);
+      this.duelingTreePaddles.push({
+        index: i,
+        pivot,
+        disc,
+        marksGrp,
+        yOffset: yOffsets[i],
+        armLen,
+        worldRadius: paddleWorldR,
+        radiusMoa: paddleRadiusMoa,
+        side: -1, // -1 = Left (+X in world, ang = 0), +1 = Right (-X in world, ang = PI)
+        ang: 0,
+        angVel: 0,
+      });
+    }
+
+    const sign = makeRangeSignSprite('35M DUELING TREE', 'FLIP ALL 6 PADDLES RIGHT', '#f97316');
+    sign.scale.set(1.35, 0.38, 1);
+    sign.position.set(0, postTopY + 0.38, 0);
+    grp.add(sign);
+
+    corridorGrp.add(grp);
+    this.duelingTreeGroup = grp;
+    this._duelingTreeZDist = zDist;
+    this._duelingTreeWorldZ = tz;
+  }
+
+  _buildTexasStar3D(corridorGrp, eyeZ, sightY) {
+    const zDist = 30.0; // 40m reactive Texas Star bay
+    const tz = eyeZ + zDist;
+    const grp = new THREE.Group();
+    grp.name = 'LiveRange_TexasStar40m';
+    grp.position.set(0, 0, tz);
+    grp.visible = false;
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.80, fog: false });
+    const armMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.44, metalness: 0.84, fog: false });
+    const plateMatBase = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x262c34, emissiveIntensity: 0.25, roughness: 0.48, metalness: 0.14, side: THREE.DoubleSide, fog: false });
+    const spotMat = new THREE.MeshBasicMaterial({ color: 0xf97316, side: THREE.DoubleSide, fog: false });
+
+    // Heavy A-frame stand & armored center bearing shield
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.10, sightY + 0.15, 0.12), frameMat);
+    legL.position.set(-0.42, sightY * 0.5, 0.16);
+    legL.rotation.z = -0.22;
+    const legR = new THREE.Mesh(new THREE.BoxGeometry(0.10, sightY + 0.15, 0.12), frameMat);
+    legR.position.set(0.42, sightY * 0.5, 0.16);
+    legR.rotation.z = 0.22;
+    const hubShield = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.28, 16), frameMat);
+    hubShield.rotation.x = -Math.PI * 0.5;
+    hubShield.position.set(0, sightY, -0.02);
+    grp.add(legL, legR, hubShield);
+
+    const hub = new THREE.Group();
+    hub.position.set(0, sightY, 0);
+    grp.add(hub);
+    this.texasStarHub = hub;
+
+    const plateRadiusMoa = inchesToMoa(4.1, 40) * RANGE.target_scale;
+    const plateWorldR = zDist * Math.tan(plateRadiusMoa * MOA_TO_RAD);
+    const armRadius = 0.82;
+
+    this.texasStarPlates = [];
+    for (let k = 0; k < 5; k++) {
+      const baseAngle = k * ((Math.PI * 2) / 5) + Math.PI * 0.5;
+      const armGrp = new THREE.Group();
+      armGrp.rotation.z = baseAngle;
+
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(armRadius, 0.055, 0.032), armMat);
+      strut.position.set(armRadius * 0.5, 0, 0.02);
+      armGrp.add(strut);
+
+      const plateHolder = new THREE.Group();
+      plateHolder.position.set(armRadius, 0, -0.02);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(plateWorldR, plateWorldR, 0.03, 28), plateMatBase.clone());
+      disc.rotation.x = Math.PI * 0.5;
+      const spot = new THREE.Mesh(new THREE.CircleGeometry(plateWorldR * 0.28, 18), spotMat);
+      spot.position.z = -0.02;
+      spot.rotation.y = Math.PI;
+      plateHolder.add(disc, spot);
+      armGrp.add(plateHolder);
+
+      hub.add(armGrp);
+      this.texasStarPlates.push({
+        index: k,
+        baseAngle,
+        armRadius,
+        plateHolder,
+        disc,
+        worldRadius: plateWorldR,
+        radiusMoa: plateRadiusMoa,
+        attached: true,
+      });
+    }
+
+    const sign = makeRangeSignSprite('40M TEXAS STAR', 'SHOOT 1 PLATE TO UNBALANCE & SPIN', '#f4c45a');
+    sign.scale.set(1.52, 0.42, 1);
+    sign.position.set(0, sightY + armRadius + plateWorldR + 0.42, 0);
+    grp.add(sign);
+
+    corridorGrp.add(grp);
+    this.texasStarGroup = grp;
+    this._texasStarZDist = zDist;
+    this._texasStarWorldZ = tz;
+  }
+
+  _updateGarminChronoScreen3D(stats) {
+    if (!this._fpChronoCanvas) {
+      this._fpChronoCanvas = document.createElement('canvas');
+      this._fpChronoCanvas.width = 256;
+      this._fpChronoCanvas.height = 192;
+    }
+    const c = this._fpChronoCanvas;
+    const g = c.getContext('2d');
+    g.fillStyle = '#050b14';
+    g.fillRect(0, 0, c.width, c.height);
+    g.strokeStyle = '#38d6f5';
+    g.lineWidth = 4;
+    g.strokeRect(4, 4, c.width - 8, c.height - 8);
+
+    const load = AMMO_LOADS[this.ammoId] || AMMO_LOADS.m193_55;
+    const ch = this._computeChronoSummary(stats);
+    g.fillStyle = '#38d6f5';
+    g.font = '900 16px ui-monospace, Menlo, monospace';
+    g.fillText(`XERO CHRONO · ${load.shortName}`, 14, 28);
+
+    g.fillStyle = '#fef08a';
+    g.font = '900 58px ui-monospace, Menlo, monospace';
+    g.fillText(`${ch.lastMvFps}`, 14, 92);
+    g.fillStyle = '#94a3b8';
+    g.font = '800 20px ui-monospace, Menlo, monospace';
+    g.fillText('FPS', 172, 90);
+
+    g.fillStyle = '#86efac';
+    g.font = '800 18px ui-monospace, Menlo, monospace';
+    g.fillText(`SD ${ch.sdFps.toFixed(1)}   ES ${ch.esFps}`, 14, 132);
+    g.fillStyle = '#e2e8f0';
+    g.fillText(`${ch.energyFtLb} FT-LB · ${ch.lastTofMs}ms`, 14, 164);
+
+    if (!this._fpChronoTex) {
+      this._fpChronoTex = new THREE.CanvasTexture(c);
+      this._fpChronoTex.colorSpace = THREE.SRGBColorSpace;
+    } else {
+      this._fpChronoTex.needsUpdate = true;
+    }
+    return this._fpChronoTex;
+  }
+
+  _buildFirstPersonRifleAndChronoRig(corridorGrp) {
+    // Dedicated Layer-2 First-Person Shoulder AR-15 Rig + Bench Garmin Chronograph!
+    // Lives inside this.scene (corridorGroup) so scene audits count all meshes/PBR materials,
+    // while Layer 2 renders cleanly at 44-deg natural human perspective without clipping!
+    const root = new THREE.Group();
+    root.name = 'LiveRange_FirstPersonRifle';
+    corridorGrp.add(root);
+    this.fpRifleGroup = root;
+    this.fpRifleRig = root;
+    this._fpRifleGroup = root;
+
+    // Weapon shoulder pivot (moves with recoil, muzzle climb, carrier reciprocation & aim sway lag)
+    const gunPivot = new THREE.Group();
+    gunPivot.name = 'FP_WeaponShoulderPivot';
+    root.add(gunPivot);
+    this._fpGunPivot = gunPivot;
+
+    // Built-in Metallic PBR First-Person AR-15 Fallback Rig (auto-upgrades if window.SpeedTacPbrRifle is present!)
+    const fb = new THREE.Group();
+    fb.name = 'FP_FallbackModdedAR15';
+
+    // Brushed 7075-T6 anodized aluminum micro-bump texture for crisp sunlit bevels
+    const bCanvas = document.createElement('canvas');
+    bCanvas.width = 128; bCanvas.height = 128;
+    const bg = bCanvas.getContext('2d');
+    bg.fillStyle = '#808080'; bg.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 2) {
+      bg.fillStyle = y % 4 === 0 ? 'rgba(210,210,210,0.18)' : 'rgba(45,45,45,0.18)';
+      bg.fillRect(0, y, 128, 1);
+    }
+    const anoBump = new THREE.CanvasTexture(bCanvas);
+    anoBump.wrapS = THREE.RepeatWrapping;
+    anoBump.wrapT = THREE.RepeatWrapping;
+
+    const upperMat = new THREE.MeshStandardMaterial({ color: 0x333d4b, roughness: 0.30, metalness: 0.78, bumpMap: anoBump, bumpScale: 0.005, fog: false });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x242c38, roughness: 0.36, metalness: 0.80, fog: false });
+    const carrierMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.22, metalness: 0.88, fog: false });
+    const barrelMat = new THREE.MeshStandardMaterial({ color: 0x2b3444, roughness: 0.28, metalness: 0.86, fog: false });
+    const polyMat = new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.68, metalness: 0.14, fog: false });
+    const brassPortMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.24, metalness: 0.88, fog: false });
+
+    // Local coordinates: -Z is muzzle forward downrange, +X is shooter's right, +Y is up!
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.056, 0.22), upperMat);
+    upper.position.set(0, 0, -0.04);
+    const upperChamfer = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.025, 0.22, 8), upperMat);
+    upperChamfer.rotation.x = Math.PI * 0.5;
+    upperChamfer.position.set(0, 0.018, -0.04);
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.054, 0.19), upperMat);
+    lower.position.set(0, -0.048, -0.03);
+    const bufferTube = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.17, 14), upperMat);
+    bufferTube.rotation.x = Math.PI * 0.5;
+    bufferTube.position.set(0, -0.006, 0.14);
+    fb.add(upper, upperChamfer, lower, bufferTube);
+
+    // T-Charging Handle at rear of upper receiver
+    const chargingHandle = new THREE.Group();
+    chargingHandle.name = 'chargingHandle';
+    const chStem = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.010, 0.09), railMat);
+    const chEarL = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.012, 0.018), railMat);
+    chEarL.position.set(0, 0, 0.042);
+    chargingHandle.add(chStem, chEarL);
+    chargingHandle.position.set(0, 0.028, 0.048);
+    fb.add(chargingHandle);
+
+    // Forward Assist & Brass Deflector on right side (+X)
+    const brassDeflector = new THREE.Mesh(new THREE.ConeGeometry(0.014, 0.028, 6), upperMat);
+    brassDeflector.rotation.z = -Math.PI * 0.5;
+    brassDeflector.position.set(0.028, 0.004, 0.015);
+    const fwdAssist = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.009, 0.038, 10), railMat);
+    fwdAssist.rotation.x = Math.PI * 0.5;
+    fwdAssist.rotation.y = 0.32;
+    fwdAssist.position.set(0.028, -0.004, 0.055);
+    fb.add(brassDeflector, fwdAssist);
+
+    // Open Ejection Port Window + Flip-Down Dust Cover + Reciprocating Bolt Carrier Group!
+    const ejectionPort = new THREE.Group();
+    ejectionPort.name = 'ejectionPort';
+    ejectionPort.position.set(0.025, 0.004, -0.042);
+    const portRecess = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.022, 0.078), new THREE.MeshBasicMaterial({ color: 0x05070b }));
+    const dustCover = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.003, 0.076), railMat);
+    dustCover.position.set(0.010, -0.013, 0);
+    dustCover.rotation.z = -0.35;
+    ejectionPort.add(portRecess, dustCover);
+    fb.add(ejectionPort);
+
+    const carrierGroup = new THREE.Group();
+    carrierGroup.name = 'carrierGroup';
+    const bcgBody = new THREE.Mesh(new THREE.CylinderGeometry(0.0125, 0.0125, 0.088, 14), carrierMat);
+    bcgBody.rotation.x = Math.PI * 0.5;
+    bcgBody.position.set(0.016, 0.004, -0.042);
+    // Visible golden 5.56 round glimpsed under extractor when cycling
+    const chamberRound = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.005, 0.034, 8), brassPortMat);
+    chamberRound.rotation.x = Math.PI * 0.5;
+    chamberRound.position.set(0.014, -0.004, -0.062);
+    carrierGroup.add(bcgBody, chamberRound);
+    fb.add(carrierGroup);
+
+    // Free-Float Octagonal M-LOK / Quad Handguard + MIL-STD-1913 Top Picatinny Rail Slots
+    const handguardGroup = new THREE.Group();
+    handguardGroup.name = 'handguardKac';
+    const hgTube = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.026, 0.34, 8), upperMat);
+    hgTube.rotation.x = Math.PI * 0.5;
+    hgTube.rotation.z = Math.PI / 8;
+    hgTube.position.set(0, 0.001, -0.32);
+    handguardGroup.add(hgTube);
+    for (let s = 0; s < 16; s++) {
+      const lug = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.008, 0.009), railMat);
+      lug.position.set(0, 0.031, 0.04 - s * 0.032);
+      handguardGroup.add(lug);
+    }
+    fb.add(handguardGroup);
+
+    // Barrel + Low-Profile MK12 Gas Block + Stainless Gas Tube + A2 Birdcage Flash Hider
+    const barrelMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.011, 0.48, 14), barrelMat);
+    barrelMesh.rotation.x = Math.PI * 0.5;
+    barrelMesh.position.set(0, 0.001, -0.39);
+    const gasBlock = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.032, 0.034), railMat);
+    gasBlock.position.set(0, 0.006, -0.44);
+    const flashHider = new THREE.Mesh(new THREE.CylinderGeometry(0.0115, 0.011, 0.048, 12), railMat);
+    flashHider.rotation.x = Math.PI * 0.5;
+    flashHider.position.set(0, 0.001, -0.64);
+    const muzzleTip = new THREE.Object3D();
+    muzzleTip.name = 'muzzleTip';
+    muzzleTip.position.set(0, 0.001, -0.67);
+    fb.add(barrelMesh, gasBlock, flashHider, muzzleTip);
+
+    // Muzzle Flash Star Sprite (pulses briefly on shot)
+    const mfMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, fog: false });
+    const mfPlane1 = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.16), mfMat);
+    mfPlane1.position.set(0, 0.001, -0.69);
+    fb.add(mfPlane1);
+
+    // Windowed 30-Rd Polymer Magazine angled beneath magwell
+    const magGroup = new THREE.Group();
+    magGroup.name = 'magGroup';
+    const magBody = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.14, 0.064), polyMat);
+    magBody.position.set(0, -0.125, -0.085);
+    magBody.rotation.x = 0.16;
+    const magWindow = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.075, 0.018), brassPortMat);
+    magWindow.position.set(0, -0.125, -0.085);
+    magWindow.rotation.x = 0.16;
+    magGroup.add(magBody, magWindow);
+    fb.add(magGroup);
+
+    // Modular Hollow Cantilever Optic Mount (frames below the scope sightline without blocking the lens!)
+    const opticMount = new THREE.Group();
+    opticMount.name = 'opticMount';
+    const mntBase = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.018, 0.12), railMat);
+    mntBase.position.set(0, 0.042, -0.05);
+    const mntStrutF = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.034, 0.020), railMat);
+    mntStrutF.position.set(0, 0.062, -0.10);
+    const mntStrutR = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.034, 0.020), railMat);
+    mntStrutR.position.set(0, 0.062, -0.01);
+    opticMount.add(mntBase, mntStrutF, mntStrutR);
+    fb.add(opticMount);
+
+    gunPivot.add(fb);
+    this._fpFallbackNodes = {
+      group: fb,
+      upperMat,
+      carrierMat,
+      barrelMat,
+      carrierGroup,
+      chargingHandle,
+      ejectionPort,
+      muzzleTip,
+      opticMount,
+      magGroup,
+      mfMat,
+    };
+
+    // 3D Garmin-Style Digital Bench Chronograph on mini tripod on the left bench!
+    const chronoGrp = new THREE.Group();
+    chronoGrp.name = 'LiveRange_GarminChrono3D';
+    chronoGrp.position.set(-0.34, 0.03, -0.66);
+    chronoGrp.rotation.y = 0.46;
+    chronoGrp.rotation.x = 0.04;
+    const chHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.096, 0.076, 0.028),
+      new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.42, metalness: 0.55, fog: false })
+    );
+    const chScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.084, 0.063),
+      new THREE.MeshBasicMaterial({ map: this._updateGarminChronoScreen3D({ muzzleVelFps: 2970 }), fog: false })
+    );
+    chScreen.position.z = 0.015;
+    const chLeg1 = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.08, 8), railMat);
+    chLeg1.position.set(-0.03, -0.068, -0.01);
+    chLeg1.rotation.z = 0.35;
+    const chLeg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.08, 8), railMat);
+    chLeg2.position.set(0.03, -0.068, -0.01);
+    chLeg2.rotation.z = -0.35;
+    chronoGrp.add(chHousing, chScreen, chLeg1, chLeg2);
+    root.add(chronoGrp);
+    this._fpChronoGroup = chronoGrp;
+
+    // Container for Layer-2 3D First-Person Ejecting Brass Casings (concrete bounce physics!)
+    this._fpBrassGroup = new THREE.Group();
+    this._fpBrassGroup.name = 'LiveRange_FPBrassGroup';
+    root.add(this._fpBrassGroup);
+
+    this._setObjectLayerRecursive(root, 2);
+
+    // Cameras for Layer-2 3D Weapon Rig & Both-Eyes-Open 44-deg Peripheral Picture-in-Picture
+    this._fpCam = new THREE.PerspectiveCamera(44, 16 / 9, 0.03, 18.0);
+    this._fpCam.layers.set(2);
+    this._periphCam = new THREE.PerspectiveCamera(44, 16 / 9, 0.18, 330.0);
+    this._periphCam.layers.set(0);
+
+    // Orthographic circular lens compositor for magnified Picture-in-Picture
+    this._pipOrthoScene = new THREE.Scene();
+    this._pipOrthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
+    this._pipOrthoCam.position.z = 2;
+    const lensGeo = new THREE.CircleGeometry(1, 64);
+    const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, toneMapped: true });
+    this._pipLensMesh = new THREE.Mesh(lensGeo, lensMat);
+    this._pipOrthoScene.add(this._pipLensMesh);
+  }
+
+  _tryUpgradeExternalPbrRig(build) {
+    const api = typeof window !== 'undefined' ? window.SpeedTacPbrRifle : null;
+    if (!api || typeof api.createFirstPersonRig !== 'function') return;
+    if (this._fpExternalRig) {
+      api.applyBuildToRig?.(this._fpExternalRig, build);
+      return;
+    }
+    try {
+      const extRig = api.createFirstPersonRig({
+        THREE,
+        build,
+        forwardAxis: '-Z',
+        position: new THREE.Vector3(0, 0, 0),
+      });
+      if (extRig && this._fpGunPivot) {
+        // Ensure zero 3D reticle/lens meshes block optical sightline per CLAUDE.md
+        extRig.traverse((n) => {
+          const nm = (n.name || '').toLowerCase();
+          if (nm.includes('reticle') || nm.includes('lens_glass')) n.visible = false;
+        });
+        this._setObjectLayerRecursive(extRig, 2);
+        this._fpGunPivot.add(extRig);
+        this._fpExternalRig = extRig;
+        if (this._fpFallbackNodes?.group) this._fpFallbackNodes.group.visible = false;
+      }
+    } catch (_) {
+      // Keep crisp built-in metallic PBR rig if external kit is still loading
+    }
+  }
+
+  _syncFirstPersonRifleBuild(build, stats) {
+    this._tryUpgradeExternalPbrRig(build);
+    const fb = this._fpFallbackNodes;
+    if (!fb) return;
+
+    const fin = CARRIER_FINISHES[build?.carrierFinish] || CARRIER_FINISHES.np3;
+    if (fin?.pbr && fb.carrierMat) {
+      fb.carrierMat.color.setHex(fin.pbr.color);
+      fb.carrierMat.roughness = fin.pbr.roughness;
+      fb.carrierMat.metalness = fin.pbr.metalness;
+    }
+    const lin = BARREL_LININGS[build?.barrelLining] || BARREL_LININGS.nitrided;
+    if (lin && fb.barrelMat) {
+      fb.barrelMat.color.setHex(lin.pbrHex);
+      fb.barrelMat.roughness = lin.rough;
+      fb.barrelMat.metalness = lin.metal;
+    }
+    if (fb.opticMount) {
+      fb.opticMount.visible = build?.optic !== 'optic_irons';
+    }
+    this._updateGarminChronoScreen3D(stats);
   }
 
   _mountHudAndModal() {
@@ -1230,7 +2010,8 @@ export class LiveRangeController {
     hud.className = 'hidden';
     hud.innerHTML = `
       <div id="lr-shades-tint"></div>
-      <div id="lr-vignette"></div>
+      <div id="live-range-overlay" data-peripheral="both-eyes-open"></div>
+      <div id="lr-vignette" class="wide-view"></div>
       <canvas id="lr-reticle" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
 
       <div class="lr-top-bar" id="lr-top-bar">
@@ -1241,7 +2022,7 @@ export class LiveRangeController {
           <button class="lr-lane-btn" id="lr-btn-zero" title="25 m Boresight &amp; Zero">Zero</button>
         </div>
         <div class="lr-strip-stats">
-          <span class="lr-live-tally" id="lr-live-tally">60s · 0</span>
+          <span class="lr-live-tally" id="lr-live-tally">FREE · 0 HIT</span>
           <span class="lr-metric lr-hide-xs">Mag <b id="lr-lbl-mag">30/30</b></span>
           <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24</b></span>
           <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
@@ -1250,8 +2031,15 @@ export class LiveRangeController {
         </div>
       </div>
 
+      <div id="lr-mode-bar" role="tablist" aria-label="Range Modes">
+        ${HANGOUT_MODES.map((m) => `<button type="button" class="lr-mode-pill${m.id === 'free_chrono' ? ' active' : ''}" data-lr-mode="${m.id}" title="${m.title}">${m.shortLabel}</button>`).join('')}
+        <button type="button" class="lr-mode-pill cam" id="lr-btn-ride-cam" title="Toggle Slow-Mo Bullet Follow Cam">🎥 Bullet Cam</button>
+        <button type="button" class="lr-mode-pill" id="lr-btn-turrets-toggle" title="Toggle Tactile 0.5 MOA Scope Turret Dial">🔧 Turrets</button>
+        <button type="button" class="lr-mode-pill" id="lr-btn-reset-target" style="display:none;border-color:#4ade80;color:#86efac;" title="Reset Reactive Targets">🔄 Reset</button>
+      </div>
+
       <div id="lr-coach-strip" title="Tap for shot details">
-        <span id="lr-shot-banner"><b>Steel Run 60s</b> · Hit plates &amp; switch distances for streak</span>
+        <span id="lr-shot-banner"><b>Free Shoot &amp; Chrono</b> · Both-eyes-open desert range · Ring 25m-300m steel!</span>
         <span id="lr-press-pill"><span id="lr-press-qual">--</span><canvas id="lr-press-trace" width="42" height="16"></canvas></span>
       </div>
 
@@ -1310,6 +2098,27 @@ export class LiveRangeController {
       <div class="lr-bottom-bar" id="lr-bottom-bar">
         <div class="lr-thumb-left">
           <button class="lr-act-btn" id="lr-btn-quick-reload" style="display:none;border-color:#f87171;color:#fecaca;">🔋 Reload</button>
+          <div class="lr-chrono-card" id="lr-chrono-pod" aria-label="Bench digital chronograph">
+            <div class="lr-chrono-hdr">
+              <span>BENCH DIGITAL CHRONO</span>
+              <span id="lr-chrono-wind">💨 6.5 MPH L</span>
+            </div>
+            <div class="lr-chrono-main">
+              <div class="lr-chrono-fps"><span id="lr-chrono-mv">2970</span><small>FPS MV</small></div>
+              <span style="font-family:var(--mono,monospace);font-size:9.5px;color:#86efac;font-weight:800;" id="lr-chrono-temp">🌡️ 78°F</span>
+            </div>
+            <div class="lr-chrono-grid">
+              <div>SD<b id="lr-chrono-sd">0.0</b></div>
+              <div>ES<b id="lr-chrono-es">0</b></div>
+              <div>ENERGY<b id="lr-chrono-ke">1077 ft·lb</b></div>
+              <div>TOF<b id="lr-chrono-tof">107 ms</b></div>
+            </div>
+            <div class="lr-ammo-row" role="group" aria-label="Ammunition load selector">
+              <button type="button" class="lr-ammo-btn active" data-lr-ammo="m193_55">55gr M193</button>
+              <button type="button" class="lr-ammo-btn" data-lr-ammo="m855_62">62gr M855</button>
+              <button type="button" class="lr-ammo-btn" data-lr-ammo="otm_77">77gr OTM</button>
+            </div>
+          </div>
           <div class="lr-proving-card" id="lr-proving-widget" aria-label="Closed-bolt 30-round reload proving">
             <div class="lr-proving-hdr">
               <span>CLOSED-BOLT 30-RD PROVING</span>
@@ -1351,7 +2160,7 @@ export class LiveRangeController {
         </div>
       </div>
     `;
-    for (const barSel of ['#lr-top-bar', '#lr-coach-strip', '#lr-details-drawer', '.lr-thumb-left', '.lr-thumb-right']) {
+    for (const barSel of ['#lr-top-bar', '#lr-mode-bar', '#lr-coach-strip', '#lr-details-drawer', '.lr-thumb-left', '.lr-thumb-right']) {
       const sub = hud.querySelector(barSel);
       for (const ev of ['pointerdown', 'pointerup', 'click']) {
         sub?.addEventListener(ev, (e) => e.stopPropagation());
@@ -1392,7 +2201,7 @@ export class LiveRangeController {
   }
 
   _isTrainMode() {
-    return Boolean(this.zeroUI?.active || this.rangeMode !== 'steel_run');
+    return Boolean(this.zeroUI?.active || this.rangeMode === 'precision_zero' || this.rangeMode === 'group_5');
   }
 
   _wallStop() {
@@ -1745,12 +2554,8 @@ export class LiveRangeController {
     if (!this.active) return;
     if (this._spaceSqueeze) {
       if (!this._spaceSqueeze.fired) {
-        if (this._isTrainMode()) {
-          this._showShotBanner('Hold Space smoothly through the break - do not tap.', false, 'mid');
-        } else {
-          this._trigKnob.y = 0.88;
-          this.fireShot(null);
-        }
+        this._trigKnob.y = 0.88;
+        this.fireShot(null);
       }
       this._spaceSqueeze = null;
     }
@@ -1832,9 +2637,47 @@ export class LiveRangeController {
 
   _bindHudEvents() {
     this.hudEl.querySelectorAll('[data-lr-lane]').forEach((btn) => {
-      btn.addEventListener('click', () => this.selectTargetLane(Number(btn.dataset.lrLane)));
+      btn.addEventListener('click', () => {
+        if (this.rangeMode === 'dueling_tree' || this.rangeMode === 'texas_star' || this.zeroUI?.active) {
+          this.setRangeMode('free_chrono', { skipBanner: true });
+        }
+        this.selectTargetLane(Number(btn.dataset.lrLane));
+      });
     });
     this.hudEl.querySelector('#lr-btn-zero')?.addEventListener('click', () => this.zeroUI.open());
+
+    this.hudEl.querySelectorAll('[data-lr-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.setRangeMode(btn.dataset.lrMode);
+      });
+    });
+
+    this.hudEl.querySelectorAll('[data-lr-ammo]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.selectAmmoLoad(btn.dataset.lrAmmo);
+      });
+    });
+
+    this.hudEl.querySelector('#lr-btn-ride-cam')?.addEventListener('click', () => {
+      if (this._lastShotReplay && !this.rideBulletAuto) {
+        this.toggleRideBulletAuto(true);
+        this.startBulletReplay();
+      } else {
+        this.toggleRideBulletAuto(!this.rideBulletAuto);
+      }
+    });
+
+    this.hudEl.querySelector('#lr-btn-turrets-toggle')?.addEventListener('click', () => {
+      if (this.zeroUI) {
+        this.zeroUI.turretPodVisible = !this.zeroUI.turretPodVisible;
+        this.zeroUI.syncLiveTurretPod();
+        this.hudEl.querySelector('#lr-btn-turrets-toggle')?.classList.toggle('active', Boolean(this.zeroUI.turretPodVisible || this.zeroUI.active));
+      }
+    });
+
+    this.hudEl.querySelector('#lr-btn-reset-target')?.addEventListener('click', () => {
+      this.resetReactiveTargets();
+    });
 
     this.hudEl.querySelectorAll('[data-lr-setmode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -1844,16 +2687,7 @@ export class LiveRangeController {
           this.zeroUI.open();
           return;
         }
-        if (this.zeroUI?.active) this.zeroUI.leave();
-        this.rangeMode = m === 'group_5' ? 'group_5' : 'steel_run';
-        this.startNewString();
-        this._showShotBanner(
-          this.rangeMode === 'steel_run'
-            ? '<b>Steel Run 60s</b> · Hit plates &amp; switch distances for streak'
-            : '<b>5-Shot Train</b> · Breathe out, pause, slide trigger smoothly',
-          true,
-          this.rangeMode === 'steel_run' ? 'good' : 'mid'
-        );
+        this.setRangeMode(m === 'group_5' ? 'group_5' : 'steel_run');
       });
     });
 
@@ -2141,15 +2975,375 @@ export class LiveRangeController {
     }
   }
 
+  _getEffectiveStats(rawStats = null) {
+    const base = rawStats || this.getBuildAndStats().stats;
+    const load = AMMO_LOADS[this.ammoId] || AMMO_LOADS.m193_55;
+    const barrelDelta = (base.muzzleVelFps || 2970) - 2970;
+    const effMv = Math.round(load.baseMvFps + barrelDelta * 0.92);
+    if (this.ammoId === 'm193_55') return base;
+    return {
+      ...base,
+      muzzleVelFps: effMv,
+      coldMoa: Number((base.coldMoa * load.dispMult).toFixed(2)),
+    };
+  }
+
+  _computeChronoSummary(rawStats = null) {
+    const eff = this._getEffectiveStats(rawStats);
+    const load = AMMO_LOADS[this.ammoId] || AMMO_LOADS.m193_55;
+    const matching = this.chronoShots.filter((s) => s.ammoId === this.ammoId);
+    if (matching.length === 0) {
+      const lane = this.targetNodes[this.selectedLaneIdx]?.def || TARGET_LANES[1];
+      const ext = evaluateExternalBallistics(lane.distanceYd, eff.muzzleVelFps);
+      const ke = Math.round((load.grain * eff.muzzleVelFps * eff.muzzleVelFps) / 450437);
+      return {
+        ammoId: load.id,
+        ammoLabel: load.shortName,
+        grain: load.grain,
+        shotsCount: 0,
+        lastMvFps: eff.muzzleVelFps,
+        avgMvFps: eff.muzzleVelFps,
+        sdFps: 0.0,
+        esFps: 0,
+        energyFtLb: ke,
+        lastTofMs: Math.round(ext.tofSec * 1000),
+      };
+    }
+    const last = matching[matching.length - 1];
+    const mvs = matching.map((s) => s.mvFps);
+    const avg = mvs.reduce((a, b) => a + b, 0) / mvs.length;
+    const minMv = Math.min(...mvs);
+    const maxMv = Math.max(...mvs);
+    const variance = mvs.length > 1
+      ? mvs.reduce((acc, v) => acc + (v - avg) * (v - avg), 0) / (mvs.length - 1)
+      : 0;
+    return {
+      ammoId: load.id,
+      ammoLabel: load.shortName,
+      grain: load.grain,
+      shotsCount: matching.length,
+      lastMvFps: last.mvFps,
+      avgMvFps: Math.round(avg),
+      sdFps: Number(Math.sqrt(variance).toFixed(1)),
+      esFps: Math.round(maxMv - minMv),
+      energyFtLb: last.energyFtLb,
+      lastTofMs: last.tofMs,
+    };
+  }
+
+  selectAmmoLoad(ammoId) {
+    if (!AMMO_LOADS[ammoId]) return;
+    this.ammoId = ammoId;
+    const load = AMMO_LOADS[ammoId];
+    this._reticleKey = '';
+    this._syncHudLabels();
+    const { stats } = this.getBuildAndStats();
+    const eff = this._getEffectiveStats(stats);
+    this._showShotBanner(
+      `<b>Ammo Loaded: ${load.label}</b> · Nominal MV ${eff.muzzleVelFps} fps`,
+      true,
+      'mid'
+    );
+  }
+
+  setWindMph(mph) {
+    const v = THREE.MathUtils.clamp(Number(mph) || 0, -18, 18);
+    this.baseWindMph = v;
+    this.currentWindMph = v;
+    this._syncHudLabels();
+  }
+
+  toggleRideBulletAuto(force = null) {
+    this.rideBulletAuto = force !== null ? Boolean(force) : !this.rideBulletAuto;
+    this.hudEl?.querySelector('#lr-btn-ride-cam')?.classList.toggle('active', this.rideBulletAuto);
+    this._showShotBanner(
+      this.rideBulletAuto
+        ? '<b>🎥 Ride the Bullet Cam: ON</b> · Next shot launches slow-mo 5.56 bullet chase!'
+        : '<b>🎥 Ride the Bullet Cam: OFF</b> · Real-time downrange vapor trace active',
+      true,
+      'mid'
+    );
+    return this.rideBulletAuto;
+  }
+
+  clickTurret(dir = 'up', steps = 1) {
+    return this.zeroUI?.clickLiveTurret?.(dir, steps) || null;
+  }
+
+  resetReactiveTargets() {
+    if (this.rangeMode === 'dueling_tree') {
+      this.duelingTreePaddles.forEach((p) => {
+        p.side = -1;
+        p.ang = 0;
+        p.angVel = 0;
+        while (p.marksGrp.children.length > 0) {
+          const m = p.marksGrp.children.pop();
+          m.geometry?.dispose?.();
+          m.material?.dispose?.();
+        }
+      });
+      this.duelingTreeState = {
+        ...this.duelingTreeState,
+        active: true,
+        started: false,
+        startT: this.rangeElapsed,
+        elapsedSec: 0,
+        cleared: false,
+      };
+      this._showShotBanner('<b>Dueling Tree Reset</b> · Flip all 6 AR500 paddles from Left to Right against 5.5s Par!', true, 'mid');
+    } else if (this.rangeMode === 'texas_star') {
+      while (this._fallingStarPlates.length > 0) {
+        const fp = this._fallingStarPlates.pop();
+        this.fxGroup?.remove(fp.mesh);
+        fp.mesh.geometry?.dispose?.();
+        fp.mesh.material?.dispose?.();
+      }
+      this.texasStarPlates.forEach((p) => {
+        p.attached = true;
+        p.plateHolder.visible = true;
+      });
+      this.texasStarState = {
+        ...this.texasStarState,
+        active: true,
+        started: false,
+        startT: this.rangeElapsed,
+        elapsedSec: 0,
+        cleared: false,
+        hubAngle: 0,
+        hubOmega: 0,
+      };
+      if (this.texasStarHub) this.texasStarHub.rotation.z = 0;
+      this._showShotBanner('<b>Texas Star Latched (5/5)</b> · Shoot 1 plate to unbalance gravity &amp; spin the star!', true, 'mid');
+    } else if (this.rangeMode === 'reload_drill') {
+      this.reloadDrillState = {
+        ...this.reloadDrillState,
+        stage: 'ready_shot1',
+        started: false,
+        startT: this.rangeElapsed,
+        shot1Split: null,
+        reloadSplit: null,
+        platesHitAfterReload: 0,
+        totalSec: null,
+      };
+      this.magRoundsLeft = 1;
+      this._provingMagState = 'latched';
+      this._provingAnimPct = 100;
+      this._showShotBanner('<b>Closed-Bolt Reload Drill</b> · 1 rd chambered -> Fire -> Drop Mag -> Seat Full 30-Rd on Closed Bolt -> Hit 3 Plates!', true, 'good');
+    }
+    this._syncHudLabels();
+  }
+
+  setRangeMode(mode, opts = {}) {
+    const valid = ['free_chrono', 'precision_zero', 'dueling_tree', 'texas_star', 'reload_drill', 'steel_run', 'group_5'];
+    const next = valid.includes(mode) ? mode : 'free_chrono';
+    if (next === 'precision_zero') {
+      this.rangeMode = 'precision_zero';
+      if (this.duelingTreeGroup) this.duelingTreeGroup.visible = false;
+      if (this.texasStarGroup) this.texasStarGroup.visible = false;
+      this.zeroUI?.openDirect('25m');
+      this._syncHudLabels();
+      return;
+    }
+
+    if (this.zeroUI?.active) this.zeroUI.leave();
+    this.rangeMode = next;
+
+    const showStandardLanes = next === 'free_chrono' || next === 'reload_drill' || next === 'steel_run' || next === 'group_5';
+    for (const n of this.targetNodes) n.group.visible = showStandardLanes;
+    if (this.duelingTreeGroup) this.duelingTreeGroup.visible = next === 'dueling_tree';
+    if (this.texasStarGroup) this.texasStarGroup.visible = next === 'texas_star';
+
+    if (next === 'dueling_tree' || next === 'texas_star') {
+      this.userYawRad = 0;
+      this.userPitchRad = 0;
+    }
+
+    this.startNewString();
+    if (next === 'dueling_tree' || next === 'texas_star' || next === 'reload_drill') {
+      this.resetReactiveTargets();
+    } else if (!opts.skipBanner) {
+      const banners = {
+        free_chrono: '<b>Free Shoot &amp; Chrono</b> · 25m-300m AR500 steel, live MV/SD/ES chrono, vapor trace &amp; wind flags',
+        steel_run: '<b>Steel Run 60s</b> · Hit plates &amp; switch distances for streak multiplier',
+        group_5: '<b>5-Shot Precision</b> · Breathe out, pause, squeeze trigger smoothly',
+      };
+      this._showShotBanner(banners[next] || banners.free_chrono, true, 'good');
+    }
+    this._syncHudLabels();
+  }
+
+  _getScopeLensRadiusPx(w, h) {
+    return Math.min(w * 0.41, h * 0.35);
+  }
+
+  _ensureScopeRenderTarget(renderer) {
+    if (!renderer) return null;
+    const size = new THREE.Vector2();
+    renderer.getDrawingBufferSize(size);
+    const rw = Math.max(256, Math.min(2048, Math.round(size.x)));
+    const rh = Math.max(256, Math.min(2048, Math.round(size.y)));
+    if (!this._scopeLensRT || this._scopeLensRT.width !== rw || this._scopeLensRT.height !== rh) {
+      this._scopeLensRT?.dispose?.();
+      this._scopeLensRT = new THREE.WebGLRenderTarget(rw, rh, {
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+    }
+    return this._scopeLensRT;
+  }
+
+  _updatePipLensQuad(w, h) {
+    if (!this._pipLensMesh || !this._pipOrthoCam) return;
+    this._pipOrthoCam.left = -w * 0.5;
+    this._pipOrthoCam.right = w * 0.5;
+    this._pipOrthoCam.top = h * 0.5;
+    this._pipOrthoCam.bottom = -h * 0.5;
+    this._pipOrthoCam.updateProjectionMatrix();
+
+    const r = this._getScopeLensRadiusPx(w, h);
+    this._pipLensMesh.scale.set(r, r, 1);
+    const pos = this._pipLensMesh.geometry.attributes.position;
+    const uv = this._pipLensMesh.geometry.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const nx = pos.getX(i); // -1..1 on unit circle
+      const ny = pos.getY(i);
+      uv.setXY(i, 0.5 + (nx * r) / Math.max(1, w), 0.5 + (ny * r) / Math.max(1, h));
+    }
+    uv.needsUpdate = true;
+  }
+
+  _installPipAfterRenderHook() {
+    if (this._afterRenderInstalled || !this.scene) return;
+    this._prevSceneOnAfterRender = this.scene.onAfterRender;
+    this._afterRenderInstalled = true;
+
+    // Ensure all scene lights also illuminate Layer 2 (3D First-Person Modded AR-15 Rig & Spinning Brass)
+    this.scene.traverse((obj) => {
+      if (obj.isLight) obj.layers.enable(2);
+    });
+    if (this.fpRifleGroup && !this._fpDedicatedSun) {
+      const fpSun = new THREE.DirectionalLight(0xfff4d6, 3.8);
+      fpSun.position.set(3.5, 6.5, 2.0);
+      fpSun.layers.set(2);
+      const fpRim = new THREE.DirectionalLight(0x93c5fd, 1.6);
+      fpRim.position.set(-4.0, 4.0, -2.0);
+      fpRim.layers.set(2);
+      const fpHemi = new THREE.HemisphereLight(0xdbeafe, 0xd4a373, 1.85);
+      fpHemi.layers.set(2);
+      this.fpRifleGroup.add(fpSun, fpRim, fpHemi);
+      this._fpDedicatedSun = fpSun;
+    }
+
+    this.scene.onAfterRender = (renderer, scn, cam) => {
+      if (typeof this._prevSceneOnAfterRender === 'function') {
+        try { this._prevSceneOnAfterRender(renderer, scn, cam); } catch (_) {}
+      }
+      if (!this.active || this._inCustomPass || this._bulletReplay?.active || cam !== this.camera) return;
+      const { stats } = this.getBuildAndStats();
+      const spec = reticleSpec(stats, 0);
+      const magnified = (spec.kind === 'chevron' || spec.kind === 'ffp_cross') && stats.activeMag > 1.08;
+      const w = window.innerWidth || 1440;
+      const h = window.innerHeight || 900;
+      const aspect = w / Math.max(1, h);
+
+      this._inCustomPass = true;
+      const prevAutoClear = renderer.autoClear;
+      try {
+        if (this._fpCam) {
+          this._fpCam.aspect = aspect;
+          this._fpCam.position.copy(this.camera.position);
+          this._fpCam.quaternion.copy(this.camera.quaternion);
+          this._fpCam.updateProjectionMatrix();
+        }
+
+        if (magnified && this._scopeLensRT && this._periphCam && this._pipLensMesh) {
+          // 1. Render Both-Eyes-Open 48-deg Peripheral Arizona Desert Range from the outdoor Firing Pad (z=19.2m)
+          //    past the Bay 02 doorway so 100% of the peripheral surround shows sunlit desert & foothills!
+          this._periphCam.fov = 48;
+          this._periphCam.aspect = aspect;
+          this._periphCam.position.set(0, 2.65, 19.2);
+          this._periphCam.quaternion.copy(this.camera.quaternion);
+          this._periphCam.updateProjectionMatrix();
+          renderer.autoClear = true;
+          renderer.render(this.scene, this._periphCam);
+
+          // 2. Composite razor-sharp magnified optical view cleanly inside the circular scope lens!
+          renderer.autoClear = false;
+          this._pipLensMesh.material.map = this._scopeLensRT.texture;
+          this._pipLensMesh.material.needsUpdate = true;
+          this._updatePipLensQuad(w, h);
+          renderer.clearDepth();
+          renderer.render(this._pipOrthoScene, this._pipOrthoCam);
+
+          // 3. Render Layer-2 3D First-Person Modded AR-15 Rig, Bench Chrono & Ejecting Brass in right shoulder!
+          //    Temporarily clear scene.background so WebGLBackground does NOT wipe the peripheral desert & PiP lens!
+          const savedBg = this.scene.background;
+          this.scene.background = null;
+          try {
+            renderer.clearDepth();
+            renderer.render(this.scene, this._fpCam);
+          } finally {
+            this.scene.background = savedBg;
+          }
+        } else if (this._fpCam) {
+          // 1x Optics (Red Dot, Irons, LPVO @ 1x): main pass rendered 1x world; overlay 3D First-Person Rifle Rig!
+          const savedBg = this.scene.background;
+          this.scene.background = null;
+          try {
+            renderer.autoClear = false;
+            renderer.clearDepth();
+            renderer.render(this.scene, this._fpCam);
+          } finally {
+            this.scene.background = savedBg;
+          }
+        }
+      } finally {
+        renderer.autoClear = prevAutoClear;
+        this._inCustomPass = false;
+      }
+    };
+  }
+
+  _removePipAfterRenderHook() {
+    if (!this._afterRenderInstalled || !this.scene) return;
+    this.scene.onAfterRender = this._prevSceneOnAfterRender || (() => {});
+    this._afterRenderInstalled = false;
+  }
+
   enter(laneIdx = null) {
     if (laneIdx !== null) this.selectedLaneIdx = THREE.MathUtils.clamp(laneIdx, 0, TARGET_LANES.length - 1);
+    const startCamPos = this.camera.position.clone();
+    const startCamQuat = this.camera.quaternion.clone();
+
     this.active = true;
     document.body.classList.add('range-mode-active');
     this._applyInputDeviceCopy();
     this._syncShadesVisuals();
 
-    // C1: Roll open Bay 02 Blast Door via SpeedTacPortal & lower South Wall to reveal the Arizona Outdoor Range!
-    window.SpeedTacPortal?.openDoor?.({ source: 'liveRange' });
+    // Physical Bench-to-Shoulder Transition: step out onto firing line & open Sonoran canyon acoustic IR!
+    if (typeof window.SpeedTacPortal?.stepToFiringLine === 'function') {
+      window.SpeedTacPortal.stepToFiringLine({ source: 'liveRange', instant: true });
+    } else {
+      window.SpeedTacPortal?.openDoor?.({ source: 'liveRange', instant: true });
+    }
+    // Ensure renderer matches full window size even if booted in fixed audit resolution
+    if (this.world?.renderer) {
+      const ren = this.world.renderer;
+      if (ren.domElement.width !== Math.round(window.innerWidth * ren.getPixelRatio())) {
+        ren.setSize(window.innerWidth, window.innerHeight);
+      }
+      this.camera.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    }
+    this.audio?.setReverbEnvironment?.('sonoran_canyon');
+    this._shoulderGlide = {
+      t0: performance.now(),
+      durMs: 620,
+      fromPos: startCamPos,
+      fromQuat: startCamQuat,
+    };
+
     if (typeof this.world?.openRangeDoor === 'function') {
       this.world.openRangeDoor();
     } else {
@@ -2169,7 +3363,6 @@ export class LiveRangeController {
         const g = rc.getContext('2d');
         g.strokeStyle = 'rgba(226, 232, 240, 0.85)';
         g.lineWidth = 2.5;
-        // Fine crosshairs with open 28px center window around a pinpoint 3.5px red dot!
         g.beginPath();
         g.moveTo(80, 512); g.lineTo(484, 512);
         g.moveTo(540, 512); g.lineTo(944, 512);
@@ -2197,42 +3390,54 @@ export class LiveRangeController {
     if (objGlass) objGlass.visible = false;
     if (this.scene.fog) {
       this._savedFogRef = this.scene.fog;
-      this.scene.fog = null; // Disable indoor fog so 100yd & 300yd targets are 100% razor-sharp!
+      this.scene.fog = null;
     }
     this._savedCamFar = this.camera.far;
-    this.camera.near = 0.25; // Eliminates 24-bit depth-buffer z-fighting on 25 m steel & paper!
-    this.camera.far = 310;
+    this.camera.near = 0.25;
+    this.camera.far = 330;
     this.camera.updateProjectionMatrix();
     this._lastUpdateWallMs = performance.now();
 
-    // Sight picture: the eye is behind the optic, so the rifle itself is not drawn. The reticle
-    // is a 2D overlay sized in true MOA from the engine (see _drawReticle).
     if (this.world?.arCycle3D?.group) {
       this._savedRigVisible = this.world.arCycle3D.group.visible;
       this.world.arCycle3D.group.visible = false;
     }
     this._reticleKey = '';
+    this._installPipAfterRenderHook();
+
+    const { build, stats } = this.getBuildAndStats();
+    this._syncFirstPersonRifleBuild(build, stats);
 
     if (this.corridorGroup) this.corridorGroup.visible = true;
     this.hudEl?.classList.remove('hidden');
     this.resultsModalEl?.classList.add('hidden');
 
-    // Pause continuous auto-cycling so rifle fires single crisp rounds on click!
     if (this.world?.arCycle3D) {
       this.world.arCycle3D.setMode('cycle');
-      this.world.arCycle3D.setExactCycleFraction(0.375); // Locked in battery ready to fire!
+      this.world.arCycle3D.setExactCycleFraction(0.375);
     }
 
-    this.startNewString();
-    this.selectTargetLane(this.selectedLaneIdx, false);
+    if (this.rangeMode === 'dueling_tree' || this.rangeMode === 'texas_star' || this.rangeMode === 'reload_drill') {
+      this.setRangeMode(this.rangeMode);
+    } else {
+      for (const n of this.targetNodes) n.group.visible = true;
+      if (this.duelingTreeGroup) this.duelingTreeGroup.visible = false;
+      if (this.texasStarGroup) this.texasStarGroup.visible = false;
+      this.startNewString();
+      this.selectTargetLane(this.selectedLaneIdx, false);
+    }
+    this.zeroUI?.syncLiveTurretPod?.();
   }
 
   exit() {
     if (!this.active) return;
+    this._removePipAfterRenderHook();
+    this._shoulderGlide = null;
     this._clearBulletReplay3D();
     document.getElementById('lr-trajectory-modal')?.remove();
     this.zeroUI?.leave();
     this.active = false;
+    this.audio?.setReverbEnvironment?.('indoor_bay');
     document.body.classList.remove('range-mode-active', 'range-irons-focus', 'range-shades-smoke', 'range-shades-amber');
     if (document.pointerLockElement) {
       document.exitPointerLock?.();
@@ -2499,7 +3704,12 @@ export class LiveRangeController {
     this._provingAnimPct = 0;
     this.magRoundsLeft = 0;
     if (this.audio?.playMagDetach) this.audio.playMagDetach(null);
-    this._showShotBanner('<b>Mag Dropped</b> · Bolt remains CLOSED in battery · Tap <b>2 · Seat 30-Rd</b>', true, 'mid');
+    if (this.rangeMode === 'reload_drill' && this.reloadDrillState.stage === 'need_drop') {
+      this.reloadDrillState.stage = 'need_seat';
+      this._showShotBanner('<b>Step 2: Empty Mag Dropped!</b> · Bolt is CLOSED · Now tap <b>2 · Seat 30-Rd</b>!', true, 'mid');
+    } else {
+      this._showShotBanner('<b>Mag Dropped</b> · Bolt remains CLOSED in battery · Tap <b>2 · Seat 30-Rd</b>', true, 'mid');
+    }
     this._syncHudLabels();
   }
 
@@ -2519,16 +3729,27 @@ export class LiveRangeController {
       if (this.audio?.playMagInsert) this.audio.playMagInsert(true, null);
       else this.audio?.playMagSeatClick?.();
       const patNote = build.carrier === 'carrier_speedtac' ? ' · Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1)' : '';
-      this._showShotBanner(
-        `<b>CLICK! ${stats.seating.roundsSeated}/${cap} LATCHED ON CLOSED BOLT</b> (${stats.seating.peakForceLbf} lbf · +0.00s)${patNote}`,
-        true,
-        'good'
-      );
+      if (this.rangeMode === 'reload_drill' && (this.reloadDrillState.stage === 'need_seat' || this.reloadDrillState.stage === 'need_drop')) {
+        this.reloadDrillState.reloadSplit = Number(Math.max(0.15, this.rangeElapsed - this.reloadDrillState.startT + this.reloadPenaltyAccumSec).toFixed(2));
+        this.reloadDrillState.stage = 'hit_3_plates';
+        this.reloadDrillState.platesHitAfterReload = 0;
+        this._showShotBanner(
+          `<b>CLICK! 30-RD SEATED ON CLOSED BOLT (0.00s STALL)</b>${patNote} · <b>HIT 3 PLATES NOW!</b>`,
+          true,
+          'good'
+        );
+      } else {
+        this._showShotBanner(
+          `<b>CLICK! ${stats.seating.roundsSeated}/${cap} LATCHED ON CLOSED BOLT</b> (${stats.seating.peakForceLbf} lbf · +0.00s)${patNote}`,
+          true,
+          'good'
+        );
+      }
     } else {
       this._provingMagState = 'stalled';
       this._provingAnimPct = reload.stopPct;
       this.magRoundsLeft = 0;
-      if (this._isSteelRunActive() && this.shots.length > 0) {
+      if ((this._isSteelRunActive() || this.rangeMode === 'reload_drill') && (this.shots.length > 0 || this.reloadDrillState.started)) {
         this.reloadPenaltyAccumSec += reload.penaltySec;
       }
       if (this.audio?.playMagInsert) this.audio.playMagInsert(false, null);
@@ -2552,7 +3773,18 @@ export class LiveRangeController {
     this.magRoundsLeft = cap;
     if (this.audio?.playPalmTap) this.audio.playPalmTap(true, null);
     else this.audio?.playMagSeatClick?.();
-    this._showShotBanner(`<b>Double-Slap Seated</b> · Forced latch after +${RANGE.reload_stall_penalty_s.toFixed(2)}s stall penalty`, true, 'mid');
+    if (this.rangeMode === 'reload_drill' && (this.reloadDrillState.stage === 'need_seat' || this.reloadDrillState.stage === 'need_drop')) {
+      this.reloadDrillState.reloadSplit = Number(Math.max(0.25, this.rangeElapsed - this.reloadDrillState.startT + this.reloadPenaltyAccumSec).toFixed(2));
+      this.reloadDrillState.stage = 'hit_3_plates';
+      this.reloadDrillState.platesHitAfterReload = 0;
+      this._showShotBanner(
+        `<b>Double-Slap Seated (+${RANGE.reload_stall_penalty_s.toFixed(2)}s stall)</b> · <b>NOW HIT 3 PLATES!</b>`,
+        true,
+        'mid'
+      );
+    } else {
+      this._showShotBanner(`<b>Double-Slap Seated</b> · Forced latch after +${RANGE.reload_stall_penalty_s.toFixed(2)}s stall penalty`, true, 'mid');
+    }
     this._syncHudLabels();
   }
 
@@ -2771,179 +4003,249 @@ export class LiveRangeController {
     this._leadSplatTex.colorSpace = THREE.SRGBColorSpace;
   }
 
+  _spawnSteelSparks(worldX, worldY, worldZ, count = 14) {
+    if (!this.fxGroup) return;
+    for (let i = 0; i < count; i++) {
+      const sGeo = new THREE.BoxGeometry(0.014, 0.014, 0.09);
+      const sMat = new THREE.MeshBasicMaterial({
+        color: i % 3 === 0 ? 0xffffff : (i % 2 === 0 ? 0xfef08a : 0xf97316),
+        transparent: true,
+        opacity: 1.0,
+        fog: false,
+      });
+      const sm = new THREE.Mesh(sGeo, sMat);
+      sm.position.set(worldX, worldY, worldZ - 0.04);
+      const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const spd = 2.6 + Math.random() * 4.8;
+      const vel = new THREE.Vector3(
+        Math.cos(ang) * spd,
+        Math.sin(ang) * spd + 1.4,
+        -0.8 - Math.random() * 1.8
+      );
+      this.fxGroup.add(sm);
+      this._sparks.push({ mesh: sm, vel, age: 0, life: 0.22 + Math.random() * 0.18 });
+    }
+  }
+
   _spawnBermDustPuff(worldX, worldY, worldZ, scaleRef = 0.25) {
     if (!this.fxGroup) return;
     this._ensureFxTextures();
-    const puffCount = 9;
+    // Wind-drifting caliche dust plume: drifts horizontally at exact currentWindMph (1 mph = 0.44704 m/s; +mph -> +X Left!)
+    const windVelX = (this.currentWindMph || 0) * 0.44704;
+    const puffCount = 12;
     for (let i = 0; i < puffCount; i++) {
-      const r = Math.max(0.16, scaleRef * (0.85 + Math.random() * 1.15));
+      const r = Math.max(0.18, scaleRef * (0.85 + Math.random() * 1.35));
       const mat = new THREE.SpriteMaterial({
         map: this._cloudPuffTex,
-        color: i % 3 === 0 ? 0xd9bf98 : (i % 3 === 1 ? 0xc2a378 : 0xa88962),
+        color: i % 3 === 0 ? 0xe5cca8 : (i % 3 === 1 ? 0xcab089 : 0xae8f67),
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.86,
         depthWrite: false,
         fog: false,
       });
       const sp = new THREE.Sprite(mat);
-      sp.scale.setScalar(r * 2.2);
+      sp.scale.setScalar(r * 2.3);
       sp.position.set(
-        worldX + (Math.random() - 0.5) * r * 0.9,
-        Math.max(0.22, worldY + (Math.random() - 0.25) * r * 0.7),
+        worldX + (Math.random() - 0.5) * r * 0.85,
+        Math.max(0.22, worldY + (Math.random() - 0.22) * r * 0.7),
         worldZ - 0.25 + (Math.random() - 0.5) * 0.35
       );
       mat.rotation = Math.random() * Math.PI * 2;
       this.fxGroup.add(sp);
       this._dustPuffs.push({
         mesh: sp,
-        baseScale: r * 2.2,
-        vx: 0.48 + (Math.random() - 0.2) * 0.65,
-        vy: 0.55 + Math.random() * 0.85,
-        vz: -0.12 + Math.random() * 0.22,
-        baseOpacity: 0.82,
+        baseScale: r * 2.3,
+        vx: windVelX * (0.78 + Math.random() * 0.45) + (Math.random() - 0.5) * 0.28,
+        vy: 0.65 + Math.random() * 1.05,
+        vz: -0.14 + Math.random() * 0.22,
+        baseOpacity: 0.86,
         age: 0,
-        life: 1.35 + Math.random() * 0.55,
+        life: 1.65 + Math.random() * 0.85,
       });
     }
   }
 
-  _spawnMuzzleSmokeAndTrace(targetNode, impactXMoa, impactYMoa, tofSec) {
-    if (!this.fxGroup || !this.camera) return;
+  _spawnProjectileAndVaporTrace({ effStats, distanceYd, zDist, targetWorldPos, impactXMoa, impactYMoa, tofSec, onArrival = null }) {
+    if (!this.fxGroup || !this.camera) {
+      onArrival?.();
+      return;
+    }
     this._ensureFxTextures();
     const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
     const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
     const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
 
-    // 1. Translucent grey-blue cordite gunsmoke wisps drifting across lower-front view
-    for (let i = 0; i < 3; i++) {
+    // 1. Muzzle & Ejection-Port Cordite Propellant Smoke Wisps
+    for (let i = 0; i < 4; i++) {
+      const isPort = i === 3;
       const smMat = new THREE.SpriteMaterial({
         map: this._cloudPuffTex,
-        color: i === 0 ? 0xcbd5e1 : 0x94a3b8,
+        color: isPort ? 0xdbeafe : (i === 0 ? 0xe2e8f0 : 0x94a3b8),
         transparent: true,
-        opacity: 0.20,
+        opacity: isPort ? 0.24 : 0.22,
         depthWrite: false,
         fog: false,
       });
       const sp = new THREE.Sprite(smMat);
-      const bSc = 0.28 + i * 0.11;
+      const bSc = isPort ? 0.16 : (0.28 + i * 0.11);
       sp.scale.setScalar(bSc);
       sp.position.copy(this.camera.position)
-        .addScaledVector(camFwd, 1.35 + i * 0.35)
-        .addScaledVector(camUp, -0.18 + i * 0.03)
-        .addScaledVector(camRight, (i - 1) * 0.08);
+        .addScaledVector(camFwd, isPort ? 0.56 : (1.35 + i * 0.35))
+        .addScaledVector(camUp, isPort ? -0.11 : (-0.18 + i * 0.03))
+        .addScaledVector(camRight, isPort ? 0.16 : ((i - 1) * 0.08));
       smMat.rotation = Math.random() * Math.PI * 2;
       this.fxGroup.add(sp);
       this._dustPuffs.push({
         mesh: sp,
         baseScale: bSc,
-        vx: 0.32 + Math.random() * 0.22,
-        vy: 0.16 + Math.random() * 0.12,
+        vx: (this.currentWindMph || 0) * 0.18 + 0.25,
+        vy: 0.18 + Math.random() * 0.12,
         vz: 0.08,
-        baseOpacity: 0.20,
+        baseOpacity: isPort ? 0.24 : 0.22,
         age: 0,
-        life: 1.05 + i * 0.25,
+        life: 1.05 + i * 0.22,
       });
     }
 
-    // 2. Firing-line desert gravel muzzle-blast dust kick ahead of bench
-    for (let i = 0; i < 2; i++) {
-      const dMat = new THREE.SpriteMaterial({
-        map: this._cloudPuffTex,
-        color: 0xcab08a,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-        fog: false,
-      });
-      const dsp = new THREE.Sprite(dMat);
-      dsp.scale.setScalar(0.65);
-      dsp.position.copy(this.camera.position)
-        .addScaledVector(camFwd, 3.2 + i * 0.8)
-        .addScaledVector(camUp, -0.75)
-        .addScaledVector(camRight, (i - 0.5) * 0.45);
-      this.fxGroup.add(dsp);
-      this._dustPuffs.push({
-        mesh: dsp,
-        baseScale: 0.65,
-        vx: 0.45,
-        vy: 0.22,
-        vz: 0.15,
-        baseOpacity: 0.28,
-        age: 0,
-        life: 0.85,
-      });
-    }
+    // 2. Build True E.trajectoryPath(...) + Crosswind 3D Flight Curve from Muzzle to Impact!
+    const zeroShift = this.zeroUI?.shiftFor(effStats) || { x: 0, y: 0 };
+    const traj = trajectoryPath({
+      stats: effStats,
+      distanceYd: Math.max(25, Math.round(distanceYd)),
+      zeroShift,
+      stepYd: distanceYd > 120 ? 5 : 2.5,
+    });
+    const startP = this.camera.position.clone()
+      .addScaledVector(camFwd, 1.35)
+      .addScaledVector(camRight, 0.03)
+      .addScaledVector(camUp, -0.065);
+    const worldDx = zDist * Math.tan(impactXMoa * MOA_TO_RAD);
+    const worldDy = zDist * Math.tan(impactYMoa * MOA_TO_RAD);
+    const endP = new THREE.Vector3(targetWorldPos.x + worldDx, targetWorldPos.y + worldDy, targetWorldPos.z - 0.05);
 
-    // 3. Brief supersonic 5.56 vapor-wake trace arc downrange (visible through 4x / 6x glass!)
-    if (targetNode && targetNode.def.distanceYd >= 90) {
-      const startP = this.camera.position.clone().addScaledVector(camFwd, 4.5).addScaledVector(camUp, -0.06);
-      const dx = targetNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
-      const dy = targetNode.def.zDistFromEye * Math.tan(impactYMoa * MOA_TO_RAD);
-      const endP = new THREE.Vector3(targetNode.worldPos.x + dx, targetNode.worldPos.y + dy, targetNode.worldPos.z - 0.15);
-      const midP = startP.clone().lerp(endP, 0.52);
-      midP.y += targetNode.def.distanceYd >= 250 ? 0.42 : 0.14;
-      const curve = new THREE.QuadraticBezierCurve3(startP, midP, endP);
-      const trGeo = new THREE.TubeGeometry(curve, 16, 0.0022, 5, false);
-      const trMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.11, depthWrite: false, fog: false });
-      const trMesh = new THREE.Mesh(trGeo, trMat);
-      this.fxGroup.add(trMesh);
-      this._dustPuffs.push({
-        mesh: trMesh,
-        isVaporTrace: true,
-        baseScale: 1.0,
-        vx: 0, vy: 0, vz: 0,
-        baseOpacity: 0.26,
-        age: 0,
-        life: Math.max(0.20, Math.min(0.42, (tofSec || 0.15) + 0.14)),
-      });
-    }
+    const endHeightIn = traj.atTarget.heightIn || 0;
+    const pts = traj.samples.map((s) => {
+      const u = THREE.MathUtils.clamp(s.distanceYd / Math.max(1, traj.atTarget.distanceYd), 0, 1);
+      const base = startP.clone().lerp(endP, u);
+      // Add true mid-flight parabolic trajectory rise above chord (exaggerated 3.2x visually so bullet swirl arc reads clearly in glass!)
+      const chordH = endHeightIn * u;
+      const riseAboveChordIn = (s.heightIn - chordH);
+      base.y += riseAboveChordIn * 0.0254 * 3.2;
+      // Add quadratic lag-time wind curvature bow along flight
+      const windBowM = (this.currentWindMph || 0) * 0.012 * u * (1 - u) * (distanceYd / 100);
+      base.x -= windBowM;
+      return base;
+    });
+    const flightCurve = new THREE.CatmullRomCurve3(pts.length >= 2 ? pts : [startP, endP]);
+
+    // 3. Visible Supersonic Bullet Vapor Trace ("Bullet Swirl / Air Wake") downrange!
+    const traceRadius = distanceYd >= 200 ? 0.016 : (distanceYd >= 80 ? 0.011 : 0.007);
+    const trGeo = new THREE.TubeGeometry(flightCurve, 28, traceRadius, 6, false);
+    const trMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      fog: false,
+    });
+    const trMesh = new THREE.Mesh(trGeo, trMat);
+    this.fxGroup.add(trMesh);
+    this._totalVaporTracesSpawned += 1;
+    this._vaporTraces.push({
+      mesh: trMesh,
+      age: 0,
+      life: Math.max(0.85, (tofSec || 0.12) + 0.95),
+      baseOpacity: 0.38,
+      windVx: (this.currentWindMph || 0) * 0.22,
+    });
+
+    // 4. Real Frame-Stepped 5.56 Copper-Jacketed Projectile + Supersonic Wake Ring!
+    const projGrp = new THREE.Group();
+    const copperMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, fog: false });
+    const slug = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.14, 10), copperMat);
+    slug.rotation.x = Math.PI * 0.5;
+    const wakeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.032, 0.062, 16),
+      new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.65, side: THREE.DoubleSide, fog: false })
+    );
+    projGrp.add(slug, wakeRing);
+    projGrp.position.copy(startP);
+    this.fxGroup.add(projGrp);
+
+    this._totalProjectilesSpawned += 1;
+    this._inFlightProjectiles.push({
+      mesh: projGrp,
+      curve: flightCurve,
+      elapsed: 0,
+      tofSec: Math.max(0.035, tofSec || 0.11),
+      distanceYd,
+      arrived: false,
+      onArrival,
+    });
   }
 
   _spawnCornerBrass(stats) {
-    if (!this.fxGroup || !this.camera) return;
     const cyc = stats.cycle || {};
-    // Ejection clock: 12:00 = forward (+Z camera forward), 3:00 = shooter's right (+X camera right)
+    // Ejection clock: 12:00 = forward, 3:00 = shooter's right (+X in _fpCam), 1:30 = overgassed forward-right!
     const clockHr = cyc.shortStroke ? 5.0 : (cyc.ejectionClock ?? 3.75);
-    const thetaFromFwd = (clockHr / 12.0) * Math.PI * 2; // rad clockwise from forward when viewed from above
-    const speedScale = cyc.shortStroke ? 0.32 : THREE.MathUtils.clamp((cyc.launchVelocityMps || 3.8) / 3.8, 0.55, 1.65);
+    const thetaFromFwd = (clockHr / 12.0) * Math.PI * 2;
+    const speedScale = cyc.shortStroke ? 0.36 : THREE.MathUtils.clamp((cyc.launchVelocityMps || 3.8) / 3.8, 0.60, 1.65);
 
-    const caseGrp = new THREE.Group();
-    const brassMat = new THREE.MeshStandardMaterial({
-      color: 0xeab308,
-      emissive: 0x854d0e,
-      emissiveIntensity: 0.32,
-      roughness: 0.26,
-      metalness: 0.88,
-      fog: false,
-    });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.010, 0.046, 8), brassMat);
-    body.rotation.z = Math.PI * 0.5;
-    caseGrp.add(body);
+    this._totalBrassSpawned += 1;
 
-    // Start in lower-right peripheral view just ahead of ejection port
-    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
-    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
-    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+    // Schedule stereo-panned multi-bounce brass-on-concrete clink in spatial audio!
+    this.audio?.playBrassConcreteClink?.({ clockHours: clockHr, delaySec: 0.34, bounces: 3 });
 
-    caseGrp.position.copy(this.camera.position)
-      .addScaledVector(camFwd, 0.48)
-      .addScaledVector(camRight, 0.14)
-      .addScaledVector(camUp, -0.10);
+    // Spawn Layer-2 3D Bottlenecked 5.56x45mm Brass Casing directly from the 3D Rifle's Ejection Port!
+    if (this._fpBrassGroup) {
+      const caseGrp = new THREE.Group();
+      caseGrp.name = 'LiveRange_BrassCasing_556';
+      const brassMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0x78350f,
+        emissiveIntensity: 0.28,
+        roughness: 0.24,
+        metalness: 0.90,
+        fog: false,
+      });
+      const neckMat = new THREE.MeshStandardMaterial({
+        color: 0xb45309,
+        roughness: 0.34,
+        metalness: 0.85,
+        fog: false,
+      });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.0052, 0.0056, 0.034, 10), brassMat);
+      body.rotation.z = Math.PI * 0.5;
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.0034, 0.0048, 0.011, 10), neckMat);
+      neck.rotation.z = Math.PI * 0.5;
+      neck.position.x = -0.021;
+      caseGrp.add(body, neck);
+      caseGrp.scale.setScalar(1.22);
+      this._setObjectLayerRecursive(caseGrp, 2);
 
-    const horizSpeed = 1.65 * speedScale;
-    const vel = new THREE.Vector3()
-      .addScaledVector(camRight, Math.sin(thetaFromFwd) * horizSpeed)
-      .addScaledVector(camFwd, Math.cos(thetaFromFwd) * horizSpeed)
-      .addScaledVector(camUp, (cyc.shortStroke ? 0.25 : 0.72) * speedScale);
+      // Start right at the 3D rifle's open ejection port in _fpCam space!
+      const handSign = this.shooterProfile.hand === 'left' ? -1 : 1;
+      caseGrp.position.set(0.155 * handSign, -0.088, -0.48);
 
-    this.fxGroup.add(caseGrp);
-    this._brassCases.push({
-      mesh: caseGrp,
-      vel,
-      spin: new THREE.Vector3(14 * speedScale, 22 * speedScale, 19 * speedScale),
-      age: 0,
-      life: 0.85,
-    });
+      const horizSpeed = 0.68 * speedScale;
+      const vel = new THREE.Vector3(
+        Math.sin(thetaFromFwd) * horizSpeed * handSign,
+        (cyc.shortStroke ? 0.38 : 0.96) * speedScale,
+        -Math.cos(thetaFromFwd) * horizSpeed // -Z is forward in _fpCam!
+      );
+
+      this._fpBrassGroup.add(caseGrp);
+      this._brassCases.push({
+        mesh: caseGrp,
+        parentGrp: this._fpBrassGroup,
+        vel,
+        floorY: -0.34, // Concrete bench/pad bounce plane!
+        bounced: false,
+        spin: new THREE.Vector3(16 * speedScale, 26 * speedScale, 21 * speedScale),
+        age: 0,
+        life: 1.35,
+      });
+    }
   }
 
   _showShotBanner(text, isHit = true, tone = null) {
@@ -2962,7 +4264,8 @@ export class LiveRangeController {
   fireShot(pressResult = null) {
     if (!this.active || this._cardOpen()) return;
     if (this._isSteelRunActive() && this._steelRunFinished) return;
-    const { stats } = this.getBuildAndStats();
+    const { build, stats } = this.getBuildAndStats();
+    const effStats = this._getEffectiveStats(stats);
 
     if (this._provingMagState === 'dropped' || this._provingMagState === 'stalled') {
       this.audio?.playDryFire?.(null);
@@ -2975,15 +4278,24 @@ export class LiveRangeController {
       );
       return;
     }
-    if (this._isSteelRunActive() && this.magRoundsLeft <= 0) {
+    if ((this._isSteelRunActive() || this.rangeMode === 'reload_drill') && this.magRoundsLeft <= 0) {
       if (this.audio?.playDryFire) this.audio.playDryFire(null);
       else this._playTriggerResetClick();
-      this._showShotBanner('<b>Magazine empty</b> · Tap 🔋 Reload or Seat 30-Rd', false, 'miss');
+      this._showShotBanner(
+        this.rangeMode === 'reload_drill' && this.reloadDrillState.stage === 'need_drop'
+          ? '<b>Chamber empty · Bolt CLOSED!</b> · Tap <b>1 · Drop Mag</b> -> <b>2 · Seat 30-Rd</b>!'
+          : '<b>Magazine empty</b> · Tap 🔋 Reload or Seat 30-Rd',
+        false,
+        'miss'
+      );
       return;
     }
-    if (this._isSteelRunActive()) {
+    if (this._isSteelRunActive() || this.rangeMode === 'reload_drill') {
       this.magRoundsLeft = Math.max(0, this.magRoundsLeft - 1);
+    } else if (this.magRoundsLeft > 0) {
+      this.magRoundsLeft = this.magRoundsLeft > 1 ? this.magRoundsLeft - 1 : (stats.parts.mag.capacity || 30);
     }
+
     const ah = this.hudEl?.querySelector('#lr-aim-hint');
     if (ah && !ah.classList.contains('hidden')) ah.classList.add('hidden');
     try {
@@ -2991,14 +4303,22 @@ export class LiveRangeController {
       if (vib?.playEffect) vib.playEffect('dual-rumble', { duration: 150, strongMagnitude: 0.85, weakMagnitude: 0.5 });
     } catch (_) {}
 
-    // 1. Trigger outdoor gunshot crack, mechanical pulse & corner-of-eye brass along ejectionClock!
+    // 1. Trigger outdoor gunshot crack, buffer bottom-out thump, 3D carrier reciprocation & 3D brass along ejectionClock!
     this._playOutdoorGunshot(stats.recoilIndex);
     this.audio?.playSearHammerSnap?.();
-    this.audio?.playBrassEjectClink?.();
+    this.audio?.playBufferBottomThump?.(stats.cycle?.bufferImpactJ ?? 1.0);
     this._spawnCornerBrass(stats);
-    this._shotCycleAnimT = 0.001; // Sweeps rifle through 1 crisp firing/ejection/lockup cycle!
+    this._shotCycleAnimT = 0.001;
+    this._fpBoltCarrierZ = 0.088; // 3D carrier slams rearward in ejection port!
+    this._fpRecoilKickZ = Math.min(0.085, 0.042 * stats.recoilIndex);
+    this._fpRecoilPitch = 0.038 * stats.recoilIndex;
+    this._fpRecoilRoll = (Math.random() - 0.35) * 0.035 * stats.recoilIndex;
+    this._fpMuzzleFlashAlpha = 0.92;
+    if (this._fpExternalRig) {
+      window.SpeedTacPbrRifle?.triggerShotImpulse?.(this._fpExternalRig, stats.cycle);
+    }
 
-    // 2. Step recoil, breath & sway to exact wall-clock instant of sear break (so low-FPS headless browsers never hold stale recoil!)
+    // 2. Step recoil, breath & sway to exact wall-clock instant of sear break
     const nowShotWallMs = performance.now();
     if (this._lastUpdateWallMs) {
       const preDt = Math.min(0.65, Math.max(0, (nowShotWallMs - this._lastUpdateWallMs) / 1000));
@@ -3031,110 +4351,355 @@ export class LiveRangeController {
     const totalAimYawRad = this.userYawRad + this.recoilYawRad + curSway.swayXMoa * MOA_TO_RAD;
     const totalAimPitchRad = this.userPitchRad + this.recoilPitchRad + curSway.swayYMoa * MOA_TO_RAD;
 
-    // Zero Range shoots the 25 m paper; otherwise pick the nearest lane by yaw.
-    let bestNode = this.targetNodes[this.selectedLaneIdx];
     const zeroing = Boolean(this.zeroUI?.active);
-    if (zeroing) {
-      bestNode = this.zeroUI.node;
-    } else {
-      let minYawDiff = Infinity;
-      this.targetNodes.forEach((n, idx) => {
-        const d = Math.abs(totalAimYawRad - n.yawRad);
-        if (d < minYawDiff) {
-          minYawDiff = d;
-          bestNode = n;
-          this.selectedLaneIdx = idx;
+    const activeWindMph = (zeroing && this.zeroUI?.zeroDistanceMode === '25m') ? 0 : this.currentWindMph;
+    const sightY = (this.world?.arCycle3D?.boreY ?? 2.40) + 0.96;
+
+    // 3. Mode-aware Target Selection & Engine Shot Resolution
+    let bestNode = this.targetNodes[this.selectedLaneIdx];
+    let shot = null;
+    let reactiveHandled = false;
+
+    if (this.rangeMode === 'dueling_tree' && !zeroing) {
+      reactiveHandled = true;
+      if (!this.duelingTreeState.started) {
+        this.duelingTreeState.started = true;
+        this.duelingTreeState.startT = this.rangeElapsed;
+      }
+      const zDist = this._duelingTreeZDist || 26.0;
+      const worldZ = this._duelingTreeWorldZ || 30.29;
+      const centerLane = { id: 'duel35m', distanceYd: 35, plateRadiusIn: 3.4, zDistFromEye: zDist, label: '35 M DUEL' };
+      shot = resolveShot({
+        stats: effStats,
+        lane: centerLane,
+        aimOffsetXMoa: totalAimYawRad * RAD_TO_MOA,
+        aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
+        barrelHeat: this.barrelHeat,
+        rng: this._rng,
+        zeroShift: this.zeroUI.shiftFor(effStats),
+        shooter: this.shooterProfile,
+        press: pressResult,
+        windMph: activeWindMph,
+      });
+      const impX = zDist * Math.tan(shot.impactXMoa * MOA_TO_RAD);
+      const impY = sightY + zDist * Math.tan(shot.impactYMoa * MOA_TO_RAD);
+      let hitPaddle = null;
+      let bestDist = Infinity;
+      for (const p of this.duelingTreePaddles) {
+        const px = Math.cos(p.ang) * p.armLen;
+        const py = sightY + p.yOffset;
+        const d = Math.hypot(impX - px, impY - py);
+        if (d <= p.worldRadius * 1.18 && d < bestDist) {
+          bestDist = d;
+          hitPaddle = { p, px, py };
         }
+      }
+      shot.hit = Boolean(hitPaddle);
+      bestNode = { def: centerLane, worldPos: new THREE.Vector3(0, sightY, worldZ), worldRadius: 0.16, yawRad: 0 };
+
+      if (hitPaddle) {
+        const { p, px, py } = hitPaddle;
+        p.side = p.side === -1 ? 1 : -1;
+        p.angVel = p.side === 1 ? 12.5 : -12.5;
+        this._spawnSteelSparks(px, py, worldZ, 12);
+        this._ensureFxTextures();
+        const sm = new THREE.Mesh(
+          new THREE.PlaneGeometry(p.worldRadius * 0.65, p.worldRadius * 0.65),
+          new THREE.MeshBasicMaterial({ map: this._leadSplatTex, transparent: true, opacity: 0.92, depthWrite: false, side: THREE.DoubleSide, fog: false })
+        );
+        sm.rotation.z = Math.random() * Math.PI * 2;
+        p.marksGrp.add(sm);
+      }
+
+      this._spawnProjectileAndVaporTrace({
+        effStats,
+        distanceYd: 35,
+        zDist,
+        targetWorldPos: bestNode.worldPos,
+        impactXMoa: shot.impactXMoa,
+        impactYMoa: shot.impactYMoa,
+        tofSec: shot.tofSec,
+        onArrival: () => {
+          if (!hitPaddle) {
+            this._spawnBermDustPuff(impX, impY, worldZ + 3.2, 0.24);
+          }
+        },
+      });
+      this.audio?.scheduleDownrangeImpact?.({
+        hit: Boolean(hitPaddle),
+        steel: true,
+        distanceM: 35,
+        tofSec: shot.tofSec,
+        pan: THREE.MathUtils.clamp(-impX * 0.18, -0.7, 0.7),
+      });
+
+      const rightCount = this.duelingTreePaddles.filter((p) => p.side === 1).length;
+      if (hitPaddle) {
+        if (rightCount >= 6 && !this.duelingTreeState.cleared) {
+          this.duelingTreeState.cleared = true;
+          this.duelingTreeState.elapsedSec = Number(Math.max(0.45, this.rangeElapsed - this.duelingTreeState.startT).toFixed(2));
+          try {
+            const prevB = Number(localStorage.getItem(DUEL_BEST_KEY) || '0');
+            if (!prevB || this.duelingTreeState.elapsedSec < prevB) {
+              localStorage.setItem(DUEL_BEST_KEY, String(this.duelingTreeState.elapsedSec));
+              this.duelingTreeState.bestSec = this.duelingTreeState.elapsedSec;
+            }
+          } catch (_) {}
+          this._showShotBanner(
+            `<b>🏆 DUELING TREE CLEARED IN ${this.duelingTreeState.elapsedSec}s!</b> (Par ${this.duelingTreeState.parSec}s) · Tap 🔄 Reset to run again!`,
+            true,
+            'good'
+          );
+        } else {
+          this._showShotBanner(`<b>CLANG! Paddle #${hitPaddle.p.index + 1} Flipped!</b> · ${Math.max(0, rightCount)}/6 on Right`, true, 'good');
+        }
+      } else {
+        this._showShotBanner('<b>Missed Paddle</b> · Read caliche dust drift &amp; swing onto orange/white steel!', false, 'miss');
+      }
+    } else if (this.rangeMode === 'texas_star' && !zeroing) {
+      reactiveHandled = true;
+      if (!this.texasStarState.started) {
+        this.texasStarState.started = true;
+        this.texasStarState.startT = this.rangeElapsed;
+      }
+      const zDist = this._texasStarZDist || 30.0;
+      const worldZ = this._texasStarWorldZ || 34.29;
+      const starLane = { id: 'star40m', distanceYd: 40, plateRadiusIn: 4.1, zDistFromEye: zDist, label: '40 M STAR' };
+      shot = resolveShot({
+        stats: effStats,
+        lane: starLane,
+        aimOffsetXMoa: totalAimYawRad * RAD_TO_MOA,
+        aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
+        barrelHeat: this.barrelHeat,
+        rng: this._rng,
+        zeroShift: this.zeroUI.shiftFor(effStats),
+        shooter: this.shooterProfile,
+        press: pressResult,
+        windMph: activeWindMph,
+      });
+      const impX = zDist * Math.tan(shot.impactXMoa * MOA_TO_RAD);
+      const impY = sightY + zDist * Math.tan(shot.impactYMoa * MOA_TO_RAD);
+      let hitStar = null;
+      let bestDist = Infinity;
+      for (const p of this.texasStarPlates) {
+        if (!p.attached) continue;
+        const th = this.texasStarState.hubAngle + p.baseAngle;
+        const px = Math.cos(th) * p.armRadius;
+        const py = sightY + Math.sin(th) * p.armRadius;
+        const d = Math.hypot(impX - px, impY - py);
+        if (d <= p.worldRadius * 1.22 && d < bestDist) {
+          bestDist = d;
+          hitStar = { p, px, py };
+        }
+      }
+      shot.hit = Boolean(hitStar);
+      bestNode = { def: starLane, worldPos: new THREE.Vector3(0, sightY, worldZ), worldRadius: 0.17, yawRad: 0 };
+
+      if (hitStar) {
+        // Knock plate off its spring latch immediately so unbalanced gravity starts spinning the star!
+        hitStar.p.attached = false;
+        hitStar.p.plateHolder.visible = false;
+        const fallDisc = new THREE.Mesh(
+          new THREE.CylinderGeometry(hitStar.p.worldRadius, hitStar.p.worldRadius, 0.03, 24),
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5, metalness: 0.2, fog: false })
+        );
+        fallDisc.rotation.x = Math.PI * 0.5;
+        fallDisc.position.set(hitStar.px, hitStar.py, worldZ - 0.02);
+        this.fxGroup?.add(fallDisc);
+        this._fallingStarPlates.push({
+          mesh: fallDisc,
+          vel: new THREE.Vector3((Math.random() - 0.5) * 1.2, 0.9, 1.4),
+          spin: new THREE.Vector3(6.5, 3.2, 5.1),
+          landed: false,
+          age: 0,
+        });
+        this._spawnSteelSparks(hitStar.px, hitStar.py, worldZ, 16);
+      }
+
+      this._spawnProjectileAndVaporTrace({
+        effStats,
+        distanceYd: 40,
+        zDist,
+        targetWorldPos: bestNode.worldPos,
+        impactXMoa: shot.impactXMoa,
+        impactYMoa: shot.impactYMoa,
+        tofSec: shot.tofSec,
+        onArrival: () => {
+          if (!hitStar) this._spawnBermDustPuff(impX, impY, worldZ + 3.4, 0.26);
+        },
+      });
+      this.audio?.scheduleDownrangeImpact?.({
+        hit: Boolean(hitStar),
+        steel: true,
+        distanceM: 40,
+        tofSec: shot.tofSec,
+        pan: THREE.MathUtils.clamp(-impX * 0.16, -0.7, 0.7),
+      });
+
+      const remPlates = this.texasStarPlates.filter((p) => p.attached).length;
+      if (hitStar) {
+        if (remPlates === 0 && !this.texasStarState.cleared) {
+          this.texasStarState.cleared = true;
+          this.texasStarState.elapsedSec = Number(Math.max(0.65, this.rangeElapsed - this.texasStarState.startT).toFixed(2));
+          try {
+            const prevB = Number(localStorage.getItem(STAR_BEST_KEY) || '0');
+            if (!prevB || this.texasStarState.elapsedSec < prevB) {
+              localStorage.setItem(STAR_BEST_KEY, String(this.texasStarState.elapsedSec));
+              this.texasStarState.bestSec = this.texasStarState.elapsedSec;
+            }
+          } catch (_) {}
+          this._showShotBanner(`<b>⭐ TEXAS STAR CLEARED IN ${this.texasStarState.elapsedSec}s!</b> · Tap 🔄 Reset to run again!`, true, 'good');
+        } else {
+          this._showShotBanner(`<b>STAR PLATE DETACHED!</b> · Gravity unbalanced · ${remPlates}/5 spinning plates left!`, true, 'good');
+        }
+      } else {
+        this._showShotBanner('<b>Missed Star Plate</b> · Lead the spinning arm &amp; squeeze clean!', false, 'miss');
+      }
+    } else {
+      if (zeroing) {
+        bestNode = this.zeroUI.node;
+      } else {
+        let minYawDiff = Infinity;
+        this.targetNodes.forEach((n, idx) => {
+          const d = Math.abs(totalAimYawRad - n.yawRad);
+          if (d < minYawDiff) {
+            minYawDiff = d;
+            bestNode = n;
+            this.selectedLaneIdx = idx;
+          }
+        });
+      }
+
+      shot = resolveShot({
+        stats: effStats,
+        lane: bestNode.def,
+        aimOffsetXMoa: (totalAimYawRad - bestNode.yawRad) * RAD_TO_MOA,
+        aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
+        barrelHeat: this.barrelHeat,
+        rng: this._rng,
+        zeroShift: this.zeroUI.shiftFor(effStats),
+        shooter: this.shooterProfile,
+        press: pressResult,
+        windMph: activeWindMph,
       });
     }
 
-    // 3. Resolve the shot in the engine: aim + press/trigger + dispersion + drop + zeroShift.
-    const shot = resolveShot({
-      stats,
-      lane: bestNode.def,
-      aimOffsetXMoa: (totalAimYawRad - bestNode.yawRad) * RAD_TO_MOA,
-      aimOffsetYMoa: totalAimPitchRad * RAD_TO_MOA,
-      barrelHeat: this.barrelHeat,
-      rng: this._rng,
-      zeroShift: this.zeroUI.shiftFor(stats),
-      shooter: this.shooterProfile,
-      press: pressResult,
-    });
     const { hit, impactXMoa, impactYMoa, missInches } = shot;
     const why = explainShot(shot, pressResult);
     this._lastShotWhy = why;
     const bs = breathState(this.breathPhase);
     const breathHint = bs.inPause ? '' : (this.breathHolding ? ' · Lungs full' : ' · Wait for pause');
 
-    // 4. Stamp Starred Lead-Splash Mark on Swinging Steel Plate (on Hit) + Muzzle Smoke & Vapor Trace!
-    this._spawnMuzzleSmokeAndTrace(bestNode, impactXMoa, impactYMoa, shot.tofSec);
-    const worldDx = bestNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
-    const worldDy = bestNode.def.zDistFromEye * Math.tan(impactYMoa * MOA_TO_RAD);
+    // Record Garmin Bench Chronograph Shot Telemetry (MV, SD, ES, Energy ft-lb, Time-of-Flight ms)
+    const loadDef = AMMO_LOADS[this.ammoId] || AMMO_LOADS.m193_55;
+    const u1 = Math.max(1e-6, this._chronoRng());
+    const u2 = this._chronoRng();
+    const zNorm = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+    const shotMv = Math.round(effStats.muzzleVelFps + THREE.MathUtils.clamp(zNorm, -2.4, 2.4) * loadDef.sdFps);
+    const shotKe = Math.round((loadDef.grain * shotMv * shotMv) / 450437);
+    const shotTofMs = Math.round((shot.tofSec || 0.1) * 1000);
+    this.chronoShots.push({
+      ammoId: loadDef.id,
+      mvFps: shotMv,
+      energyFtLb: shotKe,
+      tofMs: shotTofMs,
+      distanceYd: bestNode.def.distanceYd,
+    });
+    if (this.chronoShots.length > 40) this.chronoShots.shift();
 
-    if (zeroing) {
-      const splatR = Math.max(0.018, bestNode.worldRadius * 0.09);
-      const hole = new THREE.Mesh(
-        new THREE.CircleGeometry(splatR, 12),
-        new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, fog: false })
-      );
-      hole.position.set(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z - 0.032);
-      this.splatterGroup.add(hole);
-      const pTxt = pressResult ? `<b>${pressResult.line}</b>` : `<b>Round ${this.shots.length + 1}/${ZERO.rounds_per_group}</b>`;
-      this._showShotBanner(
-        `${pTxt}${breathHint}`,
-        !pressResult || pressResult.quality >= 80,
-        !pressResult || (pressResult.quality >= 80 && bs.inPause) ? 'good' : 'mid'
-      );
-    } else if (hit) {
-      // Realistic starred 5.56 lead-splash petal decal attached to platePivot so it swings WITH the AR500 steel!
-      this._ensureFxTextures();
-      const splatR = Math.max(0.032, bestNode.worldRadius * 0.22);
-      const splatMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(splatR * 2.2, splatR * 2.2),
-        new THREE.MeshBasicMaterial({
-          map: this._leadSplatTex,
-          transparent: true,
-          opacity: 0.94,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          polygonOffset: true,
-          polygonOffsetFactor: -6,
-          polygonOffsetUnits: -6,
-          fog: false,
-        })
-      );
-      // Visual-only rotation uses Math.random() so this._rng stays 100% pure for engine shots!
-      splatMesh.rotation.z = Math.random() * Math.PI * 2;
-      splatMesh.position.set(worldDx, worldDy, -0.036);
-      (bestNode.plateMarksGroup || this.splatterGroup).add(splatMesh);
-      this._spawnBermDustPuff(bestNode.worldPos.x + worldDx, Math.max(0.15, bestNode.worldPos.y - bestNode.worldRadius * 1.4), bestNode.worldPos.z + 0.3, Math.max(0.10, bestNode.worldRadius * 0.32));
+    // 4. Standard Lane / Zero Paper / Reload Drill Visuals & Speed-of-Sound Acoustic Scheduling
+    if (!reactiveHandled) {
+      const worldDx = bestNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
+      const worldDy = bestNode.def.zDistFromEye * Math.tan(impactYMoa * MOA_TO_RAD);
+      const distMeters = Math.round(bestNode.def.distanceYd * 0.9144);
+      const stereoPan = THREE.MathUtils.clamp(-(bestNode.worldPos.x + worldDx) * 0.06, -0.75, 0.75);
 
-      bestNode.swingVel = 0.95 + (300 / Math.max(25, bestNode.def.distanceYd)) * 0.16;
-      const soundDelay = shot.tofSec + (bestNode.def.distanceYd * 0.9144) / 343.0;
-      this._playDownrangeSteelPing(soundDelay);
-      if (pressResult) {
-        this._showShotBanner(
-          `<b>${why.line}</b> · ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" off center)`,
-          true,
-          pressResult.quality >= 80 ? 'good' : 'mid'
+      this.audio?.scheduleDownrangeImpact?.({
+        hit: Boolean(hit || zeroing),
+        steel: !zeroing && Boolean(hit),
+        distanceM: Math.max(25, bestNode.def.distanceYd),
+        tofSec: shot.tofSec,
+        pan: stereoPan,
+      });
+
+      this._spawnProjectileAndVaporTrace({
+        effStats,
+        distanceYd: bestNode.def.distanceYd,
+        zDist: bestNode.def.zDistFromEye,
+        targetWorldPos: bestNode.worldPos,
+        impactXMoa,
+        impactYMoa,
+        tofSec: shot.tofSec,
+        onArrival: () => {
+          if (!zeroing && hit) {
+            this._spawnSteelSparks(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z, 14);
+            bestNode.swingVel = 0.95 + (300 / Math.max(25, bestNode.def.distanceYd)) * 0.18;
+          } else if (!zeroing && !hit) {
+            const bermZ = bestNode.worldPos.z + 3.4;
+            const bermScale = Math.max(0.20, bestNode.worldRadius * 0.76);
+            this._spawnBermDustPuff(
+              bestNode.worldPos.x + worldDx * 1.04,
+              bestNode.worldPos.y + worldDy,
+              bermZ,
+              bermScale
+            );
+          }
+        },
+      });
+
+      if (zeroing) {
+        const splatR = Math.max(0.018, bestNode.worldRadius * 0.09);
+        const hole = new THREE.Mesh(
+          new THREE.CircleGeometry(splatR, 12),
+          new THREE.MeshBasicMaterial({ color: 0x111827, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5, fog: false })
         );
+        hole.position.set(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z - 0.032);
+        this.splatterGroup.add(hole);
+        const pTxt = pressResult ? `<b>${pressResult.line}</b>` : `<b>Round ${this.shots.length + 1}/${ZERO.rounds_per_group}</b>`;
+        this._showShotBanner(
+          `${pTxt}${breathHint}`,
+          !pressResult || pressResult.quality >= 80,
+          !pressResult || (pressResult.quality >= 80 && bs.inPause) ? 'good' : 'mid'
+        );
+      } else if (hit) {
+        this._ensureFxTextures();
+        const splatR = Math.max(0.032, bestNode.worldRadius * 0.22);
+        const splatMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(splatR * 2.2, splatR * 2.2),
+          new THREE.MeshBasicMaterial({
+            map: this._leadSplatTex,
+            transparent: true,
+            opacity: 0.94,
+            depthWrite: false,
+            side: THREE.DoubleSide,
+            polygonOffset: true,
+            polygonOffsetFactor: -6,
+            polygonOffsetUnits: -6,
+            fog: false,
+          })
+        );
+        splatMesh.rotation.z = Math.random() * Math.PI * 2;
+        splatMesh.position.set(worldDx, worldDy, -0.036);
+        (bestNode.plateMarksGroup || this.splatterGroup).add(splatMesh);
+        this._spawnBermDustPuff(bestNode.worldPos.x + worldDx, Math.max(0.15, bestNode.worldPos.y - bestNode.worldRadius * 1.4), bestNode.worldPos.z + 0.3, Math.max(0.10, bestNode.worldRadius * 0.32));
+        bestNode.swingVel = Math.max(bestNode.swingVel || 0, 0.45);
+
+        const pingMs = Math.round((shot.tofSec + distMeters / 343.0) * 1000);
+        if (pressResult) {
+          this._showShotBanner(
+            `<b>${why.line}</b> · ${bestNode.def.distanceYd}m (${missInches.toFixed(1)}" off · Ping ${pingMs}ms)`,
+            true,
+            pressResult.quality >= 80 ? 'good' : 'mid'
+          );
+        } else {
+          this._showShotBanner(`<b>HIT ${bestNode.def.distanceYd}m</b> · ${shotMv} fps · Acoustic return ${pingMs}ms`, true, 'good');
+        }
       } else {
-        this._showShotBanner(`<b>HIT ${bestNode.def.distanceYd}m</b> · ${missInches.toFixed(1)}" from center`, true, 'good');
+        this._showShotBanner(`<b>${why.line}</b> · Read caliche dust wind (${this.currentWindMph.toFixed(1)} mph)`, false, 'miss');
       }
-    } else {
-      // Miss: 3D sandy dirt puff on the berm behind the target + 1-line explainShot() from engine!
-      const bermZ = bestNode.worldPos.z + 3.4;
-      const bermScale = Math.max(0.18, bestNode.worldRadius * 0.72);
-      this._spawnBermDustPuff(
-        bestNode.worldPos.x + worldDx * 1.04,
-        bestNode.worldPos.y + worldDy,
-        bermZ,
-        bermScale
-      );
-      this._showShotBanner(`<b>${why.line}</b>`, false, 'miss');
     }
 
-    // 5. Timing: the player's real pace, floored by what the rifle can do (engine).
+    // 5. Timing & Mode 5 Closed-Bolt Reload Drill Progression
     const nowT = this.rangeElapsed;
     const sincePrev = this.shots.length === 0
       ? nowT - this.stringStartTime
@@ -3143,6 +4708,49 @@ export class LiveRangeController {
     this.lastShotTime = nowT;
 
     this.shots.push({ ...shot, splitSec });
+    if (zeroing) {
+      this.zeroUI?.stampLivePaper?.(this.shots);
+    }
+
+    if (this.rangeMode === 'reload_drill' && !zeroing) {
+      const rd = this.reloadDrillState;
+      if (!rd.started) {
+        rd.started = true;
+        rd.startT = nowT;
+      }
+      if (rd.stage === 'ready_shot1') {
+        rd.shot1Split = 0.0;
+        rd.stage = 'need_drop';
+        this.magRoundsLeft = 0; // 1 chambered round fired; bolt cycled & locked CLOSED on empty mag!
+        this._showShotBanner(
+          `<b>Shot 1 ${hit ? 'HIT' : 'FIRED'} · BOLT CLOSED!</b> · Tap <b>1 · Drop Mag</b> -> <b>2 · Seat 30-Rd</b>!`,
+          true,
+          'mid'
+        );
+      } else if (rd.stage === 'hit_3_plates' && hit) {
+        rd.platesHitAfterReload += 1;
+        if (rd.platesHitAfterReload >= 3) {
+          rd.stage = 'complete';
+          rd.totalSec = Number(Math.max(1.10, nowT - rd.startT + this.reloadPenaltyAccumSec).toFixed(2));
+          const cKey = build.carrier || 'carrier_standard';
+          if (!rd.bestByCarrier[cKey] || rd.totalSec < rd.bestByCarrier[cKey]) {
+            rd.bestByCarrier[cKey] = rd.totalSec;
+          }
+          const patTag = cKey === 'carrier_speedtac' ? 'Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1)' : stats.parts.carrier.shortName;
+          this._showShotBanner(
+            `<b>🏁 DRILL COMPLETE: ${rd.totalSec}s!</b> (${patTag} · Reload ${rd.reloadSplit ?? '--'}s) · Swap carrier to compare!`,
+            true,
+            'good'
+          );
+        } else {
+          this._showShotBanner(
+            `<b>PLATE ${rd.platesHitAfterReload}/3 HIT!</b> · ${3 - rd.platesHitAfterReload} more to stop clock!`,
+            true,
+            'good'
+          );
+        }
+      }
+    }
 
     if (this._isSteelRunActive() && hit) {
       const sr = scoreSteelRun({
@@ -3158,17 +4766,17 @@ export class LiveRangeController {
       }
     }
 
-    // Record shot parameters for P5 "Follow the round" ("Ride the Bullet") slow-mo replay!
     this._lastShotReplay = {
-      stats,
+      stats: effStats,
       distanceYd: Math.round(bestNode.def.distanceYd),
       node: bestNode,
-      zeroShift: this.zeroUI.shiftFor(stats),
+      zeroShift: this.zeroUI.shiftFor(effStats),
       shot,
     };
 
-    // 6. Update Barrel Heat H_{n+1} & Apply Visual Recoil Kick (Math.random() keeps _rng pure!)
+    // 6. Update Barrel Heat H_{n+1}, Barrel Temp (°F) & Visual Recoil Kick
     this.barrelHeat = addShotHeat(this.barrelHeat);
+    this.barrelTempF = Math.min(680, this.barrelTempF + 14.5 * (stats.heatProfile || 1.0));
     const kick = stats.recoilIndex;
     this.recoilPitchRad += (5.2 + Math.random() * 1.6) * kick * MOA_TO_RAD;
     this.recoilYawRad += ((Math.random() - 0.62) * 3.4) * kick * MOA_TO_RAD;
@@ -3176,9 +4784,17 @@ export class LiveRangeController {
 
     this._syncHudLabels();
 
-    if (!this._isSteelRunActive() && this.shots.length >= this.targetShotsPerString) {
+    if (this.rideBulletAuto && !zeroing) {
       setTimeout(() => {
-        if (this.active && !this._isSteelRunActive() && this.shots.length >= this.targetShotsPerString) {
+        if (this.active && this.rideBulletAuto && !this._cardOpen()) {
+          this.startBulletReplay();
+        }
+      }, 110);
+    }
+
+    if ((zeroing || this.rangeMode === 'group_5') && this.shots.length >= this.targetShotsPerString) {
+      setTimeout(() => {
+        if (this.active && (this.zeroUI.active || this.rangeMode === 'group_5') && this.shots.length >= this.targetShotsPerString) {
           if (this.zeroUI.active) this.zeroUI.showGroupCard();
           else this.showResultsCard();
         }
@@ -3214,8 +4830,19 @@ export class LiveRangeController {
     const vig = this.hudEl.querySelector('#lr-vignette');
     if (vig) {
       vig.classList.add('wide-view');
-      vig.style.opacity = stats.activeMag > 1.05 ? '0' : '1';
+      vig.style.opacity = '1';
     }
+
+    const activeHangoutMode = this.zeroUI?.active ? 'precision_zero' : this.rangeMode;
+    this.hudEl.querySelectorAll('[data-lr-mode]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lrMode === activeHangoutMode);
+    });
+    const resetBtn = this.hudEl.querySelector('#lr-btn-reset-target');
+    if (resetBtn) {
+      const isReactive = activeHangoutMode === 'dueling_tree' || activeHangoutMode === 'texas_star' || activeHangoutMode === 'reload_drill';
+      resetBtn.style.display = isReactive ? 'inline-flex' : 'none';
+    }
+    this.hudEl.querySelector('#lr-btn-turrets-toggle')?.classList.toggle('active', Boolean(this.zeroUI?.active || this.zeroUI?.turretPodVisible));
 
     const curMode = this.zeroUI?.active ? 'zero' : this.rangeMode;
     this.hudEl.querySelectorAll('[data-lr-setmode]').forEach((b) => {
@@ -3227,6 +4854,34 @@ export class LiveRangeController {
       selPos.disabled = Boolean(this.zeroUI?.active);
     }
 
+    // Sync Garmin Digital Bench Chronograph & Ammo Pills
+    const chrono = this._computeChronoSummary(stats);
+    const mvEl = this.hudEl.querySelector('#lr-chrono-mv');
+    const sdEl = this.hudEl.querySelector('#lr-chrono-sd');
+    const esEl = this.hudEl.querySelector('#lr-chrono-es');
+    const keEl = this.hudEl.querySelector('#lr-chrono-ke');
+    const tofEl = this.hudEl.querySelector('#lr-chrono-tof');
+    const windEl = this.hudEl.querySelector('#lr-chrono-wind');
+    const tempEl = this.hudEl.querySelector('#lr-chrono-temp');
+    if (mvEl) mvEl.textContent = String(chrono.lastMvFps);
+    if (sdEl) sdEl.textContent = chrono.sdFps.toFixed(1);
+    if (esEl) esEl.textContent = String(chrono.esFps);
+    if (keEl) keEl.textContent = `${chrono.energyFtLb} ft·lb`;
+    if (tofEl) tofEl.textContent = `${chrono.lastTofMs} ms`;
+    if (windEl) {
+      const wDir = Math.abs(this.currentWindMph) < 0.2 ? 'CALM' : (this.currentWindMph > 0 ? '<- L' : 'R ->');
+      windEl.textContent = `💨 ${Math.abs(this.currentWindMph).toFixed(1)} MPH ${wDir}`;
+    }
+    if (tempEl) {
+      const tf = Math.round(this.barrelTempF);
+      tempEl.textContent = `🌡️ ${tf}°F${tf >= 270 ? ' MIRAGE' : ''}`;
+      tempEl.style.color = tf >= 270 ? '#fb923c' : '#86efac';
+    }
+    this.hudEl.querySelectorAll('[data-lr-ammo]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lrAmmo === this.ammoId);
+    });
+    this._updateGarminChronoScreen3D(stats);
+
     const magEl = this.hudEl.querySelector('#lr-lbl-mag');
     if (magEl) {
       const cap = stats.parts.mag.capacity || 30;
@@ -3235,7 +4890,7 @@ export class LiveRangeController {
     }
     const quickReload = this.hudEl.querySelector('#lr-btn-quick-reload');
     if (quickReload) {
-      const showReload = this._isSteelRunActive() && this.magRoundsLeft <= 8;
+      const showReload = (this._isSteelRunActive() || this.rangeMode === 'reload_drill') && this.magRoundsLeft <= 8;
       quickReload.style.display = showReload ? 'inline-flex' : 'none';
       if (showReload) quickReload.textContent = `🔋 Reload (${this.magRoundsLeft})`;
     }
@@ -3257,9 +4912,33 @@ export class LiveRangeController {
         const totalZeroRds = this.zeroUI.modal?.classList.contains('hidden') ? (z.roundsFired + grp.shots) : z.roundsFired;
         tallyEl.textContent = `${'●'.repeat(n)}${'○'.repeat(ZERO.rounds_per_group - n)} ${totalZeroRds}/${ZERO.round_budget}`;
         tallyEl.style.color = '#f8fafc';
-      } else {
+      } else if (this.rangeMode === 'dueling_tree') {
+        const rightCnt = this.duelingTreePaddles.filter((p) => p.side === 1).length;
+        const dtSec = this.duelingTreeState.cleared
+          ? this.duelingTreeState.elapsedSec
+          : (this.duelingTreeState.started ? Math.max(0, this.rangeElapsed - this.duelingTreeState.startT) : 0);
+        tallyEl.textContent = `DUEL ${rightCnt}/6 · ${dtSec.toFixed(1)}s`;
+        tallyEl.style.color = this.duelingTreeState.cleared ? '#4ade80' : '#fef08a';
+      } else if (this.rangeMode === 'texas_star') {
+        const remCnt = this.texasStarPlates.filter((p) => p.attached).length;
+        const tsSec = this.texasStarState.cleared
+          ? this.texasStarState.elapsedSec
+          : (this.texasStarState.started ? Math.max(0, this.rangeElapsed - this.texasStarState.startT) : 0);
+        tallyEl.textContent = `STAR ${5 - remCnt}/5 · ${tsSec.toFixed(1)}s`;
+        tallyEl.style.color = this.texasStarState.cleared ? '#4ade80' : '#fef08a';
+      } else if (this.rangeMode === 'reload_drill') {
+        const rd = this.reloadDrillState;
+        const rdSec = rd.totalSec != null
+          ? rd.totalSec
+          : (rd.started ? Math.max(0, this.rangeElapsed - rd.startT + this.reloadPenaltyAccumSec) : 0);
+        tallyEl.textContent = `DRILL ${rd.platesHitAfterReload}/3 · ${rdSec.toFixed(2)}s`;
+        tallyEl.style.color = rd.stage === 'complete' ? '#4ade80' : '#fef08a';
+      } else if (this.rangeMode === 'group_5') {
         tallyEl.textContent = `${grp.hits}/${grp.shots} (${grp.shots}/${this.targetShotsPerString})`;
         tallyEl.style.color = '#f8fafc';
+      } else {
+        tallyEl.textContent = `FREE · ${grp.hits}/${grp.shots} HIT`;
+        tallyEl.style.color = '#fef08a';
       }
     }
 
@@ -3280,6 +4959,54 @@ export class LiveRangeController {
     }
 
     this._syncTriggerModeVisuals(stats);
+    this._syncFirstPersonRifleBuild(build, stats);
+    this.zeroUI?.syncLiveTurretPod?.();
+  }
+
+  getTelemetry() {
+    const { build, stats } = this.getBuildAndStats();
+    let fpMeshes = 0;
+    this.fpRifleGroup?.traverse((n) => { if (n.isMesh && n.visible) fpMeshes += 1; });
+    return {
+      active: Boolean(this.active),
+      rangeMode: this.zeroUI?.active ? 'precision_zero' : this.rangeMode,
+      peripheralSeeThrough: true,
+      fpRifleActive: Boolean(this.fpRifleGroup && fpMeshes > 0),
+      fpRifleSource: this._fpExternalRig ? 'SpeedTacPbrRifle' : 'BuiltinMetallicPBR',
+      fpRifleMeshes: fpMeshes,
+      barrelTempF: Number(this.barrelTempF.toFixed(1)),
+      barrelHeat: Number(this.barrelHeat.toFixed(3)),
+      mirageActive: this.barrelTempF >= 270 || this.barrelHeat >= 0.72,
+      chrono: this._computeChronoSummary(stats),
+      windMph: Number(this.currentWindMph.toFixed(2)),
+      windFlagsCount: this._rangeWindFlags.length,
+      inFlightProjectiles: this._inFlightProjectiles.length,
+      totalProjectilesSpawned: this._totalProjectilesSpawned,
+      activeVaporTraces: this._vaporTraces.length,
+      totalVaporTracesSpawned: this._totalVaporTracesSpawned,
+      activeBrassCases: this._brassCases.length,
+      totalBrassSpawned: this._totalBrassSpawned,
+      activeDustPlumes: this._dustPuffs.length,
+      scheduledAcousticImpacts: this.audio?.scheduledImpacts?.slice(-8) || [],
+      reverbEnvironment: this.audio?.getReverbEnvironment?.() || 'sonoran_canyon',
+      duelingTree: {
+        paddlesRight: this.duelingTreePaddles.filter((p) => p.side === 1).length,
+        paddlesLeft: this.duelingTreePaddles.filter((p) => p.side === -1).length,
+        cleared: this.duelingTreeState.cleared,
+        elapsedSec: this.duelingTreeState.elapsedSec,
+      },
+      texasStar: {
+        platesRemaining: this.texasStarPlates.filter((p) => p.attached).length,
+        hubAngleRad: Number(this.texasStarState.hubAngle.toFixed(3)),
+        hubOmegaRadSec: Number(this.texasStarState.hubOmega.toFixed(3)),
+        cleared: this.texasStarState.cleared,
+        elapsedSec: this.texasStarState.elapsedSec,
+      },
+      reloadDrill: { ...this.reloadDrillState },
+      zero: this.zeroUI?.getTelemetry?.(stats) || null,
+      carrier: build.carrier,
+      optic: build.optic,
+    };
   }
 
   // ===========================================================================
@@ -3403,9 +5130,11 @@ export class LiveRangeController {
     const sxQ = Math.round((this._eyeShadowX || 0) * 120);
     const syQ = Math.round((this._eyeShadowY || 0) * 120);
     const stQ = Math.round((this._eyeShadowTight || 0) * 120);
-    const heatQ = this.barrelHeat > 1.3 ? Math.round((this.rangeElapsed * 8) % 64) : 0;
+    const mirageOn = this.barrelTempF >= 270 || this.barrelHeat >= 0.72;
+    const heatQ = mirageOn ? Math.round((this.rangeElapsed * 12) % 64) : 0;
     const fineDotQ = (this.zeroUI?.active || this.fineRedDot) ? 1 : 0;
-    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${stats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ},${heatQ},${fineDotQ}`;
+    const effStats = this._getEffectiveStats(stats);
+    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${effStats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ},${heatQ},${fineDotQ}`;
     if (key === this._reticleKey) return;
     this._reticleKey = key;
 
@@ -3419,44 +5148,51 @@ export class LiveRangeController {
     const cx = w / 2;
     const cy = h / 2;
     const px = (moa) => moa * ppm;
-    const magnified = spec.kind === 'chevron' || spec.kind === 'ffp_cross';
+    const specEff = reticleSpec(effStats, schemeShiftY);
+    const magnified = specEff.kind === 'chevron' || specEff.kind === 'ffp_cross';
 
-    // 1x first-person rifle rail & FSB layer on non-scoped 1x views
-    if (!magnified) {
-      this._drawFirstPerson1xLayer(g, w, h, cx, cy, spec.kind, ppm);
+    // 1x lower-1/3 cowitness FSB silhouette inside Red Dot window (real 3D AR-15 rig renders in Layer 2!)
+    if (!magnified && specEff.kind === 'dot') {
+      this._drawFirstPerson1xLayer(g, w, h, cx, cy, 'dot', ppm);
     }
 
-    // Subtle rising barrel heat mirage waves when barrelHeat > 1.3
-    if (this.barrelHeat > 1.3) {
-      const mirAlpha = Math.min(0.16, (this.barrelHeat - 1.3) * 0.07);
+    // Rising Barrel Heat Mirage Shimmer in 4x/6x glass after 15+ rapid rounds (barrelTempF >= 270°F)
+    if (mirageOn) {
+      const mirAlpha = Math.min(0.22, Math.max(0.04, (this.barrelTempF - 255) * 0.0009 + (this.barrelHeat - 0.65) * 0.09));
       g.save();
-      for (let m = 0; m < 4; m++) {
-        const wy = cy + 35 - ((this.rangeElapsed * 28 + m * 36) % 140);
-        const wx = cx + Math.sin(this.rangeElapsed * 4.5 + m * 1.7) * 24;
-        const mg = g.createRadialGradient(wx, wy, 4, wx, wy, 68);
-        mg.addColorStop(0, `rgba(255, 244, 224, ${mirAlpha.toFixed(3)})`);
-        mg.addColorStop(1, 'rgba(255, 244, 224, 0)');
+      const rMir = this._getScopeLensRadiusPx(w, h);
+      if (magnified) {
+        g.beginPath(); g.arc(cx, cy, rMir, 0, Math.PI * 2); g.clip();
+      }
+      for (let m = 0; m < 6; m++) {
+        const wy = cy + rMir * 0.65 - ((this.rangeElapsed * 44 + m * 42) % (rMir * 1.4));
+        const wx = cx + Math.sin(this.rangeElapsed * 6.2 + m * 1.4) * (rMir * 0.28);
+        const mg = g.createRadialGradient(wx, wy, 4, wx, wy, 86);
+        mg.addColorStop(0, `rgba(255, 244, 214, ${mirAlpha.toFixed(3)})`);
+        mg.addColorStop(0.5, `rgba(254, 215, 170, ${(mirAlpha * 0.45).toFixed(3)})`);
+        mg.addColorStop(1, 'rgba(255, 244, 214, 0)');
         g.fillStyle = mg;
-        g.fillRect(wx - 70, wy - 28, 140, 56);
+        g.fillRect(wx - 90, wy - 32, 180, 64);
       }
       g.restore();
     }
 
-    // Photorealistic 3D-shaded Type-III Anodized Ocular Housing, Multi-Coated Lens & Dynamic Eye-Box Shadow
+    // Photorealistic 3D-shaded Type-III Anodized Ocular Housing floating over BOTH-EYES-OPEN Peripheral View!
     if (magnified) {
-      const r = Math.min(w * 0.465, h * 0.445);
-      const bezelW = spec.kind === 'chevron' ? Math.max(22, r * 0.085) : Math.max(13, r * 0.046);
+      const r = this._getScopeLensRadiusPx(w, h);
+      const bezelW = specEff.kind === 'chevron' ? Math.max(20, r * 0.085) : Math.max(14, r * 0.052);
       const outerR = r + bezelW;
 
-      // Ambient dark peripheral surround outside scope ocular body (soft natural shooter brow vignette, not flat black!)
-      const surGrad = g.createRadialGradient(cx, cy, outerR * 0.96, cx, cy, Math.hypot(cx, cy));
-      surGrad.addColorStop(0.0, 'rgba(4, 6, 10, 0.90)');
-      surGrad.addColorStop(0.25, 'rgba(3, 5, 9, 0.96)');
-      surGrad.addColorStop(1.0, 'rgba(2, 3, 6, 0.985)');
+      // Soft natural ocular housing contact drop-shadow ONLY (ZERO opaque black walls hiding peripheral desert & 3D rifle!)
+      const dropR = outerR + 34;
+      const surGrad = g.createRadialGradient(cx, cy, outerR - 1, cx, cy, dropR);
+      surGrad.addColorStop(0.0, 'rgba(3, 6, 12, 0.58)');
+      surGrad.addColorStop(0.45, 'rgba(3, 6, 12, 0.18)');
+      surGrad.addColorStop(1.0, 'rgba(3, 6, 12, 0.0)');
       g.fillStyle = surGrad;
       g.beginPath();
-      g.rect(0, 0, w, h);
-      g.arc(cx, cy, outerR, 0, Math.PI * 2, true);
+      g.arc(cx, cy, dropR, 0, Math.PI * 2, false);
+      g.arc(cx, cy, outerR - 1, 0, Math.PI * 2, true);
       g.fill('evenodd');
 
       // Optic-specific exterior hardware silhouettes on the ocular housing
@@ -3578,14 +5314,14 @@ export class LiveRangeController {
     const drawZeroHoldMarks = (color, labelColor = color) => {
       g.font = '700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace';
       g.textBaseline = 'middle';
-      for (const m of spec.marks) {
+      for (const m of specEff.marks) {
         const y = cy + px(m.belowAimMoa);
         const half = Math.max(6, px(1.35));
         g.strokeStyle = color;
         g.lineWidth = 1.6;
         g.beginPath(); g.moveTo(cx - half, y); g.lineTo(cx + half, y); g.stroke();
         g.fillStyle = labelColor;
-        const right = spec.marks.indexOf(m) % 2 === 0;
+        const right = specEff.marks.indexOf(m) % 2 === 0;
         g.textAlign = right ? 'left' : 'right';
         g.fillText(`${m.distanceYd}`, right ? cx + half + 5 : cx - half - 5, y);
       }
@@ -3595,7 +5331,7 @@ export class LiveRangeController {
       const reach = px(spec.hashEveryMoa * spec.hashCount);
       const hsR = Math.max(6, px(spec.horseshoeRadiusMoa));
       const outerGap = Math.max(hsR * 1.32, px(6.2));
-      const rClip = Math.min(w * 0.465, h * 0.445);
+      const rClip = this._getScopeLensRadiusPx(w, h);
 
       g.save();
       g.beginPath(); g.arc(cx, cy, rClip - 1, 0, Math.PI * 2); g.clip();
@@ -3647,7 +5383,7 @@ export class LiveRangeController {
       drawZeroHoldMarks('#dc2626', '#fca5a5');
       g.restore();
     } else if (spec.kind === 'chevron') {
-      const rClip = Math.min(w * 0.465, h * 0.445);
+      const rClip = this._getScopeLensRadiusPx(w, h);
       g.save();
       g.beginPath(); g.arc(cx, cy, rClip - 1, 0, Math.PI * 2); g.clip();
 
@@ -4879,12 +6615,180 @@ export class LiveRangeController {
       }
     }
 
-    // 6. Animate AR500 Steel Plate Spring Swing, Berm Dust Puffs & Corner-of-Eye Brass!
+    // 6. Animate AR500 Steel Swing, Real-Time Projectiles, Vapor Trace, Sparks, Wind Flags, Dueling Tree & Texas Star!
+    this.barrelTempF = 78.0 + (this.barrelTempF - 78.0) * Math.exp(-rawWallDt / 22.0);
+    // Natural Sonoran breeze micro-gust around baseWindMph
+    this.currentWindMph = this.baseWindMph + Math.sin(this.rangeElapsed * 0.45) * 1.1 + Math.cos(this.rangeElapsed * 1.15) * 0.45;
+
     for (const node of this.targetNodes) {
       if (Math.abs(node.swingAngle) > 0.001 || Math.abs(node.swingVel) > 0.001) {
         node.swingAngle += node.swingVel * sdt;
         node.swingVel += (-38.0 * node.swingAngle - 5.2 * node.swingVel) * sdt;
         node.platePivot.rotation.x = -Math.max(-0.52, Math.min(0.72, node.swingAngle));
+      }
+    }
+
+    // Step 50m / 150m / 300m 3D Range Wind Flags according to live currentWindMph!
+    if (this._rangeWindFlags?.length) {
+      const wAbs = Math.abs(this.currentWindMph);
+      const blowFrac = THREE.MathUtils.clamp(wAbs / 15.0, 0.08, 1.0);
+      const dirLeft = this.currentWindMph >= 0; // +mph blows right-to-left (+X in range world!)
+      for (let fi = 0; fi < this._rangeWindFlags.length; fi++) {
+        const wf = this._rangeWindFlags[fi];
+        wf.clothPivot.rotation.y = dirLeft ? 0 : Math.PI;
+        wf.clothPivot.rotation.z = -(1.0 - blowFrac) * 1.05; // droops when calm, horizontal in stiff wind!
+        const posAttr = wf.geo.attributes.position;
+        const bp = wf.basePos;
+        for (let vi = 0; vi < posAttr.count; vi++) {
+          const bx = bp[vi * 3];
+          const by = bp[vi * 3 + 1];
+          const u = THREE.MathUtils.clamp(bx / wf.flagLen, 0, 1);
+          const flutter = Math.sin(this.rangeElapsed * (7.5 + wAbs * 0.9) - u * 6.2 + fi * 1.7) * 0.08 * u * blowFrac;
+          posAttr.setZ(vi, flutter);
+          posAttr.setY(vi, by + Math.cos(this.rangeElapsed * 5.2 - u * 4.0 + fi) * 0.025 * u * blowFrac);
+        }
+        posAttr.needsUpdate = true;
+      }
+    }
+
+    // Step Dueling Tree Gravity-Cam Paddles (0 rad = Left/+X, PI rad = Right/-X)
+    if (this.duelingTreeGroup?.visible && this.duelingTreePaddles.length) {
+      for (const p of this.duelingTreePaddles) {
+        const targetAng = p.side === 1 ? Math.PI : 0;
+        const diff = targetAng - p.ang;
+        if (Math.abs(diff) > 0.002 || Math.abs(p.angVel) > 0.002) {
+          p.ang += p.angVel * sdt;
+          p.angVel += (diff * 46.0 - p.angVel * 7.8) * sdt;
+          if (p.ang < -0.08) { p.ang = -0.08; p.angVel = Math.abs(p.angVel) * 0.25; }
+          if (p.ang > Math.PI + 0.08) { p.ang = Math.PI + 0.08; p.angVel = -Math.abs(p.angVel) * 0.25; }
+          p.pivot.rotation.y = p.ang;
+        } else {
+          p.pivot.rotation.y = targetAng;
+        }
+      }
+      if (this.duelingTreeState.started && !this.duelingTreeState.cleared) {
+        const tallyEl = this.hudEl?.querySelector('#lr-live-tally');
+        const rightCnt = this.duelingTreePaddles.filter((p) => p.side === 1).length;
+        if (tallyEl) tallyEl.textContent = `DUEL ${rightCnt}/6 · ${(this.rangeElapsed - this.duelingTreeState.startT).toFixed(1)}s`;
+      }
+    }
+
+    // Step Texas Star Unbalanced Gravitational Torque & Falling Knocked-Off Plates!
+    if (this.texasStarGroup?.visible && this.texasStarHub) {
+      let netTorque = 0;
+      let attachedCnt = 0;
+      for (const p of this.texasStarPlates) {
+        if (!p.attached) continue;
+        attachedCnt += 1;
+        const th = this.texasStarState.hubAngle + p.baseAngle;
+        netTorque += -9.81 * p.armRadius * Math.cos(th);
+      }
+      if (attachedCnt > 0 && attachedCnt < 5) {
+        const moi = Math.max(0.45, attachedCnt * 0.68);
+        const alpha = (netTorque * 0.42 - this.texasStarState.hubOmega * 0.24) / moi;
+        this.texasStarState.hubOmega = THREE.MathUtils.clamp(this.texasStarState.hubOmega + alpha * sdt, -3.4, 3.4);
+      } else {
+        this.texasStarState.hubOmega *= Math.exp(-sdt * 1.5);
+      }
+      this.texasStarState.hubAngle += this.texasStarState.hubOmega * sdt;
+      this.texasStarHub.rotation.z = this.texasStarState.hubAngle;
+
+      if (this.texasStarState.started && !this.texasStarState.cleared) {
+        const tallyEl = this.hudEl?.querySelector('#lr-live-tally');
+        if (tallyEl) tallyEl.textContent = `STAR ${5 - attachedCnt}/5 · ${(this.rangeElapsed - this.texasStarState.startT).toFixed(1)}s`;
+      }
+    }
+
+    if (this._fallingStarPlates.length) {
+      for (let i = this._fallingStarPlates.length - 1; i >= 0; i--) {
+        const fp = this._fallingStarPlates[i];
+        fp.age += sdt;
+        if (!fp.landed) {
+          fp.vel.y -= 9.81 * sdt;
+          fp.mesh.position.addScaledVector(fp.vel, sdt);
+          fp.mesh.rotation.x += fp.spin.x * sdt;
+          fp.mesh.rotation.y += fp.spin.y * sdt;
+          if (fp.mesh.position.y <= 0.16) {
+            fp.mesh.position.y = 0.16;
+            fp.mesh.rotation.x = Math.PI * 0.5;
+            fp.landed = true;
+            this._spawnBermDustPuff(fp.mesh.position.x, 0.22, fp.mesh.position.z, 0.22);
+          }
+        } else if (fp.age > 8.0) {
+          this.fxGroup?.remove(fp.mesh);
+          fp.mesh.geometry?.dispose?.();
+          fp.mesh.material?.dispose?.();
+          this._fallingStarPlates.splice(i, 1);
+        }
+      }
+    }
+
+    if (this.rangeMode === 'reload_drill' && this.reloadDrillState.started && this.reloadDrillState.stage !== 'complete') {
+      const tallyEl = this.hudEl?.querySelector('#lr-live-tally');
+      if (tallyEl) {
+        const rdSec = Math.max(0, this.rangeElapsed - this.reloadDrillState.startT + this.reloadPenaltyAccumSec);
+        tallyEl.textContent = `DRILL ${this.reloadDrillState.platesHitAfterReload}/3 · ${rdSec.toFixed(2)}s`;
+      }
+    }
+
+    // Step Real-Velocity Time-of-Flight 5.56 Projectiles!
+    if (this._inFlightProjectiles.length) {
+      for (let i = this._inFlightProjectiles.length - 1; i >= 0; i--) {
+        const pr = this._inFlightProjectiles[i];
+        pr.elapsed += rawWallDt;
+        const u = THREE.MathUtils.clamp(pr.elapsed / pr.tofSec, 0, 1);
+        const pos = pr.curve.getPointAt(u);
+        const tan = pr.curve.getTangentAt(Math.min(0.999, u)).normalize();
+        pr.mesh.position.copy(pos);
+        pr.mesh.lookAt(pos.clone().add(tan));
+        pr.mesh.rotateZ(pr.elapsed * 95.0);
+        if (u >= 1.0) {
+          if (!pr.arrived) {
+            pr.arrived = true;
+            pr.onArrival?.();
+          }
+          this.fxGroup?.remove(pr.mesh);
+          pr.mesh.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+          this._inFlightProjectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // Step Lingering Supersonic Vapor Traces (drifting gently downwind!)
+    if (this._vaporTraces.length) {
+      for (let i = this._vaporTraces.length - 1; i >= 0; i--) {
+        const vt = this._vaporTraces[i];
+        vt.age += sdt;
+        if (vt.age >= vt.life) {
+          this.fxGroup?.remove(vt.mesh);
+          vt.mesh.geometry?.dispose?.();
+          vt.mesh.material?.dispose?.();
+          this._vaporTraces.splice(i, 1);
+          continue;
+        }
+        const u = vt.age / vt.life;
+        vt.mesh.position.x += vt.windVx * sdt;
+        vt.mesh.position.y += 0.06 * sdt;
+        vt.mesh.material.opacity = vt.baseOpacity * Math.pow(1.0 - u, 1.65);
+      }
+    }
+
+    // Step 3D Steel Impact Sparks
+    if (this._sparks.length) {
+      for (let i = this._sparks.length - 1; i >= 0; i--) {
+        const spk = this._sparks[i];
+        spk.age += sdt;
+        if (spk.age >= spk.life) {
+          this.fxGroup?.remove(spk.mesh);
+          spk.mesh.geometry?.dispose?.();
+          spk.mesh.material?.dispose?.();
+          this._sparks.splice(i, 1);
+          continue;
+        }
+        spk.vel.y -= 12.0 * sdt;
+        spk.mesh.position.addScaledVector(spk.vel, sdt);
+        spk.mesh.lookAt(spk.mesh.position.clone().add(spk.vel));
+        spk.mesh.material.opacity = 1.0 - spk.age / spk.life;
       }
     }
 
@@ -4918,25 +6822,31 @@ export class LiveRangeController {
         const bc = this._brassCases[i];
         bc.age += sdt;
         if (bc.age >= bc.life) {
-          this.fxGroup?.remove(bc.mesh);
+          (bc.parentGrp || this.fxGroup)?.remove(bc.mesh);
+          bc.mesh.traverse?.((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
           this._brassCases.splice(i, 1);
           continue;
         }
         bc.vel.y -= 9.8 * sdt;
         bc.mesh.position.addScaledVector(bc.vel, sdt);
+        if (bc.floorY !== undefined && bc.mesh.position.y <= bc.floorY) {
+          bc.mesh.position.y = bc.floorY;
+          bc.vel.y = Math.abs(bc.vel.y) * 0.42;
+          bc.vel.x *= 0.68;
+          bc.vel.z *= 0.68;
+        }
         bc.mesh.rotation.x += bc.spin.x * sdt;
         bc.mesh.rotation.y += bc.spin.y * sdt;
         bc.mesh.rotation.z += bc.spin.z * sdt;
       }
     }
 
-    // 7. Position Eyepiece & Rigidly Pivot Rifle + Camera Together (Zero Optic Tunnel Clipping Ever!)
+    // 7. Position Eyepiece, Smooth Bench-to-Shoulder Glide & Layer-2 3D First-Person Rifle Rig!
     const boreY = ar.boreY ?? 2.40;
     const boltFaceZ = ar.boltFaceZ ?? 7.65;
     const sightY = boreY + 0.96;
 
-    // Field of view comes from the engine: 1x base view divided by magnification.
-    const eyeOffsetZ = -3.36; // same eye point the corridor and targets are built from
+    const eyeOffsetZ = -3.36;
     const targetFov = viewFovDeg(stats);
 
     if (Math.abs(this.camera.fov - targetFov) > 0.04) {
@@ -4947,7 +6857,6 @@ export class LiveRangeController {
     const totalYawRad = this.userYawRad + this.recoilYawRad + sway.swayXMoa * MOA_TO_RAD;
     const totalPitchRad = this.userPitchRad + this.recoilPitchRad + sway.swayYMoa * MOA_TO_RAD;
 
-    // P3: Dynamic off-axis eye-box & scope shadow driven by angular aim velocity and recoil impulse
     const dYawRate = THREE.MathUtils.clamp((totalYawRad - (this._prevTotalYaw || totalYawRad)) / Math.max(0.008, sdt), -1.8, 1.8);
     const dPitchRate = THREE.MathUtils.clamp((totalPitchRad - (this._prevTotalPitch || totalPitchRad)) / Math.max(0.008, sdt), -1.8, 1.8);
     this._prevTotalYaw = totalYawRad;
@@ -4960,7 +6869,6 @@ export class LiveRangeController {
     this._eyeShadowTight = Math.min(0.85, this.recoilBackZ * 4.5 + Math.hypot(this._eyeShadowX, this._eyeShadowY) * 0.65);
 
     this._tmpEye.set(0, sightY, boltFaceZ + eyeOffsetZ - this.recoilBackZ);
-    // Rotate rifle around eyepiece pivot so bore & reticle align 100% with camera ray!
     this._tmpEuler.set(-totalPitchRad, totalYawRad, 0, 'YXZ');
     this._tmpQuat.setFromEuler(this._tmpEuler);
     ar.group.quaternion.copy(this._tmpQuat);
@@ -4969,16 +6877,111 @@ export class LiveRangeController {
     );
     ar.group.updateMatrixWorld(true);
 
-    // Camera looks straight down the rifle's rotated optical axis!
     const sightForwardPt = ar.group.localToWorld(this._tmpTarget.set(0, sightY, boltFaceZ + 40.0));
     this.camera.position.copy(this._tmpEye);
     this.camera.up.set(0, 1, 0);
     this.camera.lookAt(sightForwardPt);
 
+    // Smooth physical Bench-to-Shoulder camera mount transition on enter()
+    let mountRaiseOffset = 0;
+    if (this._shoulderGlide) {
+      const gu = THREE.MathUtils.clamp((nowWallMs - this._shoulderGlide.t0) / this._shoulderGlide.durMs, 0, 1);
+      if (gu >= 1.0) {
+        this._shoulderGlide = null;
+      } else {
+        const ease = 1 - Math.pow(1 - gu, 3);
+        const targetPos = this.camera.position.clone();
+        const targetQuat = this.camera.quaternion.clone();
+        this.camera.position.lerpVectors(this._shoulderGlide.fromPos, targetPos, ease);
+        this.camera.quaternion.slerpQuaternions(this._shoulderGlide.fromQuat, targetQuat, ease);
+        mountRaiseOffset = (1 - ease) * 0.14;
+      }
+    }
+
+    // Update Layer-2 3D First-Person Modded AR-15 Rig (anchored to shooter shoulder/eye!)
+    this._tryUpgradeExternalPbrRig(build);
+    if (this._fpExternalRig && !this._fpExternalRig._lrLayersSynced && this._fpExternalRig.upperGroup?.children?.length > 0) {
+      this._fpExternalRig.traverse((n) => {
+        const nm = (n.name || '').toLowerCase();
+        if (nm.includes('reticle') || nm.includes('lens_glass')) n.visible = false;
+      });
+      this._setObjectLayerRecursive(this._fpExternalRig, 2);
+      this._fpExternalRig._lrLayersSynced = true;
+    }
+    if (this.fpRifleGroup && this._fpGunPivot) {
+      this.fpRifleGroup.position.copy(this.camera.position);
+      this.fpRifleGroup.quaternion.copy(this.camera.quaternion);
+
+      this._fpBoltCarrierZ *= Math.exp(-rawWallDt * 24.0);
+      this._fpRecoilKickZ *= Math.exp(-rawWallDt * 16.0);
+      this._fpRecoilPitch *= Math.exp(-rawWallDt * 14.0);
+      this._fpRecoilRoll *= Math.exp(-rawWallDt * 15.0);
+      this._fpMuzzleFlashAlpha *= Math.exp(-rawWallDt * 38.0);
+      this._fpSwayLagX += (-dYawRate * 0.022 - this._fpSwayLagX) * Math.min(1, sdt * 12);
+      this._fpSwayLagY += (dPitchRate * 0.022 - this._fpSwayLagY) * Math.min(1, sdt * 12);
+
+      const handSign = this.shooterProfile.hand === 'left' ? -1 : 1;
+      const spec = reticleSpec(stats, 0);
+      const magnified = (spec.kind === 'chevron' || spec.kind === 'ffp_cross') && stats.activeMag > 1.08;
+      const baseShoulderX = (magnified ? 0.195 : 0.125) * handSign;
+      const baseShoulderY = (magnified ? -0.115 : -0.118) - mountRaiseOffset;
+      const baseShoulderZ = -0.42 + this._fpRecoilKickZ;
+
+      this._fpGunPivot.position.set(
+        baseShoulderX + this._fpSwayLagX,
+        baseShoulderY + this._fpSwayLagY,
+        baseShoulderZ
+      );
+      this._fpGunPivot.rotation.set(
+        this._fpRecoilPitch - mountRaiseOffset * 0.6 + 0.04,
+        0.16 * handSign, // angled inward from shooter's right shoulder toward target so upper, port & handguard read crisply!
+        -0.14 * handSign + this._fpRecoilRoll
+      );
+
+      const fb = this._fpFallbackNodes;
+      if (fb) {
+        if (fb.carrierGroup) fb.carrierGroup.position.z = this._fpBoltCarrierZ;
+        if (fb.mfMat) fb.mfMat.opacity = this._fpMuzzleFlashAlpha > 0.03 ? this._fpMuzzleFlashAlpha : 0;
+        if (fb.magGroup) {
+          fb.magGroup.visible = this._provingMagState !== 'dropped';
+          fb.magGroup.position.y = this._provingMagState === 'stalled' ? -0.022 : 0;
+        }
+        // Subtle thermal bronze tint on barrel above 320°F
+        if (fb.barrelMat && this.barrelTempF > 260) {
+          const heatFrac = THREE.MathUtils.clamp((this.barrelTempF - 260) / 380, 0, 1);
+          fb.barrelMat.emissive.setRGB(heatFrac * 0.24, heatFrac * 0.07, 0.01);
+          fb.barrelMat.emissiveIntensity = heatFrac * 0.85;
+        } else if (fb.barrelMat) {
+          fb.barrelMat.emissiveIntensity = 0;
+        }
+      }
+      this.fpRifleGroup.updateMatrixWorld(true);
+    }
+
+    // Pre-render magnified optical view into _scopeLensRT for Both-Eyes-Open Picture-in-Picture!
+    const renderer = this.world?.renderer;
+    const specNow = reticleSpec(stats, 0);
+    const isMagPip = (specNow.kind === 'chevron' || specNow.kind === 'ffp_cross') && stats.activeMag > 1.08;
+    if (renderer && isMagPip) {
+      const rt = this._ensureScopeRenderTarget(renderer);
+      if (rt) {
+        this._inCustomPass = true;
+        const prevRT = renderer.getRenderTarget();
+        try {
+          renderer.setRenderTarget(rt);
+          renderer.clear();
+          renderer.render(this.scene, this.camera);
+        } finally {
+          renderer.setRenderTarget(prevRT);
+          this._inCustomPass = false;
+        }
+      }
+    }
+
     this._drawReticle(stats, targetFov);
-    // Yardage signs help at 1x; under magnification they would fill the scope, so hide them.
     const showSigns = stats.activeMag < 2.5;
     for (const node of this.targetNodes) if (node.sign) node.sign.visible = showSigns;
+    for (const wf of this._rangeWindFlags) if (wf.sign) wf.sign.visible = showSigns;
 
     // 8. Live Breath Pause Pad & Barrel Heat Updates
     const lungFillEl = this.hudEl?.querySelector('#lr-lung-fill');
