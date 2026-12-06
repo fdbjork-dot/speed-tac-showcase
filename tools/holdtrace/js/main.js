@@ -998,10 +998,15 @@ function finish() {
     const b = store.get('ht_board_v1', []); b.push({ key: G.key, name: G.name, score: r.score, hits: r.hits, code }); store.set('ht_board_v1', b.slice(-80)); }
   $('dKind').textContent = G.record ? `Record run ${G.key} ${G.name}` : `Practice run ${G.name}`; $('dScore').textContent = r.score; $('dCode').textContent = code;
   $('dLine').textContent = `${r.hits}/${r.of} hits, ${r.centerHits} center, ${r.edgeHits} edge`;
-  const stat = (b, i) => `<div><b>${b}</b><i>${i}</i></div>`;
-  $('dStats').innerHTML = stat(`${r.hits}/40`, 'hits') + stat(r.centerHits, 'center') + stat(r.pairsCleared + r.triplesCleared, 'groups cleared')
-    + stat(reloadAvg != null ? reloadAvg.toFixed(1) + 's' : '-', 'avg reload') + stat(iaAvg != null ? iaAvg.toFixed(1) + 's' : '-', 'malfunction') + stat(r.penalty ? '−' + r.penalty : 'clean', 'safety');
-  $('dDebrief').innerHTML = debrief(r, reloadAvg, iaAvg);
+  // Hits by distance, one column per range, in the same colors as the plot below. Counts come from the engine's score.
+  { const col = { 50: '#9fd8ff', 100: '#8fd694', 150: '#e8e07a', 200: '#f2a93b', 250: '#f07b4f', 300: '#e2553f' };
+    $('dStats').innerHTML = '<div class="lab" style="margin:0 0 8px">Hits by distance</div><div class="dist">' + r.byDistance.map((d) => {
+      const f = d.targets ? d.hits / d.targets : 0;
+      return `<div><span class="bar"><span style="height:${Math.round(f * 100)}%;background:${col[d.distanceM] || '#ddd'}"></span></span><b>${d.hits}<small>/${d.targets}</small></b><i>${d.distanceM} m</i></div>`; }).join('') + '</div>'
+      + `<div class="dmini"><span>Groups <b>${r.pairsCleared + r.triplesCleared}</b></span><span>Reload <b>${reloadAvg != null ? reloadAvg.toFixed(1) + ' s' : '-'}</b></span><span>Malfunction <b>${iaAvg != null ? iaAvg.toFixed(1) + ' s' : '-'}</b></span><span>Safety <b class="${r.penalty ? 'bad' : 'ok'}">${r.penalty ? 'minus ' + r.penalty : 'clean'}</b></span></div>`; }
+  $('dDebrief').innerHTML = debrief(r, reloadAvg, iaAvg).map((t, i, a) => {
+    const nco = i === a.length - 1 && /^Range NCO:/.test(t);
+    return nco ? `<p class="nco"><span>Range NCO</span>${t.replace(/^Range NCO:\s*(.)/, (m, c) => c.toUpperCase())}</p>` : `<p class="${i === 0 ? 'head' : ''}">${t}</p>`; }).join('');
   drawResultCard($('dCard'), { E, G, S, r, code, marks, streak: streak(E.dailyKey()), challenge: CHALLENGE, reloadAvg, iaAvg, scene, band, newPb });
   drawPlot($('dPlot'), G.plot);
   { const ex = S.zero ? S.zero.errorXMoa + S.zero.clicksX * S.zero.clickMoa : 0, ey = S.zero ? S.zero.errorYMoa + S.zero.clicksY * S.zero.clickMoa : 0;
@@ -1046,7 +1051,7 @@ function debrief(r, rl, ia) {
     else parts.push(`Your zero held: within ${e.toFixed(1)} MOA.`); }
   if (r.penalty) parts.push(`<b>Safety: minus ${r.penalty}.</b> ${r.notCleared ? 'You did not unload and show clear. ' : ''}Stay between your stakes, stop on cease fire, and clear your weapon.`);
   parts.push(E.debriefCloser(r.hits, G.key));
-  return parts.join(' ');
+  return parts;
 }
 
 // ---------------------------------------------------------------- HUD
