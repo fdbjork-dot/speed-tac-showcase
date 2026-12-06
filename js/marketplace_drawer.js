@@ -1224,7 +1224,7 @@ export class MarketplaceDrawer {
   _openBayDoorIfAvailable() {
     const portal = window.SpeedTacPortal || window.__SPEEDTAC_DEBUG__?.portal || null;
     if (portal && typeof portal.openDoor === 'function') {
-      portal.openDoor();
+      portal.openDoor({ fromUser: true, frameCamera: true });
       return true;
     }
     return false;
@@ -1243,7 +1243,7 @@ export class MarketplaceDrawer {
   async copyShareLink({ doorOpen = false, mode = '' } = {}) {
     const b = this.bench ? this.bench.build : DEFAULT_BUILD;
     const portal = window.SpeedTacPortal || window.__SPEEDTAC_DEBUG__?.portal || null;
-    const isDoorOpen = doorOpen || Boolean(portal?.isOpen || portal?.doorOpen);
+    const isDoorOpen = doorOpen || Boolean(typeof portal?.isOpen === 'function' ? portal.isOpen() : portal?.doorOpen);
     const url = buildShareUrl(b, { doorOpen: isDoorOpen, mode });
 
     try {

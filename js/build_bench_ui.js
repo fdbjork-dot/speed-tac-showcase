@@ -99,15 +99,22 @@ export class BuildBenchController {
       !forceDoors &&
       (parsed.openBayDoor || parsed.mode === 'bench' || parsed.mode === 'build' || (isBoot && parsed.hasBuildParam))
     ) {
-      const benchBtn = document.getElementById('btn-cin-bench');
-      if (benchBtn && document.body.classList.contains('doors-front')) {
-        benchBtn.click();
-      } else if (!this.isOpen) {
-        this.open();
+      const wantBenchDock = parsed.mode === 'bench' || parsed.mode === 'build' || parsed.hasBuildParam;
+      if (wantBenchDock) {
+        const benchBtn = document.getElementById('btn-cin-bench');
+        if (benchBtn && document.body.classList.contains('doors-front')) {
+          benchBtn.click();
+        } else if (!this.isOpen) {
+          this.open();
+        }
+      } else if (parsed.openBayDoor && document.body.classList.contains('doors-front')) {
+        const learnBtn = document.getElementById('btn-door-learn');
+        if (learnBtn) learnBtn.click();
+        else document.body.classList.remove('doors-front');
       }
       if (parsed.openBayDoor) {
-        window.SpeedTacPortal?.openDoor?.();
-        window.__SPEEDTAC_DEBUG__?.portal?.openDoor?.();
+        const portal = window.SpeedTacPortal || window.__SPEEDTAC_DEBUG__?.portal;
+        portal?.openDoor?.({ fromUser: true, frameCamera: true });
       }
     }
 
@@ -954,6 +961,9 @@ export class BuildBenchController {
           ${this.lastSwapGoalDeltaText ? `<span class="bb-delta-strip">Δ ${this.lastSwapGoalDeltaText}</span>` : ''}
         </div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;">
+          <button type="button" class="bb-prop-btn ${window.SpeedTacPortal?.isOpen?.() ? 'active' : ''}" id="bb-btn-bay-door" title="Roll open or close Bay 02 North Armored Blast Door straight ahead of M4 muzzle">
+            🚪 ${window.SpeedTacPortal?.isOpen?.() ? 'BAY DOOR: OPEN' : 'OPEN BAY DOOR'}
+          </button>
           <button type="button" class="bb-cta-market" id="bb-btn-marketplace" title="Open Try-Before-You-Buy Armory Marketplace, Presets &amp; Partner Specs">
             🏛️ ARMORY MARKETPLACE · TRY &amp; BUY
           </button>
@@ -1022,6 +1032,12 @@ export class BuildBenchController {
   _bindRenderedEvents() {
     if (!this.rootEl) return;
 
+    this.rootEl.querySelector('#bb-btn-bay-door')?.addEventListener('click', () => {
+      const portal = window.SpeedTacPortal || window.__SPEEDTAC_DEBUG__?.portal;
+      portal?.toggleDoor?.({ fromUser: true, frameCamera: true });
+      this.render();
+    });
+
     this.rootEl.querySelector('#bb-btn-marketplace')?.addEventListener('click', () => {
       this.marketplace?.open('all');
     });
@@ -1041,7 +1057,7 @@ export class BuildBenchController {
         this.activeSlot = btn.dataset.bbSlot;
         this.render();
         if (this.onFocusSlotCamera) {
-          this.onFocusSlotCamera(this.activeSlot === 'buffer_gas' ? 'carrier' : this.activeSlot);
+          this.onFocusSlotCamera(this.activeSlot);
         }
       });
     });

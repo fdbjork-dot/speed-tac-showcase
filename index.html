@@ -1094,6 +1094,8 @@
     </div>
     <div class="cin-actions">
       <button id="btn-doors-home" class="cin-pill gold" title="Return to Shoot / Build / Learn Doors">&#9776; Doors</button>
+      <button id="btn-hdr-baydoor" class="cin-pill gold" title="Roll Open Bay 02 North Armored Blast Door Straight Ahead of the M4 Muzzle">&#128682; OPEN BAY DOOR</button>
+      <button id="btn-hdr-marketplace" class="cin-pill gold" title="Open Armory Marketplace: Try Parts, Pro Presets &amp; Partner Specs">&#127963; Armory Marketplace</button>
       <button id="btn-hdr-scopecam" class="cin-pill gold" title="60-Second Steel Run on the Arizona Range">&#9889; Shoot (Steel Run)</button>
       <button id="btn-hdr-daily" class="cin-pill gold" title="Holdtrace Daily Run: Timed Zero + 40 Pop-Up Silhouettes">&#9201; Daily Run</button>
       <button id="btn-hdr-train" class="cin-pill gold" title="Train: 25m Boresight &amp; Zero + Qualification Preview">&#127894; Train (Zero)</button>
@@ -1197,6 +1199,12 @@
       </button>
       <button id="btn-top-bench" class="hud-btn cta-amber" title="Open Swappable Parts Build Bench &amp; 0-100 Goal Scorer">
         &#128295; Build Bench
+      </button>
+      <button id="btn-top-marketplace" class="hud-btn cta-amber" title="Open Try-Before-You-Buy Armory Marketplace">
+        &#127963; Armory Market
+      </button>
+      <button id="btn-top-baydoor" class="hud-btn cta-amber" title="Roll Open or Close Bay 02 North Armored Blast Door">
+        &#128682; Open Bay Door
       </button>
       <button id="btn-top-scopecam" class="hud-btn cta-amber" title="Shoot Your Build on the 25/100/300-Yd Live Range (O)">
         <span class="kbd">O</span> &#127919; Live Range
@@ -1822,17 +1830,17 @@
     import { OutputPass } from './vendor/OutputPass.js';
     import { ShaderPass } from './vendor/ShaderPass.js';
 
-    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261204a';
-    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261205c';
+    import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261206a';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261206a';
     import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261204a';
     import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261204a';
     import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261204a';
     import { GuidedStoryDirector, STORY_DURATION } from './js/guided_story.js?v=20261204a';
     import { IglooAtmosphereAndScroll } from './js/igloo_atmosphere.js?v=20261204a';
     import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261204a';
-    import { BuildBenchController } from './js/build_bench_ui.js?v=20261204a';
-    import { LiveRangeController } from './js/live_range.js?v=20261204a';
-    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261205c';
+    import { BuildBenchController } from './js/build_bench_ui.js?v=20261206a';
+    import { LiveRangeController } from './js/live_range.js?v=20261206a';
+    import { DailyRunController } from './js/range/daily_run_ui.js?v=20261206a';
     import { DAILY } from './js/engine/index.js';
 
     const _doorDailySub = document.getElementById('btn-door-daily-sub');
@@ -2323,6 +2331,7 @@
         syncMarvelUi();
         syncCinemaSpotlightUi();
         syncTelemetryHud();
+        syncBayDoorButtons();
         return;
       }
 
@@ -2347,6 +2356,7 @@
         syncJoyrideUi();
         syncCinemaSpotlightUi();
         syncTelemetryHud();
+        syncBayDoorButtons();
       } else if (d === 'shoot') {
         if (dailyRun?.active) dailyRun.exit();
         toggleScopeCamView(true);
@@ -2365,6 +2375,7 @@
         syncMarvelUi();
         syncCinemaSpotlightUi();
         syncTelemetryHud();
+        syncBayDoorButtons();
       }
     }
 
@@ -2606,6 +2617,29 @@
       }
       if (activeCallout) {
         applyPartHighlight(activeCallout.part, 'select');
+      }
+    }
+
+    let _lastBayDoorBtnOpen = null;
+    function syncBayDoorButtons() {
+      const p = window.SpeedTacPortal || world?.portal || null;
+      const openNow = Boolean(p?.isOpen?.());
+      if (openNow === _lastBayDoorBtnOpen) return;
+      _lastBayDoorBtnOpen = openNow;
+      const hdrBtn = document.getElementById('btn-hdr-baydoor');
+      if (hdrBtn) {
+        hdrBtn.innerHTML = openNow ? '&#128682; BAY DOOR: OPEN' : '&#128682; OPEN BAY DOOR';
+        hdrBtn.classList.toggle('active', openNow);
+      }
+      const topBtn = document.getElementById('btn-top-baydoor');
+      if (topBtn) {
+        topBtn.innerHTML = openNow ? '&#128682; Bay Door: Open' : '&#128682; Open Bay Door';
+        topBtn.classList.toggle('active', openNow);
+      }
+      const bbBtn = document.getElementById('bb-btn-bay-door');
+      if (bbBtn) {
+        bbBtn.textContent = openNow ? '🚪 BAY DOOR: OPEN' : '🚪 OPEN BAY DOOR';
+        bbBtn.classList.toggle('active', openNow);
       }
     }
 
@@ -3964,6 +3998,7 @@
         const on = scaleDirector?.toggleRail();
         document.getElementById('btn-showcase').classList.toggle('active', Boolean(on));
         syncTelemetryHud();
+        syncBayDoorButtons();
       } else if (k === 'm') {
         audioMuted = !audioMuted;
         if (typeof audio.setMuted === 'function') audio.setMuted(audioMuted);
@@ -4630,6 +4665,25 @@
         syncCinemaSpotlightUi();
       });
       document.getElementById('btn-doors-home')?.addEventListener('click', () => enterDoor('home'));
+      document.getElementById('btn-hdr-baydoor')?.addEventListener('click', () => {
+        ensureAudioInit();
+        if (document.body.classList.contains('doors-front')) {
+          document.body.classList.remove('doors-front');
+        }
+        window.SpeedTacPortal?.toggleDoor?.({ fromUser: true, frameCamera: true });
+      });
+      document.getElementById('btn-top-baydoor')?.addEventListener('click', () => {
+        ensureAudioInit();
+        window.SpeedTacPortal?.toggleDoor?.({ fromUser: true, frameCamera: true });
+      });
+      document.getElementById('btn-hdr-marketplace')?.addEventListener('click', () => {
+        ensureAudioInit();
+        buildBench?.marketplace?.toggle();
+      });
+      document.getElementById('btn-top-marketplace')?.addEventListener('click', () => {
+        ensureAudioInit();
+        buildBench?.marketplace?.toggle();
+      });
       document.getElementById('btn-door-learn')?.addEventListener('click', () => enterDoor('learn'));
       document.getElementById('btn-cin-bench')?.addEventListener('click', () => enterDoor('build'));
       document.getElementById('btn-hdr-bench')?.addEventListener('click', () => enterDoor('build'));
@@ -5001,6 +5055,7 @@
         world.arCycle3D?.setCyclePaused?.(false);
         _lastHudSyncKey = '';
         syncTelemetryHud();
+        syncBayDoorButtons();
       });
 
       for (const b of document.querySelectorAll('#preset-dock [data-preset]')) {
@@ -5083,6 +5138,7 @@
         const on = scaleDirector?.toggleRail();
         document.getElementById('btn-showcase').classList.toggle('active', Boolean(on));
         syncTelemetryHud();
+        syncBayDoorButtons();
       });
 
       document.getElementById('btn-audio-mute-kbd').addEventListener('click', (e) => {
@@ -5328,6 +5384,7 @@
           document.getElementById('btn-showcase').classList.toggle('active', active);
           syncJoyrideUi();
           syncTelemetryHud();
+        syncBayDoorButtons();
         },
       });
       joyride = new MiniatureJoyrideController({
@@ -5338,6 +5395,7 @@
         onStateChange: () => {
           syncJoyrideUi();
           syncTelemetryHud();
+        syncBayDoorButtons();
         },
         onComms: () => {
           syncJoyrideUi();
@@ -5351,11 +5409,13 @@
           syncStoryUi();
           syncJoyrideUi();
           syncTelemetryHud();
+        syncBayDoorButtons();
         },
         onStop: () => {
           syncStoryUi();
           syncJoyrideUi();
           syncTelemetryHud();
+        syncBayDoorButtons();
         },
       });
       iglooAtmos = new IglooAtmosphereAndScroll({
@@ -5374,11 +5434,12 @@
       });
 
       const BENCH_SLOT_CAMERAS = {
-        carrier:  { pos: [-2.85, 2.72, 6.85], look: [0.0, 2.05, 6.45], fov: 42 },
-        trigger:  { pos: [-2.15, 2.25, 5.75], look: [0.0, 1.52, 5.45], fov: 38 },
-        optic:    { pos: [-2.65, 3.65, 6.85], look: [0.0, 2.92, 6.20], fov: 42 },
-        barrel:   { pos: [-3.10, 2.82, 9.55], look: [0.0, 2.15, 9.25], fov: 42 },
-        magazine: { pos: [-2.55, 2.28, 7.25], look: [0.0, 1.55, 6.58], fov: 40 },
+        carrier:    { pos: [-2.85, 2.72, 6.85], look: [0.0, 2.05, 6.45], fov: 42 },
+        trigger:    { pos: [-2.15, 2.25, 5.75], look: [0.0, 1.52, 5.45], fov: 38 },
+        optic:      { pos: [-2.65, 3.65, 6.85], look: [0.0, 2.92, 6.20], fov: 42 },
+        barrel:     { pos: [-3.10, 2.82, 9.55], look: [0.0, 2.15, 9.25], fov: 42 },
+        magazine:   { pos: [-2.55, 2.28, 7.25], look: [0.0, 1.55, 6.58], fov: 40 },
+        buffer_gas: { pos: [-3.38, 2.52, 2.88], look: [0.0, 2.40, 2.88], fov: 46 },
       };
 
       buildBench = new BuildBenchController({
@@ -5392,6 +5453,7 @@
           audio?.playMagSeatClick?.();
           syncCinemaSpotlightUi();
           syncTelemetryHud();
+        syncBayDoorButtons();
         },
         onLaunchRange: () => {
           toggleScopeCamView(true);
@@ -5442,10 +5504,11 @@
 
       bindHudControls();
       syncDoorLastUsedTags();
+      const hasDeepLinkParams = ['door', 'carrier', 'finish', 'trigger', 'shoe', 'optic', 'zoom', 'barrel', 'lining', 'mag', 'magazine', 'buffer', 'gas', 'gasPort', 'mode', 'market', 'marketplace'].some((k) => PARAMS.has(k));
       if (cinemaFirstMode && !AUDIT_MODE && !SCALE_CINEMA_MODE && PARAMS.get('doors') !== '1') {
         if (PARAMS.has('beat')) {
           enterDoor('daily', { persist: false });
-        } else {
+        } else if (!hasDeepLinkParams) {
           let savedDoor = null;
           try { savedDoor = localStorage.getItem(LAST_DOOR_KEY); } catch (_) {}
           if (savedDoor === 'shoot' || savedDoor === 'build' || savedDoor === 'learn') {
@@ -5453,15 +5516,22 @@
           }
         }
       }
-      setBcgVariant('speedtac', false);
-      setMagazine('pmag_30', false);
+      const initVariant = buildBench.stats.parts.carrier.visual?.variant || 'speedtac';
+      const initMagId = buildBench.stats.parts.mag.arMagId || 'pmag_30';
+      setBcgVariant(initVariant, false);
+      setMagazine(initMagId, false);
+      uiState.finish = buildBench.build.carrierFinish === 'nitride' ? 'st2' : 'st3';
       setArMode('cycle');
       world.arCycle3D?.applyBenchBuild?.(buildBench.build, buildBench.stats.parts);
       marvel?.syncBenchBuild?.(buildBench.build, buildBench.stats);
       syncTelemetryHud();
 
+      const portal = window.SpeedTacPortal || world.portal || null;
+      const marketplace = buildBench?.marketplace || window.SpeedTacMarketplace || null;
+      syncBayDoorButtons();
+
       // Handles for automated browser tests. Not used by the app itself.
-      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, dailyRun, marvel, world };
+      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, dailyRun, marvel, world, portal, marketplace };
 
       // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
       const prevCinemaEnabled = cinemaPass.enabled;
@@ -5552,6 +5622,7 @@
         }
         if (cutawayLab) cutawayLab.update(dt, elapsed);
         syncTelemetryHud();
+        syncBayDoorButtons();
         updateCalloutOverlay(isUiSuppressed(showcaseActive));
         updateAudioVuUi();
         if (!document.getElementById('scenarios-popover')?.classList.contains('hidden')) {
@@ -5619,6 +5690,8 @@
         buildBench,
         liveRange,
         dailyRun,
+        portal,
+        marketplace,
         cutawayLab,
         audio,
         presets: CAMERA_PRESETS,
