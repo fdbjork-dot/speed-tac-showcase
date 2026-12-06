@@ -1372,3 +1372,24 @@ test('distance ladder: five rungs, first-round hits pay double, two misses climb
   let none = E.ladderStart(), n = 0; while (!none.done) { none = E.ladderStep(none, false); n++; } assert.equal(n, L.distances_m.length * L.rounds); assert.equal(E.scoreLadder(none.rungs).points, 0);
   for (const r of [sc, E.scoreLadder(clean.rungs), E.scoreLadder(none.rungs)]) for (const t of [r.grade, r.tip]) { assert.ok(!/—|official|army/i.test(t)); }
 });
+
+test('range voice: every line is clean, picks are the same for everyone, streak calls fire only at their counts', () => {
+  const lines = E.allVoiceLines(); assert.ok(lines.length >= 20);
+  for (const t of lines) { assert.ok(!/[—–]|official|army|approved|\{lane\}/i.test(t), t); assert.ok(t.length <= 90, t); }
+  assert.equal(E.towerWatchCall('2026-12-07'), E.towerWatchCall('2026-12-07'));
+  assert.ok(E.VOICE.watch_lane.map((l) => l.replace('{lane}', E.DAILY.lane_number)).includes(E.towerWatchCall('2026-12-07')));
+  // Send-off and closer follow the hit bands.
+  assert.ok(E.VOICE.sendoff[0].lines.map((l) => l.replace('{lane}', E.DAILY.lane_number)).includes(E.towerSendoff(40, 'k')));
+  assert.ok(E.VOICE.sendoff[3].lines.map((l) => l.replace('{lane}', E.DAILY.lane_number)).includes(E.towerSendoff(5, 'k')));
+  assert.equal(E.debriefCloser(31, 'k'), E.VOICE.closer[1].lines[0]);
+  // Streaks: three misses calls, four does not, six calls again; five and ten hits call; a broken streak resets.
+  assert.equal(E.streakCall([]), null);
+  assert.equal(E.streakCall([true, false, false]), null);
+  assert.equal(E.streakCall([true, false, false, false]).kind, 'bad');
+  assert.equal(E.streakCall([false, false, false, false]), null);
+  assert.ok(E.streakCall(Array(6).fill(false)));
+  assert.equal(E.streakCall(Array(5).fill(true)).kind, 'good'); assert.equal(E.streakCall(Array(6).fill(true)), null);
+  assert.equal(E.streakCall(Array(10).fill(true)).text, E.VOICE.hit_streak.ten[0]);
+  assert.equal(E.streakCall([...Array(4).fill(true), false, ...Array(4).fill(true)]), null);
+  assert.deepEqual(E.streakCall(Array(5).fill(true), 'a'), E.streakCall(Array(5).fill(true), 'a'));
+});

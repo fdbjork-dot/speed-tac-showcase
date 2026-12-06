@@ -298,7 +298,7 @@ function finishSteps() {
   if (S.body && (mode === 'reload' || mode === 'ia' || mode === 'remedial')) E.bodyEvent(S.body, mode === 'reload' ? 'reload' : 'malfunction');
   setPad('trigger'); newTrack();
   if (G.mode === 'load') { onLoaded(); return; }
-  if (mode === 'unload') { setPad('off'); clearCard(null, 'ok'); setCoach('Weapon clear.', 'That is how every string ends.', 'good'); say(`Lane ${E.DAILY.lane_number}, clear.`, '', () => finish()); return; }
+  if (mode === 'unload') { setPad('off'); clearCard(null, 'ok'); setCoach('Weapon clear.', 'That is how every string ends.', 'good'); say(`Lane ${E.DAILY.lane_number}, clear.`); say(E.towerSendoff(G.scored ? G.scored.size : 0, G.key), '', () => finish()); return; }
   if (mode === 'reload') setCoach(`Reloaded in ${took.toFixed(1)} s.`, 'Back on target.', took < 3 ? 'good' : 'mid');
   else if (mode === 'ia' || mode === 'remedial') setCoach(`Back in the fight in ${took.toFixed(1)} s.`, 'Reassess and press.', took < 2.5 ? 'good' : 'mid');
 }
@@ -566,6 +566,7 @@ function runLand(run, shot, why) {
       run.zone === 'edge' ? 'mid' : 'good');
     if (all && run.ev.size > 1) banner(`${run.ev.size === 3 ? 'TRIPLE' : 'PAIR'} · ${run.ev.multiplier}x`, 800);
   } else setCoach(run.real ? `Miss. ${run.tgt.distanceM} m.` : 'No target up.', run.real ? windLine(shot) || why.line : 'Round wasted. Wait for the target.', 'bad');
+  if (run.real && G.streak) { G.streak.push(!!hit); const sc = E.streakCall(G.streak, G.key); if (sc) setCoach(sc.text, sc.sub, sc.kind); }
 }
 
 // ---------------------------------------------------------------- flow
@@ -682,7 +683,7 @@ function onLoaded() {
   } else {
     G.mode = 'ready'; setCoach('Loaded. Watch your lane.', 'Targets come up between your red and white stakes.', '');
     if (G.course.theme && G.course.theme.id === 'wind') say('Wind day on the range. Strong crosswind all run. Read your flags and hold into it.', G.course.theme.blurb);
-    say('Watch your lane.'); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', G.holdoff && G.holdNote ? G.holdNote : `Read the flags for wind. ${HOLD_TIP[S.optic] || HOLD_TIP.red_dot}`, G.holdoff ? 'mid' : ''); });
+    say(E.towerWatchCall(G.key)); say('Commence fire.', `40 targets. 4 magazines of 10.`, () => { G.mode = 'run'; G.t0 = S.t; G.lastShotT = S.t; G.lastEv = -1; setCoach('Commence fire.', G.holdoff && G.holdNote ? G.holdNote : `Read the flags for wind. ${HOLD_TIP[S.optic] || HOLD_TIP.red_dot}`, G.holdoff ? 'mid' : ''); });
   }
 }
 function endZero() {
@@ -697,7 +698,7 @@ function goPositions() {
   if (op) say(`Firers, stand up. The first target is fired ${POS_NAME[op.position]}.`, `Then get down: ${G.course.positions.map((p) => POS_NAME[p]).join(', ')}. One position per magazine.`);
   say(op ? 'Standing unsupported. Watch your lane.' : `Firers, assume the ${POS_NAME[first]} position.`, op ? 'One close target, then you get down.' : 'One position per magazine: prone unsupported, prone supported, kneeling, standing.', () => {
     S.lane = 'run'; S.position = first; G.openDone = !op; lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; tilt = null;
-    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = []; G.log = []; G.justReloaded = false;
+    S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; G.t0 = S.t; G.hits = []; G.zoneOf = new Map(); G.holesOn = new Map(); G.scored = new Set(); G.down = new Map(); G.score = 0; G.shots = 0; G.byPos = {}; G.windCost = 0; G.plot = []; G.log = []; G.justReloaded = false; G.streak = [];
     S.weapon = E.createWeapon({ mags: G.course.mags, dummy: G.course.dummy }); G.loadFor = 'run'; G.mode = 'load'; resize(); newTrack(); updateHud();
     aimHint();
   setCoach('Load your first magazine.', 'Insert, then bolt catch.', 'mid'); setPad('load', ['insert', 'release']);
@@ -1043,6 +1044,7 @@ function debrief(r, rl, ia) {
     if (e >= 1.5) parts.push(`<b>Your zero was off ${e.toFixed(1)} MOA</b>, ${Math.abs(ey) >= 0.75 ? (ey > 0 ? 'high' : 'low') : ''}${Math.abs(ey) >= 0.75 && Math.abs(ex) >= 0.75 ? ' and ' : ''}${Math.abs(ex) >= 0.75 ? (ex > 0 ? 'left' : 'right') : ''}: about ${Math.round(e * 3.44)} in at 300 m. Every round carried that. Next time walk the group onto the mark before you trust it.`);
     else parts.push(`Your zero held: within ${e.toFixed(1)} MOA.`); }
   if (r.penalty) parts.push(`<b>Safety: minus ${r.penalty}.</b> ${r.notCleared ? 'You did not unload and show clear. ' : ''}Stay between your stakes, stop on cease fire, and clear your weapon.`);
+  parts.push(E.debriefCloser(r.hits, G.key));
   return parts.join(' ');
 }
 
