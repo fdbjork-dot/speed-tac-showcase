@@ -15,3 +15,4 @@ A scheduled run wakes every 30 minutes and does one job from the list below, in 
 
 ## Log
 - 2026-12-06 01:50: loop set up. Next job: 1.
+- 2026-12-06 02:20: job 1 (range builder): a corrugated steel range shack with a lean-to tin roof, water tank, steps, RANGE 7 sign and radio antenna now stands past the backstop just outside the right limit, true angular size at 450 m, lit, shadowed and hazed in each photo plate's colors (in-game err.py only shows the sandbox's blocked Google Fonts request; artifact tools not in this session, push only). Next job: 2

@@ -143,6 +143,7 @@ export function createScene(E) {
     ctx.fillStyle = g; ctx.fillRect(0, Y(BACK) - 0.5, w, h - Y(BACK) + 1);
     ctx.save(); ctx.beginPath(); ctx.rect(0, Y(BACK), w, h - Y(BACK)); ctx.clip(); ctx.globalAlpha = 0.65; ctx.fillStyle = pat; ctx.fillRect(0, Y(BACK), w, h - Y(BACK)); ctx.restore();
     }
+    drawShack(ctx, X, Y, ppm, w);
     // Low berms across the lane at every target row: the targets stand behind them.
     if (!P) for (const m of [...D.distances_m].reverse()) {
       const y0 = gy(m), bh = Math.max(0.6, 0.18 * scaleAt(m) * 0.35);
@@ -178,6 +179,60 @@ export function createScene(E) {
       ctx.fillStyle = '#ece4cc'; ctx.fillRect(px - bw / 2, by - bh2, bw, bh2); ctx.strokeStyle = '#2b2a1e'; ctx.lineWidth = Math.max(1, 0.3 * ppm); ctx.strokeRect(px - bw / 2, by - bh2, bw, bh2);
       ctx.fillStyle = '#1d2418'; ctx.font = `800 ${Math.max(6, bh2 * 0.82)}px "Barlow Condensed", sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(String(D.lane_number + k), px, by - bh2 / 2 + 1); }
     ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+  }
+
+  // The range shack: a corrugated steel shed with a lean-to tin roof, a water tank and wooden steps,
+  // out past the backstop beyond the left limit, where range control keeps the lifter radios. Drawn at
+  // true angular size for its distance (no target scale), lit and shadowed by the day's sun, hazed
+  // toward the horizon like the rest of the far ground. Scenery only: it sits outside the lane.
+  const SHACK = { x: -(L + 30), d: 450, w: 4.2, h: 2.7, depth: 2.6 };
+  function drawShack(ctx, X, Y, ppm, w) {
+    const S = SHACK, k = 3438 / S.d, base = gyFar(S.d), px = X(S.x), fw = S.w * k * ppm, fh = S.h * k * ppm;
+    if (px + fw < -20 || px - fw * 1.6 > w + 20 || fw < 3) return;
+    const P = plates[tKey], PI = PLATE[tKey], sd = SH(), lum = P ? PI.lum : 1, py = Y(base);
+    // The air between: far things fade toward the ground's own color, mixed into every paint.
+    const hz = Math.min(0.4, (S.d - 250) / 900), hc = P ? PI.bottom : T.haze[0].split(',').map(Number);
+    const mix = (c, i, f) => Math.round(Math.min(255, c * lum * f) * (1 - hz) + hc[i] * hz);
+    const col = (r, g, b, f = 1, a = 1) => `rgba(${mix(r, 0, f)},${mix(g, 1, f)},${mix(b, 2, f)},${a})`;
+    // We look at it from the firing line, inside of it, so its lane-side wall shows, foreshortened.
+    const sw = S.depth * k * ppm * 0.32, x0 = px - fw / 2, x1 = px + fw / 2, sideX = x1, rise = fh * 0.18;
+    const litFront = sd.dir <= 0.3 ? 1.0 : 0.82, litSide = sd.dir > 0.3 ? 0.62 : 0.9;
+    ctx.save();
+    // Shadow on the ground, thrown the sun's way.
+    { const dx = fh * sd.len * sd.dir * 0.9, dy = Math.max(1, fh * 0.08); ctx.fillStyle = `rgba(36,24,12,${(sd.a * 0.9).toFixed(3)})`;
+      ctx.beginPath(); ctx.moveTo(x0, py); ctx.lineTo(x1 + sw, py); ctx.lineTo(x1 + sw + dx, py + dy); ctx.lineTo(x0 + dx, py + dy); ctx.closePath(); ctx.fill(); }
+    // Water tank on a short stand, behind and to the outside.
+    { const tx = x0 - fw * 0.28, tr = fw * 0.17, th = fh * 0.95, ty = py - fh * 0.32;
+      ctx.strokeStyle = col(70, 66, 58); ctx.lineWidth = Math.max(1, tr * 0.12); ctx.beginPath(); ctx.moveTo(tx - tr * 0.8, py); ctx.lineTo(tx - tr * 0.8, ty); ctx.moveTo(tx + tr * 0.8, py); ctx.lineTo(tx + tr * 0.8, ty); ctx.stroke();
+      const tg = ctx.createLinearGradient(tx - tr, 0, tx + tr, 0); tg.addColorStop(0, col(196, 190, 176, sd.dir > 0 ? 1.05 : 0.75)); tg.addColorStop(1, col(120, 116, 106, sd.dir > 0 ? 0.75 : 1.05));
+      ctx.fillStyle = tg; ctx.fillRect(tx - tr, ty - th, tr * 2, th); ctx.fillStyle = col(150, 146, 136, 0.9); ctx.beginPath(); ctx.ellipse(tx, ty - th, tr, Math.max(0.6, tr * 0.22), 0, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = col(90, 86, 78, 1, 0.6); ctx.lineWidth = Math.max(0.5, tr * 0.06); for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(tx - tr, ty - th * i / 4); ctx.lineTo(tx + tr, ty - th * i / 4); ctx.stroke(); } }
+    // Side wall.
+    ctx.fillStyle = col(150, 146, 134, litSide); ctx.beginPath(); ctx.moveTo(sideX, py); ctx.lineTo(sideX + sw, py - sw * 0.2); ctx.lineTo(sideX + sw, py - fh - sw * 0.2 + rise * 0.1); ctx.lineTo(sideX, py - fh); ctx.closePath(); ctx.fill();
+    // Front wall: corrugated steel, ribs catching the light.
+    const fg = ctx.createLinearGradient(0, py - fh, 0, py); fg.addColorStop(0, col(176, 172, 160, litFront)); fg.addColorStop(1, col(132, 126, 112, litFront));
+    ctx.fillStyle = fg; ctx.fillRect(x0, py - fh, fw, fh);
+    const ribs = Math.max(4, Math.min(28, Math.round(fw / 3)));
+    if (fw > 10) { ctx.lineWidth = Math.max(0.5, fw / ribs * 0.22); for (let i = 1; i < ribs; i++) { const rx = x0 + fw * i / ribs; ctx.strokeStyle = i % 2 ? col(90, 86, 78, 1, 0.35) : col(230, 226, 212, 1, 0.25); ctx.beginPath(); ctx.moveTo(rx, py - fh); ctx.lineTo(rx, py); ctx.stroke(); } }
+    // Rust bleeding down from the roof line.
+    if (fw > 14) { let s = 7; const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); for (let i = 0; i < 7; i++) { const rx = x0 + fw * (0.05 + 0.9 * r()), rl = fh * (0.15 + 0.4 * r()); const rg = ctx.createLinearGradient(0, py - fh, 0, py - fh + rl); rg.addColorStop(0, col(140, 78, 40, 1, 0.45)); rg.addColorStop(1, col(140, 78, 40, 1, 0)); ctx.fillStyle = rg; ctx.fillRect(rx, py - fh, Math.max(1, fw * 0.025), rl); } }
+    // Door, a window, a sign board and the wooden steps.
+    const dw = fw * 0.22, dh = fh * 0.8, dx0 = x0 + fw * 0.62;
+    ctx.fillStyle = col(62, 58, 48); ctx.fillRect(dx0, py - dh, dw, dh); ctx.fillStyle = col(200, 190, 160, 1, 0.5); ctx.fillRect(dx0 + dw * 0.78, py - dh * 0.5, Math.max(0.6, dw * 0.08), Math.max(0.6, dh * 0.05));
+    ctx.fillStyle = col(40, 46, 52); ctx.fillRect(x0 + fw * 0.14, py - fh * 0.72, fw * 0.26, fh * 0.28); ctx.strokeStyle = col(210, 204, 186, 1, 0.8); ctx.lineWidth = Math.max(0.5, fw * 0.012); ctx.strokeRect(x0 + fw * 0.14, py - fh * 0.72, fw * 0.26, fh * 0.28);
+    ctx.fillStyle = col(214, 206, 180, 1, 0.55); ctx.fillRect(x0 + fw * 0.15, py - fh * 0.7, fw * 0.08, fh * 0.24);
+    const sbw = fw * 0.34, sbh = fh * 0.16, sbx = x0 + fw * 0.1, sby = py - fh * 0.98;
+    ctx.fillStyle = col(236, 228, 204); ctx.fillRect(sbx, sby, sbw, sbh); ctx.fillStyle = col(178, 46, 30); ctx.fillRect(sbx, sby, sbw, sbh * 0.28);
+    if (sbh > 7) { ctx.fillStyle = col(30, 30, 24); ctx.font = `800 ${Math.round(sbh * 0.56)}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('RANGE 7', sbx + sbw / 2, sby + sbh * 0.64); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic'; }
+    ctx.fillStyle = col(120, 92, 60, 0.9); ctx.fillRect(dx0 - dw * 0.15, py - fh * 0.1, dw * 1.3, fh * 0.05); ctx.fillRect(dx0 - dw * 0.25, py - fh * 0.05, dw * 1.5, fh * 0.05);
+    // Lean-to tin roof with an overhang: pale on top where the sky hits it, a dark drip edge.
+    const ov = fw * 0.06, rT = py - fh - rise, rB = py - fh;
+    ctx.fillStyle = col(196, 194, 186, 1.02); ctx.beginPath(); ctx.moveTo(x0 - ov, rB + rise * 0.15); ctx.lineTo(x0 - ov, rT); ctx.lineTo(x1 + sw + ov, rT - sw * 0.2); ctx.lineTo(x1 + sw + ov, rB + rise * 0.15 - sw * 0.2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = col(64, 60, 54, 1, 0.9); ctx.fillRect(x0 - ov, rB + rise * 0.15 - Math.max(1, rise * 0.25), fw + ov * 2, Math.max(1, rise * 0.25));
+    ctx.fillStyle = col(40, 30, 20, 1, 0.22); ctx.fillRect(x0, rB + rise * 0.15, fw, Math.max(1, fh * 0.07));
+    // Antenna for the lifter radios.
+    ctx.strokeStyle = col(60, 58, 52); ctx.lineWidth = Math.max(0.6, fw * 0.012); ctx.beginPath(); ctx.moveTo(x1 - fw * 0.1, rT); ctx.lineTo(x1 - fw * 0.1, rT - fh * 0.7); ctx.stroke();
+    ctx.restore();
   }
 
   function drawStake(ctx, px, py, H, alpha) {
