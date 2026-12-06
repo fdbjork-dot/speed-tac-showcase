@@ -853,6 +853,38 @@ test('daily: hard and the record run use true-size targets and no assists; easie
   assert.equal(E.dailyAssists('medium').reload_call, true); assert.equal(E.dailyAssists('medium').round_count, false);
 });
 
+test('trajectory: the solver agrees with the short table and the 4x reticle, and thinner air shoots flatter', () => {
+  for (const yd of [25, 50, 100, 200, 300]) { const a = E.evaluateExternalBallistics(yd, 3000), b = E.longRangeBallistics(yd, 3000);
+    assert.ok(Math.abs(a.dropMoa - b.dropMoa) < 0.6, `${yd} yd: table ${a.dropMoa} MOA, solver ${b.dropMoa}`); assert.ok(Math.abs(a.tofSec - b.tofSec) / a.tofSec < 0.06); }
+  // The 4x reticle's hold marks are an independent reference for this bullet: drop below the 100 m tip.
+  const mv = 2970, tip = E.longRangeBallistics(100 * 1.0936, mv).dropMoa;
+  for (const mk of E.RETICLES.chevron_bdc.marks) { const d = tip - E.longRangeBallistics(mk.m * 1.0936, mv).dropMoa;
+    assert.ok(Math.abs(d - mk.drop) < 1.0, `${mk.m} m: mark ${mk.drop}, solver ${d.toFixed(2)}`); }
+  let prev = null; for (let m = 100; m <= E.TRAJ.max_m; m += 50) { const b = E.longRangeBallistics(m * 1.0936, mv);
+    if (prev) { assert.ok(b.dropInches < prev.dropInches || m <= 200); assert.ok(b.tofSec > prev.tofSec && b.velFps < prev.velFps); } prev = b; }
+  assert.ok(E.longRangeBallistics(800 * 1.0936, mv).mach < 1, 'this round is subsonic by 800 m'); assert.ok(E.longRangeBallistics(500 * 1.0936, mv).mach > 1.2);
+  const cool = E.airDensity({ tempF: 62, altitudeFt: 1100 }), hot = E.airDensity({ tempF: 104, altitudeFt: 1100 });
+  assert.ok(hot.ratio < cool.ratio && cool.ratio < 1); assert.equal(E.airDensity().ratio, 1);
+  for (const m of [400, 600, 800]) { const c = E.longShotBallistics({ distanceYd: m * 1.0936, muzzleVelFps: mv, air: cool, windMph: 10 }), h = E.longShotBallistics({ distanceYd: m * 1.0936, muzzleVelFps: mv, air: hot, windMph: 10 });
+    assert.ok(h.dropMoa > c.dropMoa, 'hot thin air: less drop'); assert.ok(h.windXMoa < c.windXMoa && h.windXMoa > 0, 'and less drift'); assert.ok(h.tofSec < c.tofSec); }
+  assert.equal(E.longWindDriftMoa(600, 0, mv), 0); assert.ok(E.longWindDriftMoa(600, -10, mv) < 0, 'wind from the left pushes right');
+  assert.ok(E.longWindDriftMoa(650, 10, mv) > E.longWindDriftMoa(325, 10, mv) * 2, 'drift in MOA grows faster than distance');
+});
+
+test('long shots: resolveShot takes the solver when given it and is unchanged without it; free play targets are true size', () => {
+  const stats = E.evaluateBuildStats(E.DEFAULT_BUILD), tg = { ...E.freeTarget(600), xMoa: 0, yMoa: 0 };
+  assert.ok(Math.abs(tg.halfWidthMoa - E.inchesToMoa(tg.widthIn / 2, tg.distanceYd)) < 0.02); assert.ok(E.freeTarget(800).halfWidthMoa < 1.2);
+  const b = E.longShotBallistics({ distanceYd: tg.distanceYd, muzzleVelFps: stats.muzzleVelFps, windMph: 8 });
+  const mk = (ballistics) => E.resolveQualShot({ stats, target: tg, aimOffsetXMoa: 0, aimOffsetYMoa: 0, rng: E.createSeededRng(5), ballistics, windMph: 8 });
+  const long = mk(b), short = mk(null);
+  assert.equal(long.parts.dropY, b.dropMoa); assert.equal(long.parts.windX, b.windXMoa); assert.equal(long.tofSec, b.tofSec);
+  assert.equal(short.parts.dropY, E.evaluateExternalBallistics(tg.distanceYd, stats.muzzleVelFps).dropMoa, 'absent = the short table, as before');
+  assert.ok(long.parts.dropY < short.parts.dropY - 5, 'the short table stops at 350 yd; the solver keeps dropping');
+  const brief = E.freeBrief({ ballistics: b, zeroShiftY: 0, distanceM: 600, windMph: 8, air: E.airDensity({ tempF: 104, altitudeFt: 1100 }) });
+  assert.ok(brief.holdMoa > 10 && /Hold over/.test(brief.lines[0]) && /left/.test(brief.lines[1]) && brief.label === 'MODELED');
+  assert.deepEqual([E.FREE.distances_m[0], E.FREE.distances_m.at(-1)], [100, E.TRAJ.max_m]);
+});
+
 test('try-it lab: groups are measured, a small gap is called even, and the carrier is never offered', () => {
   const ring = (r, hit = true) => [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]].map(([x, y]) => ({ x: x + 1, y: y - 0.5, hit, tape: E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 }) }));
   const tight = E.labGroup(ring(1), 200), loose = E.labGroup(ring(3), 200), near = E.labGroup(ring(1.1), 200);

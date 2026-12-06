@@ -149,7 +149,8 @@ export function windDriftMoa(distanceYd, windMph, muzzleVelFps = 2970) {
 // One shot. theta_shot = aim (player + sway + recoil) + trigger nudge + dispersion + drop.
 // aimOffset is where the reticle sits relative to the plate center when the sear breaks.
 // zeroShift: { x, y } MOA from zeroShiftMoa(zero, stats). Omit for a perfectly zeroed rifle.
-export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null, press = null, windMph = 0 }) {
+// ballistics (optional): { dropMoa, tofSec, windXMoa } from longShotBallistics, for ranges past the short table. Absent = the table.
+export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelHeat, rng, zeroShift = null, shooter = null, press = null, windMph = 0, ballistics: given = null }) {
   const [gxTrig, gyTrig] = sampleGaussianPair(rng);
   const [gxDisp, gyDisp] = sampleGaussianPair(rng);
 
@@ -168,10 +169,10 @@ export function resolveShot({ stats, lane, aimOffsetXMoa, aimOffsetYMoa, barrelH
   const dispXMoa = gxDisp * sigmaMoa;
   const dispYMoa = gyDisp * sigmaMoa;
 
-  const ballistics = evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps);
+  const ballistics = given || evaluateExternalBallistics(lane.distanceYd, stats.muzzleVelFps);
   const zx = zeroShift ? zeroShift.x : 0;
   const zy = zeroShift ? zeroShift.y : 0;
-  const windX = windDriftMoa(lane.distanceYd, windMph, stats.muzzleVelFps);
+  const windX = given && Number.isFinite(given.windXMoa) ? given.windXMoa : windDriftMoa(lane.distanceYd, windMph, stats.muzzleVelFps);
   const impactXMoa = aimOffsetXMoa + trigXMoa + dispXMoa + zx + windX;
   const impactYMoa = aimOffsetYMoa + trigYMoa + dispYMoa + ballistics.dropMoa + zy;
   const radialMissMoa = Math.hypot(impactXMoa, impactYMoa);

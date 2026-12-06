@@ -183,7 +183,7 @@ let aimV = 0; const aimPend = { x: 0, y: 0 };
 function aimEase(dt) {
   if (!aimPend.x && !aimPend.y) return; const k = 1 - Math.exp(-dt / 0.038), F = E.DAILY.lane_limit_moa + 40, run = isRun();
   const ax = aimPend.x * k, ay = aimPend.y * k; aimPend.x -= ax; aimPend.y -= ay; if (Math.abs(aimPend.x) < 0.003) aimPend.x = 0; if (Math.abs(aimPend.y) < 0.003) aimPend.y = 0;
-  S.aim.x += ax; S.aim.y += ay; if (run) { S.aim.x = Math.max(-F, Math.min(F, S.aim.x)); S.aim.y = Math.max(-40, Math.min(34, S.aim.y)); }
+  S.aim.x += ax; S.aim.y += ay; if (run) { S.aim.x = Math.max(-F, Math.min(F, S.aim.x)); S.aim.y = Math.max(-40, Math.min(G.free ? 80 : 34, S.aim.y)); }
 }
 function isLeftPad(e) {
   if (!live() && G.mode !== 'load') return false;
@@ -380,12 +380,13 @@ function sightOffset() {
 function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y: s.y - S.kick.y }; }
 let lastPress = null;
 const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the lit tip of the post (level with the chevron base) at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
-const windNow = () => (G.course && !G.lab ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
+const one = () => G.lab || G.free;
+const windNow = () => (G.free ? (G.free.wind ? E.dailyWindAt(G.free.windObj, S.t - (G.nbT0 || 0)) : 0) : G.course && !G.lab ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
 // Does the range call your reloads? On hard, and on the record run, nobody tells you: the bolt locks
 // back, the trigger goes dead, and you reach for a magazine yourself.
 const callOn = () => !G.assist || G.assist.call || G.mode !== 'run';
 function reachForMag() { if (G.mode !== 'run' || padMode !== 'trigger' || !S.weapon) return; const ws = E.weaponStatus(S.weapon); if (!ws.boltLocked) return; audio.tick(900, 0.03, 0.06); setPad(ws.spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); }
-function pStop() { return G.record || G.lab ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
+function pStop() { return G.record || one() ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
 function fire(samples) {
   const heldTp = tp, press = E.evaluatePress(samples, S.feel.judgeTrack, { fromReset: !!(tp && tp.fromReset) });
   trig.classList.remove('live'); tp = null; S.mustLift = true; S.held = null;
@@ -404,7 +405,7 @@ function fire(samples) {
   const run = isRun() ? runShot(at) : null;
   if (run) lane = { id: 'run', distanceYd: run.tgt.distanceYd, plateRadiusIn: 1 };
   const windMph = windNow();
-  const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press, windMph })
+  const shot = run ? E.resolveQualShot({ stats, target: run.tgt, aimOffsetXMoa: at.x - run.tgt.xMoa, aimOffsetYMoa: at.y - run.tgt.yMoa, barrelHeat: S.heat, rng: S.rng, zeroShift, shooter: shooterNow(), press, windMph, ballistics: G.free ? E.longShotBallistics({ distanceYd: run.tgt.distanceYd, muzzleVelFps: stats.muzzleVelFps, air: G.free.air, windMph }) : null })
                    : E.resolveShot({ stats, lane, aimOffsetXMoa: at.x, aimOffsetYMoa: at.y, barrelHeat: S.heat, rng: S.rng, press, zeroShift, windMph });
   G.shots++;
   if (run && G.mode !== 'fam') { runScore(run, shot, at);
@@ -430,22 +431,24 @@ function fire(samples) {
       else setCoach(`Round ${S.group.length} of ${DZ.rounds_per_group}.`, bs.inPause ? 'That one broke in the pause.' : 'That one broke mid-breath. Wait for the pause.', bs.inPause ? 'good' : 'mid');
     } } });
   // The shot log for the coach, and the why cam: what the sights, the lungs, the heart and the trigger were doing.
-  if (run && run.real && (G.mode === 'run' || G.mode === 'fam')) { const brkT = S.t, tg = run.tgt, bvn = S.bv || {}, inPause = bs.inPause, sess = session, labRec = G.lab ? G.lab.shots[G.lab.step] : null;
+  if (run && run.real && (G.mode === 'run' || G.mode === 'fam')) { const brkT = S.t, tg = run.tgt, bvn = S.bv || {}, inPause = bs.inPause, sess = session, labRec = G.lab ? G.lab.shots[G.lab.step] : G.free ? G.free.shots : null;
     let entry = null;
     if (G.mode === 'run') { entry = { n: G.log.length, distanceM: tg.distanceM, type: tg.type, position: S.position, hit: !!(shot.hit && !run.cross && !run.after), zone: run.zone || null, dxMoa: shot.impactXMoa, dyMoa: shot.impactYMoa, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa,
       tape: null, inPause, pressCall: press.call, windXMoa: shot.parts.windX || 0, bpm: bvn.bpm || S.hr, holdS: bvn.holdS || 0, comfortS: bvn.holdComfortS || 0, reactS: run.ev ? run.rt - run.ev.upS : null, afterReload: !!G.justReloaded, cause: why.cause };
       G.justReloaded = false; G.log.push(entry); }
-    S.later.push({ at: S.t + E.TAPE.follow_s + 0.05, fn: () => { const smp = S.buf.filter((q) => q.t >= brkT - 1.4).map((q) => ({ t: q.t, x: q.x - tg.xMoa, y: q.y - tg.yMoa }));
+    S.later.push({ at: S.t + E.TAPE.follow_s + 0.05, fn: () => { // The trace is where the round would land for where the sights were: the drop and the wind are part of the aim, so a correct hold-over reads as on target.
+      const hx = shot.parts.windX || 0, hy = shot.parts.dropY || 0, smp = S.buf.filter((q) => q.t >= brkT - 1.4).map((q) => ({ t: q.t, x: q.x - tg.xMoa + hx, y: q.y - tg.yMoa + hy }));
       const tape = E.analyzeTape({ samples: smp, breakT: brkT, releaseT: S.brk && S.brk.t === brkT ? S.brk.released : null, pressPushMoa: { x: shot.parts.pressX, y: shot.parts.pressY }, inPause, ringMoa: Math.min(tg.halfWidthMoa, tg.halfHeightMoa) });
       if (entry) entry.tape = tape;
-      if (labRec && sess === session) labRec.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: !!shot.hit, tape });
+      if (labRec && sess === session) labRec.push({ x: shot.impactXMoa, y: shot.impactYMoa, hit: !!shot.hit, tape, distM: tg.distanceM });
       // Practice only: the record run is a test, so it gets the call and nothing else.
       if (!G.record && sess === session && (G.mode === 'run' || G.mode === 'fam')) { const hit = !!(shot.hit && !run.cross && !run.after), lesson = E.shotLesson({ why, tape, hit });
         if (entry) entry.lesson = lesson.focus;
-        whycam.show({ mini: G.mode === 'run', tape, lesson, target: { type: tg.type, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa }, impact: { x: shot.impactXMoa, y: shot.impactYMoa }, hit }); } } }); }
+        whycam.show({ mini: G.mode === 'run' || !!G.free, tape, lesson, target: { type: tg.type, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa }, impact: { x: shot.impactXMoa, y: shot.impactYMoa }, hit }); } } }); }
   S.later.sort((a, b) => a.at - b.at); newTrack();
-  if (G.mode === 'fam' && (++G.famShots >= (G.lab ? E.LAB.rounds : FAM.rounds) || pull.after === 'bolt_locked')) later(G.lab ? endLabString : endFam, G.lab ? 1900 : 1400);
-  if (pull.after === 'bolt_locked' && G.mode !== 'fam') S.later.push({ at: S.t + 0.45, fn: () => { if (live() && !callOn()) { audio.lockBack(); buzz(18); } else if (live()) { setCoach('Bolt locked back.', E.weaponStatus(S.weapon).spareMags ? 'Reload: drop, insert, release.' : 'That was your last round.', 'mid'); setPad(E.weaponStatus(S.weapon).spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); } } });
+  if (G.mode === 'fam' && !G.free && (++G.famShots >= (G.lab ? E.LAB.rounds : FAM.rounds) || pull.after === 'bolt_locked')) later(G.lab ? endLabString : endFam, G.lab ? 1900 : 1400);
+  if (pull.after === 'bolt_locked' && G.free && !E.weaponStatus(S.weapon).spareMags) later(showFreeResult, 1800);
+  if (pull.after === 'bolt_locked' && (G.mode !== 'fam' || G.free)) S.later.push({ at: S.t + 0.45, fn: () => { if (live() && !callOn()) { audio.lockBack(); buzz(18); } else if (live()) { setCoach('Bolt locked back.', E.weaponStatus(S.weapon).spareMags ? 'Reload: drop, insert, release.' : 'That was your last round.', 'mid'); setPad(E.weaponStatus(S.weapon).spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); } } });
 }
 function finishFollowThrough(held) {
   S.ft.done = true; const f = E.evaluateFollowThrough(held);
@@ -481,7 +484,7 @@ $('zAdjust').onclick = () => nextGroup(true); $('zLeave').onclick = () => nextGr
 // ---------------------------------------------------------------- the run
 function runShot(at) {
   const rt = S.t - G.t0, ev = G.mode === 'run' ? G.course.events.find((e) => rt >= e.upS && rt <= e.downS) : null; let best = null, bd = 1e9;
-  if (G.mode === 'fam') { for (const t of G.famT) { if (!G.lab && G.famDown.has(t.id) && S.t - G.famDown.get(t.id) < 1.8) continue; const d = Math.hypot((at.x - t.xMoa) / t.halfWidthMoa, (at.y - t.yMoa) / t.halfHeightMoa); if (d < bd) { bd = d; best = t; } }
+  if (G.mode === 'fam') { for (const t of G.famT) { if (!one() && G.famDown.has(t.id) && S.t - G.famDown.get(t.id) < 1.8) continue; const d = Math.hypot((at.x - t.xMoa) / t.halfWidthMoa, (at.y - t.yMoa) / t.halfHeightMoa); if (d < bd) { bd = d; best = t; } }
     return best ? { tgt: best, ev: null, rt, real: true, fam: true } : { tgt: { id: -1, distanceM: 150, distanceYd: 164, xMoa: at.x, yMoa: at.y, halfWidthMoa: -1, halfHeightMoa: -1 }, ev: null, rt, real: false, fam: true }; }
   if (ev) for (const t of ev.targets) { if (G.scored.has(t.id)) continue; const d = Math.hypot((at.x - t.xMoa) / t.halfWidthMoa, (at.y - t.yMoa) / t.halfHeightMoa); if (d < bd) { bd = d; best = t; } }
   return best ? { tgt: best, ev, rt, real: true } : { tgt: { id: -1, distanceM: 150, distanceYd: 164, xMoa: at.x, yMoa: at.y, halfWidthMoa: -1, halfHeightMoa: -1 }, ev: null, rt, real: false };
@@ -531,7 +534,7 @@ function runLand(run, shot, why) {
   else if (G.mode === 'run') { if (!run.real) showCall('miss', 'NO TARGET', 'round wasted'); else if (hit) showCall(run.zone === 'edge' ? 'edge' : 'hit', run.zone === 'edge' ? 'EDGE' : 'HIT', `${run.tgt.distanceM} m · ${run.zone === 'edge' ? 'half points' : 'center'}`); else showCall('miss', 'MISS', `${run.tgt.distanceM} m · ${missDir(shot, run.tgt)}`); }
   if (run.cross) { setCoach(`Lane ${E.DAILY.lane_number}, check your fire.`, `That round went outside your limits. Minus ${E.DAILY.penalties.cross_lane}.`, 'bad'); if (!FAST) tower.now(`Lane ${E.DAILY.lane_number}, check your fire.`); return; }
   if (run.after) { setCoach('Round after cease fire.', `Minus ${E.DAILY.penalties.after_cease_fire}. Cease fire means stop.`, 'bad'); return; }
-  if (run.fam) { if (G.lab && hit) { const hl = G.holesOn.get(run.tgt.id) || []; hl.push({ x: shot.impactXMoa, y: shot.impactYMoa }); G.holesOn.set(run.tgt.id, hl); }
+  if (run.fam) { if (one() && hit) { const hl = G.holesOn.get(run.tgt.id) || []; hl.push({ x: shot.impactXMoa, y: shot.impactYMoa }); G.holesOn.set(run.tgt.id, hl); }
     if (hit) { G.famDown.set(run.tgt.id, S.t); showCall('hit', 'HIT', `${run.tgt.distanceM} m`); } else showCall('miss', 'MISS', run.real ? `${run.tgt.distanceM} m · ${missDir(shot, run.tgt)}` : 'no target'); return; }
   if (G.mode !== 'run') return;
   if (G.spotter && !FAST) { const dy = shot.impactYMoa, dx = shot.impactXMoa, v = Math.abs(dy) > run.tgt.halfHeightMoa * 0.4 ? (dy < 0 ? 'low' : 'high') : '', hz = Math.abs(dx) > run.tgt.halfWidthMoa * 0.4 ? (dx > 0 ? 'left' : 'right') : '';
@@ -556,7 +559,7 @@ const presetAssist = (d) => { const a = E.dailyAssists(d); return { count: a.rou
 let pracAssist = { ...presetAssist(pracDiff), ...(store.get('ht_prac_assist', null) || {}) };
 function syncMenu() {
   $('pCount').setAttribute('aria-pressed', pracAssist.count); $('pCall').setAttribute('aria-pressed', pracAssist.call); $('pTrue').setAttribute('aria-pressed', pracAssist.trueSize);
-  syncLab();
+  syncLab(); syncFree(); renderCork();
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
   $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
@@ -588,7 +591,7 @@ function boardHtml(el, key, meCode) {
     const b = document.createElement('b'); b.textContent = r.name; const s = document.createElement('span'); s.textContent = `${r.score} · ${r.hits}/40`; d.append(n, b, s); el.appendChild(d); });
 }
 function showMenu() {
-  $('clear').hidden = true; whycam.hide(); G.lab = null; $('labDone').hidden = true;
+  $('clear').hidden = true; whycam.hide(); G.lab = null; G.free = null; $('freeBar').hidden = true; renderCork(); $('labDone').hidden = true;
   session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
@@ -603,7 +606,7 @@ function showMenu() {
   rebuild(); resize();
 }
 function startGame(record) {
-  G.lab = null;
+  G.lab = null; G.free = null;
   audio.unlock(); if (tiltOn) askTilt();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
@@ -691,10 +694,10 @@ function setLabPick(side, id) { const c = labChoice(), other = side === 'a' ? 'b
 $('lKind').onclick = (e) => { const x = e.target.closest('[data-kind]'); if (x) { labKind = x.dataset.kind; store.set('ht_lab_kind', labKind); syncLab(); } };
 $('lDist').onclick = (e) => { const x = e.target.closest('[data-dist]'); if (x) { labDist = Number(x.dataset.dist); store.set('ht_lab_dist', labDist); syncLab(); } };
 $('lA').onchange = (e) => setLabPick('a', e.target.value); $('lB').onchange = (e) => setLabPick('b', e.target.value);
-$('goLab').onclick = () => startLab(); $('lrAgain').onclick = () => startLab(); $('lrMenu').onclick = showMenu;
+$('goLab').onclick = () => startLab(); $('lrMenu').onclick = showMenu;
 $('lrSwap').onclick = () => { const c = labChoice(); labPick[labKind] = { a: c.b, b: c.a }; store.set('ht_lab_pick', labPick); syncLab(); startLab(); };
 function startLab() {
-  audio.unlock(); const c = labChoice();
+  audio.unlock(); const c = labChoice(); G.free = null; $('freeBar').hidden = true;
   G.record = false; G.key = 'lab-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = pracDiff; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   G.assist = { count: true, call: true }; G.sizeDiff = pracSizeDiff(); G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key));
@@ -726,15 +729,109 @@ function endLabString() {
   else later(showLabResult, FAST ? 100 : 900);
 }
 function showLabResult() {
-  const L = G.lab; if (!L) return; whycam.hide(); G.mode = 'done'; banner(''); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing');
-  const side = (i) => ({ option: L.opts[i], shots: L.shots[i], group: E.labGroup(L.shots[i], L.distM) }), a = side(0), b = side(1);
+  const L = G.lab; if (!L) return;
+  const side = (i) => ({ option: L.opts[i], shots: L.shots[i].map(({ x, y, hit, tape }) => ({ x, y, hit, tape })), group: E.labGroup(L.shots[i], L.distM) }), a = side(0), b = side(1);
   const r = E.compareLab({ kind: L.kind, a, b, distanceM: L.distM });
-  $('lrKick').textContent = `Try-it lab · ${E.LAB.kinds[L.kind].name} · ${L.distM} m · ${r.label.toLowerCase()}`;
-  $('lrHead').textContent = r.winner === 'a' || r.winner === 'b' ? `Tighter with ${(r.winner === 'a' ? a : b).option.name}.` : r.winner === 'even' ? 'No real difference.' : 'Not enough rounds to call it.';
-  drawLabResult($('lrCv'), { E, target: L.tgt, a, b });
-  $('lrStats').innerHTML = [a, b].map((s, i) => `<div><b>${i ? 'B' : 'A'} · ${s.option.name}</b><span>${s.group.n ? `${s.group.hits} of ${s.group.n} hits<br>Group ${s.group.meanRadiusMoa.toFixed(1)} MOA (${s.group.meanRadiusIn.toFixed(1)} in)<br>Shot score ${s.group.tape.shots ? s.group.tape.total : 'n/a'}` : 'No rounds landed'}</span></div>`).join('');
-  $('lrLines').innerHTML = r.lines.map((t) => `<li>${t}</li>`).join(''); $('lrCav').textContent = r.caveat;
+  const res = { type: 'lab', t: Date.now(), cfg: { kind: L.kind, a: L.ids[0], b: L.ids[1], dist: L.distM },
+    kick: `Try-it lab · ${E.LAB.kinds[L.kind].name} · ${L.distM} m · ${r.label.toLowerCase()}`,
+    head: r.winner === 'a' || r.winner === 'b' ? `Tighter with ${(r.winner === 'a' ? a : b).option.name}.` : r.winner === 'even' ? 'No real difference.' : 'Not enough rounds to call it.',
+    sides: [a, b].map((s2, i) => ({ tag: i ? 'B' : 'A', name: s2.option.name, target: slimTarget(L.tgt), shots: s2.shots.map(({ x, y, hit }) => ({ x, y, hit })), group: slimGroup(s2.group) })), lines: r.lines, cav: r.caveat };
+  corkAdd(res); endToResult(res);
+}
+const slimTarget = (t) => ({ type: t.type, halfWidthMoa: t.halfWidthMoa, halfHeightMoa: t.halfHeightMoa, distanceM: t.distanceM });
+const slimGroup = (g) => ({ n: g.n, hits: g.hits, centerX: g.centerX, centerY: g.centerY, meanRadiusMoa: g.meanRadiusMoa, meanRadiusIn: g.meanRadiusIn, score: g.tape && g.tape.shots ? g.tape.total : null });
+function endToResult(res) { whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
+// One result card for the lab, free play and anything pinned to the corkboard.
+let shownRes = null;
+function showResult(res) {
+  shownRes = res; $('lrKick').textContent = res.kick; $('lrHead').textContent = res.head;
+  drawLabResult($('lrCv'), { E, sides: res.sides });
+  $('lrStats').innerHTML = res.sides.map((s2) => `<div><b>${s2.tag} · ${s2.name}</b><span>${s2.group.n ? `${s2.group.hits} of ${s2.group.n} hits<br>Group ${s2.group.meanRadiusMoa.toFixed(1)} MOA (${s2.group.meanRadiusIn.toFixed(1)} in)<br>Shot score ${s2.group.score ?? 'n/a'}` : 'No rounds landed'}</span></div>`).join('');
+  $('lrLines').innerHTML = res.lines.map((t) => `<li>${t}</li>`).join(''); $('lrCav').textContent = res.cav; $('lrSwap').hidden = res.type !== 'lab'; $('lrShare').textContent = 'Share this card';
   $('labDone').hidden = false; $('labDone').scrollTop = 0;
+}
+function rerun(res) { if (!res) return; const c = res.cfg;
+  if (res.type === 'lab') { labKind = c.kind; labPick[labKind] = { a: c.a, b: c.b }; labDist = c.dist; store.set('ht_lab_kind', labKind); store.set('ht_lab_pick', labPick); store.set('ht_lab_dist', labDist); syncLab(); startLab(); }
+  else { freeOptic = c.optic; freeWind = !!c.wind; freeDist = c.dist; syncFree(); startFree(); } }
+$('lrAgain').onclick = () => rerun(shownRes);
+$('lrShare').onclick = async () => { const res = shownRes; if (!res) return;
+  // The card as a picture: the groups, with the verdict written under them.
+  const src = $('lrCv'), cv = document.createElement('canvas'); cv.width = src.width; cv.height = src.height + 150; const g = cv.getContext('2d');
+  g.fillStyle = '#12140f'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(src, 0, 0);
+  g.fillStyle = '#f2a93b'; g.font = '800 22px "Barlow Condensed", sans-serif'; g.textAlign = 'left'; g.fillText(res.kick.toUpperCase(), 20, src.height + 34, cv.width - 40);
+  g.fillStyle = '#f1ebdb'; g.font = '800 38px "Barlow Condensed", sans-serif'; g.fillText(res.head, 20, src.height + 78, cv.width - 40);
+  g.fillStyle = 'rgba(241,235,219,.7)'; g.font = '500 19px "Barlow", sans-serif'; g.fillText(res.cav, 20, src.height + 112, cv.width - 40); g.fillText('Holdtrace · modeled, not measured', 20, src.height + 138, cv.width - 40);
+  const blob = await new Promise((ok) => cv.toBlob(ok, 'image/png')); if (!blob) return; const fname = `holdtrace-${res.type}-${res.t}.png`, file = new File([blob], fname, { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Holdtrace', text: res.head }); $('lrShare').textContent = 'Shared'; return; } } catch (err) { if (err && err.name === 'AbortError') return; }
+  try { const dl = await cap('downloads'); if (dl) { await dl.save({ filename: fname, data: blob }); $('lrShare').textContent = 'Saved'; return; } } catch (_) {}
+  const a = document.createElement('a'), obj = URL.createObjectURL(blob); a.href = obj; a.download = fname; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(obj), 3000); $('lrShare').textContent = 'Saved';
+};
+// ---------------------------------------------------------------- the corkboard
+// Every lab and free play result is pinned here with what you were running, on this phone.
+const CORK_MAX = 12;
+function corkAdd(res) { const list = store.get('ht_cork', []) || []; list.unshift(res); store.set('ht_cork', list.slice(0, CORK_MAX)); }
+function renderCork() {
+  const list = store.get('ht_cork', []) || [], el = $('corkList'); $('corkCard').hidden = !list.length; if (!list.length) return;
+  el.innerHTML = list.map((r, i) => `<button class="cork" data-i="${i}"><b>${r.head}</b><span>${new Date(r.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${r.kick.split(' · ').slice(0, 3).join(' · ')}</span></button>`).join('');
+}
+$('corkList').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const r = (store.get('ht_cork', []) || [])[Number(b.dataset.i)]; if (r) { $('menu').hidden = true; showResult(r); } };
+$('corkClear').onclick = () => { if ($('corkClear').dataset.armed !== '1') { $('corkClear').dataset.armed = '1'; $('corkClear').textContent = 'Tap again to clear'; setTimeout(() => { $('corkClear').dataset.armed = ''; $('corkClear').textContent = 'Clear the board'; }, 2500); return; } store.set('ht_cork', []); renderCork(); };
+
+// ---------------------------------------------------------------- free play, out to 800 m
+// One true-size target at any distance. The long-range trajectory model flies the round: drop, time
+// of flight and wind in the day's air. Perfect zero, no stoppages, not scored.
+let freeOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_free_optic', 'chevron_bdc')) ? store.get('ht_free_optic', 'chevron_bdc') : 'chevron_bdc', freeWind = !!store.get('ht_free_wind', false), freeDist = E.FREE.distances_m.includes(store.get('ht_free_dist', 300)) ? store.get('ht_free_dist', 300) : 300;
+function syncFree() {
+  [...$('fOptic').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.optic === freeOptic)); $('fWind').setAttribute('aria-pressed', freeWind);
+  if (!$('fDist').options.length) $('fDist').innerHTML = E.FREE.distances_m.map((d) => `<option value="${d}">${d} m</option>`).join(''); $('fDist').value = String(freeDist);
+  store.set('ht_free_optic', freeOptic); store.set('ht_free_wind', freeWind); store.set('ht_free_dist', freeDist);
+}
+$('fOptic').onclick = (e) => { const x = e.target.closest('[data-optic]'); if (x) { freeOptic = x.dataset.optic; syncFree(); } };
+$('fWind').onclick = () => { freeWind = !freeWind; syncFree(); }; $('fDist').onchange = (e) => { freeDist = Number(e.target.value); syncFree(); };
+$('goFree').onclick = () => startFree();
+// Where a free play target stands in the picture: on the lane's own ground out to 300 m, then closing on the horizon the way distance does.
+function freeTargetAt(d) {
+  const tg = E.freeTarget(d), em = (m) => scene.emplacements.find((e) => e.distanceM === m && e.slot === 0), hz = scene.horizonMoa, g300 = em(300).groundYMoa;
+  let ground; if (d <= 300) { const lo = Math.max(100, Math.floor(d / 50) * 50), hi = Math.min(300, lo + 50), u = hi === lo ? 0 : (d - lo) / (hi - lo); ground = em(lo).groundYMoa + (em(hi).groundYMoa - em(lo).groundYMoa) * u; } else ground = hz - (hz - g300) * 300 / d;
+  return { ...tg, id: 'free' + d, emplacement: null, xMoa: 0, yMoa: Number((ground + tg.halfHeightMoa).toFixed(2)), groundYMoa: ground };
+}
+function startFree() {
+  audio.unlock(); G.lab = null; G.record = false; G.key = 'free-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
+  G.diff = 'easy'; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
+  G.assist = { count: true, call: true }; G.sizeDiff = 'hard'; G.course = E.dailyCourse(G.key, 'hard'); scene.setDifficulty('hard'); const light = qp.get('light') || themeForKey(G.key); scene.setTheme(light);
+  const air = E.airDensity({ tempF: E.TRAJ.temp_f[light] ?? 80, altitudeFt: E.TRAJ.site.altitude_ft }), dir = Math.random() < 0.5 ? -1 : 1;
+  G.free = { distM: freeDist, wind: freeWind, air, shots: [], brief: null, optic: freeOptic, windObj: { baseMph: dir * E.FREE.wind_mph, gustMph: 3, periodS: 11, phase: 1 } };
+  $('menu').hidden = true; $('done').hidden = true; $('labDone').hidden = true; $('brief').hidden = true;
+  app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = true; $('quit').hidden = false; $('tally').hidden = true; $('freeBar').hidden = false;
+  session++; tilt = null; S.later = []; S.pending = null; S.fx = []; S.smoke = []; G.shots = 0; G.log = []; S.lane = 'run';
+  S.body = E.createBody({ baseBpm: S.hr, position: 'prone_supported', kit: 'full_kit', seed: 13 }); scene.resetNeighbours(); G.nbT0 = S.t;
+  S.optic = freeOptic; S.trigger = 'trig_milspec'; S.position = 'prone_supported'; rebuild();
+  S.zero = E.perfectZero(stats, S.optic === 'chevron_bdc' ? 'meter_100' : S.optic === 'irons' ? E.RETICLES.irons.zero_scheme : 'combat_50_200');
+  G.mode = 'fam'; G.famNext = null; G.famDown = new Map(); G.famShots = 0;
+  let w = E.createWeapon({ mags: E.FREE.mags.slice() }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
+  setPad('trigger'); newTrack(); setFreeDist(freeDist, true);
+}
+function setFreeDist(d, first) {
+  const F = G.free; if (!F || G.mode !== 'fam') return; d = Math.max(E.FREE.distances_m[0], Math.min(E.FREE.distances_m.at(-1), d)); F.distM = d; freeDist = d; store.set('ht_free_dist', d);
+  const tg = freeTargetAt(d); G.famT = [tg]; G.famT0 = S.t; G.holesOn = new Map(); lane = { id: 'run', distanceYd: tg.distanceYd, plateRadiusIn: 1 };
+  if (first) S.aim = { x: 4, y: tg.yMoa - 3 }; resize();
+  const b = E.longShotBallistics({ distanceYd: tg.distanceYd, muzzleVelFps: stats.muzzleVelFps, air: F.air, windMph: F.wind ? F.windObj.baseMph : 0 });
+  F.brief = E.freeBrief({ ballistics: b, zeroShiftY: E.zeroShiftMoa(S.zero, stats).y, distanceM: d, windMph: F.wind ? F.windObj.baseMph : 0, air: F.air });
+  $('fbDist').textContent = `${d} m`; setCoach(F.brief.lines[0], F.brief.lines.slice(1, 3).join(' '), ''); updateHud();
+}
+$('fbLess').onclick = () => setFreeDist(G.free.distM - 50); $('fbMore').onclick = () => setFreeDist(G.free.distM + 50); $('fbDone').onclick = () => showFreeResult();
+for (const id of ['fbLess', 'fbMore', 'fbDone']) $(id).addEventListener('pointerdown', (e) => e.stopPropagation());
+function showFreeResult() {
+  const F = G.free; if (!F || G.mode === 'done') return;
+  const by = new Map(); for (const q of F.shots) { if (!by.has(q.distM)) by.set(q.distM, []); by.get(q.distM).push(q); }
+  const top = [...by.entries()].sort((p, q) => q[1].length - p[1].length || q[0] - p[0]).slice(0, 2).sort((p, q) => p[0] - q[0]);
+  if (!top.length) { showMenu(); return; }
+  const sides = top.map(([d, shots], i) => ({ tag: `${d} m`, name: `${shots.length} rounds`, target: slimTarget(E.freeTarget(d)), shots: shots.map(({ x, y, hit }) => ({ x, y, hit })), group: slimGroup(E.labGroup(shots, d)) }));
+  const far = [...by.entries()].filter(([, v]) => v.some((q) => q.hit)).map(([d]) => d).sort((p, q) => q - p)[0], optName = { red_dot: 'red dot', chevron_bdc: '4x chevron', irons: 'irons' }[F.optic];
+  const lines = [...by.entries()].sort((p, q) => p[0] - q[0]).map(([d, v]) => `${d} m: ${v.filter((q) => q.hit).length} of ${v.length} hits.`); lines.push(...(F.brief ? F.brief.lines.slice(2) : []));
+  const res = { type: 'free', t: Date.now(), cfg: { optic: F.optic, wind: F.wind, dist: F.distM }, kick: `Free play · ${optName} · ${F.wind ? `wind ${E.FREE.wind_mph} mph` : 'no wind'} · modeled`,
+    head: far ? `Hits out to ${far} m.` : 'No hits yet. Check your hold.', sides, lines, cav: `Flown by the long-range model: ${E.TRAJ.bullet}, drop, time of flight and wind. No spin drift.` };
+  corkAdd(res); endToResult(res);
 }
 
 // Familiarization: every emplacement comes up at once so you learn where your targets live, 50 to
@@ -838,6 +935,8 @@ function updateTally() {
 }
 function updateHud() {
   updateTally();
+  if (G.free && G.mode === 'fam') { const F = G.free, n = F.shots.filter((q) => q.distM === F.distM); $('hPhase').textContent = `Free play · ${F.distM} m`; $('hScore').textContent = `${n.filter((q) => q.hit).length}/${n.length}`; $('hSub').textContent = 'hits at this range';
+    $('hClockLab').textContent = 'Hold'; $('hClock').textContent = F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'; const wm = windNow(); $('hWind').textContent = !F.wind ? 'NO WIND' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; return; }
   if (G.lab && (G.mode === 'fam' || G.mode === 'transition')) { const L = G.lab; $('hPhase').textContent = `Lab · String ${L.step ? 'B' : 'A'} · ${L.opts[L.step].name}`; $('hScore').textContent = 'Not scored'; $('hSub').textContent = `${Math.max(0, E.LAB.rounds - (G.famShots || 0))} rounds left`;
     $('hClockLab').textContent = 'Range'; $('hClock').textContent = L.distM; $('hWind').textContent = ''; return; }
   if (G.mode === 'fam') { $('hPhase').textContent = `Lane ${E.DAILY.lane_number} · Familiarization`; $('hScore').textContent = 'Not scored'; $('hSub').textContent = `${Math.max(0, FAM.rounds - (G.famShots || 0))} rounds left`;
@@ -958,8 +1057,8 @@ function ownTargets(rt) {
     const u = S.t - G.famT0, endAt = G.mode === 'fam' ? 1e9 : (G.famEnd ||= S.t);
     if (G.mode === 'fam') G.famEnd = 0;
     return G.famT.map((t, i) => { const dn = G.famDown.get(t.id), dh = dn != null ? S.t - dn : -1;
-      const st = { up01: (u - i * 0.04) / 0.25, fall01: 0, twitch: dh >= 0 && dh < 0.09 ? Math.sin(dh * 115) : 0, flash: dh >= 0 ? Math.max(0, 1 - dh / 0.12) : 0, holes: G.lab ? G.holesOn.get(t.id) : undefined };
-      if (dh >= 0 && dh < 1.8 && !G.lab) st.fall01 = dh > 0.09 ? Math.min(1, (dh - 0.09) / 0.22) * (dh > 1.5 ? 1 - (dh - 1.5) / 0.3 : 1) : 0;
+      const st = { up01: (u - i * 0.04) / 0.25, fall01: 0, twitch: dh >= 0 && dh < 0.09 ? Math.sin(dh * 115) : 0, flash: dh >= 0 ? Math.max(0, 1 - dh / 0.12) : 0, holes: one() ? G.holesOn.get(t.id) : undefined };
+      if (dh >= 0 && dh < 1.8 && !one()) st.fall01 = dh > 0.09 ? Math.min(1, (dh - 0.09) / 0.22) * (dh > 1.5 ? 1 - (dh - 1.5) / 0.3 : 1) : 0;
       if (G.mode !== 'fam') st.fall01 = Math.max(st.fall01, Math.min(1, (S.t - endAt) / 0.3));
       return { tg: t, st }; }); }
   const out = []; if (!G.course || (G.mode !== 'run' && G.mode !== 'cease')) return out;
@@ -973,10 +1072,11 @@ function ownTargets(rt) {
 }
 function drawRange(w, h, cx, cy) {
   const v = { w, h, cx, cy, ppm }, rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : -1, nbt = S.t - (G.nbT0 || 0);
+  scene.setWind(G.mode === 'menu' || G.mode === 'done' ? 0 : windNow());
   scene.blitWorld(ctx, v, maxPanPx, dpr, S.t);
   drawFx(w, h, cx, cy, 'back');
   scene.drawLife(ctx, v, S.t, G.course ? windNow() : 2);
-  scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t);
+  scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t); scene.drawWind(ctx, v, S.t);
   scene.drawTargets(ctx, v, ownTargets(rt), G.mode === 'menu' ? S.t : nbt);
   if (G.mode === 'fam' && G.famT) { ctx.font = `700 ${Math.max(10, Math.min(14, ppm * 3))}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center';
     for (const t of G.famT) { const x = cx - t.xMoa * ppm, y = cy - t.groundYMoa * ppm + 12; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(t.distanceM + ' m', x + 1, y + 1); ctx.fillStyle = '#f1ebdb'; ctx.fillText(t.distanceM + ' m', x, y); }
@@ -988,11 +1088,13 @@ function drawRange(w, h, cx, cy) {
 // as the rifle settles.
 function drawFourPower(w, h, cx, cy, rx, ry, s) {
   S.aimVel = (S.aimVel || 0) * 0.86; const settle = 1 - Math.max(0, Math.min(1, (S.aimVel - 18) / 70));
-  const HR = Math.min(w, h) * 0.27, p1 = ppm, mag = E.RETICLES.chevron_bdc.magnification, rt = S.t - G.t0, nbt = S.t - (G.nbT0 || 0);
+  // Free play: a wider tube, and past 400 m the picture zooms out just enough that the hold mark for that range is in view.
+  const HR = Math.min(w, h) * (G.free ? 0.38 : 0.27), p1 = ppm, mag0 = E.RETICLES.chevron_bdc.magnification, rt = S.t - G.t0, nbt = S.t - (G.nbT0 || 0);
+  let mag = mag0; if (G.free) { const mk = E.RETICLES.chevron_bdc.marks, d = G.free.distM, i = Math.max(1, mk.findIndex((q) => q.m >= d)), a0 = mk[i - 1], b0 = mk[i] || a0, need = a0.drop + (b0.drop - a0.drop) * (b0.m === a0.m ? 0 : (d - a0.m) / (b0.m - a0.m)); mag = Math.max(1.4, Math.min(mag0, HR / ((need + 7) * p1))); G.free.zoom = mag; }
   ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
   ctx.globalAlpha = 0.25 + 0.75 * settle; ppm = p1 * mag;
   const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm, v4 = { w, h, cx: mcx, cy: mcy, ppm };
-  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
+  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); scene.drawWind(ctx, v4, S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
   ppm = p1; ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;
   ctx.restore();
   ctx.lineWidth = HR * 0.12; ctx.strokeStyle = 'rgba(8,9,7,0.94)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.06, 0, 6.283); ctx.stroke();
@@ -1222,6 +1324,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, startLab, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, startLab, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

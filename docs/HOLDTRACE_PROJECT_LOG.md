@@ -214,3 +214,14 @@ Built:
 - Landscape: the range fills the screen, pads sit in the bottom corners, same scale as portrait so turning the phone shows more range instead of bigger targets.
 
 Not built: free play to 800 m. The ballistics table stops at 350 yd and clamps past it, so long range needs a real trajectory model first (drop, time of flight, wind, past 350 yd), checked against published tables. The 4x reticle already has marks out to 800 m.
+
+## 19. Long range, visible wind, the corkboard (engine 3.5, 2026-12-05 late night)
+
+From the showcase council report Fernandez shared, four ideas fit the phone game and all four are built.
+- Trajectory model: point-mass solver on the G7 curve for M855 at G7 0.151, with air density from temperature and altitude. Agrees with the short table inside 0.6 MOA to 300 yd and with the 4x reticle's marks inside 1 MOA to 800 m. Hot afternoon air at Phoenix altitude is about 88 percent of sea-level density and shoots about 2 MOA flatter at 600 m than standard air. The daily run still uses the short table.
+- Free play: one true-size target, 100 to 800 m in 50 m steps, optional 8 mph crosswind, the hold and the wind call written out for each range, hits by distance at the end.
+- Visible wind: mirage leans and runs downwind and dust streaks cross the lane at the wind's speed for their distance, from the same wind the bullet flies in.
+- Corkboard: every lab and free play result is saved on the phone with its setup. Open, run again, or share the card as a picture.
+Also: the shot tape now counts the hold-over and the wind hold as part of the aim.
+
+Not modeled, and not claimed: spin drift, Coriolis, groups opening as the round goes transonic. The short table and the solver differ by about half an MOA at 300 yd; unifying them would move the daily run and needs its own pass.

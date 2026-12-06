@@ -3,7 +3,9 @@
 // Everything here is MODELED. The lab only offers changes the engine models as affecting where a
 // round lands (optic, trigger, position). The carrier is not offered: its relief geometry changes
 // magazine seating only, so it has nothing to show on a group.
-import { PARTS_BY_ID, SHOOTER } from './catalog.js';
+import { PARTS_BY_ID, SHOOTER, RANGE } from './catalog.js';
+import { qualTarget } from './qual.js';
+import { TRAJ } from './trajectory.js';
 import { sessionTape } from './tape.js';
 
 export const LAB = {
@@ -65,4 +67,30 @@ export function compareLab({ kind, a, b, distanceM = 100 }) {
     if (Math.abs(d.va - d.vb) >= LAB.part_gap) { focus = d.k; lines.push(`The biggest change was your ${PART_NAME[d.k]}: ${d.va} with ${A.name}, ${d.vb} with ${B.name}.`); } }
   const caveat = `${Math.max(ga.n, gb.n)} rounds each is a small sample. Run it again before you trust it.`;
   return { label: LAB.label, kind, winner, relDiff: Number(rel.toFixed(2)), focus, lines, caveat };
+}
+
+// ---------------------------------------------------------------- free play
+// One true-size target, any distance out to the trajectory model's limit. Not scored.
+export const FREE = {
+  label: 'MODELED',
+  distances_m: Array.from({ length: (TRAJ.max_m - 100) / 50 + 1 }, (_, i) => 100 + i * 50),
+  mags: [10, 10, 10],
+  wind_mph: 8,                   // the steady crosswind when wind is switched on
+};
+// A full silhouette at true angular size, at any distance.
+export function freeTarget(distanceM) {
+  const q = qualTarget(distanceM), k = 1 / RANGE.target_scale;
+  return { type: 'full', distanceM, distanceYd: q.distanceYd, widthIn: q.widthIn, heightIn: q.heightIn,
+    halfWidthMoa: Number((q.halfWidthMoa * k).toFixed(2)), halfHeightMoa: Number((q.halfHeightMoa * k).toFixed(2)) };
+}
+// What the shooter needs to know before pressing: where the round will be against their sights, how
+// far the wind moves it, how long it flies. ballistics: longShotBallistics(...). zeroShiftY: zeroShiftMoa(...).y.
+export function freeBrief({ ballistics, zeroShiftY = 0, distanceM, windMph = 0, air = null }) {
+  const net = ballistics.dropMoa + zeroShiftY, inPerMoa = 1.047 * (distanceM * 1.0936) / 100, r1 = (v) => Number(v.toFixed(1));
+  const holdMoa = r1(-net), windMoa = r1(Math.abs(ballistics.windXMoa || 0)), lines = [];
+  lines.push(Math.abs(net) < 0.5 ? `At ${distanceM} m the round is on your sights.` : `At ${distanceM} m the round is ${Math.abs(net).toFixed(1)} MOA ${net < 0 ? 'low' : 'high'} (${(Math.abs(net) * inPerMoa).toFixed(0)} in). Hold ${net < 0 ? 'over' : 'under'}.`);
+  if (windMoa >= 0.3) lines.push(`${Math.abs(windMph).toFixed(0)} mph of crosswind moves it ${windMoa.toFixed(1)} MOA (${(windMoa * inPerMoa).toFixed(0)} in) ${ballistics.windXMoa > 0 ? 'left' : 'right'}.`);
+  lines.push(`${ballistics.tofSec.toFixed(2)} s in the air, arriving at ${ballistics.velFps} ft/s${ballistics.mach < 1 ? ', below the speed of sound' : ''}.`);
+  if (air) lines.push(`Air: ${air.tempF} F at ${air.altitudeFt} ft, ${Math.round(air.ratio * 100)} percent of sea-level density.`);
+  return { label: FREE.label, holdMoa, windMoa, tofSec: ballistics.tofSec, lines };
 }

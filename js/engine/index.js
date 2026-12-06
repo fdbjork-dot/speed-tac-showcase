@@ -16,6 +16,7 @@ export * from './qual.js';
 export * from './press.js';
 export * from './tape.js';
 export * from './lab.js';
+export * from './trajectory.js';
 export * from './daily.js';
 export * from './weapon.js';
 export const ENGINE_VERSION = '2.9.0';

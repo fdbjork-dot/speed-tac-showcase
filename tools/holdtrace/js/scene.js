@@ -324,6 +324,19 @@ export function createScene(E) {
   // ---------------------------------------------------------------- wind flags
   // Range flags on poles at 100, 200 and 300 m by each limit. They stream downwind: limp in no wind,
   // straight out from about 12 mph. windMph > 0 blows right to left, so the flag points left.
+  // The wind the engine is flying the bullet in, for the mirage and the dust. Set every frame by the page.
+  let windMph = 0; function setWind(m) { windMph = Number.isFinite(m) ? m : 0; }
+  // Dust on the wind: thin streaks that cross the lane at the wind's own speed for their distance.
+  const WISPS = (() => { const r = E.createSeededRng(4242); return Array.from({ length: 16 }, () => ({ x0: (r() - 0.5) * 2, d: 70 + r() * 260, ph: r() * 40, len: 0.6 + r() * 0.9 })); })();
+  function drawWind(ctx, v, t) {
+    const mph = windMph; if (Math.abs(mph) < 1.5) return; const { w, cx, cy, ppm } = v, span = (w / ppm) + 80, c = (PLATE[tKey] || PLATE.midday).bottom;
+    ctx.save(); ctx.lineCap = 'round';
+    for (const p of WISPS) { const moaPerS = (mph * 0.447 / p.d) * 3438, life = ((t * 0.22 + p.ph) % 1), xm = ((((p.x0 * span / 2 + moaPerS * (t + p.ph)) % span) + span) % span) - span / 2;
+      const px = cx - xm * ppm + (cx - w / 2) * 0, py = cy - gy(p.d) * ppm - 1.5, L = Math.min(46, Math.abs(moaPerS) * 0.09 * ppm * p.len + 6), al = Math.min(0.26, Math.abs(mph) / 42) * Math.sin(life * Math.PI) * (p.d < 150 ? 1 : 0.7);
+      if (al < 0.01) continue; ctx.strokeStyle = `rgba(${Math.min(255, c[0] + 50)},${Math.min(255, c[1] + 45)},${Math.min(255, c[2] + 35)},${al.toFixed(3)})`; ctx.lineWidth = Math.max(1, 2.4 * (120 / p.d));
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + Math.sign(mph) * -L, py - 1); ctx.stroke(); }
+    ctx.restore();
+  }
   function drawFlags(ctx, v, windMph, t) {
     const { w, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm;
     const str = Math.min(1, Math.abs(windMph) / 12), dir = windMph >= 0 ? 1 : -1;
@@ -408,7 +421,9 @@ export function createScene(E) {
     const k0 = { midday: 1, dusk: 0.5, dawn: 0.28, overcast: 0.22 }[tKey] ?? 0.5, yTop = Math.max(0, dy, v.cy - (HZ - 3) * v.ppm), yBot = Math.min(v.h, dy + dh, v.cy - gy(100) * v.ppm);
     if (t == null || yBot <= yTop) return; const sh = Math.max(2, Math.min(6, v.ppm * 0.9)), amp = k0 * Math.min(3.2, 0.5 + v.ppm * 0.22), ky = src.height / dh;
     for (let y = yTop; y < yBot; y += sh) { const u = 1 - (y - yTop) / (yBot - yTop), a = amp * (0.15 + 0.85 * u * u);
-      const off = a * (0.6 * Math.sin(y * 0.61 + t * 8.3) + 0.4 * Math.sin(y * 0.23 - t * 5.1 + 1.7));
+      // In a crosswind the mirage leans and runs downwind (+ wind blows right to left, so it runs left on screen).
+      const lean = -Math.max(-1, Math.min(1, windMph / 9)) * a * (0.9 + 0.5 * Math.sin(y * 0.37 + t * 3.1));
+      const off = lean + a * (1 - 0.45 * Math.min(1, Math.abs(windMph) / 9)) * (0.6 * Math.sin(y * 0.61 + t * 8.3) + 0.4 * Math.sin(y * 0.23 - t * 5.1 + 1.7));
       if (Math.abs(off) < 0.15) continue; ctx.drawImage(src, 0, (y - dy) * ky, src.width, sh * ky, dx + off, y, dw, sh); }
   }
   function blitWorld(ctx, v, maxPanPx, dpr, t = null) {
@@ -429,5 +444,5 @@ export function createScene(E) {
   // Photo plates: a real place behind the lane. Sky, mountains and ground are a photograph (CC0 Poly
   // Haven captures); the lane furniture and targets are drawn on top in the photo's own colors.
   function loadPlates(base) { if (!base) return; for (const k of Object.keys(PLATE)) { const im = new Image(); im.onload = () => { plates[k] = im; cacheKey = ''; win = null; }; im.src = base + 'plate_' + k + '.jpg'; } }
-  return { setTheme, setDifficulty, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { setTheme, setDifficulty, setWind, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

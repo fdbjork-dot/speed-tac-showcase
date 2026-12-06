@@ -86,6 +86,11 @@ button{font:inherit;color:inherit}
 #clear li.done{color:#8fe39a}#clear li.done::before{background:#8fe39a;border-color:#8fe39a}
 #clNow{margin:10px 0 0;font:800 20px/1.2 var(--display);letter-spacing:.04em;color:#fff}#clT{margin:4px 0 0;font:600 13px var(--body);color:var(--dim)}
 #why.mini{padding:6px 10px;align-items:center}#why.mini canvas,#why.mini .bars{display:none}#why.mini .n{font-size:22px;min-width:30px}#why.mini .l{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#freeBar{position:absolute;left:50%;transform:translateX(-50%);top:calc(86px + var(--safe-t));z-index:5;display:flex;align-items:center;gap:6px;padding:5px;border-radius:14px;background:rgba(10,12,9,.82);border:1px solid var(--line2)}
+#freeBar[hidden]{display:none}#view:has(#freeBar:not([hidden])) #call{top:calc(146px + var(--safe-t))}#freeBar button{min-width:52px;min-height:42px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--amber2);font:800 16px var(--display);letter-spacing:.04em}
+#freeBar b{min-width:74px;text-align:center;font:800 22px var(--display);color:#fff}
+.cork{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--ink)}
+.cork b{display:block;font:700 16px/1.2 var(--display);letter-spacing:.03em}.cork span{display:block;margin-top:2px;font:500 12px/1.3 var(--body);color:var(--dim)}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
@@ -230,6 +235,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="clockBar" hidden><div id="clockFill"></div></div>
     <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Stop moving and you hold your breath.<br>Flick toward a target to swing onto it.</span></div>
     <div id="call" aria-live="polite"><b></b><small></small></div>
+    <div id="freeBar" hidden><button id="fbLess" aria-label="50 meters closer">−50</button><b id="fbDist">300 m</b><button id="fbMore" aria-label="50 meters further">+50</button><button id="fbDone">Done</button></div>
     <div id="clear" hidden aria-live="assertive"><h3 id="clH">Unload and show clear</h3><canvas id="clC" width="360" height="132" aria-hidden="true"></canvas>
       <ol id="clS"><li data-s="drop">Magazine out</li><li data-s="lock">Bolt locked back</li><li data-s="show">Show clear</li></ol>
       <p id="clNow"></p><p id="clT"></p></div>
@@ -284,6 +290,18 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="seg" id="lDist"></div>
       <button class="ghost" id="goLab">Open the lab</button>
     </div>
+    <div class="card" id="freeCard">
+      <div><div class="kicker">Free play</div><h2>One target. Out to 800 meters.</h2><div class="cond">Step the range out 50 m at a time and learn the hold. True-size target, the day's air, not scored.</div></div>
+      <div class="lab">Optic</div>
+      <div class="seg" id="fOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
+      <div class="labAB"><label><span>Start</span><select id="fDist" aria-label="Starting distance"></select></label><div class="toggle" style="margin:0"><span>Wind</span><button class="sw" id="fWind" aria-pressed="false" aria-label="Crosswind"></button></div></div>
+      <button class="ghost" id="goFree">Go long</button>
+    </div>
+    <div class="card" id="corkCard" hidden>
+      <div><div class="kicker">Corkboard</div><h2>Your groups, with what you ran.</h2><div class="cond">Saved on this phone. Tap one to open it, run it again or share it.</div></div>
+      <div id="corkList"></div>
+      <button class="ghost" id="corkClear" style="min-height:42px;font-size:14px">Clear the board</button>
+    </div>
     <details class="how"><summary>How it works</summary><ol>
       <li><b>Kit up and take the line.</b> The tower runs the range. Load when told, fire on "commence fire", stop on "cease fire".</li>
       <li><b>Zero.</b> 90 seconds on the clock (top right), two groups of five at 25 m paper. After the first group: adjust the sights or leave them, then confirm with the second.</li>
@@ -296,6 +314,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>After each practice shot.</b> One line under the sights scores the shot out of 100 and says why the round went where it did. The lab and familiarization show the full replay. The record run shows the call only.</li>
       <li><b>What the range tells you.</b> Easy shows your rounds, calls your reloads and uses larger targets. Hard, and the record run, tell you nothing and use true-size targets: when the bolt locks back the trigger goes dead, and you tap your magazines (top right) to reload. In practice you can set each one yourself.</li>
       <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
+      <li><b>Free play.</b> One true-size target you can step out to 800 m, 50 m at a time. A trajectory model flies the round: drop, time of flight and wind, in the air of that time of day. The 4x has hold marks to 800 m. Results pin to your corkboard with the lab's.</li>
       <li><b>Hands.</b> Drag anywhere to move the rifle. Flick toward a target and it swings onto it; slow down and it settles. Stop moving and you hold your breath (or touch the breath pad to hold right away). Right thumb works the trigger. Press in the pause, before the air runs out.</li></ol></details>
     <div class="board" id="mBoard"></div>
     <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
@@ -353,6 +372,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <ul class="lrLines" id="lrLines"></ul>
       <p class="fine" id="lrCav"></p>
       <button class="cta" id="lrAgain">Run it again</button>
+      <button class="ghost" id="lrShare">Share this card</button>
       <div class="row"><button class="ghost" id="lrSwap">Swap</button><button class="ghost" id="lrMenu">Menu</button></div>
       <p class="fine">Modeled, not measured. The lab shows what the simulation does with a change, on your own five rounds.</p>
     </div>
