@@ -48,6 +48,12 @@ import {
   ZERO,
   STEEL_RUN,
   scoreSteelRun,
+  graphFromBuild,
+  swapPart,
+  getOpticSpec,
+  getMuzzleDustFactor,
+  getPostureBiomechanics,
+  evaluateAssemblyPhysics,
 } from './engine/index.js';
 import { ZeroRangeUI } from './range/zero_range_ui.js';
 
@@ -77,6 +83,7 @@ export const TACTICAL_POSTURES = {
     shortLabel: 'Stand 1.62m',
     heightM: 1.62,
     eyeDeltaY: 0.0,
+    eyeDeltaZ: 0.0,
     swayMult: 1.00,
     recoilRecoveryMult: 1.00,
     enginePosId: 'standing_unsupported',
@@ -87,6 +94,7 @@ export const TACTICAL_POSTURES = {
     shortLabel: 'Kneel 1.12m',
     heightM: 1.12,
     eyeDeltaY: -0.50,
+    eyeDeltaZ: 0.0,
     swayMult: 0.72,
     recoilRecoveryMult: 1.18,
     enginePosId: 'kneeling_unsupported',
@@ -97,6 +105,7 @@ export const TACTICAL_POSTURES = {
     shortLabel: 'Prone 0.30m',
     heightM: 0.30,
     eyeDeltaY: -1.32,
+    eyeDeltaZ: 1.40,
     swayMult: 0.42,
     recoilRecoveryMult: 1.48,
     enginePosId: 'prone_unsupported',
@@ -107,6 +116,7 @@ export const TACTICAL_POSTURES = {
     shortLabel: 'Bags 1.22m',
     heightM: 1.22,
     eyeDeltaY: -0.40,
+    eyeDeltaZ: 0.0,
     swayMult: 0.30,
     recoilRecoveryMult: 1.65,
     enginePosId: 'prone_supported',
@@ -253,11 +263,15 @@ export class LiveRangeController {
     this.postureId = 'standing';
     this._prevNonBagPostureId = 'standing';
     this._postureEyeOffsetY = 0.0;
+    this._postureEyeOffsetZ = 0.0;
     this.adsActive = true;
     this._adsBlend = 1.0;
     this._proneDustAlpha = 0.0;
     this._proneDustBlastCount = 0;
     this._everywhereDirtHits = 0;
+    this.v4MuzzleDeviceId = 'muzzle_brake_3chamber';
+    this.v4SuppressorId = null;
+    this._lastMuzzleBlast = null;
     this.shooterProfile = { hand: 'right', breathPattern: 'vertical', kit: 'slick', nerves: 0 };
     this.fineRedDot = false;
 
@@ -2669,8 +2683,80 @@ export class LiveRangeController {
     }
   }
 
+  setMuzzleConfig(deviceOrSuppressorId = 'muzzle_brake_3chamber') {
+    const raw = String(deviceOrSuppressorId || 'muzzle_brake_3chamber').toLowerCase();
+    if (raw.includes('supp')) {
+      this.v4MuzzleDeviceId = 'muzzle_qd_mount';
+      this.v4SuppressorId = 'supp_qd_556';
+    } else if (raw.includes('flash') || raw.includes('a2')) {
+      this.v4MuzzleDeviceId = 'muzzle_a2_flash_hider';
+      this.v4SuppressorId = null;
+    } else if (raw.includes('qd')) {
+      this.v4MuzzleDeviceId = 'muzzle_qd_mount';
+      this.v4SuppressorId = null;
+    } else {
+      this.v4MuzzleDeviceId = 'muzzle_brake_3chamber';
+      this.v4SuppressorId = null;
+    }
+    this._reticleKey = '';
+    const blast = this.getLiveMuzzleBlast();
+    if (this.active && !this._cardOpen()) {
+      this._showShotBanner(
+        blast.suppressed
+          ? `<b>QD 5.56 Suppressor</b> · ${blast.acousticImpulseDb} dB · Clean prone glass`
+          : `<b>${blast.deviceName}</b> · ${blast.acousticImpulseDb} dB · Prone dust ×${blast.proneDustCoeff.toFixed(2)}`,
+        true,
+        blast.suppressed ? 'good' : 'mid'
+      );
+    }
+    return blast;
+  }
+
+  getLiveAssemblyGraph(buildOverride = null) {
+    const build = buildOverride || this.getBuildAndStats().build;
+    let g = graphFromBuild(build);
+    if (this.v4MuzzleDeviceId) {
+      const mRes = swapPart(g, 'muzzle_device', this.v4MuzzleDeviceId, { autoDetachIncompatible: true });
+      if (mRes.ok) g = mRes.graph;
+    }
+    if (this.v4SuppressorId) {
+      const sRes = swapPart(g, 'suppressor', this.v4SuppressorId, { autoDetachIncompatible: true });
+      if (sRes.ok) g = sRes.graph;
+    }
+    return g;
+  }
+
+  getLiveOpticSpec(buildOverride = null) {
+    const build = buildOverride || this.getBuildAndStats().build;
+    const g = this.getLiveAssemblyGraph(build);
+    const solar = this.world?.rangeAtmosphere?.getSolarTelemetry?.();
+    const sunElevationDeg = solar ? solar.sunElevationDeg : 58;
+    const ambientLux = solar
+      ? (solar.phaseId === 'dusk' ? 1200 : Math.round(solar.sunlightFactor * 100000))
+      : 88000;
+    return getOpticSpec(g, {
+      sunElevationDeg,
+      ambientLux,
+      lpvoZoom: build?.lpvoZoom ?? null,
+    });
+  }
+
+  getLiveMuzzleBlast(buildOverride = null, postureOverride = null) {
+    const g = this.getLiveAssemblyGraph(buildOverride);
+    return getMuzzleDustFactor(g, postureOverride || this.postureId || 'standing');
+  }
+
   setPosture(postureId, { silent = false } = {}) {
-    const def = TACTICAL_POSTURES[postureId] || TACTICAL_POSTURES.standing;
+    const baseDef = TACTICAL_POSTURES[postureId] || TACTICAL_POSTURES.standing;
+    const bio = getPostureBiomechanics(baseDef.id);
+    const def = {
+      ...baseDef,
+      heightM: bio.eyeHeightM,
+      swayMult: bio.swayMult,
+      recoilRecoveryMult: bio.recoilRecoveryRate,
+      breathHoldStability: bio.breathHoldStability,
+      proneDustSusceptibility: bio.proneDustSusceptibility,
+    };
     if (def.id !== 'sandbag_rest') this._prevNonBagPostureId = def.id;
     this.postureId = def.id;
     this.positionId = def.enginePosId;
@@ -2679,6 +2765,7 @@ export class LiveRangeController {
     if (this._fpSandbagRest) {
       this._fpSandbagRest.visible = def.id === 'sandbag_rest';
     }
+    this._setFiringBenchVisibility(def.id !== 'prone');
     const postBtn = this.hudEl?.querySelector('#lr-btn-posture');
     if (postBtn) {
       postBtn.textContent = def.shortLabel;
@@ -2701,6 +2788,24 @@ export class LiveRangeController {
       );
     }
     return def;
+  }
+
+  _setFiringBenchVisibility(visible) {
+    if (this.world?.rangeAtmosphere?.benchSandbagsGroup) {
+      this.world.rangeAtmosphere.benchSandbagsGroup.visible = visible;
+    }
+    const rangeGrp = this.world?.desertRangeGroup;
+    if (!rangeGrp) return;
+    const firingBenches = rangeGrp.getObjectByName('DesertRange_ShooterFiringBenches');
+    if (firingBenches) firingBenches.visible = visible;
+    const pbrProps = rangeGrp.getObjectByName('DesertRange_PBRPropsV3');
+    if (pbrProps) {
+      for (const child of pbrProps.children) {
+        if (child.name && child.name.includes('AZRange_Bench')) {
+          child.visible = visible;
+        }
+      }
+    }
   }
 
   cyclePosture() {
@@ -2741,13 +2846,14 @@ export class LiveRangeController {
   }
 
   _triggerProneBrakeDust(build, stats) {
+    const blast = this.getLiveMuzzleBlast(build, this.postureId);
+    this._lastMuzzleBlast = blast;
     if (this.postureId !== 'prone') return false;
-    const muzzleId = String(build?.muzzle || build?.muzzleDevice || stats?.parts?.muzzle?.id || 'muzzle_brake').toLowerCase();
-    // Flash hiders and suppressors stay clean when firing prone; muzzle brakes kick up caliche dust!
-    const isCleanMuzzle = muzzleId.includes('suppressor') || muzzleId.includes('flash') || muzzleId.includes('a2');
-    if (isCleanMuzzle) return false;
+    // Engine WeaponAssemblyGraph drives prone dust: 3-chamber brake (0.95) blasts dry caliche
+    // across optic glass, whereas A2 flash hider (0.22) and QD 5.56 suppressor (0.06) stay clean!
+    if (blast.effectiveDustBlast < 0.45) return false;
 
-    this._proneDustAlpha = 0.92;
+    this._proneDustAlpha = Math.min(0.95, Math.max(0.68, blast.glassObscuration01 * 1.05));
     this._proneDustBlastCount += 1;
     const blastEl = this.hudEl?.querySelector('#lr-prone-dust-blast');
     if (blastEl) blastEl.style.opacity = String(this._proneDustAlpha);
@@ -2757,7 +2863,7 @@ export class LiveRangeController {
       const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
       const blastPos = this.camera.position.clone().addScaledVector(fwd, 2.2);
       blastPos.y = 0.14;
-      this.world.rangeAtmosphere.spawnCalicheDirtGeyser(blastPos, this.currentWindMph, 0.55);
+      this.world.rangeAtmosphere.spawnCalicheDirtGeyser(blastPos, this.currentWindMph, 0.55 * blast.proneDustCoeff);
     }
     return true;
   }
@@ -3602,6 +3708,7 @@ export class LiveRangeController {
     }
     this.breathHolding = false;
     this._shiftKeyDown = false;
+    this._setFiringBenchVisibility(true);
 
     // Restore rifle transform cleanly to studio origin!
     if (this.world?.arCycle3D?.group) {
@@ -4048,9 +4155,18 @@ export class LiveRangeController {
     } catch (_) {}
   }
 
-  _playOutdoorGunshot(recoilIdx = 1.0) {
+  _playOutdoorGunshot(recoilIdx = 1.0, buildOverride = null) {
+    const blast = this.getLiveMuzzleBlast(buildOverride, this.postureId);
+    this._lastMuzzleBlast = blast;
     if (this.audio?.playShot556) {
-      this.audio.playShot556({ hit: false, recoilIdx, pos: null });
+      this.audio.playShot556({
+        hit: false,
+        recoilIdx,
+        pos: null,
+        suppressed: blast.suppressed,
+        overpressureMult: blast.overpressureMult,
+        acousticImpulseDb: blast.acousticImpulseDb,
+      });
       return;
     }
     try {
@@ -5176,8 +5292,30 @@ export class LiveRangeController {
       zero: this.zeroUI?.getTelemetry?.(stats) || null,
       carrier: build.carrier,
       optic: build.optic,
+      muzzleDevice: this.v4MuzzleDeviceId,
+      suppressor: this.v4SuppressorId,
+      opticSpec: this.getLiveOpticSpec(build),
+      muzzleBlast: this.getLiveMuzzleBlast(build, this.postureId),
+      assemblyPhysics: (() => {
+        const g = this.getLiveAssemblyGraph(build);
+        const solar = this.world?.rangeAtmosphere?.getSolarTelemetry?.();
+        const p = evaluateAssemblyPhysics(g, {
+          posture: this.postureId,
+          sunElevationDeg: solar ? solar.sunElevationDeg : 58,
+          ambientLux: solar ? (solar.phaseId === 'dusk' ? 1200 : Math.round(solar.sunlightFactor * 100000)) : 88000,
+          lpvoZoom: build.lpvoZoom,
+        });
+        return {
+          totalMassLb: p.totalMassLb,
+          rotationalInertiaKgM2: p.rotationalInertiaKgM2,
+          dwellMarginMs: p.dwell.dwellMarginMs,
+          muzzleVelFps: p.muzzleVelFps,
+          suppressed: Boolean(this.v4SuppressorId),
+        };
+      })(),
+      lastShotAudio: this.audio?.lastShotTelemetry || null,
       postureId: this.postureId,
-      postureHeightM: (TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing).heightM,
+      postureHeightM: getPostureBiomechanics(this.postureId).eyeHeightM,
       adsActive: Boolean(this.adsActive),
       proneDustBlastCount: this._proneDustBlastCount,
       everywhereDirtHits: this._everywhereDirtHits,
@@ -5310,7 +5448,11 @@ export class LiveRangeController {
     const heatQ = mirageOn ? Math.round((this.rangeElapsed * 12) % 64) : 0;
     const fineDotQ = (this.zeroUI?.active || this.fineRedDot) ? 1 : 0;
     const effStats = this._getEffectiveStats(stats);
-    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${effStats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ},${heatQ},${fineDotQ}`;
+    const liveBuild = this.getBuildAndStats().build;
+    const opticSpecV4 = this.getLiveOpticSpec(liveBuild);
+    const solarTel = this.world?.rangeAtmosphere?.getSolarTelemetry?.() || null;
+    const bloomQ = Math.round((opticSpecV4.effectiveBloom || 0) * 100);
+    const key = `${stats.parts.optic.id}|${fovDeg.toFixed(3)}|${w}x${h}|${effStats.muzzleVelFps}|${schemeShiftY.toFixed(2)}|${sxQ},${syQ},${stQ},${heatQ},${fineDotQ}|${solarTel?.phaseId || 'noon'}|${bloomQ}`;
     if (key === this._reticleKey) return;
     this._reticleKey = key;
 
@@ -5373,20 +5515,25 @@ export class LiveRangeController {
 
       // Optic-specific exterior hardware silhouettes on the ocular housing
       if (spec.kind === 'chevron') {
-        // Forged M150 / ACOG top fiber-optic collector boss + tethered elevation/windage turret caps
-        const fibW = r * 0.24, fibH = bezelW * 0.95;
+        // Forged TA31 4x32 ACOG top passive fiber-optic collector boss + tethered windage turret cap
+        const fibBloom = THREE.MathUtils.clamp(opticSpecV4.effectiveBloom || 0.25, 0.08, 1.0);
+        const fibW = r * 0.26, fibH = bezelW * 1.05;
         g.fillStyle = '#141922';
         g.beginPath();
         g.roundRect?.(cx - fibW * 0.5, cy - outerR - fibH * 0.72, fibW, fibH, 6);
         if (!g.roundRect) g.rect(cx - fibW * 0.5, cy - outerR - fibH * 0.72, fibW, fibH);
         g.fill();
-        // Translucent glowing red tritium/fiber light-pipe strip atop the ACOG!
-        const pipeG = g.createLinearGradient(cx - fibW * 0.34, 0, cx + fibW * 0.34, 0);
-        pipeG.addColorStop(0, '#7f1d1d');
-        pipeG.addColorStop(0.5, '#ef4444');
-        pipeG.addColorStop(1, '#7f1d1d');
+        // Sunlight-reactive translucent red fiber-optic collector rib atop the TA31 ACOG!
+        g.save();
+        g.shadowColor = `rgba(255, 42, 24, ${(0.25 + fibBloom * 0.75).toFixed(2)})`;
+        g.shadowBlur = 4 + fibBloom * 16;
+        const pipeG = g.createLinearGradient(cx - fibW * 0.36, 0, cx + fibW * 0.36, 0);
+        pipeG.addColorStop(0, fibBloom > 0.5 ? '#b91c1c' : '#6b1414');
+        pipeG.addColorStop(0.5, fibBloom > 0.5 ? '#ff5533' : '#dc2626');
+        pipeG.addColorStop(1, fibBloom > 0.5 ? '#b91c1c' : '#6b1414');
         g.fillStyle = pipeG;
-        g.fillRect(cx - fibW * 0.34, cy - outerR - fibH * 0.52, fibW * 0.68, Math.max(4, fibH * 0.28));
+        g.fillRect(cx - fibW * 0.36, cy - outerR - fibH * 0.52, fibW * 0.72, Math.max(5, fibH * 0.32));
+        g.restore();
         // 3 o'clock windage cap boss
         g.fillStyle = '#181e29';
         g.fillRect(cx + outerR - 4, cy - r * 0.14, bezelW * 0.75, r * 0.28);
@@ -5456,13 +5603,15 @@ export class LiveRangeController {
       g.restore();
 
       // Multi-coated Schott optical glass reflection crescent + dynamic eye-relief scope shadow
-      const reliefSens = spec.kind === 'chevron'
-        ? 1.85
+      // TA31 4x32 ACOG has a famously tight 1.5" eye relief (8.0 mm eye-box), producing a crisp edge vignette!
+      const eyeBoxTightness = spec.kind === 'chevron'
+        ? Math.max(1.85, 16.0 / Math.max(6.0, opticSpecV4.eyeBoxMm || 8.0))
         : (0.22 + 0.95 * Math.max(0, (stats.activeMag - 1.0) / 5.0));
-      const offX = (this._eyeShadowX || 0) * r * 0.42 * reliefSens;
-      const offY = (this._eyeShadowY || 0) * r * 0.42 * reliefSens;
+      const offX = (this._eyeShadowX || 0) * r * 0.42 * eyeBoxTightness;
+      const offY = (this._eyeShadowY || 0) * r * 0.42 * eyeBoxTightness;
       const offMag = Math.hypot(offX, offY);
-      const tight = Math.min(0.32, (this._eyeShadowTight || 0) * 0.22 * reliefSens + (offMag / Math.max(1, r)) * 0.45);
+      const baseVignette = spec.kind === 'chevron' ? 0.14 : 0.0;
+      const tight = Math.min(0.38, baseVignette + (this._eyeShadowTight || 0) * 0.24 * eyeBoxTightness + (offMag / Math.max(1, r)) * 0.48);
       const clearR = r * (0.91 - tight);
 
       g.save();
@@ -5583,8 +5732,19 @@ export class LiveRangeController {
       }
       g.stroke();
 
-      const stadia = spec.bdcStadia || [];
-      const maxDropMoa = stadia.length ? stadia[stadia.length - 1].belowTipMoa + 4 : 25;
+      // Authentic TA31 4x32 ACOG etched 200m-800m BDC stadia (19" shoulder-width bars)
+      const stadia = (spec.bdcStadia && spec.bdcStadia.length >= 5)
+        ? spec.bdcStadia
+        : [
+            { meters: 200, belowTipMoa: 1.8,  widthMoa: 9.0 },
+            { meters: 300, belowTipMoa: 4.5,  widthMoa: 6.0 },
+            { meters: 400, belowTipMoa: 8.6,  widthMoa: 4.5 },
+            { meters: 500, belowTipMoa: 14.0, widthMoa: 3.6 },
+            { meters: 600, belowTipMoa: 21.0, widthMoa: 3.0 },
+            { meters: 700, belowTipMoa: 30.2, widthMoa: 2.6 },
+            { meters: 800, belowTipMoa: 41.5, widthMoa: 2.25 },
+          ];
+      const maxDropMoa = stadia.length ? stadia[stadia.length - 1].belowTipMoa + 4 : 44;
       g.strokeStyle = 'rgba(255, 255, 255, 0.22)';
       g.lineWidth = 3.0;
       g.beginPath(); g.moveTo(cx, crotchY + 2); g.lineTo(cx, cy + px(maxDropMoa)); g.stroke();
@@ -5622,9 +5782,21 @@ export class LiveRangeController {
         g.fillText('3', cx - hw - 5, y3);
       }
 
-      g.shadowColor = 'rgba(255, 36, 24, 0.88)';
-      g.shadowBlur = 8;
-      g.fillStyle = '#ff261a';
+      // Sunlight-reactive TA31 passive fiber-optic chevron bloom (bright Maricopa sun -> intense red halo; dusk -> subtle tritium)
+      const fiberBloom = THREE.MathUtils.clamp(opticSpecV4.effectiveBloom || 0.20, 0.08, 1.0);
+      if (fiberBloom > 0.35) {
+        const haloR = Math.max(hw * 2.2, 18) * (0.75 + fiberBloom * 0.65);
+        const haloG = g.createRadialGradient(cx, cy + chH * 0.35, 1, cx, cy + chH * 0.35, haloR);
+        haloG.addColorStop(0.0, `rgba(255, 58, 36, ${(0.18 + fiberBloom * 0.28).toFixed(3)})`);
+        haloG.addColorStop(0.55, `rgba(239, 36, 24, ${(0.06 + fiberBloom * 0.12).toFixed(3)})`);
+        haloG.addColorStop(1.0, 'rgba(239, 36, 24, 0)');
+        g.fillStyle = haloG;
+        g.beginPath(); g.arc(cx, cy + chH * 0.35, haloR, 0, Math.PI * 2); g.fill();
+      }
+
+      g.shadowColor = `rgba(255, 36, 24, ${(0.45 + fiberBloom * 0.52).toFixed(2)})`;
+      g.shadowBlur = 4 + fiberBloom * 16;
+      g.fillStyle = fiberBloom > 0.55 ? '#ff3322' : (fiberBloom > 0.28 ? '#ef2a1e' : '#c81e1e');
       g.beginPath();
       g.moveTo(cx, cy);
       g.lineTo(cx + hw, baseY);
@@ -5636,8 +5808,8 @@ export class LiveRangeController {
       g.fill();
 
       g.shadowBlur = 0;
-      g.strokeStyle = '#ff9a8b';
-      g.lineWidth = 1.0;
+      g.strokeStyle = fiberBloom > 0.55 ? '#ffd2c8' : (fiberBloom > 0.28 ? '#ff9a8b' : '#dc685a');
+      g.lineWidth = fiberBloom > 0.55 ? 1.35 : 0.95;
       g.beginPath();
       g.moveTo(cx - hw * 0.72, baseY - 1.5);
       g.lineTo(cx, cy + 1.6);
@@ -5720,9 +5892,10 @@ export class LiveRangeController {
       g.beginPath(); g.arc(cx, cy, win + 1.5, 0, Math.PI * 2); g.stroke();
       g.beginPath(); g.arc(cx, cy, outerR - 0.8, 0, Math.PI * 2); g.stroke();
 
-      // Crisp 2.0 MOA LED Red Dot (steps down bloom on the 25m zero line so silhouette crosshairs stay visible!)
+      // Crisp 2.0 MOA LED Ruby Red Dot (M68 CCO wide 28mm eye-box, zero harsh scope shadow)
       const fineZero = Boolean(this.zeroUI?.active || this.fineRedDot);
-      const r = Math.max(fineZero ? 1.5 : 2.0, px((fineZero ? spec.dotMoa * 0.68 : spec.dotMoa) / 2));
+      const ccoDotMoa = opticSpecV4.dotMoa || spec.dotMoa || 2.0;
+      const r = Math.max(fineZero ? 1.5 : 2.1, px((fineZero ? ccoDotMoa * 0.68 : ccoDotMoa) / 2));
       const bloomR = r * (fineZero ? 2.4 : 4.6);
       const bloom = g.createRadialGradient(cx, cy, r * 0.25, cx, cy, bloomR);
       bloom.addColorStop(0, fineZero ? 'rgba(255, 52, 38, 0.38)' : 'rgba(255, 52, 38, 0.62)');
@@ -7034,12 +7207,15 @@ export class LiveRangeController {
     // 7. Position Eyepiece, Smooth Posture Height Transition, Low Ready <-> ADS & Layer-2 3D Rifle Rig!
     const boreY = ar.boreY ?? 2.40;
     const boltFaceZ = ar.boltFaceZ ?? 7.65;
-    const targetEyeDelta = (TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing).eyeDeltaY;
+    const activePostureDef = TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing;
+    const targetEyeDelta = activePostureDef.eyeDeltaY;
+    const targetEyeDeltaZ = activePostureDef.eyeDeltaZ || 0.0;
     this._postureEyeOffsetY += (targetEyeDelta - this._postureEyeOffsetY) * Math.min(1, sdt * 8.5);
+    this._postureEyeOffsetZ += (targetEyeDeltaZ - this._postureEyeOffsetZ) * Math.min(1, sdt * 8.5);
     this._adsBlend += ((this.adsActive ? 1.0 : 0.0) - this._adsBlend) * Math.min(1, sdt * 11.0);
     const sightY = boreY + 0.96 + this._postureEyeOffsetY;
 
-    const eyeOffsetZ = -3.36;
+    const eyeOffsetZ = -3.36 + this._postureEyeOffsetZ;
     const adsFov = viewFovDeg(stats);
     const targetFov = THREE.MathUtils.lerp(48.0, adsFov, this._adsBlend);
 

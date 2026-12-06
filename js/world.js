@@ -2953,6 +2953,8 @@ export class Bay02World {
       (_cameraPos && _cameraPos.z > 18.4)
     );
     if (this.arCycle3D?.group) this.arCycle3D.group.visible = !onDownrangePad;
+    const westPed = this.hallGroup?.getObjectByName?.('WestProvingPedestal');
+    if (westPed) westPed.visible = !onDownrangePad;
     if (this.eastSpine?.group) this.eastSpine.group.visible = !onDownrangePad;
     if (this.parkingLotGroup) this.parkingLotGroup.visible = !onDownrangePad;
 

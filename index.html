@@ -3809,25 +3809,7 @@
           }
           if (hitStation) {
             closePartCallout();
-            world.armoryStations.focusStation(hitStation.stationId, camera, {
-              currentLookAt: camState.target.clone(),
-              onArrive: (lookPt) => {
-                camState.target.copy(lookPt);
-                camState.pos.copy(camera.position);
-              },
-              onToggleXRay: (nextVal) => setXRay(nextVal),
-              onFireOutDoor: () => {
-                if (world.portal && !world.portal.isOpen?.()) world.portal.openDoor?.({ source: 'xrayVise' });
-                world.arCycle3D?.fireSingleShotOutBlastDoor?.({ slowMo: true, enableXRay: true });
-                setXRay(true);
-              },
-              onOpenBenchCategory: (cat) => {
-                if (buildBench) {
-                  buildBench.open?.(cat);
-                  syncCinemaSpotlightUi?.();
-                }
-              },
-            });
+            focusBay02ArmoryStation(hitStation.stationId);
           } else {
             closePartCallout();
           }
@@ -5420,6 +5402,56 @@
     }
 
     // --- 5. BOOT & 60FPS MAIN LOOP ---
+    function focusBay02ArmoryStation(stationId) {
+      if (!world?.armoryStations) return null;
+      return world.armoryStations.focusStation(stationId, camera, {
+        currentLookAt: camState.orbitTarget ? camState.orbitTarget.clone() : new THREE.Vector3(0, 2.2, 6.4),
+        onArrive: (lookPt) => {
+          if (camState.orbitTarget && lookPt) camState.orbitTarget.copy(lookPt);
+          const off = camera.position.clone().sub(camState.orbitTarget || new THREE.Vector3());
+          const dist = Math.max(0.5, off.length());
+          camState.orbitDist = dist;
+          camState.orbitYaw = Math.atan2(off.x, off.z);
+          camState.orbitPitch = Math.asin(THREE.MathUtils.clamp(off.y / dist, -0.95, 0.95));
+        },
+        getEquipState: () => ({
+          optic: buildBench?.build?.optic || 'optic_prism4x',
+          carrier: buildBench?.build?.carrier || 'carrier_speedtac',
+          magazine: buildBench?.build?.magazine || 'mag_pmag_30',
+          muzzleDevice: liveRange?.v4MuzzleDeviceId || 'muzzle_brake_3chamber',
+          suppressor: liveRange?.v4SuppressorId || null,
+          ammoId: liveRange?.ammoId || 'm193_55',
+        }),
+        onEquipOptic: (opticId) => {
+          buildBench?.setBuildPatch?.({ optic: opticId, lpvoZoom: opticId === 'optic_lpvo' ? 4 : 1 });
+        },
+        onEquipCarrier: (carrierId) => {
+          buildBench?.setBuildPatch?.({ carrier: carrierId });
+        },
+        onEquipMag: (magId) => {
+          buildBench?.setBuildPatch?.({ magazine: magId });
+        },
+        onEquipMuzzle: (muzzleOrSuppId) => {
+          liveRange?.setMuzzleConfig?.(muzzleOrSuppId);
+        },
+        onEquipAmmo: (ammoId) => {
+          liveRange?.setAmmoLoad?.(ammoId);
+        },
+        onToggleXRay: (nextVal) => setXRay(nextVal),
+        onFireOutDoor: () => {
+          if (world.portal && !world.portal.isOpen?.()) world.portal.openDoor?.({ source: 'xrayVise' });
+          world.arCycle3D?.fireSingleShotOutBlastDoor?.({ slowMo: true, enableXRay: true });
+          setXRay(true);
+        },
+        onOpenBenchCategory: (cat) => {
+          if (buildBench) {
+            buildBench.open?.(cat);
+            syncCinemaSpotlightUi?.();
+          }
+        },
+      });
+    }
+
     async function boot() {
       bootStatus.textContent = 'Loading Clean-Sheet 44m×52m Obsidian Hall & 18-Part BCG CAD...';
       await world.init((prog) => {
@@ -5606,6 +5638,7 @@
         spatialHub,
         armoryStations: world.armoryStations,
         rangeAtmosphere: world.rangeAtmosphere,
+        focusArmoryStation: focusBay02ArmoryStation,
         pbrRifle: SpeedTacPbrRifle,
       };
 

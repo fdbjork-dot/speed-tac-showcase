@@ -14,6 +14,9 @@
 // =============================================================================
 
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+
+const V4_GLB_BASE = './assets/models/v4_hardware/';
 
 export const BAY02_STATIONS = {
   hardware_wall: {
@@ -80,6 +83,9 @@ export class ArmoryStations3D {
     this._pulseElapsed = 0;
     this._highlightRings = new Map();
     this._acogFiberMat = null;
+    this._acogGlbFiberMat = null;
+    this._loadedGlbs = new Set();
+    this._gltfLoader = new GLTFLoader();
 
     // Shared 5S charcoal & gold materials
     this._mats = {
@@ -144,6 +150,39 @@ export class ArmoryStations3D {
     });
   }
 
+  _loadStationGlb({ url, key, stationId, parent, fallbackObj, position, rotation, scale = 1.0, onLoaded = null }) {
+    if (!this._gltfLoader || !parent) return;
+    try {
+      this._gltfLoader.load(
+        url,
+        (gltf) => {
+          if (!gltf?.scene) return;
+          const model = gltf.scene;
+          model.name = `BlenderGLB_${key}`;
+          model.position.set(position[0], position[1], position[2]);
+          model.rotation.set(rotation[0], rotation[1], rotation[2]);
+          model.scale.setScalar(scale);
+          model.traverse((n) => {
+            if (!n.isMesh) return;
+            n.castShadow = true;
+            n.receiveShadow = true;
+          });
+          if (fallbackObj) fallbackObj.visible = false;
+          parent.add(model);
+          this._tagPickable(model, stationId);
+          this._loadedGlbs.add(key);
+          if (typeof onLoaded === 'function') onLoaded(model);
+        },
+        undefined,
+        () => {
+          // Graceful fallback: keep procedural silhouette visible
+        }
+      );
+    } catch {
+      // Graceful fallback
+    }
+  }
+
   _makeFloorRing(radius, hex) {
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(radius - 0.045, radius, 48),
@@ -176,6 +215,7 @@ export class ArmoryStations3D {
     grp.add(foamCharcoal);
 
     // Mounted 5S Hardware Silhouettes: 2 Barrels, 2 BCGs (Speed-Tac & Flat), 3 Triggers, 2 Muzzle Devices, 3 Buffers
+    const fallbackMuzzles = [];
     for (let i = 0; i < 2; i++) {
       const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 1.35, 14), this._mats.gunmetal);
       barrel.rotation.z = Math.PI * 0.5;
@@ -183,8 +223,31 @@ export class ArmoryStations3D {
       const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.16, 12), i === 0 ? this._mats.titanium : this._mats.gunmetal);
       muzzle.rotation.z = Math.PI * 0.5;
       muzzle.position.set(0.08, 2.42 - i * 0.24, 0.075);
+      fallbackMuzzles.push(muzzle);
       grp.add(barrel, muzzle);
     }
+
+    // Upgrade muzzle slots with Blender 5.3 PBR GLBs (graceful procedural fallback if unavailable)
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}brake_3chamber.glb`,
+      key: 'brake_3chamber',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: fallbackMuzzles[0],
+      position: [0.13, 2.42, 0.08],
+      rotation: [0, Math.PI * 0.5, 0],
+      scale: 3.2,
+    });
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}suppressor_qd556.glb`,
+      key: 'suppressor_qd556',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: fallbackMuzzles[1],
+      position: [0.24, 2.18, 0.095],
+      rotation: [0, Math.PI * 0.5, 0],
+      scale: 2.6,
+    });
 
     // Dual BCG comparison tray (Gold-highlighted Speed-Tac Dual-Relief vs Standard Flat)
     const stBcg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.52, 16), this._mats.titanium);
@@ -309,6 +372,29 @@ export class ArmoryStations3D {
     acogGrp.add(acogBody, acogObj, acogFiber, acogMount);
     grp.add(acogGrp);
 
+    // Upgrade ACOG slot with Blender 5.3 TA31 4x32 ACOG GLB (origin at bottom-center of rail clamp)
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}acog_ta31.glb`,
+      key: 'acog_ta31',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: acogGrp,
+      position: [-0.62, 1.16, 0.05],
+      rotation: [0, Math.PI * 0.5, 0],
+      scale: 2.8,
+      onLoaded: (model) => {
+        model.traverse((n) => {
+          if (!n.isMesh) return;
+          const mats = Array.isArray(n.material) ? n.material : [n.material];
+          for (const mat of mats) {
+            if (mat && mat.name === 'ACOG_FiberOpticRed') {
+              this._acogGlbFiberMat = mat;
+            }
+          }
+        });
+      },
+    });
+
     // 2. Sculpted M68 CCO (Aimpoint CompM4s tube + QRP2 knob + flip caps)
     const ccoGrp = new THREE.Group();
     ccoGrp.name = 'StationOptic_M68_CCO';
@@ -322,6 +408,18 @@ export class ArmoryStations3D {
     ccoQrp.position.set(0, -0.066, 0);
     ccoGrp.add(ccoTube, ccoBat, ccoQrp);
     grp.add(ccoGrp);
+
+    // Upgrade M68 CCO slot with Blender 5.3 M68 CCO GLB (origin at bottom-center of rail clamp)
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}cco_m68.glb`,
+      key: 'cco_m68',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: ccoGrp,
+      position: [-0.10, 1.16, 0.05],
+      rotation: [0, Math.PI * 0.5, 0],
+      scale: 2.4,
+    });
 
     // 3. Sculpted 1-6x24 LPVO in cantilever mount
     const lpvoGrp = new THREE.Group();
@@ -492,6 +590,7 @@ export class ArmoryStations3D {
 
     const ar = this.world?.arCycle3D;
     const xrayOn = Boolean(ar?.xray);
+    const eq = typeof hooks.getEquipState === 'function' ? hooks.getEquipState() : {};
 
     if (stationId === 'xray_vise') {
       pop.innerHTML = `
@@ -512,6 +611,87 @@ export class ArmoryStations3D {
       pop.querySelector('#b02-act-fire-door')?.addEventListener('click', () => {
         if (typeof hooks.onFireOutDoor === 'function') hooks.onFireOutDoor();
         else this.world?.arCycle3D?.fireSingleShotOutBlastDoor?.({ slowMo: true });
+      });
+      pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
+    } else if (stationId === 'optic_case') {
+      const curOptic = eq.optic || 'optic_prism4x';
+      pop.innerHTML = `
+        <div class="b02-st-meta">
+          <span class="b02-st-title">${def.label}</span>
+          <span class="b02-st-sub">1-Click Equip onto Rifle</span>
+        </div>
+        <button type="button" class="b02-st-btn ${curOptic === 'optic_prism4x' ? 'gold' : ''}" data-b02-optic="optic_prism4x">TA31 4x32 ACOG</button>
+        <button type="button" class="b02-st-btn ${curOptic === 'optic_reddot' ? 'gold' : ''}" data-b02-optic="optic_reddot">M68 CCO (1x)</button>
+        <button type="button" class="b02-st-btn ${curOptic === 'optic_lpvo' ? 'gold' : ''}" data-b02-optic="optic_lpvo">1-6x24 LPVO</button>
+        <button type="button" class="b02-st-btn ${curOptic === 'optic_irons' ? 'gold' : ''}" data-b02-optic="optic_irons">Iron Sights</button>
+        <button type="button" class="b02-st-btn primary" id="b02-act-open-bench">Full Optic Bench</button>
+        <button type="button" class="b02-st-btn" id="b02-act-close">Done</button>
+      `;
+      pop.querySelectorAll('[data-b02-optic]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          hooks.onEquipOptic?.(btn.dataset.b02Optic);
+          this._renderPopoverForStation('optic_case', hooks);
+        });
+      });
+      pop.querySelector('#b02-act-open-bench')?.addEventListener('click', () => {
+        this.hidePopover();
+        hooks.onOpenBenchCategory?.(def.benchCategory);
+      });
+      pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
+    } else if (stationId === 'hardware_wall') {
+      const curCarrier = eq.carrier || 'carrier_speedtac';
+      const curMuzzle = eq.suppressor ? 'supp_qd_556' : (eq.muzzleDevice || 'muzzle_brake_3chamber');
+      pop.innerHTML = `
+        <div class="b02-st-meta">
+          <span class="b02-st-title">${def.label}</span>
+          <span class="b02-st-sub">1-Click Carrier &amp; Muzzle Swap</span>
+        </div>
+        <button type="button" class="b02-st-btn ${curCarrier === 'carrier_speedtac' ? 'gold' : ''}" data-b02-carrier="carrier_speedtac">Speed-Tac ST3 BCG</button>
+        <button type="button" class="b02-st-btn ${curCarrier === 'carrier_standard' ? 'gold' : ''}" data-b02-carrier="carrier_standard">Standard Flat BCG</button>
+        <button type="button" class="b02-st-btn ${curMuzzle === 'muzzle_brake_3chamber' ? 'primary' : ''}" data-b02-muzzle="muzzle_brake_3chamber">3-Chamber Brake</button>
+        <button type="button" class="b02-st-btn ${curMuzzle === 'muzzle_a2_flash_hider' ? 'primary' : ''}" data-b02-muzzle="muzzle_a2_flash_hider">A2 Flash Hider</button>
+        <button type="button" class="b02-st-btn ${curMuzzle === 'supp_qd_556' ? 'primary' : ''}" data-b02-muzzle="supp_qd_556">QD 5.56 Suppressor</button>
+        <button type="button" class="b02-st-btn" id="b02-act-close">Done</button>
+      `;
+      pop.querySelectorAll('[data-b02-carrier]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          hooks.onEquipCarrier?.(btn.dataset.b02Carrier);
+          this._renderPopoverForStation('hardware_wall', hooks);
+        });
+      });
+      pop.querySelectorAll('[data-b02-muzzle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          hooks.onEquipMuzzle?.(btn.dataset.b02Muzzle);
+          this._renderPopoverForStation('hardware_wall', hooks);
+        });
+      });
+      pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
+    } else if (stationId === 'ready_bench') {
+      const curMag = eq.magazine || 'mag_pmag_30';
+      const curAmmo = eq.ammoId || 'm193_55';
+      pop.innerHTML = `
+        <div class="b02-st-meta">
+          <span class="b02-st-title">${def.label}</span>
+          <span class="b02-st-sub">1-Click Magazine &amp; Ammo Load</span>
+        </div>
+        <button type="button" class="b02-st-btn ${curMag === 'mag_pmag_30' ? 'gold' : ''}" data-b02-mag="mag_pmag_30">30-Rd Polymer</button>
+        <button type="button" class="b02-st-btn ${curMag === 'mag_usgi_28' ? 'gold' : ''}" data-b02-mag="mag_usgi_28">28-Rd Downloaded</button>
+        <button type="button" class="b02-st-btn ${curAmmo === 'm193_55' ? 'primary' : ''}" data-b02-ammo="m193_55">55gr M193</button>
+        <button type="button" class="b02-st-btn ${curAmmo === 'm855_62' ? 'primary' : ''}" data-b02-ammo="m855_62">62gr M855</button>
+        <button type="button" class="b02-st-btn ${curAmmo === 'otm_77' ? 'primary' : ''}" data-b02-ammo="otm_77">77gr OTM</button>
+        <button type="button" class="b02-st-btn" id="b02-act-close">Done</button>
+      `;
+      pop.querySelectorAll('[data-b02-mag]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          hooks.onEquipMag?.(btn.dataset.b02Mag);
+          this._renderPopoverForStation('ready_bench', hooks);
+        });
+      });
+      pop.querySelectorAll('[data-b02-ammo]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          hooks.onEquipAmmo?.(btn.dataset.b02Ammo);
+          this._renderPopoverForStation('ready_bench', hooks);
+        });
       });
       pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
     } else {
@@ -590,9 +770,13 @@ export class ArmoryStations3D {
         : 0.28 + Math.sin(this._pulseElapsed * 1.8) * 0.08;
     }
 
-    // Sunlight-reactive TA31 ACOG fiber-optic light collector on Station 3
+    // Sunlight-reactive TA31 ACOG fiber-optic light collector on Station 3 (procedural + Blender GLB)
+    const fiberIntensity = 1.15 + Math.max(0.15, sunFactor) * 1.35;
     if (this._acogFiberMat) {
-      this._acogFiberMat.emissiveIntensity = 1.15 + Math.max(0.15, sunFactor) * 1.35;
+      this._acogFiberMat.emissiveIntensity = fiberIntensity;
+    }
+    if (this._acogGlbFiberMat) {
+      this._acogGlbFiberMat.emissiveIntensity = fiberIntensity;
     }
 
     // Smooth camera-to-station inspection glide

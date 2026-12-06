@@ -56,6 +56,7 @@ export class SpatialAudioEngine {
     this.reverbEnvironment = 'indoor_bay';
     this._irCache = new Map();
     this.scheduledImpacts = [];
+    this.lastShotTelemetry = null;
     this.acousticState = {
       cutoffHz: 18000,
       reverbWet: 0.24,
@@ -1046,7 +1047,34 @@ export class SpatialAudioEngine {
     }
   }
 
-  playShot556({ hit = false, delaySec = 0.45, distM = 100, recoilIdx = 1.0, pos = null, steel = false } = {}) {
+  playShot556({
+    hit = false,
+    delaySec = 0.45,
+    distM = 100,
+    recoilIdx = 1.0,
+    pos = null,
+    steel = false,
+    suppressed = false,
+    overpressureMult = 1.0,
+    acousticImpulseDb = null,
+  } = {}) {
+    const isSuppressed = Boolean(suppressed);
+    const opMult = Number.isFinite(Number(overpressureMult)) ? Number(overpressureMult) : (isSuppressed ? 0.35 : 1.0);
+    const db = Number.isFinite(Number(acousticImpulseDb)) ? Number(acousticImpulseDb) : (isSuppressed ? 136 : (opMult > 1.25 ? 168 : 164));
+    const baseGain = isSuppressed
+      ? 0.36
+      : Math.min(1.12, (opMult > 1.25 ? 1.04 : 0.92) * Math.max(0.82, Math.min(1.18, recoilIdx)));
+    const lowpassHz = isSuppressed ? 1650 : (opMult > 1.25 ? 14000 : 9500);
+
+    this.lastShotTelemetry = {
+      suppressed: isSuppressed,
+      overpressureMult: Number(opMult.toFixed(2)),
+      acousticImpulseDb: db,
+      gainApplied: Number(baseGain.toFixed(3)),
+      lowpassHz,
+      timestampMs: typeof performance !== 'undefined' ? Number(performance.now().toFixed(1)) : Date.now(),
+    };
+
     this.ensureRunning();
     this.setTriggerTakeupSpeed(0);
     const out = this._oneShotPanner(pos);
@@ -1059,24 +1087,44 @@ export class SpatialAudioEngine {
       const src = this.ctx.createBufferSource();
       const g = this.ctx.createGain();
       src.buffer = shotBuf;
-      src.playbackRate.value = 0.985 + Math.random() * 0.03;
-      g.gain.value = Math.min(1.05, 0.92 * Math.max(0.82, Math.min(1.18, recoilIdx)));
-      src.connect(g).connect(out);
+      src.playbackRate.value = isSuppressed ? (1.06 + Math.random() * 0.04) : (0.985 + Math.random() * 0.03);
+      g.gain.value = baseGain;
+
+      if (isSuppressed) {
+        // Muffled QD 5.56 baffle-stack signature: roll off harsh uncorked muzzle crack & add gas-stack hiss + BCG clack
+        const suppLp = this.ctx.createBiquadFilter();
+        suppLp.type = 'lowpass';
+        suppLp.frequency.setValueAtTime(lowpassHz, t);
+        suppLp.Q.value = 0.85;
+        src.connect(suppLp).connect(g).connect(out);
+        this._burstNoise(out, t, 0.095, 2250, 1.8, 0.16);
+        this._modalBurst(out, t + 0.012, [[1920, 1280, 0.11, 0.042], [3120, 2450, 0.075, 0.038]], 'triangle');
+      } else {
+        src.connect(g).connect(out);
+        if (opMult > 1.25) {
+          // 3-Chamber Muzzle Brake concussive side-port bark
+          this._burstNoise(out, t, 0.055, 2850, 0.9, 0.24);
+        }
+      }
       src.start(t);
 
-      // Outdoor desert berm/canyon return echo
+      // Outdoor desert berm/canyon return echo (heavily attenuated when suppressed!)
       const echoSrc = this.ctx.createBufferSource();
       const lp = this.ctx.createBiquadFilter();
       const eg = this.ctx.createGain();
       echoSrc.buffer = shotBuf;
       lp.type = 'lowpass';
-      lp.frequency.value = 920;
-      eg.gain.value = 0.14;
+      lp.frequency.value = isSuppressed ? 620 : 920;
+      eg.gain.value = isSuppressed ? 0.035 : (opMult > 1.25 ? 0.20 : 0.14);
       echoSrc.connect(lp).connect(eg).connect(this.masterGain);
       echoSrc.start(t + 1.65);
+    } else if (isSuppressed) {
+      // Procedural suppressed 5.56 baffle puff + crisp action clack
+      this._burstNoise(out, t, 0.11, 1450, 1.4, 0.18);
+      this._modalBurst(out, t, [[125, 58, 0.16, 0.11], [2180, 1420, 0.09, 0.045]], 'triangle');
     } else {
       // Procedural 5.56 muzzle crack + low chest thump fallback
-      this._burstNoise(out, t, 0.36, 1150, 0.65, 0.42 * Math.min(1.3, recoilIdx));
+      this._burstNoise(out, t, 0.36, opMult > 1.25 ? 1480 : 1150, 0.65, (opMult > 1.25 ? 0.48 : 0.42) * Math.min(1.3, recoilIdx));
       this._modalBurst(out, t, [[138, 40, 0.38, 0.22]], 'triangle');
     }
 

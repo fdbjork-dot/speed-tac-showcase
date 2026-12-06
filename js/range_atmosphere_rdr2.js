@@ -15,6 +15,9 @@
 // =============================================================================
 
 import * as THREE from '../vendor/three.module.js';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+
+const SANDBAGS_GLB_URL = './assets/models/v4_hardware/burlap_sandbags.glb';
 
 function hash2(a, b) {
   const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453123;
@@ -75,6 +78,10 @@ export class RangeAtmosphereRDR2 {
     this._burlapTex = null;
     this._burlapBump = null;
     this._dustSpriteTex = null;
+    this._sandbagsGlbTemplate = null;
+    this._sandbagsGlbLoading = false;
+    this._sandbagsGlbCallbacks = [];
+    this._sandbagsGlbLoaded = false;
 
     this._buildTextures();
     this._buildInstancedSonoranGrass();
@@ -330,7 +337,9 @@ export class RangeAtmosphereRDR2 {
       benchGrp.add(leg);
     }
 
-    // 3 stacked woven burlap sandbags on the forward edge of the bench
+    // 3 stacked woven burlap sandbags on the forward edge of the bench (procedural fallback)
+    const fallbackBagsGrp = new THREE.Group();
+    fallbackBagsGrp.name = 'BenchSandbags_ProceduralFallback';
     const bagBottomL = this._makeSandbagMesh(0.24, 0.088, 0.16);
     bagBottomL.position.set(-0.14, 0.955, 0.16);
     bagBottomL.rotation.y = 0.14;
@@ -343,10 +352,59 @@ export class RangeAtmosphereRDR2 {
     bagTop.position.set(0.01, 1.048, 0.16);
     bagTop.rotation.y = 0.04;
 
-    benchGrp.add(bagBottomL, bagBottomR, bagTop);
+    fallbackBagsGrp.add(bagBottomL, bagBottomR, bagTop);
+    benchGrp.add(fallbackBagsGrp);
     benchGrp.position.set(0.0, 0.0, 21.85);
     this.benchSandbagsGroup = benchGrp;
     this.group.add(benchGrp);
+
+    // Upgrade bench sandbags with real Blender 5.3 woven burlap GLB
+    this._withSandbagsGlb((template) => {
+      const benchGlb = template.clone(true);
+      benchGlb.name = 'BlenderGLB_BenchBurlapSandbags';
+      benchGlb.position.set(0.0, 0.895, 0.16);
+      benchGlb.scale.setScalar(1.65);
+      benchGlb.traverse((n) => {
+        if (!n.isMesh) return;
+        n.castShadow = true;
+        n.receiveShadow = true;
+        if (n.material) {
+          n.material = Array.isArray(n.material)
+            ? n.material.map((m) => { const c = m.clone(); c.fog = false; return c; })
+            : (() => { const c = n.material.clone(); c.fog = false; return c; })();
+        }
+      });
+      fallbackBagsGrp.visible = false;
+      benchGrp.add(benchGlb);
+    });
+  }
+
+  _withSandbagsGlb(onReady) {
+    if (this._sandbagsGlbTemplate) {
+      onReady(this._sandbagsGlbTemplate);
+      return;
+    }
+    this._sandbagsGlbCallbacks.push(onReady);
+    if (this._sandbagsGlbLoading) return;
+    this._sandbagsGlbLoading = true;
+    try {
+      new GLTFLoader().load(
+        SANDBAGS_GLB_URL,
+        (gltf) => {
+          if (!gltf?.scene) return;
+          this._sandbagsGlbTemplate = gltf.scene;
+          this._sandbagsGlbLoaded = true;
+          const cbs = this._sandbagsGlbCallbacks.splice(0);
+          for (const cb of cbs) cb(this._sandbagsGlbTemplate);
+        },
+        undefined,
+        () => {
+          this._sandbagsGlbCallbacks.length = 0;
+        }
+      );
+    } catch {
+      this._sandbagsGlbCallbacks.length = 0;
+    }
   }
 
   /**
@@ -356,6 +414,9 @@ export class RangeAtmosphereRDR2 {
   createFirstPersonSandbagRest() {
     const restGrp = new THREE.Group();
     restGrp.name = 'LiveRange_FPBurlapSandbags';
+
+    const fallbackFpGrp = new THREE.Group();
+    fallbackFpGrp.name = 'FPBurlapSandbags_ProceduralFallback';
     const b1 = this._makeSandbagMesh(0.16, 0.058, 0.105);
     b1.position.set(-0.04, -0.055, 0);
     b1.rotation.y = 0.12;
@@ -364,10 +425,31 @@ export class RangeAtmosphereRDR2 {
     b2.rotation.y = -0.16;
     const bTop = this._makeSandbagMesh(0.14, 0.048, 0.092);
     bTop.position.set(0.0, 0.0, -0.01);
-    restGrp.add(b1, b2, bTop);
+    fallbackFpGrp.add(b1, b2, bTop);
+    restGrp.add(fallbackFpGrp);
+
     restGrp.position.set(0.02, -0.22, -0.78);
     restGrp.visible = false;
     this._fpSandbagRest = restGrp;
+
+    // Upgrade Layer-2 first-person rest with real Blender 5.3 woven burlap GLB (1:1 scale 0.379m wide)
+    this._withSandbagsGlb((template) => {
+      const fpGlb = template.clone(true);
+      fpGlb.name = 'BlenderGLB_FPBurlapSandbags';
+      fpGlb.position.set(0.0, -0.105, -0.01);
+      fpGlb.scale.setScalar(1.0);
+      fpGlb.traverse((n) => {
+        n.layers.set(2);
+        if (n.isMesh && n.material) {
+          n.material = Array.isArray(n.material)
+            ? n.material.map((m) => { const c = m.clone(); c.fog = false; return c; })
+            : (() => { const c = n.material.clone(); c.fog = false; return c; })();
+        }
+      });
+      fallbackFpGrp.visible = false;
+      restGrp.add(fpGlb);
+    });
+
     return restGrp;
   }
 
