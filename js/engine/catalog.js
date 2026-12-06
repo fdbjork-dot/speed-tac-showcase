@@ -644,6 +644,10 @@ export const TARGET_LANES = [
 ];
 
 // 5.56 M193, 50/200 yd zero, 2.6 in sight height, sea level. Computed with a point-mass G1 model.
+// Checked 2026-12-06: a G1 point-mass solver that reproduces Federal's published AE193C table (3165 fps,
+// BC .246: 2772 / 2412 / 2080 fps and -7.6 in at 300 yd on a 200 yd zero, 1.5 in sight height, within
+// 0.3 in and 16 fps; https://www.federalpremium.com/rifle/american-eagle/american-eagle-rifle/11-AE193C.html)
+// gives these rows to within 0.2 in and 2 ms at BC .243. Pinned in tests/engine.test.mjs.
 // path_in: bullet position relative to line of sight (negative = low). Rows by muzzle velocity.
 export const BALLISTICS_TABLE = {
   distancesYd: [25, 50, 100, 200, 300, 350],

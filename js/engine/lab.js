@@ -161,7 +161,8 @@ export function scoreLadder(rungs) {
   const first = rungs.filter((r) => r.hit && r.rounds === 1).length, missed = rungs.filter((r) => !r.hit).map((r) => r.distanceM);
   const top = rungs.filter((r) => r.hit).reduce((a, r) => Math.max(a, r.distanceM), 0);
   const grade = points === max ? 'Clean ladder' : points >= max * 0.7 ? 'Solid' : points >= max * 0.4 ? 'Getting there' : 'Back to the 100';
-  const tip = missed.length === 0 ? 'Every rung on the first try means you know your holds.'
+  const tip = missed.length === 0 && first === rungs.length ? 'Every rung on the first try means you know your holds.'
+    : missed.length === 0 ? 'Every rung hit. Now make the first round count, it pays double.'
     : missed.some((d) => d >= 400) ? 'Past 300 m the drop grows fast. Use the reticle mark for the range, not a guess.'
     : 'A miss close in is the press or the hold, not the drop. Slow down on the near rungs.';
   return { label: DRILLS.label, points, max, hits, first, missed, top, grade, tip };

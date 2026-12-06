@@ -1369,6 +1369,10 @@ test('distance ladder: five rungs, first-round hits pay double, two misses climb
   const after = E.ladderStep(s, true); assert.equal(after.rungs.length, 5, 'no rounds count after the top rung');
   const sc = E.scoreLadder(s.rungs); assert.equal(sc.points, 7); assert.equal(sc.max, 10); assert.equal(sc.hits, 4); assert.equal(sc.first, 3); assert.deepEqual(sc.missed, [300]); assert.equal(sc.top, 500); assert.equal(sc.label, 'MODELED');
   let clean = E.ladderStart(); while (!clean.done) clean = E.ladderStep(clean, true); assert.equal(E.scoreLadder(clean.rungs).points, 10); assert.equal(E.scoreLadder(clean.rungs).grade, 'Clean ladder');
+  assert.match(E.scoreLadder(clean.rungs).tip, /first try/);
+  // Every rung hit but one took a second round: the tip must not claim every rung went on the first try.
+  let late = E.ladderStart(); late = E.ladderStep(late, false); while (!late.done) late = E.ladderStep(late, true);
+  assert.equal(E.scoreLadder(late.rungs).missed.length, 0); assert.doesNotMatch(E.scoreLadder(late.rungs).tip, /first try/);
   let none = E.ladderStart(), n = 0; while (!none.done) { none = E.ladderStep(none, false); n++; } assert.equal(n, L.distances_m.length * L.rounds); assert.equal(E.scoreLadder(none.rungs).points, 0);
   for (const r of [sc, E.scoreLadder(clean.rungs), E.scoreLadder(none.rungs)]) for (const t of [r.grade, r.tip]) { assert.ok(!/—|official|army/i.test(t)); }
 });
@@ -1392,4 +1396,24 @@ test('range voice: every line is clean, picks are the same for everyone, streak 
   assert.equal(E.streakCall(Array(10).fill(true)).text, E.VOICE.hit_streak.ten[0]);
   assert.equal(E.streakCall([...Array(4).fill(true), false, ...Array(4).fill(true)]), null);
   assert.deepEqual(E.streakCall(Array(5).fill(true), 'a'), E.streakCall(Array(5).fill(true), 'a'));
+});
+
+// Physics check (job 8, 2026-12-06): M193 wind drift and the short ballistics table against Federal's published
+// AE193C table (3165 fps, 10 mph crosswind: 1.1 / 4.8 / 11.8 / 22.5 / 38.1 in at 100 to 500 yd).
+// https://www.federalpremium.com/rifle/american-eagle/american-eagle-rifle/11-AE193C.html
+test('physics: M193 crosswind drift tracks the published Federal AE193C table, and keeps growing past 350 yd', () => {
+  const published = { 100: 1.1, 200: 4.8, 300: 11.8, 400: 22.5, 500: 38.1 };
+  for (const [yd, inches] of Object.entries(published)) {
+    const d = Number(yd), got = E.windDriftMoa(d, 10, 3165) * 1.047 * d / 100;
+    assert.ok(Math.abs(got - inches) <= Math.max(0.3, inches * 0.1), `${d} yd: ${got.toFixed(2)} in vs published ${inches} in`);
+  }
+  // Drift never shrinks with distance (the table used to clamp its time of flight at 350 yd and drift fell to 0 by 500).
+  let prev = 0;
+  for (let d = 25; d <= 800; d += 25) { const moa = E.windDriftMoa(d, 10, 3000); assert.ok(moa >= prev - 1e-9, `${d} yd`); prev = moa; }
+  // Wind direction and size scale as before: twice the wind, twice the drift; a left wind pushes right.
+  assert.ok(Math.abs(E.windDriftMoa(450, 20, 3000) - 2 * E.windDriftMoa(450, 10, 3000)) < 1e-9);
+  assert.ok(E.windDriftMoa(450, -10, 3000) < 0);
+  // The short table (BC .243 G1 rows) keeps its checked shape: 300 yd on the 50 yd reference zero.
+  assert.equal(E.evaluateExternalBallistics(300, 3100).dropInches, -6.16);
+  assert.equal(E.evaluateExternalBallistics(300, 3000).tofSec, 0.3753);
 });

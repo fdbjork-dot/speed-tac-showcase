@@ -3,6 +3,7 @@
 import { BASE_RIFLE, RANGE, BALLISTICS_TABLE, TARGET_LANES, STEEL_RUN, MOTION_AIM } from './catalog.js';
 import { clamp, smoothstep, lerp, sampleGaussianPair } from './util.js';
 import { shooterSwayMods, shooterTriggerMods, breathTravelMoa, pulseBounceMoa } from './shooter.js';
+import { longWindDriftMoa } from './trajectory.js';
 
 export const MOA_PER_INCH_AT_100YD = 1 / 1.047;
 
@@ -139,8 +140,20 @@ export function evaluateExternalBallistics(distanceYd, muzzleVelFps = 2970) {
 // Crosswind drift, by the lag-time rule: drift = crosswind x (time of flight - time in a vacuum).
 // windMph > 0 blows from right to left and pushes the round LEFT (+x, the engine's convention).
 // Full-value crosswind; pass the crosswind component.
+// Checked 2026-12-06 against Federal's published table for American Eagle AE193C (5.56 M193 55 gr FMJBT,
+// 3165 fps, G1 BC .246; https://www.federalpremium.com/rifle/american-eagle/american-eagle-rifle/11-AE193C.html):
+// 10 mph drift 1.1 / 4.8 / 11.8 in at 100 / 200 / 300 yd. This gives about 1.25 / 5.2 / 12.5 in (within
+// 0.7 in, a little high from interpolating the table's time of flight). Pinned in tests/engine.test.mjs.
+// Past the table's last row (350 yd) the table clamps its time of flight, so the drift used to shrink to
+// zero by 500 yd. There the lag grows with the long-range solver's shape, anchored on the table at 350 yd.
 export function windDriftMoa(distanceYd, windMph, muzzleVelFps = 2970) {
   if (!windMph || distanceYd <= 0) return 0;
+  const last = BALLISTICS_TABLE.distancesYd[BALLISTICS_TABLE.distancesYd.length - 1];
+  if (distanceYd > last) {
+    const atLast = windDriftMoa(last, windMph, muzzleVelFps) * 1.047 * last / 100;
+    const lagIn = (d) => longWindDriftMoa(d, 10, muzzleVelFps) * 1.047 * d / 100;
+    return inchesToMoa(atLast * lagIn(distanceYd) / Math.max(1e-6, lagIn(last)), distanceYd);
+  }
   const tof = evaluateExternalBallistics(distanceYd, muzzleVelFps).tofSec, vac = (distanceYd * 3) / muzzleVelFps;
   const driftIn = windMph * 17.6 * Math.max(0, tof - vac);
   return inchesToMoa(driftIn, distanceYd);
