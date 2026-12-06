@@ -73,6 +73,19 @@ export function analyzeTape({ samples, breakT, releaseT = null, pressPushMoa = {
   };
 }
 
+// One shot, one lesson: what to show the shooter right after the round lands. A miss leads with
+// where it went and what carried it there (explainShot); a hit leads with what the tape saw.
+// why: explainShot(shot, press). tape: analyzeTape(...). Returns { score, focus, line, parts, hit }.
+export function shotLesson({ why = null, tape = null, hit = false } = {}) {
+  const ok = !!(tape && tape.ok), score = ok ? tape.total : null, parts = ok ? tape.parts : null;
+  if (hit) return { hit: true, score, parts, focus: ok ? tape.call : 'good', line: ok ? tape.line : 'Hit.' };
+  if (!why || !why.line) return { hit: false, score, parts, focus: ok ? tape.call : 'unknown', line: ok ? tape.line : 'Miss.' };
+  // "The sights were off" is true but not a lesson when the tape can say why they were off.
+  if (why.cause === 'aim' && ok && tape.call !== 'good' && tape.call !== 'aim')
+    return { hit: false, score, parts, focus: tape.call, line: `${why.line.split('. ')[0]}. ${tape.line}` };
+  return { hit: false, score, parts, focus: why.cause, line: why.line };
+}
+
 // A string of shots: averages, the part that keeps costing points, and whether it is getting better.
 export function sessionTape(tapes) {
   const ok = (tapes || []).filter((t) => t && t.ok);

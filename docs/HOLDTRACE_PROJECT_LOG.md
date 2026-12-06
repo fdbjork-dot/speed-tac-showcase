@@ -189,3 +189,13 @@ Fernandez: he did not discover that aiming lived on the breath pad, and movement
 
 Fernandez asked for photoreal. Researched: Gaussian splats of a real range (Scaniverse capture, Spark renderer on three.js), CC0 360 captures (Poly Haven), single-photo depth parallax, full 3D. Built what the sandbox could reach: photo plates from CC0 Poly Haven desert captures (see `assets/img/holdtrace/CREDITS.md`). Midday is a desert valley, dusk a flower plain under lit mountains, dawn a sunrise over scrub, overcast a cloudy shrub plain. Row berms, drawn scrub, sky and ridgelines are off in photo mode; mounds, targets and shadows take the plate's colors and sun. 60 fps headless. Soft through the 4x because only 2k sources were reachable.
 Next for realism: 8k sources; a Scaniverse scan of a real firing line rendered with Spark in the 3D showcase (Antigravity's lane); photo-textured targets and lifters.
+
+## 17. Who we are: a teaching app (engine 3.3, 2026-12-05 night)
+
+Looked at the eight closest big sellers (Ready or Not, Sniper Ghost Warrior, Hitman Sniper, theHunter, Arma 3, Sniper Elite 5, Sniper 3D, MantisX) and what players praise and complain about. Lessons: the hit payoff is the most praised feature, fixed-position shooting gets called repetitive, deep sims lose people at the door, a score on every shot keeps people practicing, energy timers and ads are the top phone complaints. Fernandez's call: we are not trying to beat them at everything. We are a teaching app that goes deep, lets people try gear and see what it does, and feels like nothing else on a phone.
+
+Built:
+- Why cam. After each practice shot a card replays the sight trace into the target, shows the 0-100 shot score with its five parts, and says in one line why the round went where it did (`shotLesson`). Record run shows the call only.
+- Try-it lab. Menu card: change the optic, the trigger or the position, pick A and B and a distance. Five rounds, then the same five with the change, then both groups side by side with the engine's verdict (`labGroup`, `compareLab`). Perfect zero, no wind, no stoppages. Groups within 15 percent are called even and every result says five rounds is a small sample.
+
+Next: a ladder of 60-second lessons (position, aim, breath, press, reset, zero, wind) with a pass standard each, lesson one doubling as the tutorial; a personal-best ghost; a "beat my run" link and a way to send one drill to a squad.

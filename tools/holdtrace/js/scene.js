@@ -171,7 +171,7 @@ export function createScene(E) {
     // Lane numbers painted on boards along the top of the backstop, one per lane.
     ctx.textAlign = 'center';
     for (let k = -3; k <= 3; k++) { const x = k * LANE_W, px = X(x), bw = 7 * ppm, bh2 = 4.6 * ppm, by = Y(BACK_TOP - 0.6);
-      if (px < -bw || px > w + bw) continue;
+      if (px < -bw || px > w + bw || (P && k === 0)) continue;
       ctx.fillStyle = '#3a3626'; ctx.fillRect(px - 0.25 * ppm, by, 0.5 * ppm, 2.2 * ppm);
       ctx.fillStyle = '#ece4cc'; ctx.fillRect(px - bw / 2, by - bh2, bw, bh2); ctx.strokeStyle = '#2b2a1e'; ctx.lineWidth = Math.max(1, 0.3 * ppm); ctx.strokeRect(px - bw / 2, by - bh2, bw, bh2);
       ctx.fillStyle = '#1d2418'; ctx.font = `800 ${Math.max(6, bh2 * 0.82)}px "Barlow Condensed", sans-serif`; ctx.textBaseline = 'middle'; ctx.fillText(String(D.lane_number + k), px, by - bh2 / 2 + 1); }
@@ -221,6 +221,7 @@ export function createScene(E) {
   // ---------------------------------------------------------------- targets
   const ease = (u) => 1 - Math.pow(1 - u, 3);
   // One target: rises, stands, twitches when hit and falls back. state: { up01, fall01, twitch }
+  let tgPat = null;
   function drawSilhouette(ctx, X, Y, ppm, tg, xOff, st, opts) {
     const hw = tg.halfWidthMoa, hh = tg.halfHeightMoa, base = tg.yMoa - hh, sm = (tg.type || (tg.distanceM <= 100 ? 'small' : 'full')) === 'small';
     const shim = tg.distanceM >= 200 ? Math.sin(opts.t * 7.3 + tg.xMoa) * (T.name === 'Midday' ? 0.3 : 0.12) * (tg.distanceM / 300) : 0;
@@ -244,8 +245,23 @@ export function createScene(E) {
     lg.addColorStop(0, `rgb(${Math.round(c1[0] * shade + 30 * (st.flash || 0))},${Math.round(c1[1] * shade + 30 * (st.flash || 0))},${Math.round(c1[2] * shade)})`);
     lg.addColorStop(1, `rgb(${Math.round(c2[0] * shade)},${Math.round(c2[1] * shade)},${Math.round(c2[2] * shade)})`);
     ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = 'rgba(20,26,14,0.9)'; ctx.lineWidth = Math.max(0.8, ppm * 0.12); ctx.stroke();
-    // Bullet holes on it.
-    if (st.holes) for (const hole of st.holes) { ctx.fillStyle = 'rgba(12,14,8,0.95)'; ctx.beginPath(); ctx.arc(X(x + hole.x), Y(tg.yMoa + hole.y * k), Math.max(1, 0.28 * ppm), 0, 6.283); ctx.fill(); }
+    // Molded plastic, not a flat shape: a sheen from the sky, a lit edge on the sun side, a dark edge
+    // away from it, and the wear of a target that has been shot before.
+    const wpx = hw * ppm;
+    if (wpx > 5) { const sd = SH(), topY = Y(top), lw = Math.max(1, Math.min(4, wpx * 0.04));
+      ctx.save(); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.clip();
+      const sg = ctx.createLinearGradient(0, topY, 0, pb); sg.addColorStop(0, 'rgba(255,255,240,0.16)'); sg.addColorStop(0.35, 'rgba(255,255,240,0.03)'); sg.addColorStop(1, 'rgba(0,0,0,0.22)'); ctx.fillStyle = sg; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4);
+      tgPat ||= ctx.createPattern(speckle, 'repeat'); if (tgPat) { ctx.globalAlpha = 0.22; ctx.fillStyle = tgPat; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4); ctx.globalAlpha = 1; }
+      ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(255,238,200,0.3)'; ctx.save(); ctx.translate(sd.dir * lw * 0.9, lw * 0.5); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.save(); ctx.translate(-sd.dir * lw * 0.9, -lw * 0.4); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.stroke(); ctx.restore();
+      if (wpx > 9 && !fall) { let h0 = ((tg.emplacement ?? tg.id ?? 1) * 2654435761 + (opts.nb || 0) * 97) >>> 0; const r = () => ((h0 = (h0 * 1664525 + 1013904223) >>> 0) / 4294967296);
+        for (let i = 0; i < 5; i++) { const ox = (r() * 2 - 1) * 0.7 * wpx, oy = topY + (0.25 + r() * 0.7) * (pb - topY), rr = Math.max(0.7, wpx * 0.035);
+          ctx.fillStyle = 'rgba(14,16,10,0.75)'; ctx.beginPath(); ctx.arc(px + ox, oy, rr, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(190,196,160,0.35)'; ctx.lineWidth = Math.max(0.5, rr * 0.5); ctx.stroke(); }
+        ctx.strokeStyle = 'rgba(200,205,170,0.09)'; ctx.lineWidth = Math.max(0.5, wpx * 0.008); for (let i = 0; i < 6; i++) { const ox = (r() * 2 - 1) * 0.6 * wpx, oy = topY + (0.3 + r() * 0.6) * (pb - topY), l = wpx * (0.05 + r() * 0.12), a = r() * 3; ctx.beginPath(); ctx.moveTo(px + ox, oy); ctx.lineTo(px + ox + Math.cos(a) * l, oy + Math.sin(a) * l); ctx.stroke(); } }
+      ctx.restore(); }
+    // Fresh bullet holes: dark, with a pale torn rim.
+    if (st.holes) for (const hole of st.holes) { const hr = Math.max(1, 0.28 * ppm), hx = X(x + hole.x), hy = Y(tg.yMoa + hole.y * k); ctx.fillStyle = 'rgba(8,9,6,0.97)'; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 6.283); ctx.fill();
+      if (hr > 1.4) { ctx.strokeStyle = 'rgba(205,212,180,0.6)'; ctx.lineWidth = Math.max(0.6, hr * 0.35); ctx.beginPath(); ctx.arc(hx, hy, hr * 1.15, 0, 6.283); ctx.stroke(); } }
     // The center zone: a faint lighter patch, full points inside it.
     if (opts.centerR && !fall && rise > 0.98) {
       ctx.strokeStyle = 'rgba(220,226,190,0.28)'; ctx.lineWidth = Math.max(0.8, ppm * 0.14);
@@ -367,7 +383,7 @@ export function createScene(E) {
   // A window of the world at any scale (the 4x tube), cached and only redrawn when the window moves
   // past its margin. rect: the screen area that must be covered.
   let win = null;
-  function blitWindow(ctx, v, rect, dpr, margin = 70) {
+  function blitWindow(ctx, v, rect, dpr, margin = 70, t = null) {
     const key = `${v.ppm.toFixed(3)}:${dpr}:${T.name}:${Math.round(rect.w)}x${Math.round(rect.h)}`;
     const ok = win && win.key === key && rect.x >= v.cx - win.cxc && rect.y >= v.cy - win.cyc && rect.x + rect.w <= v.cx - win.cxc + win.W && rect.y + rect.h <= v.cy - win.cyc + win.H;
     if (!ok) {
@@ -378,8 +394,19 @@ export function createScene(E) {
       win = { c, key, cxc, cyc, W, H };
     }
     ctx.drawImage(win.c, v.cx - win.cxc, v.cy - win.cyc, win.W, win.H);
+    mirageRows(ctx, v, t, win.c, v.cx - win.cxc, v.cy - win.cyc, win.W, win.H);
   }
-  function blitWorld(ctx, v, maxPanPx, dpr) {
+  // Mirage: the air over hot ground boils, and far things swim. Strongest at midday, at distance and
+  // through magnification. Thin rows of the cached picture are drawn again, nudged sideways.
+  // src: the cached canvas; (dx, dy, dw, dh): where it sits on screen.
+  function mirageRows(ctx, v, t, src, dx, dy, dw, dh) {
+    const k0 = { midday: 1, dusk: 0.5, dawn: 0.28, overcast: 0.22 }[tKey] ?? 0.5, yTop = Math.max(0, dy, v.cy - (HZ - 3) * v.ppm), yBot = Math.min(v.h, dy + dh, v.cy - gy(100) * v.ppm);
+    if (t == null || yBot <= yTop) return; const sh = Math.max(2, Math.min(6, v.ppm * 0.9)), amp = k0 * Math.min(3.2, 0.5 + v.ppm * 0.22), ky = src.height / dh;
+    for (let y = yTop; y < yBot; y += sh) { const u = 1 - (y - yTop) / (yBot - yTop), a = amp * (0.15 + 0.85 * u * u);
+      const off = a * (0.6 * Math.sin(y * 0.61 + t * 8.3) + 0.4 * Math.sin(y * 0.23 - t * 5.1 + 1.7));
+      if (Math.abs(off) < 0.15) continue; ctx.drawImage(src, 0, (y - dy) * ky, src.width, sh * ky, dx + off, y, dw, sh); }
+  }
+  function blitWorld(ctx, v, maxPanPx, dpr, t = null) {
     const key = `${v.w}x${v.h}@${v.ppm.toFixed(3)}:${dpr}:${T.name}`;
     if (key !== cacheKey) {
       const cw = Math.ceil(v.w + maxPanPx * 2), c = cache || document.createElement('canvas');
@@ -389,6 +416,7 @@ export function createScene(E) {
     }
     const cw = cache.width / dpr, ox = v.cx - cw / 2;
     ctx.drawImage(cache, ox, 0, cw, v.h);
+    mirageRows(ctx, v, t, cache, ox, 0, cw, v.h);
   }
 
   const SH = () => (plates[tKey] ? PLATE[tKey].shadow : T.shadow);

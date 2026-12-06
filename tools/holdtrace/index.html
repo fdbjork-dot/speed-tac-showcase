@@ -54,7 +54,7 @@ button{font:inherit;color:inherit}
 .coachDrill{margin:0;font:700 14px/1.4 var(--body);color:var(--amber2)}.coachSay{display:none;margin:0;font:500 15px/1.5 var(--body);color:var(--ink);border-left:3px solid var(--amber2);padding:4px 0 4px 12px;white-space:pre-wrap}.coachSay.on{display:block}
 .tapeCv{display:block;width:100%;height:auto;border-radius:10px;background:#12140f;border:1px solid var(--line)}.tapeCap{margin:0;font-size:12.5px;line-height:1.4;color:var(--dim)}
 .coach .row .ghost{min-height:42px;font-size:14px}.coachTalk{display:flex;flex-direction:column;gap:8px}.coachAsk{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);padding:0 12px;font:500 15px var(--body)}
-#aimHint{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;padding:14px 18px;border-radius:16px;background:rgba(10,12,9,.72);border:1px solid var(--line2);width:min(260px,74%)}
+#aimHint{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;padding:14px 18px;border-radius:16px;background:rgba(10,12,9,.72);border:1px solid var(--line2);width:min(260px,74%)}
 #aimHint b{display:block;font:800 20px/1.1 var(--display);letter-spacing:.06em;color:#ffd27f}#aimHint span{display:block;margin-top:6px;font:500 13px/1.4 var(--body);color:var(--ink)}
 #aimHint i{display:block;width:34px;height:34px;margin:0 auto 8px;border-radius:50%;border:2px solid #ffd27f;background:rgba(255,210,127,.2);animation:aimSwipe 1.6s ease-in-out infinite}
 @keyframes aimSwipe{0%,100%{transform:translateX(-46px)}50%{transform:translateX(46px)}}
@@ -63,6 +63,18 @@ button{font:inherit;color:inherit}
 #call b{display:block;font:800 40px/1 var(--display);letter-spacing:.06em;text-shadow:0 2px 14px rgba(0,0,0,.7)}
 #call small{display:block;margin-top:3px;font:700 13px/1.2 var(--display);letter-spacing:.08em;color:#f1ebdb;text-shadow:0 1px 6px rgba(0,0,0,.9)}
 #call.pos b{color:#9fd2ff}#call.hit b{color:#8fe39a}#call.edge b{color:#f2c14b}#call.miss b{color:#ff6b55}#call.pen b{color:#ff6b55}
+#why{position:absolute;left:10px;right:10px;bottom:calc(var(--coach-h,58px) + 18px);z-index:3;pointer-events:none;display:flex;gap:10px;align-items:stretch;padding:8px 10px;border-radius:12px;background:rgba(10,12,9,.84);border:1px solid var(--line2);opacity:0;transform:translateY(6px);transition:opacity .18s,transform .18s}
+#why.on{opacity:1;transform:none}#why[hidden]{display:none}
+#why canvas{width:100px;height:100px;flex:none;border-radius:8px;background:rgba(255,255,255,.04)}
+#why .t{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
+#why .h{display:flex;gap:8px;align-items:flex-start}
+#why .n{font:800 30px/1 var(--display);min-width:38px}#why .n.good{color:#8fe39a}#why .n.mid{color:#f2c14b}#why .n.bad{color:#ff6b55}#why .n:empty{display:none}
+#why .l{font:600 13px/1.3 var(--body);color:var(--ink)}
+#why .bars{display:flex;gap:5px;height:30px}
+#why .bars i{flex:1;position:relative;display:block;border-radius:3px;background:rgba(255,255,255,.07)}
+#why .bars u{position:absolute;left:0;right:0;bottom:0;border-radius:3px;opacity:.55}
+#why .bars i.f u{opacity:1}#why .bars i.f{outline:1px solid rgba(255,255,255,.5)}
+#why .bars s{position:absolute;left:0;right:0;bottom:2px;text-align:center;text-decoration:none;font:700 8px/1 var(--display);letter-spacing:.06em;color:#fff;text-shadow:0 1px 2px #000}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
@@ -136,6 +148,12 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 .cta small{display:block;font:700 11px var(--display);letter-spacing:.14em;opacity:.7}
 .cta:disabled{background:rgba(255,255,255,.07);color:var(--mute);box-shadow:none}
 .ghost{min-height:54px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);font:800 18px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--amber2)}
+.labAB{display:grid;grid-template-columns:1fr 1fr;gap:8px}.labAB label{display:flex;align-items:center;gap:8px;min-width:0}.labAB span{font:800 16px var(--display);color:var(--amber2)}
+.labAB select{flex:1;min-width:0;min-height:46px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);font:700 14px var(--display);letter-spacing:.03em;padding:0 8px}
+#lrCv{width:100%;height:auto;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
+.lrStats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lrStats div{border-radius:12px;border:1px solid var(--line);padding:8px 10px;background:rgba(0,0,0,.25)}
+.lrStats b{display:block;font:800 15px var(--display);letter-spacing:.05em;color:var(--amber2)}.lrStats span{display:block;font:500 13px/1.45 var(--body);color:var(--ink)}
+.lrLines{margin:0;padding-left:18px;display:grid;gap:6px;font:500 14px/1.4 var(--body);color:var(--ink)}.lrLines li:first-child{font-weight:700}
 .seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:rgba(0,0,0,.35);border:1px solid var(--line)}
 .seg button{flex:1;min-height:42px;border-radius:9px;border:0;background:transparent;font:700 14px var(--display);letter-spacing:.04em;color:var(--dim);white-space:nowrap;padding:0 4px}
 .seg button[aria-pressed="true"]{background:rgba(242,169,59,.16);color:var(--amber2);box-shadow:inset 0 0 0 1px rgba(242,169,59,.45)}
@@ -197,6 +215,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="clockBar" hidden><div id="clockFill"></div></div>
     <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Stop moving and you hold your breath.<br>Flick toward a target to swing onto it.</span></div>
     <div id="call" aria-live="polite"><b></b><small></small></div>
+    <div id="why" hidden aria-live="polite"><canvas></canvas><div class="t"><div class="h"><b class="n"></b><span class="l"></span></div><div class="bars"></div></div></div>
     <div id="tally" hidden></div>
     <div id="radio"><span id="rTxt"></span><small id="rSub"></small></div>
     <button id="quit" aria-label="Leave the range" hidden>✕</button>
@@ -234,6 +253,15 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
       <button class="ghost" id="goPrac">Practice lane</button>
     </div>
+    <div class="card" id="labCard">
+      <div><div class="kicker">Try-it lab</div><h2>Change one thing. See what it does.</h2><div class="cond">Five rounds, then the same five with one change. Two groups side by side. Not scored.</div></div>
+      <div class="lab">Change the</div>
+      <div class="seg" id="lKind"><button data-kind="optic">Optic</button><button data-kind="trigger">Trigger</button><button data-kind="position">Position</button></div>
+      <div class="labAB"><label><span>A</span><select id="lA" aria-label="String A"></select></label><label><span>B</span><select id="lB" aria-label="String B"></select></label></div>
+      <div class="lab">Distance</div>
+      <div class="seg" id="lDist"></div>
+      <button class="ghost" id="goLab">Open the lab</button>
+    </div>
     <details class="how"><summary>How it works</summary><ol>
       <li><b>Kit up and take the line.</b> The tower runs the range. Load when told, fire on "commence fire", stop on "cease fire".</li>
       <li><b>Zero.</b> 90 seconds on the clock (top right), two groups of five at 25 m paper. After the first group: adjust the sights or leave them, then confirm with the second.</li>
@@ -243,6 +271,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Score.</b> Center hits pay full, edge hits half. Pairs pay 1.5x and triples 2x if you drop them all. Faster is worth more.</li>
       <li><b>Limits and safety.</b> Stay between the red and white stakes. A round outside your lane or after cease fire costs points. After cease fire: unload and show clear within 15 seconds.</li>
       <li><b>The trigger.</b> Slack, then the wall, then a stiff creep to a break you cannot see coming. After the shot, hold it back, then ease out only to the green RESET mark and press again from there. A paired game controller works too: right trigger fires, left stick aims, left trigger holds your breath.</li>
+      <li><b>After each practice shot.</b> A card replays your sights into the target, scores the shot out of 100 and says in one line why the round went where it did. The record run shows the call only.</li>
+      <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
       <li><b>Hands.</b> Drag anywhere to move the rifle. Flick toward a target and it swings onto it; slow down and it settles. Stop moving and you hold your breath (or touch the breath pad to hold right away). Right thumb works the trigger. Press in the pause, before the air runs out.</li></ol></details>
     <div class="board" id="mBoard"></div>
     <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
@@ -291,6 +321,18 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div class="board" id="dBoard"></div>
     <p class="fine">To claim a record score, screen record the run and show this card with the code at the end.</p>
     <div class="srOnly"><p id="dKind"></p><div id="dScore">0</div><p id="dLine"></p><span id="dCode"></span></div>
+  </div></div>
+  <div class="ov" id="labDone" hidden><div class="wrap">
+    <div class="card">
+      <div><div class="kicker" id="lrKick">Try-it lab</div><h2 id="lrHead"></h2></div>
+      <canvas id="lrCv" width="720" height="460" aria-label="The two groups, side by side"></canvas>
+      <div class="lrStats" id="lrStats"></div>
+      <ul class="lrLines" id="lrLines"></ul>
+      <p class="fine" id="lrCav"></p>
+      <button class="cta" id="lrAgain">Run it again</button>
+      <div class="row"><button class="ghost" id="lrSwap">Swap</button><button class="ghost" id="lrMenu">Menu</button></div>
+      <p class="fine">Modeled, not measured. The lab shows what the simulation does with a change, on your own five rounds.</p>
+    </div>
   </div></div>
   <label for="hx" id="hxl" aria-hidden="true"><input type="checkbox" id="hx" switch tabindex="-1"></label>
 </div>
