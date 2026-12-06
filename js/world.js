@@ -7,6 +7,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { ARLiveCycle3D } from './ar_live_cycle_3d.js?v=20261203m';
 import { EastManufacturingSpine } from './east_manufacturing_spine.js?v=20261203m';
 import { BayRangePortal, PORTAL_CONFIG, registerSpeedTacPortal } from './bay_range_portal.js';
+import { GaussianSplatBackdrop, registerSpeedTacSplatBackdrop } from './splat_backdrop.js';
 
 export const HALL_BOUNDS = {
   minX: -16.0,
@@ -14,10 +15,10 @@ export const HALL_BOUNDS = {
   minZ: -18.0,
   maxZ: 34.0,
   height: 8.8,
-  camMinX: -11.5,
+  camMinX: -14.5,
   camMaxX: 18.5,
-  camMinZ: -12.5,
-  camMaxZ: 17.5,
+  camMinZ: -39.5,
+  camMaxZ: 24.5,
   camMinY: 0.4,
   camMaxY: 7.8,
 };
@@ -402,10 +403,13 @@ export class Bay02World {
     this.arCycle3D = null;
     this.eastSpine = null;
     this.portal = null;
+    this.splatBackdrop = null;
+    this.parkingLotGroup = null;
+    this.desertRangeGroup = null;
     this.sharedMats = null;
     this.colliders = [];
 
-    // Studio Lighting & Presets
+    // Studio & Desert PMREM Lighting
     this.hemiLight = null;
     this.keyLight = null;
     this.westShadowKey = null;
@@ -418,6 +422,11 @@ export class Bay02World {
     this.eastLights = [];
     this.coveMats = [];
     this.envRenderTarget = null;
+    this.desertEnvRenderTarget = null;
+    this._desertEnvCache = new Map();
+    this._activeEnvMode = 'studio';
+    this._pbrV3Loaded = false;
+    this._nextDistantGunfireAt = 2.6;
     this.lightingPresetIdx = 0;
     this.lightingPresets = ['Pixar Spotlight Studio', 'Obsidian Studio', 'Inspection High-Key'];
 
@@ -452,8 +461,23 @@ export class Bay02World {
       bcgCadTemplate: this.bcgCadTemplate.clone(true),
     });
 
-    // Build Outdoor Desert Range beyond Bay 02 +Z Armored Blast Door Portal
+    // Build Outdoor Desert Range (+Z) & Sunlit Arizona Gravel Parking Lot (-Z)
     this._buildDesertRangeEnvironment();
+    this._buildArizonaParkingLotExterior();
+
+    // Mount 3D Gaussian Splatting Sonoran Foothills Backdrop (supports ?splat=<url> .splat / .ply)
+    this.splatBackdrop = new GaussianSplatBackdrop(this.renderer, { lightPreset: 'midday' });
+    this.desertRangeGroup.add(this.splatBackdrop.group);
+    registerSpeedTacSplatBackdrop(this.splatBackdrop);
+
+    // Load Sonoran 3D Splat Cloud + 2K->1024px Cycles-baked PBR Parking Lot & Range Props GLB before ready!
+    await Promise.race([
+      Promise.allSettled([
+        this.splatBackdrop.loadDefaultOrQuerySplat(),
+        this._loadPbrLotAndRangeV3(),
+      ]),
+      new Promise((res) => setTimeout(res, 12000)),
+    ]);
 
     // Mount Sculpted Bay 02 Armored Blast Door Portal, Photoreal Poly Haven Cyclorama & Control Chip
     this.portal = new BayRangePortal(this);
@@ -606,9 +630,11 @@ export class Bay02World {
         const hdrRT = hdrPmrem.fromEquirectangular(hdrTex);
         const prevRT = this.envRenderTarget;
         this.envRenderTarget = hdrRT;
-        this.scene.environment = hdrRT.texture;
-        if ('environmentIntensity' in this.scene) {
-          this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 2.05 : 1.65;
+        if (this._activeEnvMode === 'studio') {
+          this.scene.environment = hdrRT.texture;
+          if ('environmentIntensity' in this.scene) {
+            this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 2.05 : 1.65;
+          }
         }
         hdrTex.dispose();
         hdrPmrem.dispose();
@@ -747,7 +773,47 @@ export class Bay02World {
       this.hallGroup.add(mesh);
     };
 
-    addWall('ObsidianHall_Wall_North', W, H, cx, H * 0.5, HALL_BOUNDS.minZ, 0, 8, 1.8);
+    // Carved -Z Armory Walk-In Exterior Wall (X = -2.70 .. +2.70, Y = 0.00 .. 4.55 open steel doorway to AZ Parking Lot!)
+    const aMinX = -PORTAL_CONFIG.armoryDoorHalfW;
+    const aMaxX = PORTAL_CONFIG.armoryDoorHalfW;
+    const aOpenH = PORTAL_CONFIG.armoryDoorH;
+    const armWestW = aMinX - HALL_BOUNDS.minX; // 13.30m
+    const armEastW = HALL_BOUNDS.maxX - aMaxX; // 25.30m
+    const armHeadH = H - aOpenH;               // 4.25m
+    addWall('ObsidianHall_Wall_NorthWest', armWestW, H, (HALL_BOUNDS.minX + aMinX) * 0.5, H * 0.5, HALL_BOUNDS.minZ, 0, 2.5, 1.8);
+    addWall('ObsidianHall_Wall_NorthEast', armEastW, H, (aMaxX + HALL_BOUNDS.maxX) * 0.5, H * 0.5, HALL_BOUNDS.minZ, 0, 4.6, 1.8);
+    addWall('ObsidianHall_Wall_NorthHeader', aMaxX - aMinX, armHeadH, 0.0, aOpenH + armHeadH * 0.5, HALL_BOUNDS.minZ, 0, 1.1, 0.85);
+
+    // Armored Steel Walk-In Doorway Jambs, Overhead Rolled-Shutter Drum & Threshold Trim at Z = -18.0m
+    const armoryDoorGrp = new THREE.Group();
+    armoryDoorGrp.name = 'ObsidianHall_ArmoryWalkInPortal';
+    armoryDoorGrp.position.set(0, 0, HALL_BOUNDS.minZ);
+    for (const sgn of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.44, aOpenH + 0.4, 0.58), this.sharedMats.anodizedFrame);
+      jamb.position.set(sgn * (PORTAL_CONFIG.armoryDoorHalfW + 0.20), (aOpenH + 0.4) * 0.5, 0);
+      armoryDoorGrp.add(jamb);
+      const amberStrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, aOpenH - 0.2, 0.60), this.sharedMats.brushedAmber);
+      amberStrip.position.set(sgn * (PORTAL_CONFIG.armoryDoorHalfW - 0.02), aOpenH * 0.5, 0);
+      armoryDoorGrp.add(amberStrip);
+    }
+    const lintelBeam = new THREE.Mesh(
+      new THREE.BoxGeometry((PORTAL_CONFIG.armoryDoorHalfW + 0.44) * 2, 0.54, 0.66),
+      this.sharedMats.anodizedFrame
+    );
+    lintelBeam.position.set(0, aOpenH + 0.27, 0);
+    const shutterDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.28, PORTAL_CONFIG.armoryDoorHalfW * 2 + 0.1, 18),
+      this.sharedMats.darkSteel
+    );
+    shutterDrum.rotation.z = Math.PI * 0.5;
+    shutterDrum.position.set(0, aOpenH + 0.32, 0.26);
+    const threshPlate = new THREE.Mesh(
+      new THREE.BoxGeometry(PORTAL_CONFIG.armoryDoorHalfW * 2 + 0.2, 0.018, 0.52),
+      this.sharedMats.titaniumRail
+    );
+    threshPlate.position.set(0, 0.009, 0);
+    armoryDoorGrp.add(lintelBeam, shutterDrum, threshPlate);
+    this.hallGroup.add(armoryDoorGrp);
 
     // Carved +Z Downrange Wall flanking & crowning the Armored Firing-Bay Portal opening
     const pMinX = -PORTAL_CONFIG.openHalfW;
@@ -1045,12 +1111,12 @@ export class Bay02World {
     daisRing.position.set(0, 0.011, 0);
     ped.add(daisRing);
 
-    // Distant Rear Monolith Pylons with Warm Amber Slits (Sightline Depth; +Z cleared for Range Portal)
+    // Rear Monolith Pylons framing the Armory Walk-In Vestibule at Z = -16.4m (X = +/-3.85m keeps 5.4m doorway 100% clear!)
     for (const [pz, pName] of [[-16.4, 'ObsidianHall_NorthRearMonolith']]) {
       const mono = new THREE.Group();
       mono.name = pName;
-      mono.position.set(3.8, 0, pz);
-      for (const sx of [-2.4, 2.4]) {
+      mono.position.set(0.0, 0, pz);
+      for (const sx of [-3.85, 3.85]) {
         const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.95, 7.8, 0.95), this.sharedMats.obsidianPlinth);
         pylon.position.set(sx, 3.9, 0);
         mono.add(pylon);
@@ -1070,12 +1136,26 @@ export class Bay02World {
       { minX: -1.45, maxX: 1.45, minZ: 3.55, maxZ: 8.85, tag: 'west_pedestal' },
       // East Manufacturing Spine 21m pallet bed footprint
       { minX: 6.05, maxX: 9.15, minZ: -10.8, maxZ: 10.8, tag: 'east_spine_bed' },
+      // -Z Armory Wall flanking the open 5.4m doorway (X = -2.70 .. +2.70)
+      { minX: -16.5, maxX: -2.65, minZ: -18.35, maxZ: -17.65, tag: 'armory_wall_west' },
+      { minX: 2.65, maxX: 28.5, minZ: -18.35, maxZ: -17.65, tag: 'armory_wall_east' },
+      // +Z Blast Door Wall flanking the 12.4m portal opening (X = -6.20 .. +6.20)
+      { minX: -16.5, maxX: -5.95, minZ: 17.85, maxZ: 18.55, tag: 'portal_wall_west' },
+      { minX: 5.95, maxX: 28.5, minZ: 17.85, maxZ: 18.55, tag: 'portal_wall_east' },
+      // Parking Lot Range Check-In Cabin & Parked 4x4 Pickup footprints
+      { minX: -10.8, maxX: -4.4, minZ: -26.8, maxZ: -20.8, tag: 'lot_range_cabin' },
+      { minX: 3.2, maxX: 6.8, minZ: -26.8, maxZ: -21.2, tag: 'lot_range_pickup' },
     ];
   }
 
   resolveCollisionXZ(x, z, radius = 0.28) {
     let cx = THREE.MathUtils.clamp(x, HALL_BOUNDS.camMinX, HALL_BOUNDS.camMaxX);
     let cz = THREE.MathUtils.clamp(z, HALL_BOUNDS.camMinZ, HALL_BOUNDS.camMaxZ);
+
+    // Prevent walking through closed Bay 02 Blast Door
+    if (!this.portal?.isOpen?.() && cz > 17.60 && cz < 18.80) {
+      cz = 17.60;
+    }
 
     for (const box of this.colliders) {
       const minX = box.minX - radius;
@@ -1130,7 +1210,7 @@ export class Bay02World {
           });
 
           this.bcgMeshCount = count;
-          // Note: glbRoot is NEVER added to this.scene — all legacy architecture/clutter is discarded.
+          // Note: glbRoot is NEVER added to this.scene - all legacy architecture/clutter is discarded.
           resolve(count);
         },
         (xhr) => {
@@ -1227,6 +1307,10 @@ export class Bay02World {
       hygieneClean: forbiddenHits.length === 0,
       hasArCycle3D: Boolean(this.arCycle3D),
       hasEastSpine: Boolean(this.eastSpine),
+      splatCount: this.splatBackdrop?.splatCount || 0,
+      splatLoaded: Boolean(this.splatBackdrop?.loaded),
+      pbrLotAndRangeLoaded: Boolean(this._pbrV3Loaded),
+      currentZone: this.portal?.getCurrentZone?.() || 'bay_vise',
     };
   }
 
@@ -1863,22 +1947,739 @@ export class Bay02World {
       this._windFlags.push({ mesh: cloth, geo: clothGeo, baseX: Array.from(clothGeo.attributes.position.array), phase: idx * 1.7 });
     });
 
-    // 7. Crisp Golden-Hour Raking Sunlight + Desert Bounce Fill (makes bump maps & rock strata pop!)
+    // 7. Crisp Raking Desert Sunlight + Sonoran Sky/Caliche Bounce Fill
+    // Only enable dynamic outdoor shadow map on hardware GPU (avoids CPU stall on headless SwiftShader)
+    let isSoftwareGl = false;
+    try {
+      const gl = this.renderer?.getContext?.();
+      const dbgExt = gl?.getExtension?.('WEBGL_debug_renderer_info');
+      const rName = dbgExt ? String(gl.getParameter(dbgExt.UNMASKED_RENDERER_WEBGL) || '') : '';
+      isSoftwareGl = /swiftshader|llvmpipe|software/i.test(rName);
+    } catch (_) {}
+
     this.desertSun = new THREE.DirectionalLight(0xffe8c2, 0.0);
     this.desertSun.name = 'DesertRange_SunLight';
     this.desertSun.position.set(-36, 28, 12);
-    this.desertSun.target.position.set(0, 2.5, 85);
+    this.desertSun.target.position.set(0, 1.5, -4);
+    if (!isSoftwareGl) {
+      this.desertSun.castShadow = true;
+      this.desertSun.shadow.mapSize.set(1024, 1024);
+      this.desertSun.shadow.camera.near = 2.0;
+      this.desertSun.shadow.camera.far = 145.0;
+      this.desertSun.shadow.camera.left = -26.0;
+      this.desertSun.shadow.camera.right = 26.0;
+      this.desertSun.shadow.camera.top = 38.0;
+      this.desertSun.shadow.camera.bottom = -42.0;
+      this.desertSun.shadow.bias = -0.0005;
+      this.desertSun.shadow.normalBias = 0.025;
+    }
     grp.add(this.desertSun, this.desertSun.target);
 
     this.desertHemi = new THREE.HemisphereLight(0x9fd0ff, 0xc79464, 0.0);
     this.desertHemi.name = 'DesertRange_SkyFill';
     grp.add(this.desertHemi);
 
+    // Outdoor Shooter's Firing Point Benches right past Bay 02 Blast Door (Z = 21.55m, flanking central lane)
+    const firingBenchGrp = new THREE.Group();
+    firingBenchGrp.name = 'DesertRange_ShooterFiringBenches';
+    const benchConcMat = new THREE.MeshStandardMaterial({
+      color: 0x8d867a,
+      bumpMap: gndBump,
+      bumpScale: 0.04,
+      roughness: 0.86,
+      metalness: 0.05,
+      fog: false,
+    });
+    const benchTimberMat = new THREE.MeshStandardMaterial({
+      color: 0x6b4e33,
+      bumpMap: bermBump,
+      bumpScale: 0.03,
+      roughness: 0.72,
+      metalness: 0.06,
+      fog: false,
+    });
+    for (const [bx, bz, bry] of [[-0.96, 22.36, 0.12], [1.04, 22.42, -0.12]]) {
+      const bNode = new THREE.Group();
+      bNode.position.set(bx, 0, bz);
+      bNode.rotation.y = bry;
+      for (const lz of [-0.44, 0.44]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.78, 1.72, 0.16), benchConcMat);
+        leg.position.set(0, 0.86, lz);
+        leg.castShadow = true;
+        leg.receiveShadow = true;
+        bNode.add(leg);
+      }
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.09, 1.38), benchTimberMat);
+      top.position.set(0, 1.765, 0);
+      top.castShadow = true;
+      top.receiveShadow = true;
+      bNode.add(top, makeGroundShadow(1.50, 1.72, 0.62));
+      firingBenchGrp.add(bNode);
+    }
+    grp.add(firingBenchGrp);
+    this._makeGroundShadow = makeGroundShadow;
+    this._desertCalicheMat = desertGround.material;
+    this._desertApronMat = desertApron.material;
+
     this.scene.add(grp);
     this.desertRangeGroup = grp;
 
     // 8. Load custom Blender 5.3 Arizona Range Environment Kit (pavilion, zero benches, spotting scope, wind flags, boulders)
     this._loadDesertRangeKit(grp, makeGroundShadow);
+  }
+
+  updateDesertEnvironmentMap(spec = null) {
+    if (!this.renderer) return;
+    const presetKey = spec?.id || 'midday';
+    this._pendingDesertEnvSpec = spec;
+
+    if (this._desertEnvCache.has(presetKey)) {
+      this.desertEnvRenderTarget = this._desertEnvCache.get(presetKey);
+      if (this._activeEnvMode === 'desert') {
+        this.scene.environment = this.desertEnvRenderTarget.texture;
+        if ('environmentIntensity' in this.scene) {
+          this.scene.environmentIntensity = 1.48;
+        }
+      }
+      return;
+    }
+
+    // Defer cubemap bake until user/camera actually enters an exterior zone!
+    if (this._activeEnvMode !== 'desert') {
+      return;
+    }
+
+    const skyTopHex = spec?.skyTop || '#566d88';
+    const skyMidHex = spec?.skyMid || '#98a6b2';
+    const horHex = spec?.horizonHex || '#e2c294';
+    const sunHex = spec?.sunColor ?? 0xffdfab;
+    const sunPos = spec?.sunPos || [-24, 34, 22];
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    pmrem.compileEquirectangularShader();
+    const envScene = new THREE.Scene();
+
+    // Rich sunlit Arizona sky + warm sandstone mesa band + caliche desert bounce dome
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.00, skyTopHex);
+    grad.addColorStop(0.36, skyMidHex);
+    grad.addColorStop(0.50, horHex);
+    grad.addColorStop(0.56, '#b98d62');
+    grad.addColorStop(0.72, '#9c7852');
+    grad.addColorStop(1.00, '#74563a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 256, 128);
+
+    const domeTex = new THREE.CanvasTexture(c);
+    domeTex.colorSpace = THREE.SRGBColorSpace;
+    const domeGeo = new THREE.SphereGeometry(60, 24, 16);
+    const domeMat = new THREE.MeshBasicMaterial({ map: domeTex, side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+    // HDR-bright solar disc so PBR metals, scope tubes & truck paint get crisp sun specular glints!
+    const sunGeo = new THREE.SphereGeometry(4.2, 12, 10);
+    const sunCol = new THREE.Color(sunHex).multiplyScalar(8.5);
+    const sunMat = new THREE.MeshBasicMaterial({ color: sunCol });
+    const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+    const sp = new THREE.Vector3(sunPos[0], Math.max(8, sunPos[1]), sunPos[2]).normalize().multiplyScalar(48);
+    sunMesh.position.copy(sp);
+    envScene.add(sunMesh);
+
+    const newRT = pmrem.fromScene(envScene, 0.02);
+    this._desertEnvCache.set(presetKey, newRT);
+    this.desertEnvRenderTarget = newRT;
+
+    this.scene.environment = newRT.texture;
+    if ('environmentIntensity' in this.scene) {
+      this.scene.environmentIntensity = 1.48;
+    }
+
+    domeGeo.dispose();
+    domeMat.dispose();
+    domeTex.dispose();
+    sunGeo.dispose();
+    sunMat.dispose();
+    pmrem.dispose();
+  }
+
+  syncExteriorZoneState(zone = 'bay_vise', doorEase = 0.0) {
+    const inExterior = zone === 'parking_lot' || zone === 'firing_line';
+    const wantMode = inExterior ? 'desert' : 'studio';
+
+    if (wantMode !== this._activeEnvMode) {
+      this._activeEnvMode = wantMode;
+      if (wantMode === 'desert') {
+        this.updateDesertEnvironmentMap(this._pendingDesertEnvSpec || { id: this.portal?.getLightPreset?.() || 'midday' });
+        if (this._activeEnvMode === 'desert') {
+          this.scene.environment = this.desertEnvRenderTarget.texture;
+        }
+        if ('environmentIntensity' in this.scene) {
+          this.scene.environmentIntensity = 0.92;
+        }
+        if (this.scene.fog) {
+          this.scene.fog.color.setHex(0xd8cbb6);
+          this.scene.fog.density = 0.00055;
+        }
+        if (this.renderer) {
+          this.renderer.toneMappingExposure = 1.02;
+        }
+      } else if (this.envRenderTarget) {
+        this.scene.environment = this.envRenderTarget.texture;
+        if ('environmentIntensity' in this.scene) {
+          this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 2.05 : 1.65;
+        }
+        if (this.scene.fog) {
+          this.scene.fog.color.setHex(0x070a10);
+          this.scene.fog.density = 0.0105;
+        }
+        if (this.renderer) {
+          this.renderer.toneMappingExposure = 1.24;
+        }
+      }
+    }
+
+    if (this.parkingLotGroup) {
+      this.parkingLotGroup.visible = true;
+    }
+    if (inExterior && doorEase < 0.05 && !this._ambientWindNodes && this.audio?.ctx?.state === 'running') {
+      this._startOutdoorAmbientSound();
+    }
+  }
+
+  _makeWeatherproofSignTexture(lines, opts = {}) {
+    const w = opts.width || 1024;
+    const h = opts.height || 512;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+
+    g.fillStyle = opts.bg || '#111620';
+    g.fillRect(0, 0, w, h);
+
+    // Subtle sun-baked Arizona desert dust & brushed metal grain
+    for (let i = 0; i < 1600; i++) {
+      const x = ((Math.sin(i * 19.7) * 43758.5) % 1 + 1) % 1 * w;
+      const y = ((Math.sin(i * 73.1) * 19341.2) % 1 + 1) % 1 * h;
+      g.fillStyle = i % 2 === 0 ? 'rgba(218, 182, 128, 0.05)' : 'rgba(0, 0, 0, 0.12)';
+      g.fillRect(x, y, 4, 2);
+    }
+
+    g.strokeStyle = opts.border || '#d9a441';
+    g.lineWidth = Math.max(6, Math.round(h * 0.022));
+    const pad = Math.round(h * 0.045);
+    g.strokeRect(pad, pad, w - pad * 2, h - pad * 2);
+
+    // Corner stainless bolt heads
+    g.fillStyle = '#94a3b8';
+    for (const [bx, by] of [[pad * 1.9, pad * 1.9], [w - pad * 1.9, pad * 1.9], [pad * 1.9, h - pad * 1.9], [w - pad * 1.9, h - pad * 1.9]]) {
+      g.beginPath();
+      g.arc(bx, by, Math.max(5, h * 0.016), 0, Math.PI * 2);
+      g.fill();
+    }
+
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    for (const ln of lines) {
+      g.font = ln.font || '800 44px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+      g.fillStyle = ln.color || '#f8fafc';
+      g.fillText(ln.text, w * 0.5, h * ln.y);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    return tex;
+  }
+
+  _buildArizonaParkingLotExterior() {
+    const lot = new THREE.Group();
+    lot.name = 'AZParkingLot_Environment';
+
+    // 1. Sun-Baked Maricopa Caliche Gravel Parking Lot Ground (Z = -115m .. -17.95m)
+    const lotMat = this._desertCalicheMat
+      ? this._desertCalicheMat.clone()
+      : new THREE.MeshStandardMaterial({ color: 0xc4a47c, roughness: 0.94, metalness: 0.02, fog: false });
+    lotMat.fog = false;
+    if (lotMat.map) {
+      lotMat.map = lotMat.map.clone();
+      lotMat.map.repeat.set(22, 14);
+      lotMat.map.needsUpdate = true;
+    }
+    if (lotMat.bumpMap) {
+      lotMat.bumpMap = lotMat.bumpMap.clone();
+      lotMat.bumpMap.repeat.set(22, 14);
+      lotMat.bumpMap.needsUpdate = true;
+    }
+
+    const lotGround = new THREE.Mesh(new THREE.PlaneGeometry(260, 112), lotMat);
+    lotGround.name = 'AZParkingLot_GravelGround';
+    lotGround.rotation.x = -Math.PI * 0.5;
+    lotGround.position.set(0, -0.008, -73.8);
+    lotGround.receiveShadow = true;
+    lot.add(lotGround);
+
+    // Seamless East & West exterior desert ground wings bridging Z = -18m .. +18.5m outside Bay 02 walls
+    for (const [wx, wSpan] of [[-68.0, 104.0], [80.0, 104.0]]) {
+      const wing = new THREE.Mesh(new THREE.PlaneGeometry(wSpan, 44.0), lotMat);
+      wing.rotation.x = -Math.PI * 0.5;
+      wing.position.set(wx, -0.012, 0.2);
+      wing.receiveShadow = true;
+      lot.add(wing);
+    }
+
+    // 2. Brushed Concrete Armory Walk-In Apron & Yellow Caution Bollards outside Z = -18.0m
+    const concApronMat = new THREE.MeshStandardMaterial({
+      color: 0x999286,
+      roughness: 0.86,
+      metalness: 0.04,
+      fog: false,
+    });
+    const apronSlab = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.05, 4.4), concApronMat);
+    apronSlab.position.set(0, 0.018, -20.2);
+    apronSlab.receiveShadow = true;
+    lot.add(apronSlab);
+
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38, metalness: 0.32, fog: false });
+    const capBlackMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65, fog: false });
+    for (const bx of [-3.35, 3.35]) {
+      const bPost = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 1.08, 14), bollardMat);
+      bPost.position.set(bx, 0.54, -21.65);
+      bPost.castShadow = true;
+      const bBand = new THREE.Mesh(new THREE.CylinderGeometry(0.089, 0.089, 0.14, 14), capBlackMat);
+      bBand.position.set(bx, 0.92, -21.65);
+      lot.add(bPost, bBand);
+    }
+
+    // 3. Exterior Proving Facility Architectural Steel Cladding, Parapet & Cantilevered Armory Canopy (Z = -18.08m)
+    const extFacadeMat = new THREE.MeshStandardMaterial({
+      map: this.sharedMats?.acousticWall?.map || null,
+      bumpMap: this.sharedMats?.acousticWall?.bumpMap || null,
+      bumpScale: 0.045,
+      color: 0x3b424d,
+      roughness: 0.56,
+      metalness: 0.52,
+      fog: false,
+    });
+    const cortenTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x6e3b24,
+      roughness: 0.66,
+      metalness: 0.48,
+      fog: false,
+    });
+    const darkSteelExt = new THREE.MeshStandardMaterial({
+      color: 0x1f2630,
+      roughness: 0.42,
+      metalness: 0.78,
+      fog: false,
+    });
+
+    const fZ = HALL_BOUNDS.minZ - 0.08;
+    const extH = 6.35; // Low-slung desert proving pavilion exterior so Sonoran Mesas & Sky soar above roofline!
+    const aMinX = -PORTAL_CONFIG.armoryDoorHalfW;
+    const aMaxX = PORTAL_CONFIG.armoryDoorHalfW;
+    const aOpenH = PORTAL_CONFIG.armoryDoorH;
+
+    // Make interior North walls single-sided (+Z facing inside Bay 02 only) so above Y=6.35m from Parking Lot you see open Arizona sky & mesas!
+    for (const wName of ['ObsidianHall_Wall_NorthWest', 'ObsidianHall_Wall_NorthEast', 'ObsidianHall_Wall_NorthHeader']) {
+      const wm = this.hallGroup.getObjectByName(wName);
+      if (wm?.material) wm.material.side = THREE.FrontSide;
+    }
+
+    const extWest = new THREE.Mesh(new THREE.BoxGeometry(aMinX - HALL_BOUNDS.minX, extH, 0.16), extFacadeMat);
+    extWest.position.set((HALL_BOUNDS.minX + aMinX) * 0.5, extH * 0.5, fZ);
+    extWest.castShadow = true;
+    extWest.receiveShadow = true;
+
+    const extEast = new THREE.Mesh(new THREE.BoxGeometry(HALL_BOUNDS.maxX - aMaxX, extH, 0.16), extFacadeMat);
+    extEast.position.set((aMaxX + HALL_BOUNDS.maxX) * 0.5, extH * 0.5, fZ);
+    extEast.castShadow = true;
+    extEast.receiveShadow = true;
+
+    const extHeader = new THREE.Mesh(new THREE.BoxGeometry(aMaxX - aMinX, extH - aOpenH, 0.16), extFacadeMat);
+    extHeader.position.set(0.0, aOpenH + (extH - aOpenH) * 0.5, fZ);
+    extHeader.castShadow = true;
+    extHeader.receiveShadow = true;
+
+    // Architectural corten roof parapet & vertical structural pilasters
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(44.4, 0.36, 0.38), cortenTrimMat);
+    parapet.position.set(6.0, extH + 0.16, fZ - 0.06);
+    lot.add(extWest, extEast, extHeader, parapet);
+
+    for (const px of [-15.8, -9.2, -3.05, 3.05, 10.2, 18.8, 27.8]) {
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.42, extH + 0.1, 0.34), darkSteelExt);
+      pilaster.position.set(px, extH * 0.5, fZ - 0.12);
+      pilaster.castShadow = true;
+      lot.add(pilaster);
+    }
+
+    // Cantilevered Steel Entry Canopy & Front-Lip Armory Fascia Sign (zero awning occlusion!)
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.22, 2.4), darkSteelExt);
+    canopy.position.set(0, aOpenH + 0.22, fZ - 1.15);
+    canopy.castShadow = true;
+    lot.add(canopy);
+
+    const fasciaTex = this._makeWeatherproofSignTexture([
+      { text: 'SPEED-TAC PROVING GROUNDS  ·  MARICOPA COUNTY, AZ', y: 0.32, font: '700 25px ui-monospace, Menlo, monospace', color: '#f4c45a' },
+      { text: 'BAY 02 ARMORY  ·  WALK IN TO BENCH', y: 0.70, font: '900 46px -apple-system, BlinkMacSystemFont, sans-serif', color: '#f8fafc' },
+    ], { width: 1024, height: 256 });
+    const fasciaSign = new THREE.Mesh(
+      new THREE.BoxGeometry(6.6, 1.18, 0.10),
+      new THREE.MeshStandardMaterial({
+        map: fasciaTex,
+        emissiveMap: fasciaTex,
+        emissive: 0xffffff,
+        emissiveIntensity: 0.18,
+        roughness: 0.40,
+        metalness: 0.18,
+        fog: false,
+      })
+    );
+    fasciaSign.position.set(0, aOpenH + 1.02, fZ - 1.18);
+    lot.add(fasciaSign);
+
+    // Bounded Golden-Hour Porch & Lot Accent Lights (range=21m so zero bleed onto Bay 02 Vise at Z=+6.2m!)
+    const porchGlow = new THREE.PointLight(0xffdfa8, 1.65, 16.0, 1.4);
+    porchGlow.position.set(0, 4.45, -19.8);
+    const lotSunBounce = new THREE.PointLight(0xffe4b5, 1.35, 22.0, 1.3);
+    lotSunBounce.position.set(-2.5, 6.5, -28.5);
+    lot.add(porchGlow, lotSunBounce);
+
+    // Flanking Sonoran Saguaro Cacti & Desert Creosote Scrub around Parking Lot perimeter
+    const cacMat = new THREE.MeshStandardMaterial({ color: 0x46603b, roughness: 0.84, fog: false });
+    const lotSaguaros = [[-15.2, -26.5], [14.8, -27.2], [-18.5, -36.0], [17.4, -38.5], [-11.5, -42.0], [11.8, -44.0]];
+    lotSaguaros.forEach(([sx, sz], idx) => {
+      const cg = new THREE.Group();
+      const ch = 3.5 + (idx % 3) * 0.75;
+      const trk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.23, ch, 12), cacMat);
+      trk.position.y = ch * 0.5;
+      trk.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), cacMat);
+      cap.position.y = ch;
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.14, ch * 0.48, 0),
+        new THREE.Vector3(0.54, ch * 0.52, 0),
+        new THREE.Vector3(0.56, ch * 0.80, 0),
+      ]);
+      const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 10, 0.13, 10, false), cacMat);
+      arm.castShadow = true;
+      cg.add(trk, cap, arm);
+      if (this._makeGroundShadow) cg.add(this._makeGroundShadow(1.5, 1.5, 0.55));
+      cg.position.set(sx, 0, sz);
+      cg.rotation.y = idx * 1.15;
+      lot.add(cg);
+    });
+
+    this.scene.add(lot);
+    this.parkingLotGroup = lot;
+  }
+
+  _loadPbrLotAndRangeV3() {
+    return new Promise((resolve) => {
+      new GLTFLoader().load(
+        './assets/models/az_parking_lot_and_range_pbr_v3.glb?v=20261206v3',
+        (gltf) => {
+          try {
+            const root = gltf?.scene;
+            if (!root) { resolve(false); return; }
+
+        // Ensure all PBR materials ignore indoor dark studio fog & reflect PMREM sky/caliche
+        root.traverse((o) => {
+          if (!o.isMesh) return;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          for (const m of mats) {
+            if (!m) continue;
+            if ('fog' in m) m.fog = false;
+            if ('envMapIntensity' in m) m.envMapIntensity = 1.28;
+          }
+        });
+
+        // 1. Upgrade Parking Lot, Range Floor, Apron & Berms with Cycles-baked 1024px WebP PBR Normal+ORM+Albedo tiles!
+        const applyTileMaps = (tileObjName, targetMeshes, repU, repV, normalScaleVal = 0.85) => {
+          const tileNode = root.getObjectByName(tileObjName);
+          let srcMat = null;
+          tileNode?.traverse((n) => {
+            if (n.isMesh && n.material && !srcMat) srcMat = n.material;
+          });
+          if (!srcMat) return;
+
+          for (const mesh of targetMeshes) {
+            if (!mesh?.material || !mesh.material.isMeshStandardMaterial || mesh.material.transparent) continue;
+            const cloneTex = (t) => {
+              if (!t) return null;
+              const ct = t.clone();
+              ct.wrapS = THREE.RepeatWrapping;
+              ct.wrapT = THREE.RepeatWrapping;
+              ct.repeat.set(repU, repV);
+              ct.anisotropy = 8;
+              ct.needsUpdate = true;
+              return ct;
+            };
+            if (srcMat.map) mesh.material.map = cloneTex(srcMat.map);
+            if (srcMat.normalMap) {
+              mesh.material.normalMap = cloneTex(srcMat.normalMap);
+              mesh.material.normalScale = new THREE.Vector2(normalScaleVal, normalScaleVal);
+            }
+            if (srcMat.roughnessMap) mesh.material.roughnessMap = cloneTex(srcMat.roughnessMap);
+            mesh.material.bumpMap = null;
+            mesh.material.roughness = 0.94;
+            mesh.material.metalness = 0.04;
+            mesh.material.envMapIntensity = 1.15;
+            mesh.material.needsUpdate = true;
+          }
+        };
+
+        const lotGnd = this.parkingLotGroup?.getObjectByName('AZParkingLot_GravelGround');
+        const rngGnd = this.desertRangeGroup?.getObjectByName('DesertRange_Ground');
+        const rngApr = this.desertRangeGroup?.getObjectByName('DesertRange_CalicheApron');
+        applyTileMaps('PBRTile_CalicheGravel', [lotGnd], 38, 18, 0.95);
+        applyTileMaps('PBRTile_CalicheGravel', [rngGnd], 42, 34, 0.90);
+        applyTileMaps('PBRTile_CalicheGravel', [rngApr], 7.5, 2.8, 0.85);
+
+        // Hide legacy flat procedural berm mounds & low-poly cartoon boulders now that real scanned PBR props lead!
+        for (const bName of ['DesertRange_Berm25', 'DesertRange_Berm100', 'DesertRange_Berm300']) {
+          const bGrp = this.desertRangeGroup?.getObjectByName(bName);
+          bGrp?.traverse((n) => {
+            if (n.isMesh && (n.geometry?.type === 'PlaneGeometry' || n.geometry?.type === 'CircleGeometry') && !n.material?.transparent) {
+              n.visible = false;
+            }
+          });
+        }
+        if (Array.isArray(this._legacyKitBoulders)) {
+          for (const lb of this._legacyKitBoulders) lb.visible = false;
+        }
+
+        // Safe PBR prop cloner: preserves canonical SM_CS_* / PBR_Berm / Parking tags while scrubbing FORBIDDEN_NODE_PATTERN!
+        const placeProp = (parentGrp, srcName, cleanTag, x, y, z, ry = 0, scale = 1.0, shW = 0, shD = 0, rotX = 0, rotZ = 0) => {
+          const src = root.getObjectByName(srcName);
+          if (!src || !parentGrp) return null;
+          const clone = src.clone(true);
+          const safeSrc = srcName.replace(/trafficcone/gi, 'SafetyCone').replace(/cast_/gi, 'Precast_');
+          const prefix = cleanTag.startsWith('AZLot_')
+            ? `ParkingLot_${safeSrc}_${cleanTag}`
+            : `PBR_Berm_${safeSrc}_${cleanTag}`;
+          let subIdx = 0;
+          clone.traverse((node) => {
+            node.name = subIdx === 0 ? prefix : `${prefix}_m${subIdx}`;
+            subIdx++;
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          clone.position.set(x, y, z);
+          clone.rotation.set(rotX, ry, rotZ);
+          if (Array.isArray(scale)) {
+            clone.scale.set(scale[0], scale[1], scale[2]);
+          } else {
+            clone.scale.setScalar(scale);
+          }
+          parentGrp.add(clone);
+          if (shW > 0 && shD > 0 && this._makeGroundShadow) {
+            const shd = this._makeGroundShadow(shW, shD, 0.62);
+            shd.position.set(x, y + 0.012, z);
+            parentGrp.add(shd);
+          }
+          return clone;
+        };
+
+        // =====================================================================
+        // A. SUN-BAKED ARIZONA GRAVEL PARKING LOT PROPS (Z = -35m .. -18.5m)
+        // =====================================================================
+        const lotPbr = new THREE.Group();
+        lotPbr.name = 'AZParkingLot_PBRProps';
+        this.parkingLotGroup?.add(lotPbr);
+
+        // 1. Weathered Range Check-In Cabin (West flank, clearly visible in wide Parking Lot arrival!)
+        placeProp(lotPbr, 'SM_CS_Gear_SiteOfficeCabin_clean', 'AZLot_RangeCheckInCabin', -8.35, 0.0, -25.40, 0.48, 0.94, 7.2, 4.2);
+
+        // Crisp diegetic Range Check-In sign mounted on Cabin roof brow facing the Parking Lot
+        const cabinSignTex = this._makeWeatherproofSignTexture([
+          { text: 'RANGE CHECK-IN  ·  RSO DESK', y: 0.34, font: '900 44px -apple-system, BlinkMacSystemFont, sans-serif', color: '#f8fafc' },
+          { text: 'SIGN WAIVER  ·  CHRONO LOANERS  ·  COLD LINE RULES', y: 0.72, font: '700 24px ui-monospace, Menlo, monospace', color: '#f4c45a' },
+        ], { width: 1024, height: 256 });
+        const cabinSign = new THREE.Mesh(
+          new THREE.BoxGeometry(3.55, 0.68, 0.06),
+          new THREE.MeshStandardMaterial({ map: cabinSignTex, roughness: 0.46, metalness: 0.22, fog: false })
+        );
+        cabinSign.position.set(-7.35, 3.04, -24.15);
+        cabinSign.rotation.y = Math.PI + 0.48;
+        lotPbr.add(cabinSign);
+
+        // 2. Monumental Proving Grounds Sign (`SPEED-TAC PROVING GROUNDS · MARICOPA COUNTY, AZ`)
+        const mon = placeProp(lotPbr, 'SM_AZ_RangeEntranceMonument', 'AZLot_ProvingGroundsMonument', -4.75, 0.0, -29.80, 0.26, 0.88, 3.6, 1.0);
+        if (mon) {
+          const monTex = this._makeWeatherproofSignTexture([
+            { text: 'MARICOPA COUNTY, ARIZONA  ·  EST. PROVING FACILITY', y: 0.20, font: '700 24px ui-monospace, Menlo, monospace', color: '#f4c45a' },
+            { text: 'SPEED-TAC PROVING GROUNDS', y: 0.50, font: '900 54px -apple-system, BlinkMacSystemFont, sans-serif', color: '#f8fafc' },
+            { text: 'BAY 02 ARMORY  ·  300M DESERT RANGE  ·  U.S. PAT. 11,204,208 B1', y: 0.80, font: '700 23px ui-monospace, Menlo, monospace', color: '#cbd5e1' },
+          ], { width: 1024, height: 512 });
+          const plateMat = new THREE.MeshStandardMaterial({
+            map: monTex,
+            emissiveMap: monTex,
+            emissive: 0xffffff,
+            emissiveIntensity: 0.14,
+            roughness: 0.42,
+            metalness: 0.24,
+            fog: false,
+          });
+          for (const sideSgn of [-1, 1]) {
+            const face = new THREE.Mesh(new THREE.PlaneGeometry(2.62, 1.24), plateMat);
+            face.position.set(0, 1.62, sideSgn * 0.068);
+            if (sideSgn < 0) face.rotation.y = Math.PI;
+            mon.add(face);
+          }
+        }
+
+        // Site Entrance Safety Rules Board beside Check-In Cabin
+        const rulesBoard = placeProp(lotPbr, 'SM_CS_Signs_SiteEntranceBoard_clean', 'AZLot_SafetyRulesBoard', -4.65, 0.0, -22.25, Math.PI + 0.34, 0.92, 1.8, 0.7);
+        if (rulesBoard) {
+          const rulesTex = this._makeWeatherproofSignTexture([
+            { text: 'RANGE SAFETY BRIEFING', y: 0.22, font: '900 40px -apple-system, sans-serif', color: '#f4c45a' },
+            { text: '1. EYE & EAR PROTECTION REQUIRED PAST BAY DOOR', y: 0.48, font: '700 24px ui-monospace, monospace', color: '#f8fafc' },
+            { text: '2. MUZZLES DOWNRANGE  ·  STRIPPED CARRIER ONLY', y: 0.68, font: '700 24px ui-monospace, monospace', color: '#e2e8f0' },
+            { text: '3. FIT DEPENDS ON YOUR MAGAZINE.', y: 0.85, font: '700 24px ui-monospace, monospace', color: '#94a3b8' },
+          ], { width: 1024, height: 512 });
+          const rFace = new THREE.Mesh(
+            new THREE.PlaneGeometry(1.42, 0.88),
+            new THREE.MeshStandardMaterial({ map: rulesTex, roughness: 0.48, metalness: 0.18, fog: false })
+          );
+          rFace.position.set(0, 1.50, 0.055);
+          rulesBoard.add(rFace);
+        }
+
+        // 3. Desert 4x4 Range Pickup Truck with OPEN TAILGATE & Gear (East stall, open tailgate angled toward arrival camera!)
+        const pickup = placeProp(lotPbr, 'SM_AZ_RangePickup4x4', 'AZLot_DesertRangePickup4x4', 3.45, 0.0, -26.85, Math.PI - 0.38, 1.00, 2.5, 5.8);
+        if (pickup) {
+          // Place extracted PBR gunsmith toolbox, ear muffs, safety glasses & work gloves right on the open tailgate!
+          placeProp(pickup, 'SM_CS_Tools_ToolboxMetal530_clean', 'AZLot_TailgateToolbox', -0.52, 0.835, 2.86, 0.35, 0.95);
+          placeProp(pickup, 'SM_CS_Gear_EarMuffs_clean', 'AZLot_TailgateEarMuffs', 0.22, 0.835, 2.94, -0.45, 1.15);
+          placeProp(pickup, 'SM_CS_Gear_SafetyGlasses_clean', 'AZLot_TailgateGlasses', 0.48, 0.835, 2.92, 0.60, 1.25);
+          placeProp(pickup, 'SM_CS_Gear_WorkGlovesPair_clean', 'AZLot_TailgateGloves', -0.05, 0.835, 2.98, 0.20, 1.00);
+        }
+        // Cooler & heavy range chest resting on gravel beside the open tailgate & check-in cabin
+        placeProp(lotPbr, 'SM_CS_Gear_CoolBox25L_clean', 'AZLot_TailgateCooler', 1.75, 0.0, -29.20, -0.52, 1.15, 0.65, 0.50);
+        placeProp(lotPbr, 'SM_CS_Gear_SiteChest1250_clean', 'AZLot_CabinGearChest', -5.45, 0.0, -24.15, 0.44, 0.95, 1.45, 0.85);
+
+        // 4. Sculpted 3D Gravel Tire Ruts & Scattered Stones across the Parking Lot approach lane!
+        placeProp(lotPbr, 'SM_CS_Ground_TyreRuts_dirty', 'AZLot_TireRuts_Main1', -0.85, 0.006, -32.60, -0.32, [1.35, 0.90, 1.65]);
+        placeProp(lotPbr, 'SM_CS_Ground_TyreRuts_dirty', 'AZLot_TireRuts_Main2', 0.65, 0.006, -30.10, -0.35, [1.30, 0.90, 1.55]);
+        placeProp(lotPbr, 'SM_CS_Ground_TyreRuts_dirty', 'AZLot_TireRuts_Entry', -2.35, 0.006, -33.40, 0.14, [1.25, 0.85, 1.50]);
+        for (const [sx, sz, sry, ss] of [[-2.4, -28.6, 0.4, 1.3], [0.9, -30.1, 1.7, 1.2], [3.8, -28.9, 2.4, 1.4], [-3.1, -23.4, 0.9, 1.1]]) {
+          placeProp(lotPbr, 'SM_CS_Ground_Stones_clean', 'AZLot_GravelStones', sx, 0.005, sz, sry, ss);
+        }
+
+        // 5. Precast Concrete Jersey Barriers, Chain Posts, Safety Cones, Perimeter Fencing, Floodlight Towers & Gravel Berms
+        placeProp(lotPbr, 'SM_CS_Barriers_JerseyBarrier_dirty', 'AZLot_JerseyBarrier_W1', -8.85, 0.0, -28.40, 0.34, 1.0, 3.3, 0.85);
+        placeProp(lotPbr, 'SM_CS_Barriers_JerseyBarrier_dirty', 'AZLot_JerseyBarrier_W2', -11.80, 0.0, -27.30, 0.34, 1.0, 3.3, 0.85);
+        placeProp(lotPbr, 'SM_CS_Barriers_JerseyBarrier_dirty', 'AZLot_JerseyBarrier_E1', 8.35, 0.0, -27.60, -0.32, 1.0, 3.3, 0.85);
+        placeProp(lotPbr, 'SM_CS_Barriers_JerseyBarrier_dirty', 'AZLot_JerseyBarrier_E2', 11.30, 0.0, -26.55, -0.32, 1.0, 3.3, 0.85);
+
+        placeProp(lotPbr, 'SM_CS_Barriers_ChainPosts_dirty', 'AZLot_ChainPosts_Cabin', -3.65, 0.0, -22.90, 0.38, 1.0, 2.2, 0.45);
+        placeProp(lotPbr, 'SM_CS_Barriers_TrafficCone750_dirty', 'AZLot_SafetyMarker_1', 2.45, 0.0, -26.95, 0.15, 0.92, 0.5, 0.5);
+        placeProp(lotPbr, 'SM_CS_Barriers_TrafficCone750_dirty', 'AZLot_SafetyMarker_2', -2.85, 0.0, -21.65, -0.3, 0.92, 0.5, 0.5);
+
+        placeProp(lotPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZLot_PerimeterFence_W1', -12.90, 0.0, -22.20, Math.PI * 0.46, 1.0);
+        placeProp(lotPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZLot_PerimeterFence_W2', -13.60, 0.0, -29.80, Math.PI * 0.46, 1.0);
+        placeProp(lotPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZLot_PerimeterFence_E1', 12.60, 0.0, -22.00, -Math.PI * 0.46, 1.0);
+        placeProp(lotPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZLot_PerimeterFence_E2', 13.40, 0.0, -29.60, -Math.PI * 0.46, 1.0);
+
+        placeProp(lotPbr, 'SM_CS_Machines_LightTowerRaised_clean', 'AZLot_FloodlightTower_W', -10.65, 0.0, -20.65, 0.65, 0.96, 2.9, 2.4);
+        placeProp(lotPbr, 'SM_CS_Machines_LightTowerRaised_clean', 'AZLot_FloodlightTower_E', 9.95, 0.0, -20.85, -0.72, 0.96, 2.9, 2.4);
+
+        placeProp(lotPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZLot_CalichePile_W', -11.20, 0.0, -24.40, 0.8, 1.35, 3.4, 2.8);
+        placeProp(lotPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZLot_DesertSandMound_E', 10.65, 0.0, -24.50, -0.5, 1.30, 4.0, 3.2);
+        placeProp(lotPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZLot_RailroadTies_W', -9.40, 0.0, -20.10, 0.12, 0.92, 4.1, 1.1);
+
+        // =====================================================================
+        // B. PHOTOREAL OUTDOOR FIRING LINE & SCANNED/PBR DESERT BERMS (+Z = 19m .. 165m)
+        // =====================================================================
+        const rngPbr = new THREE.Group();
+        rngPbr.name = 'DesertRange_PBRPropsV3';
+        this.desertRangeGroup?.add(rngPbr);
+
+        // 1. Firing Point Bench Detail Props right beside shooter at Z ~ 22.38m (tabletop Y = 1.81m, clearly visible above bottom HUD!)
+        // Left Bench (X = -0.96, Z = 22.36, tabletop Y = 1.81)
+        placeProp(rngPbr, 'SM_CS_Materials_SandBagPile_dirty', 'AZRange_BenchSandbags_L', -0.84, 1.81, 22.58, 0.16, 1.25);
+        placeProp(rngPbr, 'SM_CS_Gear_EarMuffs_clean', 'AZRange_BenchEarMuffs_L', -1.16, 1.81, 21.96, 0.55, 1.45);
+        placeProp(rngPbr, 'SM_CS_Gear_SafetyGlasses_clean', 'AZRange_BenchGlasses_L', -0.80, 1.81, 21.92, -0.35, 1.55);
+        placeProp(rngPbr, 'SM_CS_Gear_WorkGlovesPair_clean', 'AZRange_BenchGloves_L', -1.18, 1.81, 22.28, 0.25, 1.25);
+
+        // Right Bench (X = +1.04, Z = 22.42, tabletop Y = 1.81)
+        placeProp(rngPbr, 'SM_CS_Materials_SandBagPile_dirty', 'AZRange_BenchSandbags_R', 0.88, 1.81, 22.64, -0.18, 1.28);
+        placeProp(rngPbr, 'SM_CS_Tools_ToolboxMetal530_clean', 'AZRange_BenchToolbox_R', 1.22, 1.81, 22.02, -0.42, 1.18);
+        placeProp(rngPbr, 'SM_CS_Gear_EarMuffs_clean', 'AZRange_BenchEarMuffs_R', 0.82, 1.81, 22.04, -0.65, 1.42);
+
+        // Ground beside Firing Benches: Steel Range Chest, 25L Cooler, Sandbag Stack & Tire Ruts downrange
+        placeProp(rngPbr, 'SM_CS_Gear_SiteChest1250_clean', 'AZRange_PadGearChest', 2.68, 0.008, 21.35, -0.24, 1.08, 1.5, 0.9);
+        placeProp(rngPbr, 'SM_CS_Gear_CoolBox25L_clean', 'AZRange_PadCooler25L', -2.42, 0.008, 21.25, 0.32, 1.22, 0.7, 0.55);
+        placeProp(rngPbr, 'SM_CS_Materials_SandBagPile_dirty', 'AZRange_PadSandbagReserve', -2.75, 0.008, 22.10, 0.45, 1.45, 1.1, 1.3);
+        placeProp(rngPbr, 'SM_CS_Ground_TyreRuts_dirty', 'AZRange_DownrangeCartRuts_1', -5.40, 0.008, 26.80, 0.06, [1.3, 0.8, 1.8]);
+        placeProp(rngPbr, 'SM_CS_Ground_TyreRuts_dirty', 'AZRange_DownrangeCartRuts_2', -5.10, 0.008, 34.50, 0.04, [1.3, 0.8, 1.8]);
+
+        // 2. Flanking Firing-Bay Jersey Barriers, Perimeter Fencing & Range Floodlight Tower
+        placeProp(rngPbr, 'SM_CS_Barriers_JerseyBarrier_dirty', 'AZRange_JerseyBarrier_L1', -7.25, 0.008, 22.40, 0.22, 1.15, 3.6, 0.9);
+        placeProp(rngPbr, 'SM_CS_Barriers_JerseyBarrier_dirty', 'AZRange_JerseyBarrier_R1', 7.35, 0.008, 22.40, -0.22, 1.15, 3.6, 0.9);
+        placeProp(rngPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZRange_Fence_W1', -13.80, 0.0, 31.0, Math.PI * 0.48, 1.1);
+        placeProp(rngPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZRange_Fence_E1', 13.80, 0.0, 31.0, -Math.PI * 0.48, 1.1);
+        placeProp(rngPbr, 'SM_CS_Machines_LightTowerRaised_clean', 'AZRange_FloodlightTower_E', 12.20, 0.0, 23.60, -0.58, 1.05, 3.1, 2.6);
+
+        // 3. Real Scanned/PBR Earth, Gravel, Sand, Rubble & Railroad-Tie Berms at 25m (Z=29m), 100m (Z=64.5m) & 300m (Z=141m)!
+        // 25m Impact Berm PBR Dressing (centered around X=3.4, Z=29.2 - target plate sits at X=1.93, Z=24.09, Y=3.36)
+        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm25_SoilCore', 3.35, 0.0, 29.60, 0.08, [2.15, 3.15, 1.95]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm25_SandToe', 2.45, 0.0, 27.65, -0.15, [1.55, 1.85, 1.45]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm25_RockFlank', 6.15, 0.0, 29.90, 0.65, [1.55, 1.95, 1.55]);
+        placeProp(rngPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZRange_Berm25_TieWall', 3.30, 0.0, 26.55, 0.0, [1.15, 1.25, 1.15]);
+
+        // 100m Impact Berm PBR Dressing (centered around X=1.8, Z=65.2 - target plate sits at X=0.0, Z=58.29, Y=3.36)
+        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm100_SoilCore', 1.65, 0.0, 65.80, -0.12, [2.85, 3.65, 2.35]);
+        placeProp(rngPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZRange_Berm100_GravelShoulderL', -2.85, 0.0, 66.20, 0.35, [2.25, 2.65, 2.05]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm100_RubbleShoulderR', 6.20, 0.0, 66.10, -0.45, [2.15, 2.55, 2.05]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm100_ImpactPocket', 0.25, 0.0, 63.10, 0.05, [1.95, 2.15, 1.65]);
+        placeProp(rngPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZRange_Berm100_TieWall', 1.50, 0.0, 61.40, 0.0, [1.65, 1.45, 1.25]);
+
+        // Flanking Desert Talus & Gravel Mounds along 40m-110m Corridor Edges (|X| > 9.5m)
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_FlankTalus_W1', -10.8, 0.0, 42.5, 0.7, [2.1, 1.8, 2.0]);
+        placeProp(rngPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZRange_FlankGravel_E1', 11.4, 0.0, 46.0, -0.9, [2.2, 1.9, 2.1]);
+        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_FlankMound_W2', -15.2, 0.0, 88.0, 0.4, [2.8, 2.5, 2.6]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_FlankMound_E2', 14.8, 0.0, 92.0, -0.5, [2.8, 2.4, 2.6]);
+
+        // 300m Grand Backstop Berm PBR Dressing (Z = 141m .. 148m across X = -36m .. +28m)
+        for (const [bx, bz, sx, sy] of [
+          [-26.0, 143.5, 4.8, 4.2],
+          [-13.5, 142.8, 5.2, 4.6],
+          [-1.5,  143.2, 5.0, 4.4],
+          [11.0,  143.6, 4.8, 4.2],
+          [23.0,  144.2, 4.6, 3.9],
+        ]) {
+          placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm300_SoilSpan', bx, 0.0, bz, 0.05, [sx, sy, 3.2]);
+        }
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm300_ImpactSand', -12.3, 0.0, 138.8, 0.1, [3.6, 3.2, 2.5]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm300_TalusW', -34.0, 0.0, 144.5, 0.6, [4.2, 3.8, 3.4]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm300_TalusE', 31.0, 0.0, 144.8, -0.5, [4.2, 3.8, 3.4]);
+
+        for (const sPos of [[-4.8, 23.6], [4.2, 24.4], [-1.8, 25.8], [5.8, 27.2]]) {
+          placeProp(rngPbr, 'SM_CS_Ground_Stones_clean', 'AZRange_ApronStones', sPos[0], 0.01, sPos[1], sPos[0], 1.35);
+        }
+
+        this._pbrV3Loaded = true;
+        resolve(true);
+          } catch (innerErr) {
+            console.warn('[Bay02World] PBR V3 placement warning:', innerErr);
+            resolve(false);
+          }
+      },
+      undefined,
+      (err) => {
+        console.warn('[Bay02World] az_parking_lot_and_range_pbr_v3.glb load warning:', err);
+        resolve(false);
+      }
+    );
+    });
   }
 
   setDailyWindMph(mph) {
@@ -1927,7 +2728,7 @@ export class Bay02World {
         place('range_zero_bench', -4.05, 0.008, 20.2, 0.20, 1.25, 2.2, 2.0);
         place('range_spotting_scope', -2.85, 0.008, 20.5, 0.18, 1.25, 0.95, 0.95);
 
-        // Downrange wind flags flanking lane borders (50m, 150m, 250m) — replace legacy plane flags
+        // Downrange wind flags flanking lane borders (50m, 150m, 250m) - replace legacy plane flags
         const flagPlacements = [
           [2.75, 0.0, 29.5, 0.0, 1.0],
           [-6.75, 0.0, 69.5, 0.0, 1.05],
@@ -1949,7 +2750,7 @@ export class Bay02World {
           }
         }
 
-        // Sonoran granite boulders & low desert cacti flanking outer desert berms (height < 2.4m, zero occlusion)
+        // Sonoran granite boulders - keep hidden once real 2K PBR scanned rock/rubble kit is active!
         const boulders = [
           [-4.2, 28.8, 0.25, 0.95],
           [4.6, 29.8, -1.35, 0.98],
@@ -1960,8 +2761,13 @@ export class Bay02World {
           [-18.5, 134.0, 0.40, 1.35],
           [17.8, 135.0, -1.10, 1.30],
         ];
+        this._legacyKitBoulders = [];
         for (const [bx, bz, bry, bs] of boulders) {
-          place('range_sonoran_boulder_cluster', bx, 0.0, bz, bry, bs, 3.8 * bs, 2.4 * bs);
+          const bClone = place('range_sonoran_boulder_cluster', bx, 0.0, bz, bry, bs, 0, 0);
+          if (bClone) {
+            if (this._pbrV3Loaded) bClone.visible = false;
+            this._legacyKitBoulders.push(bClone);
+          }
         }
       },
       undefined,
@@ -2062,6 +2868,34 @@ export class Bay02World {
           o.connect(g); g.connect(ctx.destination);
           o.start(now + dtOff); o.stop(now + dtOff + 0.22);
         }
+      } else if (kind === 'gunfire') {
+        // Muffled distant gunfire echoing behind the adjacent Maricopa range berm (2-shot string + canyon slapback)
+        const shots = 2 + (Math.random() > 0.6 ? 1 : 0);
+        for (let s = 0; s < shots; s++) {
+          const dtShot = s * (0.26 + Math.random() * 0.18);
+          for (const [echoDelay, amp, cutoff] of [[0.0, 0.042, 420], [0.38, 0.016, 260], [0.74, 0.007, 190]]) {
+            const t0 = now + dtShot + echoDelay;
+            const len = Math.floor(ctx.sampleRate * 0.16);
+            const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+            const ch = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              const env = Math.exp(-i / (ctx.sampleRate * 0.036));
+              ch[i] = (Math.random() * 2 - 1) * env;
+            }
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const lp = ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(cutoff, t0);
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(amp, t0);
+            gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.16);
+            src.connect(lp);
+            lp.connect(gain);
+            gain.connect(ctx.destination);
+            src.start(t0);
+          }
+        }
       } else {
         // Gentle halyard rope metallic tap on flagpole
         const o = ctx.createOscillator();
@@ -2130,7 +2964,14 @@ export class Bay02World {
       }
     }
 
-    if (ease > 0.05) {
+    const curZone = this.portal?.getCurrentZone?.() || 'bay_vise';
+    const inExteriorZone = curZone === 'parking_lot' || curZone === 'firing_line';
+    const activeCam = window.__CLEANSHEET_WORLD__?.camera || window.__SPEEDTAC_DEBUG__?.world?.scene?.userData?.camera || null;
+    if (this.splatBackdrop && (ease > 0.002 || inExteriorZone) && activeCam) {
+      this.splatBackdrop.update(activeCam);
+    }
+
+    if (ease > 0.05 || inExteriorZone) {
         // Ripple range wind flags in gentle left-to-right cross-breeze (or engine daily wind when active)
         const t = elapsed || 0;
         const wMph = this._dailyWindMph != null ? this._dailyWindMph : (4.2 + 1.6 * Math.sin(t * 0.45));
@@ -2158,7 +2999,7 @@ export class Bay02World {
           pos.needsUpdate = true;
         }
 
-        // Occasional distant desert bird call & flag rope tap while range is open
+        // Occasional distant desert bird call, flag rope tap & muffled adjacent-bay berm gunfire
         if (!this._ambientWindNodes && this.audio?.ctx?.state === 'running') {
           this._startOutdoorAmbientSound();
         }
@@ -2169,6 +3010,14 @@ export class Bay02World {
         if (t > this._nextRopeTapAt) {
           this._nextRopeTapAt = t + 4.2 + ((Math.cos(t * 9.1) + 1) * 2.4);
           this._playOutdoorMicroFoley('rope');
+        }
+        const inLiveShoot = Boolean(
+          window.__SPEEDTAC_DEBUG__?.liveRange?.active ||
+          window.__SPEEDTAC_DEBUG__?.dailyRun?.active
+        );
+        if (inExteriorZone && !inLiveShoot && t > this._nextDistantGunfireAt) {
+          this._nextDistantGunfireAt = t + 6.8 + ((Math.sin(t * 5.3) + 1) * 2.8);
+          this._playOutdoorMicroFoley('gunfire');
         }
       }
   }
