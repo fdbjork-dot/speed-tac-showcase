@@ -1358,3 +1358,17 @@ test('daily themes: a wind day is the same for everyone, only its own dates chan
   assert.ok(E.windDriftMoa(328, W.max_base_mph * W.min_base_share, 2970) > E.dailyCenterRadiusMoa(t300));
   assert.ok(E.windDriftMoa(328, W.max_base_mph + W.max_gust_mph, 2970) > t300.halfWidthMoa);
 });
+
+test('distance ladder: five rungs, first-round hits pay double, two misses climb on, score is the sum', () => {
+  const L = E.DRILLS.ladder; let s = E.ladderStart(); assert.equal(s.distanceM, L.distances_m[0]);
+  s = E.ladderStep(s, true); assert.equal(s.rungDone, true); assert.equal(s.rungs[0].points, 2); assert.equal(s.distanceM, 200);
+  s = E.ladderStep(s, false); assert.equal(s.rungDone, false); assert.equal(s.distanceM, 200);
+  s = E.ladderStep(s, true); assert.equal(s.rungs[1].points, 1); assert.equal(s.rungs[1].rounds, 2);
+  s = E.ladderStep(s, false); s = E.ladderStep(s, false); assert.equal(s.rungs[2].points, 0); assert.equal(s.rungs[2].hit, false); assert.equal(s.distanceM, 400);
+  s = E.ladderStep(s, true); s = E.ladderStep(s, true); assert.equal(s.done, true);
+  const after = E.ladderStep(s, true); assert.equal(after.rungs.length, 5, 'no rounds count after the top rung');
+  const sc = E.scoreLadder(s.rungs); assert.equal(sc.points, 7); assert.equal(sc.max, 10); assert.equal(sc.hits, 4); assert.equal(sc.first, 3); assert.deepEqual(sc.missed, [300]); assert.equal(sc.top, 500); assert.equal(sc.label, 'MODELED');
+  let clean = E.ladderStart(); while (!clean.done) clean = E.ladderStep(clean, true); assert.equal(E.scoreLadder(clean.rungs).points, 10); assert.equal(E.scoreLadder(clean.rungs).grade, 'Clean ladder');
+  let none = E.ladderStart(), n = 0; while (!none.done) { none = E.ladderStep(none, false); n++; } assert.equal(n, L.distances_m.length * L.rounds); assert.equal(E.scoreLadder(none.rungs).points, 0);
+  for (const r of [sc, E.scoreLadder(clean.rungs), E.scoreLadder(none.rungs)]) for (const t of [r.grade, r.tip]) { assert.ok(!/—|official|army/i.test(t)); }
+});

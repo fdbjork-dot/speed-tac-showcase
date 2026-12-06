@@ -97,13 +97,14 @@ export function freeBrief({ ballistics, zeroShiftY = 0, distanceM, windMph = 0, 
 }
 
 // ---------------------------------------------------------------- drills
-// Four ways to use the long range. All MODELED, none scored against anyone else except cold bore,
+// Five ways to use the long range. All MODELED, none scored against anyone else except cold bore,
 // which is the same single shot for everyone on a given day.
 export const DRILLS = {
   label: 'MODELED',
   kyl: { name: 'Know your limits', distance_m: 200, shrink: 0.8, floor_scale: 0.1 },     // each hit, the plate is 20 percent smaller
   ukd: { name: 'Unknown distance', targets: 5, rounds: 3, min_m: 150, max_m: 600, step_m: 25 },
   cold: { name: 'Cold bore', min_m: 300, max_m: 700, step_m: 50, wind_max_mph: 10 },
+  ladder: { name: 'Distance ladder', distances_m: [100, 200, 300, 400, 500], rounds: 2, points: [2, 1] },  // first-round hit 2, second 1
   spot: { name: 'Spotter', rounds: 6, distances_m: [400, 500, 600], err_moa: 6, min_err_moa: 2.5, shooter_moa: 0.8, steps_moa: [0.5, 1, 2, 4] },
 };
 // Know your limits: the same silhouette at the same distance, smaller every level.
@@ -138,3 +139,30 @@ export function spotterShot(setup, correction, rng) {
 }
 // The perfect call from one splash is the miss turned around.
 export function spotterCall(shot) { return { x: Number((-shot.x).toFixed(1)), y: Number((-shot.y).toFixed(1)) }; }
+
+// Distance ladder: one silhouette at each rung, 100 m to 500 m, two rounds a rung, no wind and no hold
+// given. A first-round hit pays 2, a second-round hit 1, a rung missed twice pays 0 and you climb on.
+export function ladderStart() {
+  const L = DRILLS.ladder;
+  return { idx: 0, used: 0, rungs: [], distanceM: L.distances_m[0], done: false };
+}
+// One round fired on the current rung. Returns the next state; `rungDone` says the rung just closed.
+export function ladderStep(state, hit) {
+  const L = DRILLS.ladder; if (state.done) return { ...state, rungDone: false };
+  const used = state.used + 1;
+  if (!hit && used < L.rounds) return { ...state, used, rungDone: false };
+  const rungs = [...state.rungs, { distanceM: L.distances_m[state.idx], hit: !!hit, rounds: used, points: hit ? L.points[used - 1] : 0 }];
+  const idx = state.idx + 1, done = idx >= L.distances_m.length;
+  return { idx, used: 0, rungs, distanceM: done ? state.distanceM : L.distances_m[idx], done, rungDone: true };
+}
+export function scoreLadder(rungs) {
+  const L = DRILLS.ladder, max = L.distances_m.length * L.points[0];
+  const points = rungs.reduce((a, r) => a + (r.points || 0), 0), hits = rungs.filter((r) => r.hit).length;
+  const first = rungs.filter((r) => r.hit && r.rounds === 1).length, missed = rungs.filter((r) => !r.hit).map((r) => r.distanceM);
+  const top = rungs.filter((r) => r.hit).reduce((a, r) => Math.max(a, r.distanceM), 0);
+  const grade = points === max ? 'Clean ladder' : points >= max * 0.7 ? 'Solid' : points >= max * 0.4 ? 'Getting there' : 'Back to the 100';
+  const tip = missed.length === 0 ? 'Every rung on the first try means you know your holds.'
+    : missed.some((d) => d >= 400) ? 'Past 300 m the drop grows fast. Use the reticle mark for the range, not a guess.'
+    : 'A miss close in is the press or the hold, not the drop. Slow down on the near rungs.';
+  return { label: DRILLS.label, points, max, hits, first, missed, top, grade, tip };
+}

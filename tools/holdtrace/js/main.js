@@ -773,7 +773,7 @@ let shownRes = null;
 function showResult(res) {
   shownRes = res; $('lrKick').textContent = res.kick; $('lrHead').textContent = res.head;
   drawLabResult($('lrCv'), { E, sides: res.sides });
-  $('lrStats').innerHTML = res.sides.map((s2) => `<div><b>${s2.tag} · ${s2.name}</b><span>${s2.group.n ? `${s2.group.hits} of ${s2.group.n} hits<br>Group ${s2.group.meanRadiusMoa.toFixed(1)} MOA (${s2.group.meanRadiusIn.toFixed(1)} in)<br>Shot score ${s2.group.score ?? 'n/a'}` : 'No rounds landed'}</span></div>`).join('');
+  $('lrStats').innerHTML = res.sides.map((s2) => `<div><b>${s2.tag} · ${s2.name}</b><span>${s2.group.n ? `${s2.group.hits} of ${s2.group.n} hit${s2.group.n === 1 ? "" : "s"}<br>${s2.group.n > 1 ? `Group ${s2.group.meanRadiusMoa.toFixed(1)} MOA (${s2.group.meanRadiusIn.toFixed(1)} in)<br>` : ""}Shot score ${s2.group.score ?? 'n/a'}` : 'No rounds landed'}</span></div>`).join('');
   $('lrLines').innerHTML = res.lines.map((t) => `<li>${t}</li>`).join(''); $('lrCav').textContent = res.cav; $('lrSwap').hidden = res.type !== 'lab'; $('lrShare').textContent = 'Share this card';
   $('labDone').hidden = false; $('labDone').scrollTop = 0;
 }
@@ -833,11 +833,12 @@ function startFree(opts = {}) {
   G.diff = 'easy'; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   G.assist = { count: true, call: true }; G.sizeDiff = 'hard'; G.course = E.dailyCourse(G.key, 'hard'); scene.setDifficulty('hard'); const light = qp.get('light') || themeForKey(G.key); scene.setTheme(light); setCond(pracCond);
   const air = E.airDensity({ tempF: E.TRAJ.temp_f[light] ?? 80, altitudeFt: E.TRAJ.site.altitude_ft }), dir = Math.random() < 0.5 ? -1 : 1;
-  const optic = drill === 'ukd' || drill === 'spot' ? 'chevron_bdc' : freeOptic;
+  const optic = drill === 'ukd' || drill === 'spot' || drill === 'ladder' ? 'chevron_bdc' : freeOptic;
   G.free = { distM: freeDist, wind: freeWind, air, shots: [], brief: null, optic, windObj: { baseMph: dir * E.FREE.wind_mph, gustMph: 3, periodS: 11, phase: 1 }, drill };
   const F0 = G.free;
   if (drill === 'kyl') Object.assign(F0, { distM: D.distance_m, wind: false, level: 0 });
   if (drill === 'ukd') { Object.assign(F0, { wind: false, hide: true, zoomDist: D.max_m, course: E.ukdCourse(G.key), idx: 0, used: 0, done: [] }); F0.distM = F0.course[0]; }
+  if (drill === 'ladder') { const lad = E.ladderStart(); Object.assign(F0, { wind: false, lad, distM: lad.distanceM }); }
   if (drill === 'cold') Object.assign(F0, { distM: cold.distanceM, wind: true, windObj: { baseMph: cold.windMph, gustMph: 0, periodS: 10, phase: 0 }, coldKey: cold.key });
   if (drill === 'spot') { const setup = E.spotterSetup(G.key); Object.assign(F0, { distM: setup.distanceM, wind: false, setup, corr: { x: 0, y: 0 }, step: 1, spotShots: [], rng: E.createSeededRng(E.hashString(G.key) || 7), busy: false }); }
   $('menu').hidden = true; $('done').hidden = true; $('labDone').hidden = true; $('brief').hidden = true;
@@ -847,11 +848,12 @@ function startFree(opts = {}) {
   S.optic = G.free.optic; S.trigger = 'trig_milspec'; S.position = 'prone_supported'; rebuild();
   S.zero = E.perfectZero(stats, S.optic === 'chevron_bdc' ? 'meter_100' : S.optic === 'irons' ? E.RETICLES.irons.zero_scheme : 'combat_50_200');
   G.mode = 'fam'; G.famNext = null; G.famDown = new Map(); G.famShots = 0;
-  let w = E.createWeapon({ mags: drill === 'kyl' ? [30] : drill === 'ukd' ? [D.targets * D.rounds] : drill === 'cold' ? [1] : E.FREE.mags.slice() }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
+  let w = E.createWeapon({ mags: drill === 'kyl' ? [30] : drill === 'ukd' ? [D.targets * D.rounds] : drill === 'cold' ? [1] : drill === 'ladder' ? [D.distances_m.length * D.rounds] : E.FREE.mags.slice() }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
   $('fbLess').hidden = $('fbMore').hidden = !!drill; $('fbDist').hidden = drill === 'ukd'; $('spotBar').hidden = drill !== 'spot';
   setPad(drill === 'spot' ? 'off' : 'trigger'); newTrack(); setFreeDist(G.free.distM, true);
   if (drill === 'kyl') setCoach(`${D.name}: plate 1.`, `Every hit, the plate is ${Math.round((1 - D.shrink) * 100)} percent smaller. One miss and you are done.`, '');
   if (drill === 'ukd') setCoach('Nobody tells you the range.', 'A silhouette is 19 in wide. The bar in the reticle that matches its width is your range. Three rounds each.', '');
+  if (drill === 'ladder') setCoach(`${D.name}: ${G.free.distM} m.`, 'Five rungs out to 500 m, two rounds each. Hold off the 4x marks. A first-round hit pays double.', '');
   if (drill === 'cold') setCoach(`Cold bore: ${G.free.distM} m, one round.`, G.free.brief ? G.free.brief.lines.slice(0, 2).join(' ') : '', '');
   if (drill === 'spot') { S.aim = { x: G.famT[0].xMoa, y: G.famT[0].yMoa }; spotSync(); setCoach('You are the spotter.', 'Send a round, read the splash, call the correction, send again.', ''); }
 }
@@ -871,7 +873,7 @@ function startDrill(id) {
   if (id === 'cold') { const done = store.get('ht_cold', null); if (done && done.key === E.dailyKey()) { $('menu').hidden = true; showResult(done.res); return; } }
   startFree({ drill: id });
 }
-for (const [btn, id] of [['dKyl', 'kyl'], ['dUkd', 'ukd'], ['dCold', 'cold'], ['dSpot', 'spot']]) $(btn).onclick = () => startDrill(id);
+for (const [btn, id] of [['dKyl', 'kyl'], ['dUkd', 'ukd'], ['dCold', 'cold'], ['dLad', 'ladder'], ['dSpot', 'spot']]) $(btn).onclick = () => startDrill(id);
 const OPT_NAME = { red_dot: 'red dot', chevron_bdc: '4x chevron', irons: 'irons' };
 function drillAfterShot(hit, shot) {
   const F = G.free; if (!F || !F.drill || G.mode !== 'fam') return; const D = E.DRILLS[F.drill];
@@ -882,6 +884,13 @@ function drillAfterShot(hit, shot) {
     F.used++; if (hit || F.used >= D.rounds) { const d = F.course[F.idx]; F.done.push({ d, hit, rounds: F.used }); F.idx++; F.used = 0;
       if (F.idx >= D.targets) { setCoach(`That was ${d} m.`, hit ? 'Hit.' : 'No hit.', hit ? 'good' : 'bad'); later(drillFinish, FAST ? 100 : 1500); }
       else { G.mode = 'transition'; setPad('off'); setCoach(`That was ${d} m.`, `${hit ? 'Hit.' : 'No hit.'} Next target. Range it.`, hit ? 'good' : 'bad'); later(() => { G.mode = 'fam'; setPad('trigger'); F.distM = F.course[F.idx]; setFreeDist(F.distM); }, FAST ? 150 : 1700); } }
+    updateHud();
+  } else if (F.drill === 'ladder') {
+    const prev = F.lad.distanceM; F.lad = E.ladderStep(F.lad, hit);
+    if (F.lad.done) { const r = F.lad.rungs.at(-1); setCoach(`${prev} m: ${r.hit ? `hit, ${r.points} point${r.points === 1 ? '' : 's'}` : 'no hit'}.`, 'Top of the ladder.', r.hit ? 'good' : 'bad'); later(drillFinish, FAST ? 100 : 1500); }
+    else if (F.lad.rungDone) { const r = F.lad.rungs.at(-1); G.mode = 'transition'; setPad('off'); setCoach(`${prev} m: ${r.hit ? `hit, ${r.points} point${r.points === 1 ? '' : 's'}` : 'no hit'}.`, `Up to ${F.lad.distanceM} m.`, r.hit ? 'good' : 'bad');
+      later(() => { G.mode = 'fam'; setPad('trigger'); F.distM = F.lad.distanceM; setFreeDist(F.distM); }, FAST ? 150 : 1700); }
+    else setCoach(`${prev} m: miss.`, 'One more round on this rung, for 1 point.', 'bad');
     updateHud();
   } else if (F.drill === 'cold') drillFinish();
 }
@@ -897,6 +906,10 @@ function drillFinish() {
     showFreeResult({ kick: `${D.name} · ${optName} · modeled`, head: `${n} of ${F.done.length} targets hit.`,
       lines: [...F.done.map((q) => `${q.d} m: ${q.hit ? `hit on round ${q.rounds}` : 'no hit'}.`), `${first} first-round hit${first === 1 ? '' : 's'}. A first-round hit means you read the range right.`],
       cav: 'The reticle bars are each the width of a silhouette at their range.' }); }
+  else if (F.drill === 'ladder') { const rg = F.lad.rungs; if (!rg.length) { showMenu(); return; } const sc = E.scoreLadder(rg);
+    showFreeResult({ kick: `${D.name} · ${optName} · modeled`, head: `${sc.points} of ${sc.max} points. ${sc.grade}.`,
+      lines: [...rg.map((r) => `${r.distanceM} m: ${r.hit ? `hit on round ${r.rounds}, ${r.points} point${r.points === 1 ? '' : 's'}` : 'no hit'}.`), `${sc.first} first-round hit${sc.first === 1 ? '' : 's'}.`, sc.tip],
+      cav: 'No wind, perfect zero, true-size silhouettes. The holds are on the 4x reticle.' }); }
   else if (F.drill === 'cold') { const q = F.shots[F.shots.length - 1], inPerMoa = 1.047 * (F.distM * 1.0936) / 100, wm = Math.abs(F.windObj.baseMph);
     if (!q) { showMenu(); return; } const miss = Math.hypot(q.x, q.y) * inPerMoa;
     showFreeResult({ kick: `${D.name} · ${new Date(F.coldKey + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${F.distM} m · modeled`, head: q.hit ? 'Cold bore hit.' : `Missed by ${miss.toFixed(0)} in.`,
@@ -933,7 +946,7 @@ function showFreeResult(over) {
   const by = new Map(); for (const q of F.shots) { if (!by.has(q.distM)) by.set(q.distM, []); by.get(q.distM).push(q); }
   const top = [...by.entries()].sort((p, q) => q[1].length - p[1].length || q[0] - p[0]).slice(0, 2).sort((p, q) => p[0] - q[0]);
   if (!top.length && !over) { showMenu(); return; }
-  const sides = top.map(([d, shots], i) => ({ tag: `${d} m`, name: `${shots.length} rounds`, target: slimTarget(E.freeTarget(d)), shots: shots.map(({ x, y, hit }) => ({ x, y, hit })), group: slimGroup(E.labGroup(shots, d)) }));
+  const sides = top.map(([d, shots], i) => ({ tag: `${d} m`, name: `${shots.length} round${shots.length === 1 ? "" : "s"}`, target: slimTarget(E.freeTarget(d)), shots: shots.map(({ x, y, hit }) => ({ x, y, hit })), group: slimGroup(E.labGroup(shots, d)) }));
   const far = [...by.entries()].filter(([, v]) => v.some((q) => q.hit)).map(([d]) => d).sort((p, q) => q - p)[0], optName = { red_dot: 'red dot', chevron_bdc: '4x chevron', irons: 'irons' }[F.optic];
   const lines = [...by.entries()].sort((p, q) => p[0] - q[0]).map(([d, v]) => `${d} m: ${v.filter((q) => q.hit).length} of ${v.length} hits.`); lines.push(...(F.brief ? F.brief.lines.slice(2) : []));
   if (over) { const res = { type: 'free', t: Date.now(), cfg: { drill: F.drill }, kick: over.kick, head: over.head, sides: over.sides || sides, lines: over.lines, cav: over.cav || 'Modeled, not measured.' }; if (F.drill === 'cold') store.set('ht_cold', { key: F.coldKey, res }); corkAdd(res); endToResult(res); return; }
@@ -1046,6 +1059,7 @@ function updateHud() {
   if (G.free && G.free.drill && (G.mode === 'fam' || G.mode === 'transition')) { const F = G.free, D = E.DRILLS[F.drill]; $('hWind').textContent = F.wind ? `WIND ${windNow() > 0 ? '←' : '→'} ${Math.abs(windNow()).toFixed(0)} MPH` : '';
     if (F.drill === 'kyl') { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = F.level; $('hSub').textContent = 'plates cleared'; $('hClockLab').textContent = 'Plate'; $('hClock').textContent = `${G.famT[0].widthIn} in`; }
     else if (F.drill === 'ukd') { $('hPhase').textContent = `${D.name} · target ${Math.min(F.idx + 1, D.targets)} of ${D.targets}`; $('hScore').textContent = F.done.filter((q) => q.hit).length; $('hSub').textContent = 'hits'; $('hClockLab').textContent = 'Rounds'; $('hClock').textContent = D.rounds - F.used; }
+    else if (F.drill === 'ladder') { const L = F.lad; $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = E.scoreLadder(L.rungs).points; $('hSub').textContent = `of ${D.distances_m.length * D.points[0]} points`; $('hClockLab').textContent = 'Rounds'; $('hClock').textContent = L.done ? 0 : D.rounds - L.used; }
     else if (F.drill === 'cold') { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = '1'; $('hSub').textContent = 'round. no sighters'; $('hClockLab').textContent = 'Hold'; $('hClock').textContent = F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'; }
     else { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = F.spotShots.length; $('hSub').textContent = `of ${D.rounds} rounds`; $('hClockLab').textContent = 'Call'; $('hClock').textContent = spotCallText(true); }
     return; }

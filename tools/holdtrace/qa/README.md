@@ -6,6 +6,6 @@ Run each script from inside this folder; screenshots land here (they are git-ign
 
 - `err.py` loads four lights and starts a run; prints errors. Must print `errs []` style clean lines.
 - `sweep.py sweep` screenshots every menu page, the zero, the run, a fast aim move, landscape and the results card into `./sweep/`.
-- `drills.py [kyl|ukd|cold|spot]`, `lab.py optic|trigger|position`, `free.py`, `cond.py` (night, dust, rain), `clr.py` (unload and show clear, portrait and landscape), `why.py`, `fx.py`.
+- `drills.py [kyl|ukd|cold|ladder|spot]`, `lab.py optic|trigger|position`, `free.py`, `cond.py` (night, dust, rain), `clr.py` (unload and show clear, portrait and landscape), `why.py`, `fx.py`.
 - `../robot.py good|sloppy record` plays a whole record run (about 3.5 min each). Careful must beat sloppy by a wide margin.
 - `build_artifact.sh` bundles the page for the artifact.

@@ -3,7 +3,7 @@ from playwright.async_api import async_playwright
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        for drill in (sys.argv[1:] or ['kyl','ukd','cold','spot']):
+        for drill in (sys.argv[1:] or ['kyl','ukd','cold','ladder','spot']):
             pg = await b.new_page(viewport={'width':390,'height':844}, device_scale_factor=1)
             errs=[]; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
             await pg.goto("http://127.0.0.1:8661/tools/holdtrace/index.html?seed=7&fast=1&light=midday"); await pg.wait_for_timeout(700)
