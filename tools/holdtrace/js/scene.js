@@ -24,7 +24,17 @@ export function themeForKey(key) {
   return names[(h >>> 0) % names.length];
 }
 
+// Per plate: the ground color where the lane lies (for berms and mounds), sky top and ground bottom
+// (to extend past the photo's edge), and which way the real sun throws shadows.
+const PLATE = {
+  midday:   { ground: [149, 130, 106], top: [95, 128, 178], bottom: [190, 167, 133], lum: 1.0, shadow: { dir: 1, len: 0.35, a: 0.34 } },
+  dusk:     { ground: [169, 142, 87],  top: [183, 197, 200], bottom: [146, 130, 109], lum: 0.95, shadow: { dir: -1, len: 1.0, a: 0.34 } },
+  dawn:     { ground: [76, 65, 52],    top: [169, 180, 195], bottom: [66, 59, 50],    lum: 0.62, shadow: { dir: -1, len: 1.1, a: 0.22 } },
+  overcast: { ground: [88, 84, 77],    top: [205, 209, 215], bottom: [88, 81, 70],    lum: 0.72, shadow: { dir: 1, len: 0.4, a: 0.14 } },
+};
+const PLATE_MOA = { w: 720, h: 270, horizon: 0.4396 };   // the plate's size in the game's angles
 export function createScene(E) {
+  const plates = {}; let tKey = 'dusk';
   let T = THEMES.dusk;
   const D = E.DAILY, L = D.lane_limit_moa, LANE_W = L * 2;
   const rng = E.createSeededRng(9137);
@@ -75,12 +85,19 @@ export function createScene(E) {
     const { w, h, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm;
     const xL = (cx - w - 40) / ppm, xR = (cx + 40) / ppm;      // MOA visible: from x=xR (left edge) .. to x=xL (right edge), as numbers
     const xMin = Math.min((cx - w) / ppm, (cx - 0) / ppm) - 20, xMax = Math.max((cx - w) / ppm, cx / ppm) + 20;
-    const hzY = Y(HZ);
+    const hzY = Y(HZ), P = plates[tKey], PI = PLATE[tKey];
+    let g; const step = Math.max(2, 5 / Math.max(0.4, ppm));
+    if (P) {
+      const pw = PLATE_MOA.w * ppm, ph = PLATE_MOA.h * ppm, px0 = cx - pw / 2, py0 = hzY - ph * PLATE_MOA.horizon;
+      ctx.fillStyle = `rgb(${PI.top})`; ctx.fillRect(0, 0, w, Math.max(0, py0) + 1); ctx.fillStyle = `rgb(${PI.bottom})`; ctx.fillRect(0, py0 + ph - 1, w, Math.max(0, h - py0 - ph) + 2);
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(P, px0, py0, pw, ph);
+      // Past the photo's sides: its own edge columns, stretched.
+      if (px0 > 0) ctx.drawImage(P, 0, 0, 4, P.height, 0, py0, px0 + 1, ph); if (px0 + pw < w) ctx.drawImage(P, P.width - 4, 0, 4, P.height, px0 + pw - 1, py0, w - px0 - pw + 2, ph);
+    } else {
     // Sky: deep blue up high to a warm haze at the horizon. Golden hour, sun low on the left.
     const sky = ctx.createLinearGradient(0, Y(150), 0, hzY);
     sky.addColorStop(0, T.sky[0]); sky.addColorStop(0.45, T.sky[1]); sky.addColorStop(0.8, T.sky[2]); sky.addColorStop(1, T.sky[3]);
     ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hzY + 1);
-    let g;
     if (T.sun) { const sx = X(T.sun.x), sy = Y(T.sun.y); g = ctx.createRadialGradient(sx, sy, 0, sx, sy, T.sun.r * ppm);
       g.addColorStop(0, `rgba(255,248,230,${Math.min(1, T.sun.a + 0.2)})`); g.addColorStop(0.04, `rgba(${T.sun.c},${T.sun.a})`); g.addColorStop(0.22, `rgba(${T.sun.c},${T.sun.a * 0.37})`); g.addColorStop(1, `rgba(${T.sun.c},0)`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, w, hzY + 1); }
@@ -91,7 +108,6 @@ export function createScene(E) {
       ctx.save(); ctx.translate(X(c.x), Y(c.y)); ctx.scale(1, c.h / c.w); ctx.translate(-X(c.x), -Y(c.y)); ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(X(c.x), Y(c.y), c.w * ppm, 0, 6.283); ctx.fill(); ctx.restore();
     }
     // Three ridgelines, hazier the further they are.
-    const step = Math.max(2, 5 / Math.max(0.4, ppm));
     const ridgeFill = (n, scale, lo, hi, sharp, colTop, colBot, base) => {
       ctx.beginPath(); ctx.moveTo(-2, Y(base));
       for (let x = xMax; x >= xMin; x -= step) ctx.lineTo(X(x), Y(base + ridge(n, x, scale, lo, hi, sharp)));
@@ -124,25 +140,27 @@ export function createScene(E) {
     g = ctx.createLinearGradient(0, Y(BACK), 0, h); g.addColorStop(0, T.floor[0]); g.addColorStop(0.25, T.floor[1]); g.addColorStop(0.6, T.floor[2]); g.addColorStop(1, T.floor[3]);
     ctx.fillStyle = g; ctx.fillRect(0, Y(BACK) - 0.5, w, h - Y(BACK) + 1);
     ctx.save(); ctx.beginPath(); ctx.rect(0, Y(BACK), w, h - Y(BACK)); ctx.clip(); ctx.globalAlpha = 0.65; ctx.fillStyle = pat; ctx.fillRect(0, Y(BACK), w, h - Y(BACK)); ctx.restore();
+    }
     // Low berms across the lane at every target row: the targets stand behind them.
-    for (const m of [...D.distances_m].reverse()) {
+    if (!P) for (const m of [...D.distances_m].reverse()) {
       const y0 = gy(m), bh = Math.max(0.6, 0.18 * scaleAt(m) * 0.35);
       ctx.beginPath(); ctx.moveTo(-2, Y(y0 - bh * 0.4));
       for (let x = xMax; x >= xMin; x -= step * 1.5) ctx.lineTo(X(x), Y(y0 + bh * (0.55 + 0.45 * nBerm(x / 14 + m, 2))));
       ctx.lineTo(w + 2, Y(y0 - bh * 0.4)); ctx.closePath();
-      const bg = ctx.createLinearGradient(0, Y(y0 + bh), 0, Y(y0 - bh * 0.4)); bg.addColorStop(0, '#c9a571'); bg.addColorStop(0.5, '#a5834f'); bg.addColorStop(1, 'rgba(90,66,38,0.9)');
+      const bg = ctx.createLinearGradient(0, Y(y0 + bh), 0, Y(y0 - bh * 0.4)); if (P) { const c = PI.ground, k = (f) => c.map((v) => Math.round(Math.min(255, v * f))); bg.addColorStop(0, `rgb(${k(1.14)})`); bg.addColorStop(0.5, `rgb(${k(0.92)})`); bg.addColorStop(1, `rgba(${k(0.55)},0.85)`); }
+      else { bg.addColorStop(0, '#c9a571'); bg.addColorStop(0.5, '#a5834f'); bg.addColorStop(1, 'rgba(90,66,38,0.9)'); }
       ctx.fillStyle = bg; ctx.fill();
     }
-    // Brush, grass and stones, bigger as they get closer.
-    for (const s of scrub) { const y = gy(s.d), px = X(s.x), r = Math.min(s.r * scaleAt(s.d) * 0.12, 9 / ppm); if (px < -r * ppm - 4 || px > w + r * ppm + 4) continue;
+    // Brush, grass and stones, bigger as they get closer. (The photo brings its own.)
+    if (!P) for (const s of scrub) { const y = gy(s.d), px = X(s.x), r = Math.min(s.r * scaleAt(s.d) * 0.12, 9 / ppm); if (px < -r * ppm - 4 || px > w + r * ppm + 4) continue;
       ctx.fillStyle = s.tone < 0.5 ? 'rgba(86,86,48,0.8)' : 'rgba(118,108,62,0.75)';
       ctx.beginPath(); ctx.ellipse(px, Y(y + r * 0.35), Math.max(0.8, r * ppm * 1.25), Math.max(0.5, r * ppm * 0.6), 0, 0, 6.283); ctx.fill();
       if (r * ppm > 3) { ctx.strokeStyle = 'rgba(70,70,40,0.7)'; ctx.lineWidth = 1; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(px + k * r * ppm * 0.4, Y(y)); ctx.lineTo(px + k * r * ppm * 0.6, Y(y + r * (1.1 + 0.2 * Math.abs(k)))); ctx.stroke(); } } }
     // Grass tufts close in: a few blades each, swaying a touch in the drawing (static here).
-    for (const t of tufts) { const y = Y(gy(t.d)), px = X(t.x), hh = Math.min(26, t.hgt * scaleAt(t.d) * 0.06 * ppm); if (px < -20 || px > w + 20 || y > v.h + 30) continue;
+    if (!P) for (const t of tufts) { const y = Y(gy(t.d)), px = X(t.x), hh = Math.min(26, t.hgt * scaleAt(t.d) * 0.06 * ppm); if (px < -20 || px > w + 20 || y > v.h + 30) continue;
       ctx.strokeStyle = t.tone < 0.5 ? 'rgba(96,92,48,0.85)' : 'rgba(132,118,64,0.8)'; ctx.lineWidth = Math.max(1, hh * 0.08);
       for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(px + k * hh * 0.12, y); ctx.quadraticCurveTo(px + k * hh * 0.2, y - hh * 0.6, px + k * hh * 0.35 + t.lean * hh, y - hh * (0.75 + 0.25 * Math.cos(k))); ctx.stroke(); } }
-    for (const s of stones) { const y = gy(s.d), px = X(s.x), r = s.r * scaleAt(s.d) * 0.05; if (px < -10 || px > w + 10) continue;
+    if (!P) for (const s of stones) { const y = gy(s.d), px = X(s.x), r = s.r * scaleAt(s.d) * 0.05; if (px < -10 || px > w + 10) continue;
       ctx.fillStyle = 'rgba(140,126,108,0.9)'; ctx.beginPath(); ctx.ellipse(px, Y(y), Math.max(0.8, r * ppm), Math.max(0.5, r * ppm * 0.55), 0, 0, 6.283); ctx.fill();
       ctx.fillStyle = 'rgba(60,46,30,0.35)'; ctx.beginPath(); ctx.ellipse(px + r * ppm * 0.5, Y(y) + 1, Math.max(0.8, r * ppm), Math.max(0.4, r * ppm * 0.3), 0, 0, 6.283); ctx.fill(); }
     // Left and right limit stakes on every row of every lane edge, red and white.
@@ -212,7 +230,7 @@ export function createScene(E) {
     const H = hh * 2 * k, top = base + H, px = X(x), pb = Y(base);
     const P = (fx, fy) => [px - fx * hw * ppm, Y(top - fy * H)];
     // Long golden-hour shadow, cast to the right and a little toward you.
-    { const sd = T.shadow, dx = H * ppm * sd.len * sd.dir, dy = H * ppm * Math.min(0.1, 0.03 + sd.len * 0.06);
+    { const sd = SH(), dx = H * ppm * sd.len * sd.dir, dy = H * ppm * Math.min(0.1, 0.03 + sd.len * 0.06);
       ctx.fillStyle = `rgba(40,26,12,${(sd.a * k).toFixed(3)})`; ctx.beginPath();
       ctx.moveTo(px - hw * ppm, pb); ctx.lineTo(px + hw * ppm, pb); ctx.lineTo(px + hw * ppm + dx, pb + dy); ctx.lineTo(px - hw * ppm + dx, pb + dy); ctx.closePath(); ctx.fill(); }
     // The silhouette: head and shoulders up close, a full torso further out. Olive drab, lit from the left.
@@ -222,6 +240,7 @@ export function createScene(E) {
     // you never mistake a neighbour's target for yours.
     const nb = opts.nb && (Math.abs(opts.nb) % 2 === 1);
     const c1 = nb ? (st.flash > 0 ? [190, 168, 128] : [164, 140, 100]) : st.flash > 0 ? [96, 112, 74] : [70, 84, 50], c2 = nb ? [112, 92, 62] : [44, 54, 32];
+    if (plates[tKey]) { const L = PLATE[tKey].lum; for (let i = 0; i < 3; i++) { c1[i] = Math.round(c1[i] * L); c2[i] = Math.round(c2[i] * L); } }
     lg.addColorStop(0, `rgb(${Math.round(c1[0] * shade + 30 * (st.flash || 0))},${Math.round(c1[1] * shade + 30 * (st.flash || 0))},${Math.round(c1[2] * shade)})`);
     lg.addColorStop(1, `rgb(${Math.round(c2[0] * shade)},${Math.round(c2[1] * shade)},${Math.round(c2[2] * shade)})`);
     ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = 'rgba(20,26,14,0.9)'; ctx.lineWidth = Math.max(0.8, ppm * 0.12); ctx.stroke();
@@ -242,7 +261,7 @@ export function createScene(E) {
   // The earth mound in front of an emplacement, covering the lifter.
   function drawMound(ctx, X, Y, ppm, e, xOff) {
     const hw = e.halfWidthMoa * 1.35, hh = Math.max(0.5, e.halfHeightMoa * 0.12), px = X(e.xMoa + xOff), py = Y(e.groundYMoa);
-    const mg = ctx.createLinearGradient(0, py - hh * ppm, 0, py + hh * ppm * 0.6); mg.addColorStop(0, '#c7a06b'); mg.addColorStop(1, '#8a6a40');
+    const mg = ctx.createLinearGradient(0, py - hh * ppm, 0, py + hh * ppm * 0.6); if (plates[tKey]) { const c = PLATE[tKey].ground, k = (f) => c.map((v) => Math.round(Math.min(255, v * f))); mg.addColorStop(0, `rgb(${k(1.1)})`); mg.addColorStop(0.7, `rgb(${k(0.8)})`); mg.addColorStop(1, `rgba(${k(0.7)},0)`); } else { mg.addColorStop(0, '#c7a06b'); mg.addColorStop(1, '#8a6a40'); }
     ctx.fillStyle = mg; ctx.beginPath(); ctx.moveTo(px - hw * ppm, py + hh * ppm * 0.5); ctx.quadraticCurveTo(px - hw * ppm * 0.6, py - hh * ppm, px, py - hh * ppm * 0.9);
     ctx.quadraticCurveTo(px + hw * ppm * 0.6, py - hh * ppm, px + hw * ppm, py + hh * ppm * 0.5); ctx.closePath(); ctx.fill();
   }
@@ -372,6 +391,10 @@ export function createScene(E) {
     ctx.drawImage(cache, ox, 0, cw, v.h);
   }
 
-  function setTheme(name) { T = THEMES[name] || THEMES.dusk; }
-  return { setTheme, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  const SH = () => (plates[tKey] ? PLATE[tKey].shadow : T.shadow);
+  function setTheme(name) { tKey = THEMES[name] ? name : 'dusk'; T = THEMES[tKey]; }
+  // Photo plates: a real place behind the lane. Sky, mountains and ground are a photograph (CC0 Poly
+  // Haven captures); the lane furniture and targets are drawn on top in the photo's own colors.
+  function loadPlates(base) { if (!base) return; for (const k of Object.keys(PLATE)) { const im = new Image(); im.onload = () => { plates[k] = im; cacheKey = ''; win = null; }; im.src = base + 'plate_' + k + '.jpg'; } }
+  return { setTheme, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

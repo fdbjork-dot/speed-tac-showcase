@@ -36,6 +36,7 @@ const CHALLENGE = (() => { const b = qp.get('beat'), by = cleanName(qp.get('by')
 
 // ---------------------------------------------------------------- scene, sound, tower
 const scene = createScene(E);
+if (qp.get('photo') !== '0') scene.loadPlates('../../assets/img/holdtrace/');
 scene.setTheme(qp.get('light') || themeForKey(E.dailyKey()));
 const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AUDIO_BASE + 'ar15_556_shot_2.wav', clink: AUDIO_BASE + 'brass_eject_clink.mp3',
   magseat: AUDIO_BASE + 'mag_seat_click.mp3', bolt: AUDIO_BASE + 'bolt_lug_lockup.mp3', hammer: AUDIO_BASE + 'sear_hammer_snap.mp3',

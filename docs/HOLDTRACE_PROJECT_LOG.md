@@ -184,3 +184,8 @@ Fernandez: he did not discover that aiming lived on the breath pad, and movement
 - Slow drags lose half their speed within a target's outline (settling).
 - On the range, moving means breathing and stopping for 0.18 s means holding; the breath pad still holds at once.
 - Checked headless: a flick at a 90 MOA target landed 1.6 half-widths short and the hold engaged. Not checked on a phone.
+
+## 16. Real places behind the lane (2026-12-05 evening)
+
+Fernandez asked for photoreal. Researched: Gaussian splats of a real range (Scaniverse capture, Spark renderer on three.js), CC0 360 captures (Poly Haven), single-photo depth parallax, full 3D. Built what the sandbox could reach: photo plates from CC0 Poly Haven desert captures (see `assets/img/holdtrace/CREDITS.md`). Midday is a desert valley, dusk a flower plain under lit mountains, dawn a sunrise over scrub, overcast a cloudy shrub plain. Row berms, drawn scrub, sky and ridgelines are off in photo mode; mounds, targets and shadows take the plate's colors and sun. 60 fps headless. Soft through the 4x because only 2k sources were reachable.
+Next for realism: 8k sources; a Scaniverse scan of a real firing line rendered with Spark in the 3D showcase (Antigravity's lane); photo-textured targets and lifters.
