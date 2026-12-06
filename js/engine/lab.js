@@ -4,7 +4,8 @@
 // round lands (optic, trigger, position). The carrier is not offered: its relief geometry changes
 // magazine seating only, so it has nothing to show on a group.
 import { PARTS_BY_ID, SHOOTER, RANGE } from './catalog.js';
-import { qualTarget } from './qual.js';
+import { qualTarget, onSilhouette } from './qual.js';
+import { hashString, createSeededRng, sampleGaussianPair } from './util.js';
 import { TRAJ } from './trajectory.js';
 import { sessionTape } from './tape.js';
 
@@ -94,3 +95,46 @@ export function freeBrief({ ballistics, zeroShiftY = 0, distanceM, windMph = 0, 
   if (air) lines.push(`Air: ${air.tempF} F at ${air.altitudeFt} ft, ${Math.round(air.ratio * 100)} percent of sea-level density.`);
   return { label: FREE.label, holdMoa, windMoa, tofSec: ballistics.tofSec, lines };
 }
+
+// ---------------------------------------------------------------- drills
+// Four ways to use the long range. All MODELED, none scored against anyone else except cold bore,
+// which is the same single shot for everyone on a given day.
+export const DRILLS = {
+  label: 'MODELED',
+  kyl: { name: 'Know your limits', distance_m: 200, shrink: 0.8, floor_scale: 0.1 },     // each hit, the plate is 20 percent smaller
+  ukd: { name: 'Unknown distance', targets: 5, rounds: 3, min_m: 150, max_m: 600, step_m: 25 },
+  cold: { name: 'Cold bore', min_m: 300, max_m: 700, step_m: 50, wind_max_mph: 10 },
+  spot: { name: 'Spotter', rounds: 6, distances_m: [400, 500, 600], err_moa: 6, min_err_moa: 2.5, shooter_moa: 0.8, steps_moa: [0.5, 1, 2, 4] },
+};
+// Know your limits: the same silhouette at the same distance, smaller every level.
+export function kylTarget(level = 0) {
+  const K = DRILLS.kyl, t = freeTarget(K.distance_m), k = Math.max(K.floor_scale, Math.pow(K.shrink, Math.max(0, level)));
+  return { ...t, level, scale: Number(k.toFixed(3)), widthIn: Number((t.widthIn * k).toFixed(1)), heightIn: Number((t.heightIn * k).toFixed(1)),
+    halfWidthMoa: Number((t.halfWidthMoa * k).toFixed(2)), halfHeightMoa: Number((t.halfHeightMoa * k).toFixed(2)) };
+}
+// Unknown distance: a string of ranges nobody tells you. You read them off the target's width in the reticle.
+export function ukdCourse(seed = 1) {
+  const U = DRILLS.ukd, r = createSeededRng((hashString(`ukd:${seed}`) || 1) >>> 0), n = Math.round((U.max_m - U.min_m) / U.step_m) + 1, out = [];
+  while (out.length < U.targets) { const d = U.min_m + Math.floor(r() * n) * U.step_m; if (!out.some((x) => Math.abs(x - d) < 50)) out.push(d); }
+  return out;
+}
+// Cold bore: one round, one distance, one wind, the same for everyone that day. No sighters.
+export function coldBore(key) {
+  const C = DRILLS.cold, r = createSeededRng((hashString(`cold:${key}`) || 1) >>> 0), n = Math.round((C.max_m - C.min_m) / C.step_m) + 1;
+  const distanceM = C.min_m + Math.floor(r() * n) * C.step_m, mph = Math.round(2 + r() * (C.wind_max_mph - 2));
+  return { key, distanceM, windMph: (r() < 0.5 ? -1 : 1) * mph, target: freeTarget(distanceM) };
+}
+// Spotter: a shooter whose rounds are landing off by an error only the splash shows. You call the correction.
+export function spotterSetup(seed = 1) {
+  const P = DRILLS.spot, r = createSeededRng((hashString(`spot:${seed}`) || 1) >>> 0), distanceM = P.distances_m[Math.floor(r() * P.distances_m.length)];
+  let ex = 0, ey = 0; while (Math.hypot(ex, ey) < P.min_err_moa) { ex = (r() * 2 - 1) * P.err_moa; ey = (r() * 2 - 1) * P.err_moa; }
+  return { seed, distanceM, target: freeTarget(distanceM), errXMoa: Number(ex.toFixed(2)), errYMoa: Number(ey.toFixed(2)) };
+}
+// One of the shooter's rounds with your correction applied (+x left, +y up, in MOA).
+export function spotterShot(setup, correction, rng) {
+  const [gx, gy] = sampleGaussianPair(rng), s = DRILLS.spot.shooter_moa;
+  const x = setup.errXMoa + (correction.x || 0) + gx * s, y = setup.errYMoa + (correction.y || 0) + gy * s;
+  return { x: Number(x.toFixed(2)), y: Number(y.toFixed(2)), hit: onSilhouette(setup.target, x, y) };
+}
+// The perfect call from one splash is the miss turned around.
+export function spotterCall(shot) { return { x: Number((-shot.x).toFixed(1)), y: Number((-shot.y).toFixed(1)) }; }

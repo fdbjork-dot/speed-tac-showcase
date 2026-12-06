@@ -768,6 +768,11 @@ export const BODY = {
   // Per position: breath travel (MOA per breath at rest), its sideways share, how much the pulse
   // shows, and how long a hold stays comfortable relative to prone. postural_moa: the faster body
   // sway (about 1 to 2 Hz) of balancing in the position, small prone, largest standing unsupported.
+  // Fatigue: holding the rifle up tires the arms. Per second in each position (negative = recovering);
+  // at full fatigue the body sway is (1 + fatigue_sway) times what it was. Stress: past tunnel_bpm the
+  // edges of vision close in and hearing dulls, opening again as the heart comes down.
+  fatigue_per_s: { standing_unsupported: 1 / 40, standing_supported: 1 / 110, kneeling_supported: 1 / 90, prone_unsupported: 1 / 150, prone_supported: -1 / 18 },
+  fatigue_sway: 1.3, tunnel_bpm: [124, 158], tunnel_max: 0.55,
   positions: {
     prone_supported:      { postural_moa: 0.04, breath_moa: 2.6, breath_x: 0.08, pulse_mult: 1.25, hold_mult: 1.00 },
     prone_unsupported:    { postural_moa: 0.12, breath_moa: 3.0, breath_x: 0.12, pulse_mult: 1.2, hold_mult: 1.00 },

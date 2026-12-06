@@ -895,6 +895,23 @@ test('recoil recovery: the steadier the position, the smaller the jump and the f
   assert.ok(E.recoilRecovery('nope').peakMoa > 0);
 });
 
+test('drills: plates shrink, unknown distances are spread out, cold bore is the same for everyone, a good call brings the shooter on', () => {
+  const k0 = E.kylTarget(0), k3 = E.kylTarget(3), k99 = E.kylTarget(99);
+  assert.deepEqual([k0.halfWidthMoa, k0.halfHeightMoa], [E.freeTarget(E.DRILLS.kyl.distance_m).halfWidthMoa, E.freeTarget(E.DRILLS.kyl.distance_m).halfHeightMoa]);
+  assert.ok(Math.abs(k3.halfWidthMoa / k0.halfWidthMoa - Math.pow(E.DRILLS.kyl.shrink, 3)) < 0.01); assert.equal(k99.scale, E.DRILLS.kyl.floor_scale);
+  for (const seed of [1, 2, 'abc']) { const c = E.ukdCourse(seed); assert.equal(c.length, E.DRILLS.ukd.targets); assert.deepEqual(c, E.ukdCourse(seed));
+    for (const d of c) assert.ok(d >= E.DRILLS.ukd.min_m && d <= E.DRILLS.ukd.max_m && d % E.DRILLS.ukd.step_m === 0);
+    for (let i = 0; i < c.length; i++) for (let j = i + 1; j < c.length; j++) assert.ok(Math.abs(c[i] - c[j]) >= 50, 'no two targets close enough to guess one from the other'); }
+  assert.notDeepEqual(E.ukdCourse(1), E.ukdCourse(2));
+  const cb = E.coldBore('2026-12-06'); assert.deepEqual(cb, E.coldBore('2026-12-06')); assert.ok(cb.distanceM >= 300 && cb.distanceM <= 700 && Math.abs(cb.windMph) >= 2 && Math.abs(cb.windMph) <= 10);
+  assert.ok(new Set(['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'].map((k) => E.coldBore(k).distanceM + ':' + E.coldBore(k).windMph)).size >= 3, 'the day changes the shot');
+  for (const seed of [3, 4, 5, 6]) { const sp = E.spotterSetup(seed), rng = E.createSeededRng(9); assert.ok(Math.hypot(sp.errXMoa, sp.errYMoa) >= E.DRILLS.spot.min_err_moa);
+    const first = E.spotterShot(sp, { x: 0, y: 0 }, rng); let hits = 0; const call = E.spotterCall(first);
+    for (let i = 0; i < 20; i++) hits += E.spotterShot(sp, call, rng).hit ? 1 : 0;
+    let wrong = 0; for (let i = 0; i < 20; i++) wrong += E.spotterShot(sp, { x: -call.x, y: -call.y }, rng).hit ? 1 : 0;
+    assert.ok(hits >= 12, `seed ${seed}: the right call brings most rounds on (${hits}/20)`); assert.ok(wrong < hits / 2, 'the opposite call does not'); }
+});
+
 test('try-it lab: groups are measured, a small gap is called even, and the carrier is never offered', () => {
   const ring = (r, hit = true) => [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]].map(([x, y]) => ({ x: x + 1, y: y - 0.5, hit, tape: E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 }) }));
   const tight = E.labGroup(ring(1), 200), loose = E.labGroup(ring(3), 200), near = E.labGroup(ring(1.1), 200);
@@ -1263,6 +1280,19 @@ test('pulse: tapping along gives the rate; a missed beat does not break it; rand
   const missed = taps.filter((_, i) => i !== 5); assert.ok(Math.abs(E.tapPulse(missed).bpm - 80) <= 2);
   assert.equal(E.tapPulse([0, 0.2, 1.4, 1.5, 3.9, 4.0, 4.1, 7]).ok, false); assert.equal(E.tapPulse([0, 1, 2]).ok, false);
 });
+test('body: holding the rifle up tires the arms and the wobble grows; a support brings it back; a pounding heart tunnels', () => {
+  const b = E.createBody({ baseBpm: 80, position: 'standing_unsupported' }), fresh = E.bodyView(b).posturalMoa;
+  for (let i = 0; i < 30 * 20; i++) E.bodyStep(b, 0.05, { position: 'standing_unsupported' });
+  const tired = E.bodyView(b); assert.ok(tired.fatigue > 0.6 && tired.fatigue <= 1); assert.ok(tired.posturalMoa > fresh * 1.6, 'tired arms wobble more');
+  const p = E.createBody({ baseBpm: 80, position: 'prone_unsupported' }); for (let i = 0; i < 30 * 20; i++) E.bodyStep(p, 0.05, { position: 'prone_unsupported' });
+  assert.ok(E.bodyView(p).fatigue < tired.fatigue / 2.5, 'prone tires far slower than standing');
+  for (let i = 0; i < 20 * 20; i++) E.bodyStep(b, 0.05, { position: 'prone_supported' });
+  assert.ok(E.bodyView(b).fatigue < 0.05, 'a support rests the arms');
+  const calm = E.createBody({ baseBpm: 100 }), hot = E.createBody({ baseBpm: 160 });
+  assert.equal(E.bodyView(calm).stress01, 0); assert.ok(E.bodyView(hot).stress01 === 1 && E.bodyView(hot).vision >= E.BODY.tunnel_max);
+  assert.equal(E.bodyView(calm).vision, 0, 'no tunnel at an ordinary working heart rate');
+});
+
 test('body: a measured pulse replaces the modeled heart', () => {
   const b = E.createBody({ baseBpm: 95, position: 'prone_supported' });
   for (let t = 0; t < 8; t += 1 / 60) E.bodyStep(b, 1 / 60, { position: 'standing_supported', measuredBpm: 142 });

@@ -6,7 +6,7 @@
 // If the recordings fail to load, every sound falls back to a synthesized one, so it is never silent.
 
 export function createAudio(urls) {
-  let ac = null, master = null, verb = null, verbIn = null, on = true, unlocked = false, flip = 0, rub = null;
+  let ac = null, ears = null, master = null, verb = null, verbIn = null, on = true, unlocked = false, flip = 0, rub = null;
   const raw = {}, buf = {};
   for (const [k, u] of Object.entries(urls)) fetch(u).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => { if (ab) { raw[k] = ab; decode(); } }).catch(() => {});
   function decode() { if (!ac) return; for (const k of Object.keys(raw)) { if (buf[k] || !raw[k]) continue; ac.decodeAudioData(raw[k].slice(0)).then((b) => { buf[k] = b; raw[k] = null; }).catch(() => {}); } }
@@ -29,7 +29,7 @@ export function createAudio(urls) {
     try {
       if (!ac) {
         ac = new (window.AudioContext || window.webkitAudioContext)();
-        master = ac.createGain(); master.gain.value = 0.9; master.connect(ac.destination);
+        master = ac.createGain(); master.gain.value = 0.9; ears = ac.createBiquadFilter(); ears.type = 'lowpass'; ears.frequency.value = 20000; ears.Q.value = 0.4; master.connect(ears).connect(ac.destination);
         // Outdoor tail: a long, dark decay, the sound rolling off the berms and hills.
         const len = Math.floor(ac.sampleRate * 2.2), ir = ac.createBuffer(2, len, ac.sampleRate);
         for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) { const t = i / ac.sampleRate; d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6) * (t < 0.03 ? t / 0.03 : 1) * (0.6 + 0.4 * Math.sin(t * 9 + c)); } }
@@ -110,6 +110,8 @@ export function createAudio(urls) {
   // One case landing: every one a little different in pitch, the skip quieter than the first strike.
   const brass = (tone = 0.5, vol = 1) => { if (!ok()) return; const t = ac.currentTime, rate = 0.86 + tone * 0.3, pan = 0.3 + tone * 0.3; if (!sample('clink', t, 0.2 * vol, rate, pan, 0.05)) { tone2(t, 3100 + tone * 1400, vol); } };
   const tone2 = (t, f, vol) => { tone(t, f, f, 0.07, 0.035 * vol, 'sine', 0.35, 0); tone(t + 0.07, f * 1.48, f * 1.48, 0.05, 0.018 * vol, 'sine', 0.35, 0); };
+  // Under stress hearing dulls: 0 is clear, 1 is heavily muffled. Smoothed so it never clicks.
+  const muffle = (k) => { if (!ac || !ears) return; const f = 20000 * Math.pow(900 / 20000, Math.max(0, Math.min(1, k))); try { ears.frequency.setTargetAtTime(f, ac.currentTime, 0.25); } catch (_) {} };
   const lockBack = () => { if (!ok()) return; if (!sample('pullback', ac.currentTime, 0.95, 1, 0.05, 0.1)) rack(); };
   const safety = () => { if (!ok()) return; if (!sample('safety', ac.currentTime, 0.7, 1, 0, 0.03)) tick(900, 0.03, 0.08); };
   const trigReset = () => { if (!ok()) return; sample('trigreset', ac.currentTime, 0.35, 1, 0, 0); };
@@ -137,7 +139,7 @@ export function createAudio(urls) {
   const tower = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 880, 880, 0.12, 0.07, 'sine', 0, 0.4); tone(t + 0.14, 660, 660, 0.16, 0.07, 'sine', 0, 0.4); };
 
   return {
-    unlock, wind, shot, brass, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
+    unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

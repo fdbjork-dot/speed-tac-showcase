@@ -381,7 +381,8 @@ function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y:
 let lastPress = null;
 const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the lit tip of the post (level with the chevron base) at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
 const one = () => G.lab || G.free;
-const windNow = () => (G.free ? (G.free.wind ? E.dailyWindAt(G.free.windObj, S.t - (G.nbT0 || 0)) : 0) : G.course && !G.lab ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
+const windNow = () => windBase() * (G.cond === 'dust' ? 1.8 : 1);
+const windBase = () => (G.free ? (G.free.wind ? E.dailyWindAt(G.free.windObj, S.t - (G.nbT0 || 0)) : 0) : G.course && !G.lab ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
 // Does the range call your reloads? On hard, and on the record run, nobody tells you: the bolt locks
 // back, the trigger goes dead, and you reach for a magazine yourself.
 const callOn = () => !G.assist || G.assist.call || G.mode !== 'run';
@@ -412,7 +413,7 @@ function fire(samples) {
   // Bullet trace is a practice aid: you see it through glass on a real range, but the record run is a test.
   if (run && run.real && !G.record) {
     const tAlpha = { chevron_bdc: 0.95, red_dot: 0.5, irons: 0.4 }[S.optic] ?? 0.5;
-    S.fx.push({ kind: 'trace', long: !!G.free, mv: stats.muzzleVelFps, air: G.free ? G.free.air : null, t0: S.t, dur: shot.tofSec + 0.12, tof: shot.tofSec, distM: run.tgt.distanceM, ax: at.x, ay: at.y,
+    S.fx.push({ kind: 'trace', tracer: G.cond === 'night', layer: G.cond === 'night' ? 'tracer' : 'front', long: !!G.free, mv: stats.muzzleVelFps, air: G.free ? G.free.air : null, t0: S.t, dur: shot.tofSec + 0.12, tof: shot.tofSec, distM: run.tgt.distanceM, ax: at.x, ay: at.y,
       ix: run.tgt.xMoa + shot.impactXMoa, iy: run.tgt.yMoa + shot.impactYMoa, alpha: tAlpha }); }
   S.heat = E.addShotHeat(S.heat); S.fx.push(spawnBrass(stats.cycle.ejectionClock));
   if (isRun() && S.position.startsWith('prone')) S.fx.push({ kind: 'mdust', t0: S.t, dur: 1.5, sx: Math.random() - 0.5, big: S.position === 'prone_unsupported' ? 1.15 : 1, wind: Math.max(-1, Math.min(1, windNow() / 10)) });
@@ -421,7 +422,7 @@ function fire(samples) {
   S.brk = { t: S.t, shot, press, why, inPause: bs.inPause, released: null }; S.held = heldTp ? { ...heldTp, reset: false, moved: false } : null;
   // The jump and the recovery depend on the position: prone drops back on target, standing you find it again.
   const rr = E.recoilRecovery(S.position, stats), peak = rr.peakMoa; S.kickDyn = rr; S.kick.vy += peak * 19; S.kick.vx += (S.rng() - 0.35) * peak * 7;
-  if (isRun() && rr.restMoa > 0.05) { const an = Math.random() * 6.283, d = rr.restMoa * (0.5 + Math.random() * 0.7); aimPend.x += Math.cos(an) * d; aimPend.y += Math.abs(Math.sin(an)) * d * 0.8; } S.flash = 1; S.ft = { t0: performance.now(), done: false };
+  if (isRun() && rr.restMoa > 0.05) { const an = Math.random() * 6.283, d = rr.restMoa * (0.5 + Math.random() * 0.7); aimPend.x += Math.cos(an) * d; aimPend.y += Math.abs(Math.sin(an)) * d * 0.8; } S.flash = 1; if (G.cond === 'night') S.blind = 1; S.ft = { t0: performance.now(), done: false };
   trig.classList.add('hold'); $('knob').textContent = 'HOLD'; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
   buzz(40);
   const tof = shot.tofSec, ringAt = tof + lane.distanceYd * 3 / 1125;
@@ -551,7 +552,9 @@ function runLand(run, shot, why) {
   if (run.cross) { setCoach(`Lane ${E.DAILY.lane_number}, check your fire.`, `That round went outside your limits. Minus ${E.DAILY.penalties.cross_lane}.`, 'bad'); if (!FAST) tower.now(`Lane ${E.DAILY.lane_number}, check your fire.`); return; }
   if (run.after) { setCoach('Round after cease fire.', `Minus ${E.DAILY.penalties.after_cease_fire}. Cease fire means stop.`, 'bad'); return; }
   if (run.fam) { if (one() && hit) { const hl = G.holesOn.get(run.tgt.id) || []; hl.push({ x: shot.impactXMoa, y: shot.impactYMoa }); G.holesOn.set(run.tgt.id, hl); }
-    if (hit) { G.famDown.set(run.tgt.id, S.t); showCall('hit', 'HIT', `${run.tgt.distanceM} m`); } else showCall('miss', 'MISS', run.real ? `${run.tgt.distanceM} m · ${missDir(shot, run.tgt)}` : 'no target'); return; }
+    const dLab = G.free && G.free.hide ? 'range unknown' : `${run.tgt.distanceM} m`;
+    if (hit) { G.famDown.set(run.tgt.id, S.t); showCall('hit', 'HIT', dLab); } else showCall('miss', 'MISS', run.real ? `${dLab} · ${missDir(shot, run.tgt)}` : 'no target');
+    if (G.free && G.free.drill) { const sess = session; later(() => { if (sess === session) drillAfterShot(hit, shot); }, FAST ? 750 : 1100); } return; }
   if (G.mode !== 'run') return;
   if (G.spotter && !FAST) { const dy = shot.impactYMoa, dx = shot.impactXMoa, v = Math.abs(dy) > run.tgt.halfHeightMoa * 0.4 ? (dy < 0 ? 'low' : 'high') : '', hz = Math.abs(dx) > run.tgt.halfWidthMoa * 0.4 ? (dx > 0 ? 'left' : 'right') : '';
     const call = !run.real ? '' : hit ? (run.zone === 'edge' ? `Edge, ${[v, hz].filter(Boolean).join(' ') || 'close'}.` : '') : `Miss, ${[v, hz].filter(Boolean).join(' ') || 'just off'}.${Math.abs(shot.parts.windX || 0) > 1.5 ? ' Wind.' : ''}`;
@@ -574,6 +577,7 @@ let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_
 const presetAssist = (d) => { const a = E.dailyAssists(d); return { count: a.round_count, call: a.reload_call, trueSize: E.dailyTargetScale(d) === 1 }; };
 let pracAssist = { ...presetAssist(pracDiff), ...(store.get('ht_prac_assist', null) || {}) };
 function syncMenu() {
+  [...$('pCond').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.cond === pracCond));
   $('pCount').setAttribute('aria-pressed', pracAssist.count); $('pCall').setAttribute('aria-pressed', pracAssist.call); $('pTrue').setAttribute('aria-pressed', pracAssist.trueSize);
   syncLab(); syncFree(); renderCork();
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
@@ -586,6 +590,10 @@ $('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) 
 for (const [id, key] of [['pCount', 'count'], ['pCall', 'call'], ['pTrue', 'trueSize']]) $(id).onclick = () => { pracAssist[key] = !pracAssist[key]; store.set('ht_prac_assist', pracAssist); syncMenu(); };
 const pracSizeDiff = () => (pracAssist.trueSize ? 'hard' : pracDiff === 'hard' ? 'easy' : pracDiff);
 $('mags').addEventListener('pointerdown', (e) => { e.stopPropagation(); reachForMag(); });
+let pracCond = ['clear', 'night', 'dust', 'rain'].includes(store.get('ht_prac_cond', 'clear')) ? store.get('ht_prac_cond', 'clear') : 'clear';
+$('pCond').onclick = (e) => { const b = e.target.closest('[data-cond]'); if (b) { pracCond = b.dataset.cond; store.set('ht_prac_cond', pracCond); syncMenu(); } };
+// Conditions are practice only. Night and rain pick their own light; a dust storm hides far targets and blows harder.
+function setCond(c) { G.cond = c || 'clear'; scene.setWeather(G.cond === 'dust' ? 0.93 : G.cond === 'rain' ? 0.22 : 0); if (G.cond === 'night') scene.setTheme('dusk'); else if (G.cond === 'rain') scene.setTheme('overcast'); S.blind = 0; }
 $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
 $('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse', pracPulse); syncMenu(); };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
@@ -607,6 +615,8 @@ function boardHtml(el, key, meCode) {
     const b = document.createElement('b'); b.textContent = r.name; const s = document.createElement('span'); s.textContent = `${r.score} · ${r.hits}/40`; d.append(n, b, s); el.appendChild(d); });
 }
 function showMenu() {
+  setCond('clear'); $('spotBar').hidden = true;
+  audio.muffle(0); S.muff = 0;
   $('clear').hidden = true; whycam.hide(); G.lab = null; G.free = null; $('freeBar').hidden = true; renderCork(); $('labDone').hidden = true;
   session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
@@ -630,7 +640,7 @@ function startGame(record) {
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   G.assist = record ? presetAssist(E.DAILY.record_difficulty) : { ...pracAssist }; G.sizeDiff = record ? E.DAILY.record_difficulty : pracSizeDiff();
-  G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key));
+  G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); setCond(record ? 'clear' : pracCond);
   if (FAST) { $('menu').hidden = true; toLine(); return; }
   $('bKick').textContent = record ? `Record run · ${E.dailyKey()}` : `Practice · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
   [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
@@ -716,7 +726,7 @@ function startLab() {
   audio.unlock(); const c = labChoice(); G.free = null; $('freeBar').hidden = true;
   G.record = false; G.key = 'lab-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = pracDiff; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.assist = { count: true, call: true }; G.sizeDiff = pracSizeDiff(); G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key));
+  G.assist = { count: true, call: true }; G.sizeDiff = pracSizeDiff(); G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); setCond(pracCond);
   const tg = scene.emplacements.filter((e) => e.distanceM === labDist).sort((p, q) => Math.abs(p.xMoa) - Math.abs(q.xMoa))[0];
   G.lab = { kind: labKind, ids: [c.a, c.b], opts: [E.labOption(labKind, c.a), E.labOption(labKind, c.b)], distM: labDist, step: 0, shots: [[], []],
     base: { optic: pracOptic, trigger: 'trig_milspec', position: 'prone_supported' }, tgt: { ...tg, id: 'lab', emplacement: tg.id, distanceYd: tg.distanceM * 1.0936 } };
@@ -756,7 +766,7 @@ function showLabResult() {
 }
 const slimTarget = (t) => ({ type: t.type, halfWidthMoa: t.halfWidthMoa, halfHeightMoa: t.halfHeightMoa, distanceM: t.distanceM });
 const slimGroup = (g) => ({ n: g.n, hits: g.hits, centerX: g.centerX, centerY: g.centerY, meanRadiusMoa: g.meanRadiusMoa, meanRadiusIn: g.meanRadiusIn, score: g.tape && g.tape.shots ? g.tape.total : null });
-function endToResult(res) { whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
+function endToResult(res) { $('spotBar').hidden = true; whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
 // One result card for the lab, free play and anything pinned to the corkboard.
 let shownRes = null;
 function showResult(res) {
@@ -768,6 +778,7 @@ function showResult(res) {
 }
 function rerun(res) { if (!res) return; const c = res.cfg;
   if (res.type === 'lab') { labKind = c.kind; labPick[labKind] = { a: c.a, b: c.b }; labDist = c.dist; store.set('ht_lab_kind', labKind); store.set('ht_lab_pick', labPick); store.set('ht_lab_dist', labDist); syncLab(); startLab(); }
+  else if (c.drill) startDrill(c.drill);
   else { freeOptic = c.optic; freeWind = !!c.wind; freeDist = c.dist; syncFree(); startFree(); } }
 $('lrAgain').onclick = () => rerun(shownRes);
 $('lrShare').onclick = async () => { const res = shownRes; if (!res) return;
@@ -806,45 +817,121 @@ $('fOptic').onclick = (e) => { const x = e.target.closest('[data-optic]'); if (x
 $('fWind').onclick = () => { freeWind = !freeWind; syncFree(); }; $('fDist').onchange = (e) => { freeDist = Number(e.target.value); syncFree(); };
 $('goFree').onclick = () => startFree();
 // Where a free play target stands in the picture: on the lane's own ground out to 300 m, then closing on the horizon the way distance does.
-function freeTargetAt(d) {
-  const tg = E.freeTarget(d), em = (m) => scene.emplacements.find((e) => e.distanceM === m && e.slot === 0), hz = scene.horizonMoa, g300 = em(300).groundYMoa;
+function freeTargetAt(d, given) {
+  const tg = given || E.freeTarget(d), em = (m) => scene.emplacements.find((e) => e.distanceM === m && e.slot === 0), hz = scene.horizonMoa, g300 = em(300).groundYMoa;
   let ground; if (d <= 300) { const lo = Math.max(100, Math.floor(d / 50) * 50), hi = Math.min(300, lo + 50), u = hi === lo ? 0 : (d - lo) / (hi - lo); ground = em(lo).groundYMoa + (em(hi).groundYMoa - em(lo).groundYMoa) * u; } else ground = hz - (hz - g300) * 300 / d;
-  return { ...tg, id: 'free' + d, emplacement: null, xMoa: 0, yMoa: Number((ground + tg.halfHeightMoa).toFixed(2)), groundYMoa: ground };
+  return { ...tg, id: 'free' + d + (given ? 'L' + given.level : ''), emplacement: null, xMoa: 0, yMoa: Number((ground + tg.halfHeightMoa).toFixed(2)), groundYMoa: ground };
 }
-function startFree() {
+function startFree(opts = {}) {
+  const drill = opts.drill || null, cold = drill === 'cold' ? E.coldBore(E.dailyKey()) : null, D = drill ? E.DRILLS[drill] : null;
   audio.unlock(); G.lab = null; G.record = false; G.key = 'free-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = 'easy'; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.assist = { count: true, call: true }; G.sizeDiff = 'hard'; G.course = E.dailyCourse(G.key, 'hard'); scene.setDifficulty('hard'); const light = qp.get('light') || themeForKey(G.key); scene.setTheme(light);
+  G.assist = { count: true, call: true }; G.sizeDiff = 'hard'; G.course = E.dailyCourse(G.key, 'hard'); scene.setDifficulty('hard'); const light = qp.get('light') || themeForKey(G.key); scene.setTheme(light); setCond(pracCond);
   const air = E.airDensity({ tempF: E.TRAJ.temp_f[light] ?? 80, altitudeFt: E.TRAJ.site.altitude_ft }), dir = Math.random() < 0.5 ? -1 : 1;
-  G.free = { distM: freeDist, wind: freeWind, air, shots: [], brief: null, optic: freeOptic, windObj: { baseMph: dir * E.FREE.wind_mph, gustMph: 3, periodS: 11, phase: 1 } };
+  const optic = drill === 'ukd' || drill === 'spot' ? 'chevron_bdc' : freeOptic;
+  G.free = { distM: freeDist, wind: freeWind, air, shots: [], brief: null, optic, windObj: { baseMph: dir * E.FREE.wind_mph, gustMph: 3, periodS: 11, phase: 1 }, drill };
+  const F0 = G.free;
+  if (drill === 'kyl') Object.assign(F0, { distM: D.distance_m, wind: false, level: 0 });
+  if (drill === 'ukd') { Object.assign(F0, { wind: false, hide: true, zoomDist: D.max_m, course: E.ukdCourse(G.key), idx: 0, used: 0, done: [] }); F0.distM = F0.course[0]; }
+  if (drill === 'cold') Object.assign(F0, { distM: cold.distanceM, wind: true, windObj: { baseMph: cold.windMph, gustMph: 0, periodS: 10, phase: 0 }, coldKey: cold.key });
+  if (drill === 'spot') { const setup = E.spotterSetup(G.key); Object.assign(F0, { distM: setup.distanceM, wind: false, setup, corr: { x: 0, y: 0 }, step: 1, spotShots: [], rng: E.createSeededRng(E.hashString(G.key) || 7), busy: false }); }
   $('menu').hidden = true; $('done').hidden = true; $('labDone').hidden = true; $('brief').hidden = true;
   app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = true; $('quit').hidden = false; $('tally').hidden = true; $('freeBar').hidden = false;
   session++; tilt = null; S.later = []; S.pending = null; S.fx = []; S.smoke = []; G.shots = 0; G.log = []; S.lane = 'run';
   S.body = E.createBody({ baseBpm: S.hr, position: 'prone_supported', kit: 'full_kit', seed: 13 }); scene.resetNeighbours(); G.nbT0 = S.t;
-  S.optic = freeOptic; S.trigger = 'trig_milspec'; S.position = 'prone_supported'; rebuild();
+  S.optic = G.free.optic; S.trigger = 'trig_milspec'; S.position = 'prone_supported'; rebuild();
   S.zero = E.perfectZero(stats, S.optic === 'chevron_bdc' ? 'meter_100' : S.optic === 'irons' ? E.RETICLES.irons.zero_scheme : 'combat_50_200');
   G.mode = 'fam'; G.famNext = null; G.famDown = new Map(); G.famShots = 0;
-  let w = E.createWeapon({ mags: E.FREE.mags.slice() }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
-  setPad('trigger'); newTrack(); setFreeDist(freeDist, true);
+  let w = E.createWeapon({ mags: drill === 'kyl' ? [30] : drill === 'ukd' ? [D.targets * D.rounds] : drill === 'cold' ? [1] : E.FREE.mags.slice() }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
+  $('fbLess').hidden = $('fbMore').hidden = !!drill; $('fbDist').hidden = drill === 'ukd'; $('spotBar').hidden = drill !== 'spot';
+  setPad(drill === 'spot' ? 'off' : 'trigger'); newTrack(); setFreeDist(G.free.distM, true);
+  if (drill === 'kyl') setCoach(`${D.name}: plate 1.`, `Every hit, the plate is ${Math.round((1 - D.shrink) * 100)} percent smaller. One miss and you are done.`, '');
+  if (drill === 'ukd') setCoach('Nobody tells you the range.', 'A silhouette is 19 in wide. The bar in the reticle that matches its width is your range. Three rounds each.', '');
+  if (drill === 'cold') setCoach(`Cold bore: ${G.free.distM} m, one round.`, G.free.brief ? G.free.brief.lines.slice(0, 2).join(' ') : '', '');
+  if (drill === 'spot') { S.aim = { x: G.famT[0].xMoa, y: G.famT[0].yMoa }; spotSync(); setCoach('You are the spotter.', 'Send a round, read the splash, call the correction, send again.', ''); }
 }
 function setFreeDist(d, first) {
   const F = G.free; if (!F || G.mode !== 'fam') return; d = Math.max(E.FREE.distances_m[0], Math.min(E.FREE.distances_m.at(-1), d)); F.distM = d; freeDist = d; store.set('ht_free_dist', d);
-  const tg = freeTargetAt(d); G.famT = [tg]; G.famT0 = S.t; G.holesOn = new Map(); lane = { id: 'run', distanceYd: tg.distanceYd, plateRadiusIn: 1 };
+  const tg = freeTargetAt(d, F.drill === 'kyl' ? E.kylTarget(F.level) : null); G.famT = [tg]; G.famT0 = S.t; G.holesOn = new Map(); lane = { id: 'run', distanceYd: tg.distanceYd, plateRadiusIn: 1 };
   if (first) S.aim = { x: 4, y: tg.yMoa - 3 }; resize();
   const b = E.longShotBallistics({ distanceYd: tg.distanceYd, muzzleVelFps: stats.muzzleVelFps, air: F.air, windMph: F.wind ? F.windObj.baseMph : 0 });
   F.brief = E.freeBrief({ ballistics: b, zeroShiftY: E.zeroShiftMoa(S.zero, stats).y, distanceM: d, windMph: F.wind ? F.windObj.baseMph : 0, air: F.air });
-  $('fbDist').textContent = `${d} m`; setCoach(F.brief.lines[0], F.brief.lines.slice(1, 3).join(' '), ''); updateHud();
+  $('fbDist').textContent = `${d} m`; if (!F.drill) setCoach(F.brief.lines[0], F.brief.lines.slice(1, 3).join(' '), ''); updateHud();
 }
-$('fbLess').onclick = () => setFreeDist(G.free.distM - 50); $('fbMore').onclick = () => setFreeDist(G.free.distM + 50); $('fbDone').onclick = () => showFreeResult();
+$('fbLess').onclick = () => setFreeDist(G.free.distM - 50); $('fbMore').onclick = () => setFreeDist(G.free.distM + 50);
+$('fbDone').onclick = () => (G.free && G.free.drill ? drillFinish() : showFreeResult());
 for (const id of ['fbLess', 'fbMore', 'fbDone']) $(id).addEventListener('pointerdown', (e) => e.stopPropagation());
-function showFreeResult() {
-  const F = G.free; if (!F || G.mode === 'done') return;
+// ---------------------------------------------------------------- drills on the long range
+function startDrill(id) {
+  if (id === 'cold') { const done = store.get('ht_cold', null); if (done && done.key === E.dailyKey()) { $('menu').hidden = true; showResult(done.res); return; } }
+  startFree({ drill: id });
+}
+for (const [btn, id] of [['dKyl', 'kyl'], ['dUkd', 'ukd'], ['dCold', 'cold'], ['dSpot', 'spot']]) $(btn).onclick = () => startDrill(id);
+const OPT_NAME = { red_dot: 'red dot', chevron_bdc: '4x chevron', irons: 'irons' };
+function drillAfterShot(hit, shot) {
+  const F = G.free; if (!F || !F.drill || G.mode !== 'fam') return; const D = E.DRILLS[F.drill];
+  if (F.drill === 'kyl') {
+    if (hit) { F.level++; const t = E.kylTarget(F.level); setFreeDist(F.distM); setCoach(`Plate ${F.level + 1}: ${t.widthIn} in wide.`, `${(t.halfWidthMoa * 2).toFixed(1)} MOA across at ${F.distM} m.`, 'good'); }
+    else drillFinish();
+  } else if (F.drill === 'ukd') {
+    F.used++; if (hit || F.used >= D.rounds) { const d = F.course[F.idx]; F.done.push({ d, hit, rounds: F.used }); F.idx++; F.used = 0;
+      if (F.idx >= D.targets) { setCoach(`That was ${d} m.`, hit ? 'Hit.' : 'No hit.', hit ? 'good' : 'bad'); later(drillFinish, FAST ? 100 : 1500); }
+      else { G.mode = 'transition'; setPad('off'); setCoach(`That was ${d} m.`, `${hit ? 'Hit.' : 'No hit.'} Next target. Range it.`, hit ? 'good' : 'bad'); later(() => { G.mode = 'fam'; setPad('trigger'); F.distM = F.course[F.idx]; setFreeDist(F.distM); }, FAST ? 150 : 1700); } }
+    updateHud();
+  } else if (F.drill === 'cold') drillFinish();
+}
+function drillFinish() {
+  const F = G.free; if (!F || !F.drill || G.mode === 'done') return; const D = E.DRILLS[F.drill], optName = OPT_NAME[F.optic];
+  if (F.drill === 'kyl') { const last = E.kylTarget(Math.max(0, F.level - 1)), now = E.kylTarget(F.level), hits = F.shots.filter((q) => q.hit);
+    showFreeResult({ kick: `${D.name} · ${F.distM} m · ${optName} · modeled`, head: F.level ? `Cleared ${F.level} plate${F.level === 1 ? '' : 's'}.` : 'Missed the first plate.',
+      sides: [{ tag: `${F.distM} m`, name: `plate ${F.level + 1}`, target: slimTarget({ ...now, distanceM: F.distM }), shots: F.shots.slice(-3).map(({ x, y, hit: h }) => ({ x, y, hit: h })), group: slimGroup(E.labGroup(F.shots, F.distM)) }],
+      lines: [F.level ? `Smallest plate you hit: ${last.widthIn} in wide, ${(last.halfWidthMoa * 2).toFixed(1)} MOA across.` : 'A full silhouette at 200 m is about 8 MOA across.', `The one that stopped you: ${now.widthIn} in wide, ${(now.halfWidthMoa * 2).toFixed(1)} MOA.`, `${hits.length} hits from ${F.shots.length} rounds.`],
+      cav: 'Your limit today is the last plate you hit, not the one you missed.' }); }
+  else if (F.drill === 'ukd') { const n = F.done.filter((q) => q.hit).length, first = F.done.filter((q) => q.hit && q.rounds === 1).length;
+    if (!F.done.length) { showMenu(); return; }
+    showFreeResult({ kick: `${D.name} · ${optName} · modeled`, head: `${n} of ${F.done.length} targets hit.`,
+      lines: [...F.done.map((q) => `${q.d} m: ${q.hit ? `hit on round ${q.rounds}` : 'no hit'}.`), `${first} first-round hit${first === 1 ? '' : 's'}. A first-round hit means you read the range right.`],
+      cav: 'The reticle bars are each the width of a silhouette at their range.' }); }
+  else if (F.drill === 'cold') { const q = F.shots[F.shots.length - 1], inPerMoa = 1.047 * (F.distM * 1.0936) / 100, wm = Math.abs(F.windObj.baseMph);
+    if (!q) { showMenu(); return; } const miss = Math.hypot(q.x, q.y) * inPerMoa;
+    showFreeResult({ kick: `${D.name} · ${new Date(F.coldKey + 'T12:00:00Z').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${F.distM} m · modeled`, head: q.hit ? 'Cold bore hit.' : `Missed by ${miss.toFixed(0)} in.`,
+      lines: [`${F.distM} m, ${wm} mph from the ${F.windObj.baseMph > 0 ? 'right' : 'left'}, ${optName}.`, ...(F.brief ? F.brief.lines.slice(0, 2) : []), q.hit ? `${miss.toFixed(0)} in from center.` : `The round landed ${Math.abs(q.y * inPerMoa).toFixed(0)} in ${q.y > 0 ? 'high' : 'low'} and ${Math.abs(q.x * inPerMoa).toFixed(0)} in ${q.x > 0 ? 'left' : 'right'}.`],
+      cav: 'One round a day, the same shot for everyone. Come back tomorrow.' }); }
+  else if (F.drill === 'spot') { const n = F.spotShots.length, hitAt = F.spotShots.findIndex((q) => q.hit), first = F.spotShots[0], perfect = first ? E.spotterCall(first) : null;
+    if (!n) { showMenu(); return; }
+    showFreeResult({ kick: `${D.name} · ${F.distM} m · modeled`, head: hitAt >= 0 ? `On target in ${hitAt + 1} round${hitAt ? 's' : ''}.` : `No hit in ${n} rounds.`,
+      sides: [{ tag: `${F.distM} m`, name: `${n} rounds`, target: slimTarget(F.setup.target), shots: F.spotShots.map(({ x, y, hit: h }) => ({ x, y, hit: h })), group: slimGroup(E.labGroup(F.spotShots.map((q) => ({ ...q, tape: null })), F.distM)) }],
+      lines: [perfect ? `After the first splash the full correction was ${callWords(perfect)}.` : '', `Your last call: ${callWords(F.corr)}.`, 'Two rounds is the standard to beat: one to see it, one to hit.'].filter(Boolean),
+      cav: 'The shooter holds about 0.8 MOA. The rest is your call.' }); }
+}
+// ---------------------------------------------------------------- spotter
+const callWords = (c) => { const a = []; if (Math.abs(c.y) >= 0.25) a.push(`${Math.abs(c.y).toFixed(1)} MOA ${c.y > 0 ? 'up' : 'down'}`); if (Math.abs(c.x) >= 0.25) a.push(`${Math.abs(c.x).toFixed(1)} MOA ${c.x > 0 ? 'left' : 'right'}`); return a.length ? a.join(', ') : 'no change'; };
+function spotCallText(short) { const F = G.free; if (!F || !F.corr) return ''; const t = callWords(F.corr); return short ? t.replace(/ MOA/g, '') : t; }
+function spotSync() { const F = G.free; if (!F || F.drill !== 'spot') return; $('spCall').textContent = spotCallText(); [...$('spStep').children].forEach((b) => b.setAttribute('aria-pressed', Number(b.dataset.step) === F.step)); $('spSend').disabled = F.busy; updateHud(); }
+$('spStep').innerHTML = E.DRILLS.spot.steps_moa.map((v) => `<button data-step="${v}">${v}</button>`).join('');
+$('spStep').onclick = (e) => { const b = e.target.closest('[data-step]'); if (b && G.free) { G.free.step = Number(b.dataset.step); spotSync(); } };
+for (const [id, dx, dy] of [['spUp', 0, 1], ['spDown', 0, -1], ['spLeft', 1, 0], ['spRight', -1, 0]]) $(id).onclick = () => { const F = G.free; if (!F || !F.corr) return; F.corr.x = Math.round((F.corr.x + dx * F.step) * 2) / 2; F.corr.y = Math.round((F.corr.y + dy * F.step) * 2) / 2; audio.tick(700, 0.03, 0.05); spotSync(); };
+$('spBar0').addEventListener('pointerdown', (e) => e.stopPropagation());
+$('spSend').onclick = () => {
+  const F = G.free; if (!F || F.drill !== 'spot' || F.busy || G.mode !== 'fam') return; F.busy = true; const tg = G.famT[0], D = E.DRILLS.spot;
+  const sh = E.spotterShot(F.setup, F.corr, F.rng), b = E.longShotBallistics({ distanceYd: tg.distanceYd, muzzleVelFps: stats.muzzleVelFps, air: F.air }); F.spotShots.push(sh);
+  const ix = tg.xMoa + sh.x, iy = tg.yMoa + sh.y; audio.shot({ hit: sh.hit, delay: b.tofSec + tg.distanceYd * 3 / 1125, distM: tg.distanceM }); S.flash = 0.35;
+  S.fx.push({ kind: 'trace', layer: 'front', long: true, mv: stats.muzzleVelFps, air: F.air, t0: S.t, dur: b.tofSec + 0.12, tof: b.tofSec, distM: tg.distanceM, ax: ix, ay: iy, ix, iy, alpha: 0.95 });
+  const sess = session; spotSync();
+  later(() => { if (sess !== session || !G.free) return;
+    if (sh.hit) { const hl = G.holesOn.get(tg.id) || []; hl.push({ x: sh.x, y: sh.y }); G.holesOn.set(tg.id, hl); G.famDown.set(tg.id, S.t); S.fx.push({ kind: 'hitpuff', x: ix, y: iy, distM: tg.distanceM, t0: S.t, dur: 0.6 }); showCall('hit', 'HIT', `round ${F.spotShots.length}`); }
+    else { S.fx.push(spawnDirt(ix, iy, tg.distanceM, 'back')); showCall('miss', 'SPLASH', missDir({ impactXMoa: sh.x, impactYMoa: sh.y }, tg)); setCoach('Read the splash.', 'Call the correction from where it landed to the middle of the target, then send it.', ''); }
+    F.busy = false; spotSync(); if (sh.hit || F.spotShots.length >= D.rounds) later(drillFinish, FAST ? 100 : 1500); }, b.tofSec * 1000 + 60);
+};
+function showFreeResult(over) {
+  const F = G.free; if (!F || G.mode === 'done') return; over = over && over.head ? over : null; if (F.drill && !over) { showMenu(); return; }
   const by = new Map(); for (const q of F.shots) { if (!by.has(q.distM)) by.set(q.distM, []); by.get(q.distM).push(q); }
   const top = [...by.entries()].sort((p, q) => q[1].length - p[1].length || q[0] - p[0]).slice(0, 2).sort((p, q) => p[0] - q[0]);
-  if (!top.length) { showMenu(); return; }
+  if (!top.length && !over) { showMenu(); return; }
   const sides = top.map(([d, shots], i) => ({ tag: `${d} m`, name: `${shots.length} rounds`, target: slimTarget(E.freeTarget(d)), shots: shots.map(({ x, y, hit }) => ({ x, y, hit })), group: slimGroup(E.labGroup(shots, d)) }));
   const far = [...by.entries()].filter(([, v]) => v.some((q) => q.hit)).map(([d]) => d).sort((p, q) => q - p)[0], optName = { red_dot: 'red dot', chevron_bdc: '4x chevron', irons: 'irons' }[F.optic];
   const lines = [...by.entries()].sort((p, q) => p[0] - q[0]).map(([d, v]) => `${d} m: ${v.filter((q) => q.hit).length} of ${v.length} hits.`); lines.push(...(F.brief ? F.brief.lines.slice(2) : []));
+  if (over) { const res = { type: 'free', t: Date.now(), cfg: { drill: F.drill }, kick: over.kick, head: over.head, sides: over.sides || sides, lines: over.lines, cav: over.cav || 'Modeled, not measured.' }; if (F.drill === 'cold') store.set('ht_cold', { key: F.coldKey, res }); corkAdd(res); endToResult(res); return; }
   const res = { type: 'free', t: Date.now(), cfg: { optic: F.optic, wind: F.wind, dist: F.distM }, kick: `Free play · ${optName} · ${F.wind ? `wind ${E.FREE.wind_mph} mph` : 'no wind'} · modeled`,
     head: far ? `Hits out to ${far} m.` : 'No hits yet. Check your hold.', sides, lines, cav: `Flown by the long-range model: ${E.TRAJ.bullet}, drop, time of flight and wind. No spin drift.` };
   corkAdd(res); endToResult(res);
@@ -951,6 +1038,12 @@ function updateTally() {
 }
 function updateHud() {
   updateTally();
+  if (G.free && G.free.drill && (G.mode === 'fam' || G.mode === 'transition')) { const F = G.free, D = E.DRILLS[F.drill]; $('hWind').textContent = F.wind ? `WIND ${windNow() > 0 ? '←' : '→'} ${Math.abs(windNow()).toFixed(0)} MPH` : '';
+    if (F.drill === 'kyl') { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = F.level; $('hSub').textContent = 'plates cleared'; $('hClockLab').textContent = 'Plate'; $('hClock').textContent = `${G.famT[0].widthIn} in`; }
+    else if (F.drill === 'ukd') { $('hPhase').textContent = `${D.name} · target ${Math.min(F.idx + 1, D.targets)} of ${D.targets}`; $('hScore').textContent = F.done.filter((q) => q.hit).length; $('hSub').textContent = 'hits'; $('hClockLab').textContent = 'Rounds'; $('hClock').textContent = D.rounds - F.used; }
+    else if (F.drill === 'cold') { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = '1'; $('hSub').textContent = 'round. no sighters'; $('hClockLab').textContent = 'Hold'; $('hClock').textContent = F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'; }
+    else { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = F.spotShots.length; $('hSub').textContent = `of ${D.rounds} rounds`; $('hClockLab').textContent = 'Call'; $('hClock').textContent = spotCallText(true); }
+    return; }
   if (G.free && G.mode === 'fam') { const F = G.free, n = F.shots.filter((q) => q.distM === F.distM); $('hPhase').textContent = `Free play · ${F.distM} m`; $('hScore').textContent = `${n.filter((q) => q.hit).length}/${n.length}`; $('hSub').textContent = 'hits at this range';
     $('hClockLab').textContent = 'Hold'; $('hClock').textContent = F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'; const wm = windNow(); $('hWind').textContent = !F.wind ? 'NO WIND' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; return; }
   if (G.lab && (G.mode === 'fam' || G.mode === 'transition')) { const L = G.lab; $('hPhase').textContent = `Lab · String ${L.step ? 'B' : 'A'} · ${L.opts[L.step].name}`; $('hScore').textContent = 'Not scored'; $('hSub').textContent = `${Math.max(0, E.LAB.rounds - (G.famShots || 0))} rounds left`;
@@ -979,6 +1072,9 @@ function frame(now) {
   if (leftPtr !== null && !leftOnPad) b.holding = !S.glide && S.t - lastMoveT > 0.18;
   if (!S.body) S.body = E.createBody({ baseBpm: S.hr, position: S.position, kit: 'full_kit', seed: 4242 });
   E.bodyStep(S.body, dt, { holding: b.holding && (live() || G.mode === 'load'), position: S.position, measuredBpm: G.pulse ? pulse.liveBpm() : null });
+  // Stress and tired arms: hearing dulls with a pounding heart, and the coach says once when the arms go.
+  if (S.bv) { if (Math.abs((S.muff || 0) - (S.bv.stress01 || 0)) > 0.04) { S.muff = S.bv.stress01 || 0; audio.muffle(S.muff * 0.85); }
+    if (S.bv.fatigue > 0.65 && !S.tiredSaid && live()) { S.tiredSaid = true; setCoach('Your arms are tiring.', 'The wobble is growing. A supported position rests them.', 'mid'); } else if (S.bv.fatigue < 0.3) S.tiredSaid = false; }
   const bv = S.bv = E.bodyView(S.body), canHold = bv.holding;
   tiltStep(dt);
   b.exhausted = bv.gasp; b.holdElapsed = bv.holdS; S.phase = bv.breathPhase;
@@ -987,7 +1083,7 @@ function frame(now) {
   const bs = E.breathState(S.phase);
   { const pb = E.pulseState(shooterNow(), S.t); S.pulseBeat = pb; if (live() && pb.beatIndex !== S.beatIdx && pb.beat01 > 0.5) { S.beatIdx = pb.beatIndex; audio.heartbeat(S.bv ? S.bv.bpm : S.hr, canHold); } }
   { const k = S.kick, n = 4, h = dt / n, kd = S.kickDyn || { stiffness: 150, damping: 15 }; for (let i = 0; i < n; i++) { k.vx += (-kd.stiffness * k.x - kd.damping * k.vx) * h; k.vy += (-kd.stiffness * k.y - kd.damping * k.vy) * h; k.x += k.vx * h; k.y += k.vy * h; } }
-  S.flash = Math.max(0, S.flash - dt * 9); S.heat = E.decayBarrelHeat(S.heat, dt);
+  S.flash = Math.max(0, S.flash - dt * 9); if (S.blind > 0) S.blind = Math.max(0, S.blind - dt / 1.6); S.heat = E.decayBarrelHeat(S.heat, dt);
   { const p = sightNoKick(); S.buf.push({ t: S.t, x: p.x, y: p.y }); while (S.buf.length && S.buf[0].t < S.t - E.TAPE.window_s) S.buf.shift(); }
   while (S.later.length && S.later[0].at <= S.t) S.later.shift().fn();
   bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
@@ -1096,10 +1192,11 @@ function drawRange(w, h, cx, cy) {
   scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t); scene.drawWind(ctx, v, S.t);
   scene.drawTargets(ctx, v, ownTargets(rt), G.mode === 'menu' ? S.t : nbt);
   if (G.mode === 'fam' && G.famT) { ctx.font = `700 ${Math.max(10, Math.min(14, ppm * 3))}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center';
-    for (const t of G.famT) { const x = cx - t.xMoa * ppm, y = cy - t.groundYMoa * ppm + 12; ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(t.distanceM + ' m', x + 1, y + 1); ctx.fillStyle = '#f1ebdb'; ctx.fillText(t.distanceM + ' m', x, y); }
+    for (const t of G.famT) { const x = cx - t.xMoa * ppm, y = cy - t.groundYMoa * ppm + 12; ctx.fillStyle = 'rgba(0,0,0,0.55)'; const lb = G.free && G.free.hide ? '? m' : t.distanceM + ' m'; ctx.fillText(lb, x + 1, y + 1); ctx.fillStyle = '#f1ebdb'; ctx.fillText(lb, x, y); }
     ctx.textAlign = 'start'; }
   drawSmoke(w, h);
   scene.drawForeground(ctx, v, cx - w / 2, G.mode === 'menu' ? 'standing_supported' : S.position);
+  if (G.mode !== 'menu') { drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, cx, cy, 'tracer'); }
 }
 // The 4x: both eyes open. The wide eye keeps the range; the tube rides on the aim point and sharpens
 // as the rifle settles.
@@ -1107,11 +1204,11 @@ function drawFourPower(w, h, cx, cy, rx, ry, s) {
   S.aimVel = (S.aimVel || 0) * 0.86; const settle = 1 - Math.max(0, Math.min(1, (S.aimVel - 18) / 70));
   // Free play: a wider tube, and past 400 m the picture zooms out just enough that the hold mark for that range is in view.
   const HR = Math.min(w, h) * (G.free ? 0.38 : 0.27), p1 = ppm, mag0 = E.RETICLES.chevron_bdc.magnification, rt = S.t - G.t0, nbt = S.t - (G.nbT0 || 0);
-  let mag = mag0; if (G.free) { const mk = E.RETICLES.chevron_bdc.marks, d = G.free.distM, i = Math.max(1, mk.findIndex((q) => q.m >= d)), a0 = mk[i - 1], b0 = mk[i] || a0, need = a0.drop + (b0.drop - a0.drop) * (b0.m === a0.m ? 0 : (d - a0.m) / (b0.m - a0.m)); mag = Math.max(1.4, Math.min(mag0, HR / ((need + 7) * p1))); G.free.zoom = mag; }
+  let mag = mag0; if (G.free) { const mk = E.RETICLES.chevron_bdc.marks, d = G.free.zoomDist || G.free.distM, i = Math.max(1, mk.findIndex((q) => q.m >= d)), a0 = mk[i - 1], b0 = mk[i] || a0, need = a0.drop + (b0.drop - a0.drop) * (b0.m === a0.m ? 0 : (d - a0.m) / (b0.m - a0.m)); mag = Math.max(1.4, Math.min(mag0, HR / ((need + 7) * p1))); G.free.zoom = mag; }
   ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
   ctx.globalAlpha = 0.25 + 0.75 * settle; ppm = p1 * mag;
   const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm, v4 = { w, h, cx: mcx, cy: mcy, ppm };
-  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); scene.drawWind(ctx, v4, S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front');
+  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); scene.drawWind(ctx, v4, S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front'); drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, mcx, mcy, 'tracer');
   ppm = p1; ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;
   ctx.restore();
   ctx.lineWidth = HR * 0.12; ctx.strokeStyle = 'rgba(8,9,7,0.94)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.06, 0, 6.283); ctx.stroke();
@@ -1213,6 +1310,7 @@ function drawFx(w, h, cx, cy, layer) {
       ctx.save(); ctx.lineCap = 'round';
       for (let i = 0; i < N; i++) { const r0 = tail + (lead - tail) * i / N, r1 = tail + (lead - tail) * (i + 1) / N, [x0, y0] = pt(r0), [x1, y1] = pt(r1);
         const age = (i + 1) / N, wPx = Math.max(1.2, (60 / r1) * 3.2 * zoom), al = f.alpha * fadeOut * age * age * (0.55 + 0.45 * Math.sin(el * 90 + i * 1.7));
+        if (f.tracer) { const ta = fadeOut * age; ctx.strokeStyle = `rgba(255,70,30,${(ta * 0.5).toFixed(3)})`; ctx.lineWidth = wPx * 2.6; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.strokeStyle = `rgba(255,225,170,${ta.toFixed(3)})`; ctx.lineWidth = wPx; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); continue; }
         ctx.strokeStyle = `rgba(20,24,22,${(al * 0.35).toFixed(3)})`; ctx.lineWidth = wPx * 1.9; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
         ctx.strokeStyle = `rgba(236,232,214,${(al * 0.55).toFixed(3)})`; ctx.lineWidth = wPx * 0.8; ctx.beginPath(); ctx.moveTo(x0 + wPx * 0.3, y0 - wPx * 0.3); ctx.lineTo(x1 + wPx * 0.3, y1 - wPx * 0.3); ctx.stroke(); }
       ctx.restore();
@@ -1255,6 +1353,32 @@ function drawSmoke(w, h) {
   S.smoke = S.smoke.filter((p) => S.t - p.t0 < 1.8);
   for (const p of S.smoke) { const a = (S.t - p.t0) / 1.8, x = w * (0.5 + p.x * 0.1) + a * w * 0.18, y = h * 0.78 - a * h * 0.3, r = 18 + a * 90;
     const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(210,200,185,${0.22 * (1 - a)})`); g.addColorStop(1, 'rgba(210,200,185,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); }
+}
+// Night, dust and rain, laid over the range. The engine still decides every shot; this is what you can see.
+const RAIN = Array.from({ length: 70 }, (_, i) => ({ x: (i * 0.6180339) % 1, s: 0.7 + ((i * 0.37) % 1) * 0.6, p: (i * 0.2718) % 1 }));
+const DROPS = Array.from({ length: 9 }, (_, i) => ({ x: 0.2 + ((i * 0.6180339) % 1) * 0.6, y: 0.18 + ((i * 0.4142) % 1) * 0.5, r: 5 + ((i * 0.733) % 1) * 9, v: 0.004 + ((i * 0.31) % 1) * 0.01 }));
+function drawConditions(w, h) {
+  const c = G.cond; if (!c || c === 'clear') return;
+  if (c === 'night') {
+    // Dark, with a little moon. The muzzle flash lights the lane for an instant, then your night vision is gone for a second or two.
+    const lit = Math.pow(S.flash, 0.6), al = Math.min(0.96, 0.84 - 0.62 * lit + 0.1 * (S.blind || 0) * (1 - lit));
+    ctx.fillStyle = `rgba(3,6,16,${al.toFixed(3)})`; ctx.fillRect(0, 0, w, h);
+    if (S.blind > 0.02) { const g = ctx.createRadialGradient(w / 2, h * 0.5, 0, w / 2, h * 0.5, Math.min(w, h) * 0.5); g.addColorStop(0, `rgba(120,255,170,${(0.1 * S.blind).toFixed(3)})`); g.addColorStop(1, 'rgba(120,255,170,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h); }
+  } else if (c === 'dust') {
+    const wn = windNow(), dir = wn >= 0 ? -1 : 1, sp = 0.05 + Math.abs(wn) / 160;
+    ctx.fillStyle = 'rgba(196,164,112,0.2)'; ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 4; i++) { const u = (((S.t * sp * (0.7 + i * 0.25) + i * 0.31) % 1.6) - 0.3), x = dir > 0 ? u * w : (1 - u) * w, y = h * (0.3 + i * 0.16), rx = w * (0.5 + i * 0.1), ry = h * (0.16 + i * 0.03);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rx); g.addColorStop(0, `rgba(206,176,124,${0.2 + 0.05 * Math.sin(S.t * 0.7 + i)})`); g.addColorStop(1, 'rgba(206,176,124,0)');
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, ry / rx); ctx.translate(-x, -y); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, rx, 0, 6.283); ctx.fill(); ctx.restore(); }
+  } else if (c === 'rain') {
+    const wn = windNow(), slant = -wn * 1.4; ctx.fillStyle = 'rgba(40,52,66,0.2)'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(215,225,235,0.3)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (const r of RAIN) { const y = (((S.t * 1.7 * r.s + r.p) % 1)) * (h + 40) - 20, x = r.x * (w + 60) - 30 + slant * (y / h) * 6, L = 13 * r.s; ctx.moveTo(x, y); ctx.lineTo(x + slant * 0.55, y + L); }
+    ctx.stroke();
+    // Water on the glass: beads that creep down and smear what is behind them.
+    for (const d of DROPS) { const y = ((d.y + S.t * d.v) % 0.75) * h, x = d.x * w, g = ctx.createRadialGradient(x - d.r * 0.3, y - d.r * 0.3, 0, x, y, d.r); g.addColorStop(0, 'rgba(235,242,250,0.34)'); g.addColorStop(0.7, 'rgba(160,175,190,0.14)'); g.addColorStop(1, 'rgba(20,28,36,0.22)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, d.r * 0.85, d.r, 0, 0, 6.283); ctx.fill(); }
+  }
 }
 // A hot barrel: after a fast string, heat rises off it through the bottom of the sight picture. The engine
 // is already opening the group with the same number (barrelHeat); this is what tells you why.
@@ -1370,6 +1494,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, startLab, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

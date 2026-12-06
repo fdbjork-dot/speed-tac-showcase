@@ -271,7 +271,7 @@ export function createScene(E) {
       ctx.fillStyle = 'rgba(220,226,190,0.09)'; ctx.fill();
     }
     // The air between you and the target: further out it loses contrast toward the ground's color.
-    { const hz = Math.max(0, Math.min(0.4, (tg.distanceM - 100) / 500)) * k * (1 - fall);
+    { const hz = Math.min(0.95, Math.max(0, Math.min(0.4, (tg.distanceM - 100) / 500)) + weatherHaze * Math.max(0, Math.min(1, (tg.distanceM - 60) / 190))) * k * (1 - fall);
       if (hz > 0.01) { const c = (PLATE[tKey] || PLATE.midday).bottom; ctx.save(); ctx.globalAlpha = hz; ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.fill(); ctx.restore(); } }
   }
   // The outline is the engine's (E.SILHOUETTES), so what you see is exactly what scores.
@@ -325,6 +325,8 @@ export function createScene(E) {
   // Range flags on poles at 100, 200 and 300 m by each limit. They stream downwind: limp in no wind,
   // straight out from about 12 mph. windMph > 0 blows right to left, so the flag points left.
   // The wind the engine is flying the bullet in, for the mirage and the dust. Set every frame by the page.
+  // Weather: how much the air hides with distance (0 clear, about 0.95 a dust storm).
+  let weatherHaze = 0; function setWeather(h) { weatherHaze = Math.max(0, Math.min(0.95, h || 0)); }
   let windMph = 0; function setWind(m) { windMph = Number.isFinite(m) ? m : 0; }
   // Dust on the wind: thin streaks that cross the lane at the wind's own speed for their distance.
   const WISPS = (() => { const r = E.createSeededRng(4242); return Array.from({ length: 16 }, () => ({ x0: (r() - 0.5) * 2, d: 70 + r() * 260, ph: r() * 40, len: 0.6 + r() * 0.9 })); })();
@@ -444,5 +446,5 @@ export function createScene(E) {
   // Photo plates: a real place behind the lane. Sky, mountains and ground are a photograph (CC0 Poly
   // Haven captures); the lane furniture and targets are drawn on top in the photo's own colors.
   function loadPlates(base) { if (!base) return; for (const k of Object.keys(PLATE)) { const im = new Image(); im.onload = () => { plates[k] = im; cacheKey = ''; win = null; }; im.src = base + 'plate_' + k + '.jpg'; } }
-  return { setTheme, setDifficulty, setWind, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { setTheme, setDifficulty, setWind, setWeather, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

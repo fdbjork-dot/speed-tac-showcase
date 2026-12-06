@@ -91,6 +91,11 @@ button{font:inherit;color:inherit}
 #freeBar b{min-width:74px;text-align:center;font:800 22px var(--display);color:#fff}
 .cork{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--ink)}
 .cork b{display:block;font:700 16px/1.2 var(--display);letter-spacing:.03em}.cork span{display:block;margin-top:2px;font:500 12px/1.3 var(--body);color:var(--dim)}
+#spotBar{position:absolute;left:10px;right:10px;bottom:calc(var(--coach-h,58px) + 18px);z-index:5}#spotBar[hidden]{display:none}
+#spBar0{padding:8px;border-radius:14px;background:rgba(10,12,9,.88);border:1px solid var(--line2);display:grid;gap:6px}
+.spRow{display:flex;gap:6px;align-items:center}.spRow>b{flex:1;font:800 17px var(--display);color:#fff;letter-spacing:.03em}.spRow .seg{flex:none}.spRow .seg button{min-width:38px;min-height:36px;padding:0 6px}
+.spRow>button{flex:1;min-height:46px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--amber2);font:800 20px var(--display)}
+#spSend{flex:1.6;background:linear-gradient(#f6b443,#e8962a);color:#1a1408;font-size:16px;letter-spacing:.05em;text-transform:uppercase}#spSend:disabled{opacity:.45}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
@@ -236,6 +241,10 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Stop moving and you hold your breath.<br>Flick toward a target to swing onto it.</span></div>
     <div id="call" aria-live="polite"><b></b><small></small></div>
     <div id="freeBar" hidden><button id="fbLess" aria-label="50 meters closer">−50</button><b id="fbDist">300 m</b><button id="fbMore" aria-label="50 meters further">+50</button><button id="fbDone">Done</button></div>
+    <div id="spotBar" hidden><div id="spBar0">
+      <div class="spRow"><b id="spCall">no change</b><div class="seg" id="spStep" aria-label="Step in MOA"></div></div>
+      <div class="spRow"><button id="spLeft" aria-label="Left">←</button><button id="spUp" aria-label="Up">↑</button><button id="spDown" aria-label="Down">↓</button><button id="spRight" aria-label="Right">→</button><button id="spSend">Send it</button></div>
+    </div></div>
     <div id="clear" hidden aria-live="assertive"><h3 id="clH">Unload and show clear</h3><canvas id="clC" width="360" height="132" aria-hidden="true"></canvas>
       <ol id="clS"><li data-s="drop">Magazine out</li><li data-s="lock">Bolt locked back</li><li data-s="show">Show clear</li></ol>
       <p id="clNow"></p><p id="clT"></p></div>
@@ -275,6 +284,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
       <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
+      <div class="lab">Conditions</div>
+      <div class="seg" id="pCond"><button data-cond="clear">Clear</button><button data-cond="night">Night</button><button data-cond="dust">Dust storm</button><button data-cond="rain">Rain</button></div>
       <div class="lab">What the range tells you</div>
       <div class="toggle"><span>Show rounds left<br><small style="color:var(--mute)">Off: count your own rounds</small></span><button class="sw" id="pCount" aria-pressed="false" aria-label="Show rounds left"></button></div>
       <div class="toggle"><span>Call my reloads<br><small style="color:var(--mute)">Off: nobody tells you. The bolt locks back and the trigger goes dead. Tap your magazines, top right, to reload</small></span><button class="sw" id="pCall" aria-pressed="false" aria-label="Call my reloads"></button></div>
@@ -297,6 +308,13 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="labAB"><label><span>Start</span><select id="fDist" aria-label="Starting distance"></select></label><div class="toggle" style="margin:0"><span>Wind</span><button class="sw" id="fWind" aria-pressed="false" aria-label="Crosswind"></button></div></div>
       <button class="ghost" id="goFree">Go long</button>
     </div>
+    <div class="card" id="drillCard">
+      <div><div class="kicker">Drills</div><h2>Four ways to use the long range.</h2></div>
+      <button class="cork" id="dKyl"><b>Know your limits</b><span>200 m. Every hit, the plate shrinks. One miss ends it.</span></button>
+      <button class="cork" id="dUkd"><b>Unknown distance</b><span>Five targets, nobody tells you the range. Read it off the 4x reticle.</span></button>
+      <button class="cork" id="dCold"><b>Cold bore</b><span>One round a day at long range. No sighters. Same shot for everyone.</span></button>
+      <button class="cork" id="dSpot"><b>Spotter</b><span>Someone else shoots. You read the splash and call the correction.</span></button>
+    </div>
     <div class="card" id="corkCard" hidden>
       <div><div class="kicker">Corkboard</div><h2>Your groups, with what you ran.</h2><div class="cond">Saved on this phone. Tap one to open it, run it again or share it.</div></div>
       <div id="corkList"></div>
@@ -314,6 +332,9 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>After each practice shot.</b> One line under the sights scores the shot out of 100 and says why the round went where it did. The lab and familiarization show the full replay. The record run shows the call only.</li>
       <li><b>What the range tells you.</b> Easy shows your rounds, calls your reloads and uses larger targets. Hard, and the record run, tell you nothing and use true-size targets: when the bolt locks back the trigger goes dead, and you tap your magazines (top right) to reload. In practice you can set each one yourself.</li>
       <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
+      <li><b>Drills.</b> Know your limits shrinks the plate every hit. Unknown distance hides the range: a silhouette is 19 in wide, and each bar in the 4x reticle is that width at its range. Cold bore is one round a day, the same for everyone. Spotter puts you behind the glass calling corrections for another shooter.</li>
+      <li><b>Conditions.</b> Practice, the lab and free play can run at night (tracers, and a muzzle flash that costs you your night vision for a moment), in a dust storm (targets fade with distance and the wind is stronger) or in rain. The record run is always clear.</li>
+      <li><b>The rifle and you.</b> Recoil comes back fastest prone and slowest standing. Cases land and skip. Prone lifts dust at the muzzle. A fast string heats the barrel and the group opens. Holding the rifle up tires your arms; a pounding heart narrows your vision and dulls your hearing.</li>
       <li><b>Free play.</b> One true-size target you can step out to 800 m, 50 m at a time. A trajectory model flies the round: drop, time of flight and wind, in the air of that time of day. The 4x has hold marks to 800 m. Results pin to your corkboard with the lab's.</li>
       <li><b>Hands.</b> Drag anywhere to move the rifle. Flick toward a target and it swings onto it; slow down and it settles. Stop moving and you hold your breath (or touch the breath pad to hold right away). Right thumb works the trigger. Press in the pause, before the air runs out.</li></ol></details>
     <div class="board" id="mBoard"></div>

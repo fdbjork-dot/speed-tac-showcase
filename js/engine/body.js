@@ -14,7 +14,7 @@ const posOf = (id) => BODY.positions[id] || BODY.positions.standing_unsupported;
 
 export function createBody({ baseBpm = BODY.rest_bpm, position = 'prone_supported', kit = 'slick', seed = 1 } = {}) {
   const b = { base: baseBpm, bpm: baseBpm, exert: 0, stress: 0, position, kit, phase: 0, cycleS: 0, pauseShare: 0,
-    holding: false, beat: 0, holdS: 0, debt: 0, gasp: 0, recovery: 0, sinceHold: 99, rng: createSeededRng(seed >>> 0 || 1), breaths: 0 };
+    holding: false, beat: 0, holdS: 0, debt: 0, gasp: 0, recovery: 0, sinceHold: 99, fatigue: 0, rng: createSeededRng(seed >>> 0 || 1), breaths: 0 };
   newCycle(b);
   b.phase = 1 - b.pauseShare * 0.5;   // start in the middle of a pause
   return b;
@@ -50,6 +50,8 @@ export function bodyStep(b, dtSec, { holding = false, position = b.position, mea
   const real = Number.isFinite(measuredBpm) && measuredBpm > 0;
   if (position !== b.position) { if (!real) b.exert += positionExertBpm(b.position, position, b.kit); b.position = position; }
   if (real) { b.base = clamp(measuredBpm, 40, 200); b.exert = 0; b.stress = 0; b.measured = true; } else b.measured = false;
+  // Arms: tire while the rifle is held up, recover on a support.
+  b.fatigue = clamp((b.fatigue || 0) + (BODY.fatigue_per_s[b.position] ?? 0) * dt, 0, 1);
   // Hold or breathe.
   const canHold = holding && b.gasp <= 0;
   if (canHold) {
@@ -98,9 +100,10 @@ export function bodyView(b) {
     bpm: Math.round(b.bpm * 10) / 10, beatPhase: b.beat, measured: !!b.measured,
     breathPhase: bodyBreathPhase(b),
     breathMoa: p.breath_moa * depth, breathX: p.breath_x, pulseMult: p.pulse_mult,
-    posturalMoa: p.postural_moa * (1 + 0.006 * Math.max(0, b.bpm - BODY.rest_bpm)) * (b.holding ? 0.8 : 1),
+    posturalMoa: p.postural_moa * (1 + 0.006 * Math.max(0, b.bpm - BODY.rest_bpm)) * (b.holding ? 0.8 : 1) * (1 + BODY.fatigue_sway * (b.fatigue || 0)),
+    fatigue: b.fatigue || 0, stress01: smoothstep(BODY.tunnel_bpm[0], BODY.tunnel_bpm[1], b.bpm),
     holding: b.holding, holdS: b.holdS, holdComfortS: comfort, holdLeftS: Math.max(0, comfort - b.holdS),
-    tremorMoa, debt: b.debt, gasp: b.gasp, vision: smoothstep(0.55, 1, b.debt) * (b.holding ? 1 : 0.6),
+    tremorMoa, debt: b.debt, gasp: b.gasp, vision: Math.max(smoothstep(0.55, 1, b.debt) * (b.holding ? 1 : 0.6), BODY.tunnel_max * smoothstep(BODY.tunnel_bpm[0], BODY.tunnel_bpm[1], b.bpm)),
     // For the old hold curve in computeSwayAndBreathMoa: hold time rescaled so its steady window
     // matches this body's comfort window.
     holdElapsedScaled: b.holdS * (RANGE.breath_hold_steady_s / comfort),
