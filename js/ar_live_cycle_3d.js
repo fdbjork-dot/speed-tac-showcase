@@ -12,6 +12,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { createEngravedCartridgeAssets } from './giant_magazine.js';
 import { evaluateBuildStats, referenceCycle, CYCLE, CARRIER_FINISHES } from './engine/index.js';
+import { SpeedTacPbrRifle } from './pbr_rifle_twin.js';
 
 export const CYCLE_NAMES = [
   'Feeding',
@@ -344,6 +345,11 @@ export class ARLiveCycle3D {
     this._cycleTwinSlidingPucks = [];
     this._legacyHammerMeshes = [];
     this._legacyTriggerMeshes = [];
+    this._legacyOuterShellObjects = [];
+    this.pbrLoaded = false;
+    this.pbrChassisRoot = null;
+    this.pbrNodes = null;
+    this.pbrTelemetry = null;
 
     this.carrierPivot = null;
     this.boltSpinPivot = null;
@@ -513,6 +519,7 @@ export class ARLiveCycle3D {
     this._buildStudioAccents();
     this._loadSculptedMagwellKit();
     this._buildTacticalScopeHandguardAndEtches();
+    this._loadPbrModularM4Kit();
 
     this.setVariant('speedtac');
     this.setFinish('st3');
@@ -613,7 +620,8 @@ export class ARLiveCycle3D {
         boltScaleRoot.name = 'BCG_BoltScaleRoot';
         boltScaleRoot.scale.setScalar(normScale);
         boltScaleRoot.position.copy(carrierScaleRoot.position);
-        this.boltSpinPivot.add(boltScaleRoot);
+        this.carrierScaleRoot = carrierScaleRoot;
+        this.boltScaleRoot = boltScaleRoot;
 
         // Flatten BCG meshes directly under bcgClone, then .add() into normalized scaleRoots
         bcgClone.updateMatrixWorld(true);
@@ -1048,6 +1056,7 @@ export class ARLiveCycle3D {
     const procUpperGroup = new THREE.Group();
     procUpperGroup.name = 'AR15_ProceduralUpperFallback';
     upperGroup.add(procUpperGroup);
+    this._legacyOuterShellObjects.push(procUpperGroup);
 
     const addProcUpperShell = (mesh, name) => {
       mesh.castShadow = true;
@@ -1178,6 +1187,8 @@ export class ARLiveCycle3D {
           }
         });
         procUpperGroup.visible = false;
+        if (this.pbrLoaded) su.visible = false;
+        this._legacyOuterShellObjects.push(su);
         upperGroup.add(su);
       },
       undefined,
@@ -1188,6 +1199,7 @@ export class ARLiveCycle3D {
     const procBarrelGroup = new THREE.Group();
     procBarrelGroup.name = 'AR15_ProceduralBarrelFallback';
     upperGroup.add(procBarrelGroup);
+    this._legacyOuterShellObjects.push(procBarrelGroup);
 
     // Barrel Extension with 7 Radial Locking-Lug Mortises (22.5 deg engagement!)
     const extGroup = new THREE.Group();
@@ -1350,6 +1362,8 @@ export class ARLiveCycle3D {
           for (const gm of this._staticBarrelGasMeshes) gm.visible = false;
         }
         procBarrelGroup.visible = false;
+        if (this.pbrLoaded) sb.visible = false;
+        this._legacyOuterShellObjects.push(sb);
         upperGroup.add(sb);
         if (this._activeBenchBuild && this._activeBenchParts) {
           this.applyBenchBuild(this._activeBenchBuild, this._activeBenchParts, this._activeBenchStats, { preserveInteractiveState: true });
@@ -1423,7 +1437,9 @@ export class ARLiveCycle3D {
     prShape.closePath();
     const posRailGeo = extrudeProfile(prShape, tubeLen - 0.18, 0.008, 2);
     posRailGeo.translate(0, this.boreY - 0.31, tubeBackZ + 0.09);
-    bufGroup.add(new THREE.Mesh(posRailGeo, this.darkAnodizedMat));
+    const posRailMesh = new THREE.Mesh(posRailGeo, this.darkAnodizedMat);
+    bufGroup.add(posRailMesh);
+    this._legacyOuterShellObjects.push(tubeMesh, castleNut, rearCap, posRailMesh);
 
     // Reciprocating See-Through H2 Dead-Blow Buffer + 3 Sliding Tungsten/Steel Anti-Bounce Weights!
     this.bufferWeightMesh = new THREE.Group();
@@ -1550,6 +1566,7 @@ export class ARLiveCycle3D {
     const procLowerShellGroup = new THREE.Group();
     procLowerShellGroup.name = 'AR15_ProceduralLowerFallback';
     lowerGroup.add(procLowerShellGroup);
+    this._legacyOuterShellObjects.push(procLowerShellGroup);
 
     // Continuous Forged Lower Receiver Right Shell (+X wall from buffer tower tang to magwell ear)
     const lowerShellShape = new THREE.Shape();
@@ -1859,6 +1876,8 @@ export class ARLiveCycle3D {
             this.originalShellMats.set(m, m.material);
           }
           procLowerShellGroup.visible = false;
+          if (this.pbrLoaded) scLower.visible = false;
+          this._legacyOuterShellObjects.push(scLower);
           lowerGroup.add(scLower);
         }
         if (hammerMeshes.length > 0) {
@@ -2630,6 +2649,8 @@ export class ARLiveCycle3D {
           this.receiverShellMeshes.push(node);
           this.originalShellMats.set(node, this.darkAnodizedMat);
         });
+        if (this.pbrLoaded) kit.visible = false;
+        this._legacyOuterShellObjects.push(kit);
         this.group.add(kit);
       },
       undefined,
@@ -2692,6 +2713,7 @@ export class ARLiveCycle3D {
     this.handguardGroup = new THREE.Group();
     this.handguardGroup.name = 'AR15_CutawayMLOKHandguard';
     this.scopeAndHandguardGroup.add(this.handguardGroup);
+    this._legacyOuterShellObjects.push(this.handguardGroup);
     this.cadParts.set('AR15_CutawayMLOKHandguard', this.handguardGroup);
 
     new GLTFLoader().load(
@@ -3233,6 +3255,332 @@ export class ARLiveCycle3D {
     );
   }
 
+  _loadPbrModularM4Kit() {
+    SpeedTacPbrRifle.loadKit().then((kit) => {
+      if (!kit?.nodes) return;
+      this.pbrNodes = kit.nodes;
+      this.pbrTelemetry = kit.telemetry || null;
+
+      // 1. Upgrade BCG in carrierPivot / boltSpinPivot to Undecimated 16,602-Vert Factory CAD + PBR Normal/Roughness!
+      const srcBcg = kit.nodes.Carrier_Group;
+      if (srcBcg && this.carrierPivot && this.boltSpinPivot) {
+        const bcgScale = 3.05 / 0.1692; // 18.026x normalized studio scale
+        const pbrCarrierRoot = new THREE.Group();
+        pbrCarrierRoot.name = 'PBR_UndecimatedCarrierRoot';
+        pbrCarrierRoot.scale.setScalar(bcgScale);
+
+        const pbrBoltRoot = new THREE.Group();
+        pbrBoltRoot.name = 'PBR_UndecimatedBoltRoot';
+        pbrBoltRoot.scale.setScalar(bcgScale);
+
+        const carrierPartSet = new Set([
+          'SM_M4_Bolt_Carrier',
+          'SM_M4_Bolt_Carrier_Key',
+          'SM_M4_Bolt_Carrier_Retaining_Pin',
+          'SM_M4_Firing_Pin',
+          'SM_M4_BoltCarrier_Bolt_001',
+          'SM_M4_BoltCarrier_Bolt_002',
+        ]);
+        const boltPartSet = new Set([
+          'SM_M4_Bolt',
+          'SM_M4_Bolt_Cam_Pin',
+          'SM_BoltRing_001',
+          'SM_BoltRing_002',
+          'SM_BoltRing_003',
+          'SM_M4_Bolt_Extractor',
+          'SM_M4_Extractor_Pin',
+          'SM_Extractor_Buffer',
+          'SM_ExtractorSpring',
+          'SM_M4_Bolt_Ejector',
+          'SM_M4_Bolt_Ejector_Spring',
+          'SM_M4_Ejector_Spring_Pin',
+        ]);
+
+        let sampleBcgPbrMat = null;
+        srcBcg.traverse((n) => {
+          if (!sampleBcgPbrMat && n.isMesh && n.material && n.name === 'SM_M4_Bolt_Carrier') {
+            sampleBcgPbrMat = n.material;
+          }
+        });
+
+        const makeHorologicalCarrierMat = () => new THREE.MeshPhysicalMaterial({
+          color: 0xc9d4e3,
+          normalMap: sampleBcgPbrMat?.normalMap || this._cncNormalTex || null,
+          normalScale: new THREE.Vector2(0.55, 0.55),
+          roughnessMap: sampleBcgPbrMat?.roughnessMap || this._cncRoughTex || null,
+          aoMap: sampleBcgPbrMat?.aoMap || null,
+          aoMapIntensity: 0.65,
+          roughness: 0.34,
+          metalness: 0.80,
+          clearcoat: 0.20,
+          clearcoatRoughness: 0.32,
+          envMapIntensity: 1.65,
+        });
+
+        const sharedCarrierMat = makeHorologicalCarrierMat();
+        const sharedBoltMat = makeHorologicalCarrierMat();
+        const darkPinMat = new THREE.MeshStandardMaterial({ color: 0x242830, metalness: 0.84, roughness: 0.40 });
+        const goldCotterMat = new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.90, roughness: 0.28 });
+
+        const newCarrierShells = [];
+        let loadedUndecimatedCarrier = false;
+
+        srcBcg.traverse((srcMesh) => {
+          if (!srcMesh.isMesh) return;
+          const nm = srcMesh.name;
+          const inCarrier = carrierPartSet.has(nm);
+          const inBolt = boltPartSet.has(nm);
+          if (!inCarrier && !inBolt) return;
+
+          const m = srcMesh.clone();
+          m.castShadow = true;
+          m.receiveShadow = true;
+          if (nm === 'SM_M4_Bolt_Carrier' || nm === 'SM_M4_Bolt_Carrier_Key') {
+            m.material = sharedCarrierMat;
+            if (nm === 'SM_M4_Bolt_Carrier') {
+              newCarrierShells.push(m);
+              this.originalShellMats.set(m, sharedCarrierMat);
+              loadedUndecimatedCarrier = true;
+            }
+          } else if (nm === 'SM_M4_Bolt_Carrier_Retaining_Pin') {
+            m.material = goldCotterMat;
+          } else if (nm === 'SM_M4_Ejector_Spring_Pin' || nm === 'SM_M4_Extractor_Pin') {
+            m.material = darkPinMat;
+          } else {
+            m.material = sharedBoltMat;
+          }
+
+          if (inCarrier) pbrCarrierRoot.add(m);
+          else pbrBoltRoot.add(m);
+          this.cadParts.set(nm, m);
+        });
+
+        if (loadedUndecimatedCarrier) {
+          if (this.carrierScaleRoot) this.carrierScaleRoot.visible = false;
+          if (this.boltScaleRoot) this.boltScaleRoot.visible = false;
+          this.carrierPivot.add(pbrCarrierRoot);
+          this.boltSpinPivot.add(pbrBoltRoot);
+          this._normScale = bcgScale;
+          this.carrierShellMeshes = newCarrierShells;
+          if (!this.carrierFinishMats.includes(sharedCarrierMat)) {
+            this.carrierFinishMats.push(sharedCarrierMat);
+          }
+          this.firingPinMesh = this.cadParts.get('SM_M4_Firing_Pin') || this.firingPinMesh;
+          if (this.firingPinMesh) this.firingPinBaseLocal = this.firingPinMesh.position.clone();
+          this.camPinMesh = this.cadParts.get('SM_M4_Bolt_Cam_Pin') || this.camPinMesh;
+          if (this.camPinMesh) this.camPinBaseLocal = this.camPinMesh.position.clone();
+          this.cotterPinMesh = this.cadParts.get('SM_M4_Bolt_Carrier_Retaining_Pin') || this.cotterPinMesh;
+          if (this.cotterPinMesh) this.cotterPinBaseLocal = this.cotterPinMesh.position.clone();
+          this.extractorMesh = this.cadParts.get('SM_M4_Bolt_Extractor') || this.extractorMesh;
+          this.ejectorMesh = this.cadParts.get('SM_M4_Bolt_Ejector') || this.ejectorMesh;
+        }
+      }
+
+      // 2. Mount 18:1 Photoreal PBR M4A1 Outer Chassis & Windowed 30-Rd Mag on Bay 02 Gunsmith Vise!
+      const chassisScale = 18.0;
+      const root = new THREE.Group();
+      root.name = 'AR15_PBR_ModularChassis_V3';
+      root.position.set(0, this.boreY, this.boltFaceZ);
+      root.scale.setScalar(chassisScale);
+      this.group.add(root);
+      this.pbrChassisRoot = root;
+
+      const registerPeelShell = (subtree, peelDirLocalY = 0.006) => {
+        if (!subtree) return null;
+        const cloned = subtree.clone(true);
+        cloned.traverse((n) => {
+          if (!n.isMesh) return;
+          n.castShadow = !n.material?.transparent;
+          n.receiveShadow = !n.material?.transparent;
+          if (n.material && typeof n.material.clone === 'function') {
+            n.material = n.material.clone();
+          }
+          n.userData._pbrPeelDirY = peelDirLocalY;
+          this.receiverShellMeshes.push(n);
+          this.originalShellMats.set(n, n.material);
+        });
+        return cloned;
+      };
+
+      // Upper Receiver (fold ejection-port dust cover cleanly down so ST3 NP3+ carrier is visible!)
+      const pbrUpper = registerPeelShell(kit.nodes.Upper_Receiver, +0.006);
+      if (pbrUpper) {
+        const portCover = pbrUpper.getObjectByName('Upper_Receiver_PortCover');
+        if (portCover) {
+          const hinge = new THREE.Group();
+          hinge.name = 'PBR_DustCoverHinge';
+          hinge.position.set(-0.0175, 0.004 - 0.0294, 0);
+          pbrUpper.add(hinge);
+          portCover.position.set(+0.0175, -(0.004 - 0.0294), 0);
+          hinge.add(portCover);
+          hinge.rotation.z = 2.68; // Folded cleanly open down right receiver flank!
+        }
+        root.add(pbrUpper);
+      }
+
+      const pbrCh = registerPeelShell(kit.nodes.Charging_Handle, +0.006);
+      if (pbrCh) root.add(pbrCh);
+
+      // Lower Receiver ('No_logo' clean forged 7075 PBR!)
+      const pbrLower = registerPeelShell(kit.nodes.Lower_Receiver, -0.006);
+      if (pbrLower) root.add(pbrLower);
+
+      const pbrBufTube = registerPeelShell(kit.nodes.Buffer_Tube, -0.003);
+      if (pbrBufTube) root.add(pbrBufTube);
+
+      const pbrStock = registerPeelShell(kit.nodes.Stock_M4SS, -0.003);
+      if (pbrStock) root.add(pbrStock);
+
+      // A2 Pistol Grip (tang-anchored vertical proportion so grip clears y=0.18m pedestal plinth cleanly)
+      const pbrGrip = registerPeelShell(kit.nodes.Pistol_Grip_A2, -0.006);
+      if (pbrGrip) {
+        const gripWrap = new THREE.Group();
+        gripWrap.position.set(0, -0.0486, 0);
+        gripWrap.scale.set(1.0, 0.62, 1.0);
+        pbrGrip.position.set(0, +0.0486, 0);
+        gripWrap.add(pbrGrip);
+        root.add(gripWrap);
+      }
+
+      // Modular Barrels, Flash Hider & Gas Blocks
+      this._pbrBarrel145 = registerPeelShell(kit.nodes.Barrel_145_M4, +0.005);
+      this._pbrBarrel160 = registerPeelShell(kit.nodes.Barrel_160_HBAR, +0.005);
+      if (this._pbrBarrel145) root.add(this._pbrBarrel145);
+      if (this._pbrBarrel160) {
+        this._pbrBarrel160.visible = false;
+        root.add(this._pbrBarrel160);
+      }
+
+      this._pbrFlashHider = registerPeelShell(kit.nodes.Flash_Hider_A2, +0.005);
+      if (this._pbrFlashHider) root.add(this._pbrFlashHider);
+
+      this._pbrGasMk12 = registerPeelShell(kit.nodes.Gas_Block_MK12, +0.005);
+      this._pbrGasSight = registerPeelShell(kit.nodes.Gas_Block_Sight, +0.005);
+      if (this._pbrGasMk12) root.add(this._pbrGasMk12);
+      if (this._pbrGasSight) {
+        this._pbrGasSight.visible = false;
+        root.add(this._pbrGasSight);
+      }
+
+      // Modular Handguards (KAC RIS Quad-Rail 'No_logo' & M4 Carbine Clamshell)
+      this._pbrHgKac = registerPeelShell(kit.nodes.Handguard_KAC_RIS, +0.006);
+      this._pbrHgCarbine = registerPeelShell(kit.nodes.Handguard_Carbine, +0.006);
+      if (this._pbrHgKac) root.add(this._pbrHgKac);
+      if (this._pbrHgCarbine) {
+        this._pbrHgCarbine.visible = false;
+        root.add(this._pbrHgCarbine);
+      }
+
+      // Carry Handle & Rear A2 Sight
+      this._pbrCarryHandle = registerPeelShell(kit.nodes.Rearsight_Carry_Handle, +0.006);
+      this._pbrIronRear = registerPeelShell(kit.nodes.Iron_Sight_A2_Rear, +0.006);
+      if (this._pbrCarryHandle) {
+        this._pbrCarryHandle.visible = false;
+        root.add(this._pbrCarryHandle);
+      }
+      if (this._pbrIronRear) {
+        this._pbrIronRear.visible = false;
+        root.add(this._pbrIronRear);
+      }
+
+      // Windowed 30-Rd Polymer Mag (14 visible 5.56 brass rounds!) & STANAG 30-Rd Metal Mag
+      // Feed-lip anchored at y_local = -0.0066 so top 5.56 round engages Speed-Tac / Flat carrier underside!
+      const magScaleY = 0.60;
+      this.pbrMagPivot = new THREE.Group();
+      this.pbrMagPivot.name = 'PBR_MagSeatingPivot';
+      this.pbrMagPivot.position.set(0, -0.0066, 0);
+      this.pbrMagPivot.scale.set(1.0, magScaleY, 1.0);
+      root.add(this.pbrMagPivot);
+
+      const cloneMagClean = (srcNode) => {
+        if (!srcNode) return null;
+        const c = srcNode.clone(true);
+        c.position.set(0, +0.0066, 0);
+        c.traverse((n) => {
+          if (n.name && (n.name.startsWith('WindowedMag_Round_') || n.name.startsWith('Stanag_TopRound_'))) {
+            // Preserve true 1:1 cylindrical cartridge cross-section inside vertically-fitted vise mag!
+            n.scale.y = 1.0 / magScaleY;
+          }
+          if (!n.isMesh) return;
+          const isGlass = Boolean(n.material?.transparent || (n.name && n.name.includes('Glass')));
+          n.castShadow = !isGlass;
+          n.receiveShadow = !isGlass;
+          if (isGlass && n.material) {
+            n.material = n.material.clone();
+            n.material.transparent = true;
+            n.material.opacity = 0.30;
+            n.material.depthWrite = false;
+            n.renderOrder = 4;
+          }
+        });
+        return c;
+      };
+
+      this._pbrMagWindowed = cloneMagClean(kit.nodes.Magazine_Windowed_30);
+      this._pbrMagStanag = cloneMagClean(kit.nodes.Magazine_Stanag);
+      if (this._pbrMagWindowed) this.pbrMagPivot.add(this._pbrMagWindowed);
+      if (this._pbrMagStanag) {
+        this._pbrMagStanag.visible = false;
+        this.pbrMagPivot.add(this._pbrMagStanag);
+      }
+
+      // Hide legacy untextured procedural/cutaway outer boxes now that full PBR M4A1 is live!
+      this.pbrLoaded = true;
+      for (const legacyObj of this._legacyOuterShellObjects) {
+        if (legacyObj) legacyObj.visible = false;
+      }
+
+      this.setFinish(this.benchFinishId || this.finish);
+      this._syncPbrBuildState();
+      this.setPeelDepth(this.peelDepth);
+    }).catch((err) => {
+      console.warn('[ARLiveCycle3D] Optional PBR M4A1 kit failed to load:', err);
+    });
+  }
+
+  _syncPbrBuildState() {
+    if (!this.pbrLoaded) return;
+    const b = this._activeBenchBuild || {};
+    const oKind = this.equippedOpticKind || 'lpvo';
+    const barrelId = String(b.barrel || 'barrel_standard').toLowerCase();
+    const isHeavy16 = barrelId.includes('heavy') || barrelId.includes('16');
+    const isLight = barrelId.includes('light');
+
+    if (this._pbrBarrel145) {
+      this._pbrBarrel145.visible = !isHeavy16;
+      const rs = isLight ? 0.86 : 1.0;
+      this._pbrBarrel145.scale.set(rs, rs, 1.0);
+    }
+    if (this._pbrBarrel160) {
+      this._pbrBarrel160.visible = isHeavy16;
+    }
+    if (this._pbrFlashHider) {
+      this._pbrFlashHider.position.z = isHeavy16 ? 0.0366 : 0.0;
+    }
+
+    const explicitHg = String(b.handguard || '').toLowerCase();
+    let useCarbineHg = false;
+    if (explicitHg.includes('carbine') || explicitHg.includes('rib')) useCarbineHg = true;
+    else if (explicitHg.includes('kac') || explicitHg.includes('quad')) useCarbineHg = false;
+    else useCarbineHg = isLight || (oKind === 'irons' && this.variant === 'flat');
+
+    if (this._pbrHgKac) this._pbrHgKac.visible = !useCarbineHg;
+    if (this._pbrHgCarbine) this._pbrHgCarbine.visible = useCarbineHg;
+
+    const isIrons = oKind === 'irons';
+    if (this._pbrCarryHandle) this._pbrCarryHandle.visible = isIrons;
+    if (this._pbrIronRear) this._pbrIronRear.visible = false;
+    if (this.opticIronsGroup) this.opticIronsGroup.visible = isIrons && !this._pbrCarryHandle;
+
+    if (this._pbrGasSight) this._pbrGasSight.visible = isIrons;
+    if (this._pbrGasMk12) this._pbrGasMk12.visible = !isIrons;
+
+    // Magazine visual sync: Windowed 30-Rd Polymer w/ 14 visible 5.56 brass rounds for polymer/windowed mags!
+    const useStanag = (this.magId === 'usgi_28');
+    if (this._pbrMagWindowed) this._pbrMagWindowed.visible = !useStanag;
+    if (this._pbrMagStanag) this._pbrMagStanag.visible = useStanag;
+  }
+
   // ---------------------------------------------------------------------------
   // Interface Contract 2 Public Control API
   // ---------------------------------------------------------------------------
@@ -3314,6 +3662,7 @@ export class ARLiveCycle3D {
       this._magTestPhase = 0.0;
       this._lastClickBeep = false;
     }
+    this._syncPbrBuildState();
     this._refreshMagTelemetry();
   }
 
@@ -3529,6 +3878,11 @@ export class ARLiveCycle3D {
 
     if (this.gasTubeCarbineGroup) this.gasTubeCarbineGroup.visible = !isMidGas;
     if (this.gasTubeMidGroup) this.gasTubeMidGroup.visible = isMidGas;
+
+    this._syncPbrBuildState();
+    if (this.peelDepth > 0.015) {
+      this.setPeelDepth(this.peelDepth);
+    }
   }
 
   setManualMagPush(u01) {
@@ -3595,14 +3949,11 @@ export class ARLiveCycle3D {
 
   setXRay(enabled) {
     this.xray = Boolean(enabled);
-    this.peelDepth = this.xray ? 0.85 : 0.0;
-    for (const m of [...this.carrierShellMeshes, ...this.receiverShellMeshes]) {
-      const orig = this.originalShellMats.get(m);
-      if (orig) m.material = this.xray ? this.xrayShellMat : orig;
-    }
+    this.setPeelDepth(this.xray ? 0.62 : 0.0);
   }
 
-  // Ciechanowski Mechanical-Watch 4-Layer Progressive Peel (0.0 = Solid -> 0.45 = Receiver Ghosted -> 0.85 = Carrier Ghosted -> 1.0 = Floating Split!)
+  // Ciechanowski Mechanical-Watch Progressive Peel:
+  // 0.0 = Photoreal PBR M4A1 -> 0.55 = PBR Receiver/Handguard Ghosted (exposing solid Speed-Tac ST3 NP3+ 16.6k Carrier + Windowed 30-Rd Mag!) -> 0.85..1.0 = Deep Bolt X-Ray & Split!
   setPeelDepth(u01) {
     const u = clamp01(Number(u01) || 0);
     this.peelDepth = u;
@@ -3616,24 +3967,26 @@ export class ARLiveCycle3D {
       return 0;
     }
     this.xray = u >= 0.45;
-    // Stage 1 (0.015..0.48): Dissolve outer receiver, handguard, buffer shell
+    // Stage 1 (0.015..0.48): Dissolve outer PBR receiver, magwell, handguard & buffer shell so Speed-Tac Carrier & Windowed Mag shine!
     const recK = smoothstep(0.015, 0.48, u);
     this.peelReceiverMat.opacity = 0.86 - recK * 0.76; // 0.86 -> 0.10
     for (const m of this.receiverShellMeshes) {
       m.material = this.peelReceiverMat;
       if (m.userData._peelBaseY === undefined) m.userData._peelBaseY = m.position.y;
-      const spread = smoothstep(0.70, 1.0, u);
-      const dirY = /Lower/i.test(m.name || m.parent?.name || '') ? -0.09 : 0.09;
+      const spread = smoothstep(0.65, 1.0, u);
+      const dirY = m.userData._pbrPeelDirY !== undefined
+        ? m.userData._pbrPeelDirY
+        : (/Lower/i.test(m.name || m.parent?.name || '') ? -0.09 : 0.09);
       m.position.y = m.userData._peelBaseY + spread * dirY;
     }
-    // Stage 2 (0.42..0.90): Dissolve outer 8620 carrier body to expose 7-lug bolt, gas rings, cam pin & firing pin!
-    if (u <= 0.42) {
+    // Stage 2 (0.72..0.96): Keep Speed-Tac ST3 NP3+ Carrier 100% solid through 0..0.72, then dissolve to expose internal 7-lug bolt & gas rings!
+    if (u <= 0.72) {
       for (const m of this.carrierShellMeshes) {
         const orig = this.originalShellMats.get(m);
         if (orig) m.material = orig;
       }
     } else {
-      const carK = smoothstep(0.42, 0.90, u);
+      const carK = smoothstep(0.72, 0.96, u);
       this.peelCarrierMat.opacity = 0.88 - carK * 0.75; // 0.88 -> 0.13
       for (const m of this.carrierShellMeshes) {
         m.material = this.peelCarrierMat;
@@ -3714,6 +4067,8 @@ export class ARLiveCycle3D {
       cycleSpeed: this.cycleSpeed,
       cyclePaused: this.cyclePaused,
       manualCncProgress: this._manualCncProgress,
+      pbrLoaded: Boolean(this.pbrLoaded),
+      pbrTelemetry: this.pbrTelemetry,
     };
   }
 
@@ -4048,7 +4403,7 @@ export class ARLiveCycle3D {
     // Show dedicated stationary seated magazine whenever rifle is actively cycling!
     const partsTransferActive = (this._showcaseTime === null && this.mode === 'parts_transfer');
     if (this.seatedCycleMagGroup) {
-      const showSeatedCycMag = !forceClosedBolt && !cncCutting && !partsTransferActive && this._railDeployFrac < 0.25;
+      const showSeatedCycMag = !this.pbrLoaded && !forceClosedBolt && !cncCutting && !partsTransferActive && this._railDeployFrac < 0.25;
       this.seatedCycleMagGroup.visible = showSeatedCycMag;
       if (showSeatedCycMag && this.seatedCycleRounds) {
         // Animate top round stripping & stack advancing during Feeding/Chambering!
@@ -4165,6 +4520,22 @@ export class ARLiveCycle3D {
         unit.follower.position.y = unit.followerBaseY - roundSquash * 0.55;
         unit.spring.scale.y = Math.max(0.55, 1.0 - roundSquash * 1.45);
       }
+    }
+
+    // Sync PBR Windowed 30-Rd / STANAG Mag seating height & closed-bolt interference vibration
+    if (this.pbrMagPivot) {
+      const showPbrSeated = !cncCutting && !partsTransferActive && (!forceClosedBolt || this._showcaseTime === null);
+      this.pbrMagPivot.visible = showPbrSeated;
+      if (showPbrSeated) {
+        const seatDrop = forceClosedBolt ? ((1.0 - magLift) * 0.028) : 0.0;
+        this.pbrMagPivot.position.y = -0.0066 - seatDrop;
+        this.pbrMagPivot.rotation.z = (forceClosedBolt && bindFlash > 0.05)
+          ? bindFlash * 0.045 * Math.sin(elapsed * 46)
+          : 0.0;
+      }
+    }
+    if (this.pbrLoaded && this.magRailGroup && this._showcaseTime === null) {
+      this.magRailGroup.visible = false;
     }
 
     // Apply Receiver Magazine Catch Bar & 2.60mm Shortfall Indicator
