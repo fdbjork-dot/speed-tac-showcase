@@ -6,6 +6,7 @@ import * as THREE from '../vendor/three.module.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { ARLiveCycle3D } from './ar_live_cycle_3d.js?v=20261203m';
 import { EastManufacturingSpine } from './east_manufacturing_spine.js?v=20261203m';
+import { BayRangePortal, PORTAL_CONFIG, registerSpeedTacPortal } from './bay_range_portal.js';
 
 export const HALL_BOUNDS = {
   minX: -16.0,
@@ -400,6 +401,7 @@ export class Bay02World {
 
     this.arCycle3D = null;
     this.eastSpine = null;
+    this.portal = null;
     this.sharedMats = null;
     this.colliders = [];
 
@@ -450,8 +452,14 @@ export class Bay02World {
       bcgCadTemplate: this.bcgCadTemplate.clone(true),
     });
 
-    // Build Outdoor Desert Range beyond South Wall (hidden until openRangeDoor() lowers the south wall)
+    // Build Outdoor Desert Range beyond Bay 02 +Z Armored Blast Door Portal
     this._buildDesertRangeEnvironment();
+
+    // Mount Sculpted Bay 02 Armored Blast Door Portal, Photoreal Poly Haven Cyclorama & Control Chip
+    this.portal = new BayRangePortal(this);
+    this.portal.attachToDesertRange(this.desertRangeGroup);
+    registerSpeedTacPortal(this.portal);
+    this.portal.mountDoorToggleChip();
 
     if (onProgress) onProgress(1.0);
     return {
@@ -704,12 +712,13 @@ export class Bay02World {
 
   _buildObsidianHallShell() {
     const W = 44.0; // X: -16 .. +28 (center X=+6)
-    const D = 52.0; // Z: -18 .. +34 (center Z=+8)
+    const wallZMax = PORTAL_CONFIG.wallZ; // +18.20m downrange portal wall ahead of M4 muzzleZ = 11.57
+    const D = wallZMax - HALL_BOUNDS.minZ; // Z: -18.0 .. +18.20 (36.20m enclosed studio shell)
     const H = HALL_BOUNDS.height; // 8.8m
     const cx = 6.0;
-    const cz = 8.0;
+    const cz = (HALL_BOUNDS.minZ + wallZMax) * 0.5; // +0.10m
 
-    // 1. Honed Obsidian Floor
+    // 1. Honed Obsidian Floor (terminates cleanly at +Z portal threshold so zero indoor slab overhangs range)
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), this.sharedMats.obsidianFloor);
     floor.name = 'ObsidianHall_Floor';
     floor.rotation.x = -Math.PI * 0.5;
@@ -717,7 +726,7 @@ export class Bay02World {
     floor.receiveShadow = true;
     this.hallGroup.add(floor);
 
-    // 2. Enclosed Acoustic/Ribbed Steel Perimeter Walls (100% enclosed, zero windows)
+    // 2. Acoustic/Ribbed Steel Perimeter Walls with Carved +Z Firing-Bay Portal Throat (X = -6.20..+6.20, Y = 0..5.76)
     const addWall = (name, w, h, x, y, z, ry, repU, repV) => {
       const mat = this.sharedMats.acousticWall.clone();
       if (mat.map) {
@@ -739,11 +748,22 @@ export class Bay02World {
     };
 
     addWall('ObsidianHall_Wall_North', W, H, cx, H * 0.5, HALL_BOUNDS.minZ, 0, 8, 1.8);
-    addWall('ObsidianHall_Wall_South', W, H, cx, H * 0.5, HALL_BOUNDS.maxZ, Math.PI, 8, 1.8);
-    addWall('ObsidianHall_Wall_West', D, H, HALL_BOUNDS.minX, H * 0.5, cz, Math.PI * 0.5, 10, 1.8);
-    addWall('ObsidianHall_Wall_East', D, H, HALL_BOUNDS.maxX, H * 0.5, cz, -Math.PI * 0.5, 10, 1.8);
 
-    // Ceiling Roof Deck (always enclosed interior studio ceiling)
+    // Carved +Z Downrange Wall flanking & crowning the Armored Firing-Bay Portal opening
+    const pMinX = -PORTAL_CONFIG.openHalfW;
+    const pMaxX = PORTAL_CONFIG.openHalfW;
+    const pOpenH = PORTAL_CONFIG.openH;
+    const westFlankW = pMinX - HALL_BOUNDS.minX; // 9.80m
+    const eastFlankW = HALL_BOUNDS.maxX - pMaxX; // 21.80m
+    const headerH = H - pOpenH;                  // 3.04m
+    addWall('ObsidianHall_Wall_PortalWest', westFlankW, H, (HALL_BOUNDS.minX + pMinX) * 0.5, H * 0.5, wallZMax, Math.PI, 1.8, 1.8);
+    addWall('ObsidianHall_Wall_PortalEast', eastFlankW, H, (pMaxX + HALL_BOUNDS.maxX) * 0.5, H * 0.5, wallZMax, Math.PI, 4.0, 1.8);
+    addWall('ObsidianHall_Wall_PortalHeader', pMaxX - pMinX, headerH, 0.0, pOpenH + headerH * 0.5, wallZMax, Math.PI, 2.3, 0.65);
+
+    addWall('ObsidianHall_Wall_West', D, H, HALL_BOUNDS.minX, H * 0.5, cz, Math.PI * 0.5, 7, 1.8);
+    addWall('ObsidianHall_Wall_East', D, H, HALL_BOUNDS.maxX, H * 0.5, cz, -Math.PI * 0.5, 7, 1.8);
+
+    // Ceiling Roof Deck (terminates cleanly at wallZMax = 18.20m so desert sky is 100% open outside the portal)
     const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(W, D), this.sharedMats.ceilingDeck);
     ceiling.name = 'ObsidianHall_Ceiling';
     ceiling.rotation.x = Math.PI * 0.5;
@@ -855,13 +875,13 @@ export class Bay02World {
     };
 
     // 7.5m clear center aisle boundaries (X=+1.8 and X=+5.8)
-    addFloorRail(1.80, -14.0, 20.0, 0.09, this.sharedMats.titaniumRail);
-    addFloorRail(1.92, -14.0, 20.0, 0.03, this.sharedMats.brushedAmber, 0.006);
-    addFloorRail(5.80, -14.0, 20.0, 0.09, this.sharedMats.titaniumRail);
-    addFloorRail(5.68, -14.0, 20.0, 0.03, this.sharedMats.brushedAmber, 0.006);
+    addFloorRail(1.80, -14.0, 17.8, 0.09, this.sharedMats.titaniumRail);
+    addFloorRail(1.92, -14.0, 17.8, 0.03, this.sharedMats.brushedAmber, 0.006);
+    addFloorRail(5.80, -14.0, 17.8, 0.09, this.sharedMats.titaniumRail);
+    addFloorRail(5.68, -14.0, 17.8, 0.03, this.sharedMats.brushedAmber, 0.006);
 
     // West Proving Spine axis rail (X=0.0) & East Manufacturing Spine datum borders (X=+7.5)
-    addFloorRail(0.0, -12.0, 18.0, 0.07, this.sharedMats.titaniumRail);
+    addFloorRail(0.0, -12.0, 17.8, 0.07, this.sharedMats.titaniumRail);
     addFloorRail(7.5, -13.0, 15.0, 0.07, this.sharedMats.titaniumRail);
 
     // Transverse pitch ticks every 5.2m across center aisle
@@ -1025,8 +1045,8 @@ export class Bay02World {
     daisRing.position.set(0, 0.011, 0);
     ped.add(daisRing);
 
-    // Distant North & South Sanctuary Monolith Pylons with Warm Amber Slits (Sightline Depth)
-    for (const [pz, pName] of [[-16.4, 'ObsidianHall_NorthSanctuaryMonolith'], [26.8, 'ObsidianHall_SouthSanctuaryMonolith']]) {
+    // Distant Rear Monolith Pylons with Warm Amber Slits (Sightline Depth; +Z cleared for Range Portal)
+    for (const [pz, pName] of [[-16.4, 'ObsidianHall_NorthRearMonolith']]) {
       const mono = new THREE.Group();
       mono.name = pName;
       mono.position.set(3.8, 0, pz);
@@ -1440,7 +1460,7 @@ export class Bay02World {
     );
     firingPad.name = 'DesertRange_FiringGrass';
     firingPad.rotation.x = -Math.PI * 0.5;
-    firingPad.position.set(0, 0.008, 15.6);
+    firingPad.position.set(0, 0.008, 21.95);
     grp.add(firingPad);
 
     // Firing-line steel M2A1 5.56mm ammo cans, wooden range crate & glinting spent brass casings
@@ -1449,7 +1469,7 @@ export class Bay02World {
     const spentBrassMat = new THREE.MeshStandardMaterial({ color: 0xd4a12a, roughness: 0.28, metalness: 0.86, fog: false });
     const linePropsGrp = new THREE.Group();
     linePropsGrp.name = 'DesertRange_FiringLineProps';
-    for (const [cx, cz, ry] of [[2.15, 16.8, 0.24], [2.48, 16.6, -0.12], [-2.75, 17.1, 0.42]]) {
+    for (const [cx, cz, ry] of [[2.85, 20.6, 0.24], [3.18, 20.4, -0.12], [-3.25, 20.8, 0.42]]) {
       const can = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.18, 0.28), odCanMat);
       can.position.set(cx, 0.09, cz);
       can.rotation.y = ry;
@@ -1461,17 +1481,17 @@ export class Bay02World {
       linePropsGrp.add(can, shd);
     }
     const ammoCrate = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.42), crateWoodMat);
-    ammoCrate.position.set(3.25, 0.14, 17.2);
+    ammoCrate.position.set(4.15, 0.14, 21.0);
     ammoCrate.rotation.y = -0.28;
     const crateShd = makeGroundShadow(0.95, 0.68, 0.6);
-    crateShd.position.set(3.25, 0.012, 17.2);
+    crateShd.position.set(4.15, 0.012, 21.0);
     linePropsGrp.add(ammoCrate, crateShd);
 
     const caseGeo = new THREE.CylinderGeometry(0.006, 0.0065, 0.045, 6);
     caseGeo.rotateZ(Math.PI * 0.5);
     for (let i = 0; i < 34; i++) {
       const bc = new THREE.Mesh(caseGeo, spentBrassMat);
-      bc.position.set(0.55 + hash2(i, 14.2) * 3.2, 0.014, 13.8 + hash2(i, 19.8) * 4.4);
+      bc.position.set(-1.6 + hash2(i, 14.2) * 4.4, 0.014, 18.8 + hash2(i, 19.8) * 3.8);
       bc.rotation.y = hash2(i, 27.3) * Math.PI * 2;
       linePropsGrp.add(bc);
     }
@@ -1514,7 +1534,7 @@ export class Bay02World {
         bGrp.add(p);
       }
       bGrp.add(signMesh, makeGroundShadow(1.2, 0.55, 0.55));
-      bGrp.position.set(xPos, 0, 18.2);
+      bGrp.position.set(xPos, 0, 20.8);
       return bGrp;
     };
     grp.add(makeLaneBoard('LANE 03', 5.2), makeLaneBoard('LANE 04', -2.3), makeLaneBoard('LANE 05', -8.0));
@@ -1899,13 +1919,13 @@ export class Bay02World {
           return clone;
         };
 
-        // Overhead corten & Douglas-fir shade pavilion framing the firing line completely clear above 1x FOV
-        place('range_shade_pavilion', 0.0, 0.008, 14.2, 0.0, 1.85, 11.8, 7.8);
+        // Flanking outdoor corten & Douglas-fir shade pavilion on adjacent range bay (keeps central Bay 02 sky 100% open!)
+        place('range_shade_pavilion', -14.6, 0.008, 23.2, 0.08, 1.55, 9.8, 6.4);
 
-        // Concrete + oiled-walnut zero benches & spotting scope beside shooter station
-        place('range_zero_bench', 2.95, 0.008, 15.0, -0.22, 1.25, 2.2, 2.0);
-        place('range_zero_bench', -3.35, 0.008, 15.1, 0.20, 1.25, 2.2, 2.0);
-        place('range_spotting_scope', -2.35, 0.008, 15.4, 0.18, 1.25, 0.95, 0.95);
+        // Concrete + oiled-walnut zero benches & spotting scope on exterior firing apron outside Bay 02 blast door
+        place('range_zero_bench', 3.85, 0.008, 20.1, -0.22, 1.25, 2.2, 2.0);
+        place('range_zero_bench', -4.05, 0.008, 20.2, 0.20, 1.25, 2.2, 2.0);
+        place('range_spotting_scope', -2.85, 0.008, 20.5, 0.18, 1.25, 0.95, 0.95);
 
         // Downrange wind flags flanking lane borders (50m, 150m, 250m) — replace legacy plane flags
         const flagPlacements = [
@@ -2057,21 +2077,29 @@ export class Bay02World {
     } catch (_) {}
   }
 
-  openRangeDoor() {
+  openRangeDoor(opts = {}) {
+    if (this.portal) {
+      return this.portal.openDoor({ frameCamera: false, ...opts });
+    }
     this._rangeDoorFrom = this._rangeDoorProgress || 0.0;
     this._rangeDoorTarget = 1.0;
     this._rangeDoorStartMs = performance.now();
     if (this.desertRangeGroup) this.desertRangeGroup.visible = true;
     this._playRangeDoorServo(true);
     this._startOutdoorAmbientSound();
+    return true;
   }
 
-  closeRangeDoor() {
+  closeRangeDoor(opts = {}) {
+    if (this.portal) {
+      return this.portal.closeDoor({ frameCamera: false, ...opts });
+    }
     this._rangeDoorFrom = this._rangeDoorProgress || 1.0;
     this._rangeDoorTarget = 0.0;
     this._rangeDoorStartMs = performance.now();
     this._playRangeDoorServo(false);
     this._stopOutdoorAmbientSound();
+    return true;
   }
 
   update(dt, elapsed, _cameraY = 2.0, _vuLevels = null, _cameraPos = null, showcaseTime = null) {
@@ -2082,40 +2110,27 @@ export class Bay02World {
       this.eastSpine.update(dt, elapsed, showcaseTime);
     }
 
-    // Animate South Blast-Wall Drop (~1.45s wall-clock cubic ease-in-out) & Desert Range Wind Flags
-    if (this._rangeDoorTarget !== undefined) {
+    if (this.portal) {
+      this.portal.update(dt, elapsed);
+      this._rangeDoorProgress = this.portal.getProgress();
+      this._rangeDoorTarget = this.portal.isOpen() ? 1.0 : 0.0;
+    }
+
+    // Animate Desert Range Wind Flags & Outdoor Micro-Foley whenever Bay 02 Range Portal is open
+    const ease = this.portal
+      ? this.portal.getProgress()
+      : (this._rangeDoorProgress || 0);
+
+    if (!this.portal && this._rangeDoorTarget !== undefined) {
       if (this._rangeDoorStartMs !== undefined && Math.abs(this._rangeDoorProgress - this._rangeDoorTarget) > 0.0005) {
         const uWall = THREE.MathUtils.clamp((performance.now() - this._rangeDoorStartMs) / 1450, 0, 1);
         this._rangeDoorProgress = THREE.MathUtils.lerp(this._rangeDoorFrom ?? 0, this._rangeDoorTarget, uWall);
       } else {
         this._rangeDoorProgress = this._rangeDoorTarget;
       }
+    }
 
-      const p = this._rangeDoorProgress;
-      const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
-
-      const southWall = this.scene.getObjectByName('ObsidianHall_Wall_South');
-      if (southWall) {
-        if (southWall.userData.closedY === undefined) southWall.userData.closedY = southWall.position.y;
-        southWall.position.y = southWall.userData.closedY - ease * 9.2;
-        southWall.visible = ease < 0.995;
-      }
-      for (const nm of ['WestSpine_BallisticBulletTrap', 'WestSpine_BallisticBulletTrap_UpperBoresightGong', 'ObsidianHall_SouthSanctuaryMonolith']) {
-        const obj = this.scene.getObjectByName(nm);
-        if (obj) {
-          if (obj.userData.closedY === undefined) obj.userData.closedY = obj.position.y;
-          obj.position.y = obj.userData.closedY - ease * 8.6;
-          obj.visible = ease < 0.98;
-        }
-      }
-
-      if (this.desertRangeGroup) {
-        this.desertRangeGroup.visible = ease > 0.002;
-        if (this.desertSun) this.desertSun.intensity = 2.05 * ease;
-        if (this.desertHemi) this.desertHemi.intensity = 1.05 * ease;
-      }
-
-      if (ease > 0.05) {
+    if (ease > 0.05) {
         // Ripple range wind flags in gentle left-to-right cross-breeze (or engine daily wind when active)
         const t = elapsed || 0;
         const wMph = this._dailyWindMph != null ? this._dailyWindMph : (4.2 + 1.6 * Math.sin(t * 0.45));
@@ -2156,7 +2171,6 @@ export class Bay02World {
           this._playOutdoorMicroFoley('rope');
         }
       }
-    }
   }
 }
 
