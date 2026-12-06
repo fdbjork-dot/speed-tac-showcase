@@ -85,6 +85,8 @@ export function createAudio(urls) {
     if (!ok()) return; const t = ac.currentTime + 0.01, g = Math.abs(lane) === 1 ? 0.42 : 0.24;
     // Two lanes over and beyond: the real far-field recording, crack then the long roll.
     if (Math.abs(lane) > 1 && buf.shotfar) { const s2 = ac.createBufferSource(), o2 = out(pan, 0.45); s2.buffer = buf.shotfar; s2.playbackRate.value = 0.97 + Math.random() * 0.06; o2.gain.value = 0.5; s2.connect(o2); s2.start(t); return; }
+    // The next lane over: a real AR-15 recorded from beside the shooter (the side recording), panned to its side.
+    if (Math.abs(lane) === 1 && buf.shotside) { const s1 = ac.createBufferSource(), o1 = out(pan, 0.6); s1.buffer = buf.shotside; s1.playbackRate.value = 0.97 + Math.random() * 0.06; o1.gain.value = 0.62; s1.connect(o1); s1.start(t); return; }
     const b = buf[(flip++ & 1) ? 'shot2' : 'shot1'];
     if (b) { const s = ac.createBufferSource(), lp = ac.createBiquadFilter(), o = out(pan, 0.6); lp.type = 'lowpass'; lp.frequency.value = Math.abs(lane) === 1 ? 4200 : 2600; s.buffer = b; s.playbackRate.value = 0.96 + Math.random() * 0.06; o.gain.value = g; s.connect(lp).connect(o); s.start(t); }
     else noiseBurst(t, 0.35, 800, 0.5, g, pan, 7, 0.6);

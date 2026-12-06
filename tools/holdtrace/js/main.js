@@ -45,7 +45,8 @@ scene.setTheme(qp.get('light') || themeForKey(E.dailyKey()));
 const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AUDIO_BASE + 'ar15_556_shot_2.wav', clink: AUDIO_BASE + 'brass_eject_clink.mp3',
   magseat: AUDIO_BASE + 'mag_seat_click.mp3', bolt: AUDIO_BASE + 'bolt_lug_lockup.mp3', hammer: AUDIO_BASE + 'sear_hammer_snap.mp3',
   maginsert: AUDIO_BASE + 'ar15_mag_insert.mp3', magdetach: AUDIO_BASE + 'ar15_mag_detach.mp3', boltdrop: AUDIO_BASE + 'ar15_bolt_drop.mp3', fullrack: AUDIO_BASE + 'ar15_full_rack.mp3', pullback: AUDIO_BASE + 'ar15_bolt_pull_back.mp3',
-  dryfire: AUDIO_BASE + 'ar15_dry_fire.mp3', safety: AUDIO_BASE + 'ar15_safety.mp3', trigreset: AUDIO_BASE + 'ar15_trigger_reset.mp3', shotfar: AUDIO_BASE + 'ar15_556_shot_far.mp3' });
+  dryfire: AUDIO_BASE + 'ar15_dry_fire.mp3', safety: AUDIO_BASE + 'ar15_safety.mp3', trigreset: AUDIO_BASE + 'ar15_trigger_reset.mp3', shotfar: AUDIO_BASE + 'ar15_556_shot_far.mp3',
+  shotside: AUDIO_BASE + 'ar15_556_shot_side.mp3' });
 let radioT = 0;
 const cap = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 const tower = createTower(audio, (text, sub) => { $('rTxt').textContent = text; $('rSub').textContent = sub || ''; $('radio').classList.add('on'); radioT = performance.now() + Math.max(2600, text.length * 75); }, cap('tts'));
