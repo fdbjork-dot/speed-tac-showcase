@@ -43,6 +43,8 @@ export function createScene(E) {
   const gy = (m) => E.dailyGroundYMoa(m);
   const BACK = gy(D.backstop_m), BACK_TOP = BACK + D.backstop_height_moa;
   const EMPL = E.dailyEmplacements();
+  // Target size follows the difficulty. The emplacements keep their places; only their size changes.
+  function setDifficulty(id) { for (const n of E.dailyEmplacements(id)) { const e = EMPL.find((p) => p.id === n.id); if (e) Object.assign(e, n); } cacheKey = ''; win = null; }
 
   // 1D value noise for ridgelines.
   function noise1(seed) {
@@ -268,6 +270,9 @@ export function createScene(E) {
       ctx.beginPath(); ctx.arc(px, Y(tg.yMoa), opts.centerR * ppm, 0, 6.283); ctx.stroke();
       ctx.fillStyle = 'rgba(220,226,190,0.09)'; ctx.fill();
     }
+    // The air between you and the target: further out it loses contrast toward the ground's color.
+    { const hz = Math.max(0, Math.min(0.4, (tg.distanceM - 100) / 500)) * k * (1 - fall);
+      if (hz > 0.01) { const c = (PLATE[tKey] || PLATE.midday).bottom; ctx.save(); ctx.globalAlpha = hz; ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.fill(); ctx.restore(); } }
   }
   // The outline is the engine's (E.SILHOUETTES), so what you see is exactly what scores.
   function silhouettePath(ctx, P, small) {
@@ -424,5 +429,5 @@ export function createScene(E) {
   // Photo plates: a real place behind the lane. Sky, mountains and ground are a photograph (CC0 Poly
   // Haven captures); the lane furniture and targets are drawn on top in the photo's own colors.
   function loadPlates(base) { if (!base) return; for (const k of Object.keys(PLATE)) { const im = new Image(); im.onload = () => { plates[k] = im; cacheKey = ''; win = null; }; im.src = base + 'plate_' + k + '.jpg'; } }
-  return { setTheme, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { setTheme, setDifficulty, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

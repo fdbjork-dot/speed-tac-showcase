@@ -199,3 +199,18 @@ Built:
 - Try-it lab. Menu card: change the optic, the trigger or the position, pick A and B and a distance. Five rounds, then the same five with the change, then both groups side by side with the engine's verdict (`labGroup`, `compareLab`). Perfect zero, no wind, no stoppages. Groups within 15 percent are called even and every result says five rounds is a small sample.
 
 Next: a ladder of 60-second lessons (position, aim, breath, press, reset, zero, wind) with a pass standard each, lesson one doubling as the tutorial; a personal-best ghost; a "beat my run" link and a way to send one drill to a squad.
+
+## 18. Fernandez's second play: teach by not telling (engine 3.4, 2026-12-05 late)
+
+His notes: do not tell them when to change a magazine; make lock and clear impossible to miss, with a diagram in front of them; the zero should carry onto the range (it does: the zero error left after the two groups is added to every shot); easy can be "Barney style" and hard should hide things, with every option pickable; the feedback card covered the next target; 300 m felt like 150; free play out to 800 m; the reticle should move more smoothly; landscape was cramped.
+
+Built:
+- Assists by difficulty, each one a switch in practice: show rounds left, call my reloads, true-size targets. Hard and the record run: nothing shown, nothing called, true size.
+- With no reload call: the bolt locks back with its own sound, the trigger goes dead, tap the magazines (top right) to start the reload. Pressing the dead trigger also opens it, at the cost of time.
+- Unload and show clear card: the rifle, three steps that tick off, the gesture to make now, and a big CLEAR at the end.
+- True-size targets on hard (they were 1.6 times true size at every level) plus haze on far targets. A 300 m target is now under 6 MOA wide.
+- Why cam is a single line during a run. The full replay stays in the lab and familiarization.
+- Reticle: drag lands over a few frames, thumb speed is averaged, the speed-up ramps in gently.
+- Landscape: the range fills the screen, pads sit in the bottom corners, same scale as portrait so turning the phone shows more range instead of bigger targets.
+
+Not built: free play to 800 m. The ballistics table stops at 350 yd and clamps past it, so long range needs a real trajectory model first (drop, time of flight, wind, past 350 yd), checked against published tables. The 4x reticle already has marks out to 800 m.

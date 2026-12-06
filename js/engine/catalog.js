@@ -927,9 +927,11 @@ export const DAILY = {
   // Where the round lands on the target matters: the center pays full, the edge pays less.
   // Difficulty sets the heart rate and how big the center is. The record run is always 'hard'.
   zones: { center_pay: 1.0, edge_pay: 0.5 },
-  difficulty: { easy:   { id: 'easy',   name: 'Easy',   heartRate: 70,  center_share: 0.60 },
-                medium: { id: 'medium', name: 'Medium', heartRate: 95,  center_share: 0.48 },
-                hard:   { id: 'hard',   name: 'Hard',   heartRate: 115, center_share: 0.36 } },
+  // target_scale: how large targets are drawn and scored. 1.0 is true angular size, so 300 m looks and
+  // shoots like 300 m. Easy and medium enlarge them to learn on. assists: what the range tells you.
+  difficulty: { easy:   { id: 'easy',   name: 'Easy',   heartRate: 70,  center_share: 0.60, target_scale: 1.6, assists: { round_count: true,  reload_call: true } },
+                medium: { id: 'medium', name: 'Medium', heartRate: 95,  center_share: 0.48, target_scale: 1.3, assists: { round_count: false, reload_call: true } },
+                hard:   { id: 'hard',   name: 'Hard',   heartRate: 115, center_share: 0.36, target_scale: 1.0, assists: { round_count: false, reload_call: false } } },
   record_difficulty: 'hard',
   backstop_m: 320, backstop_height_moa: 9, near_ground_m: 25,
   // The lane. Targets come up from fixed emplacements (three per distance, one in each third of the

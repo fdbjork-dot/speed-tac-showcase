@@ -833,6 +833,26 @@ const tape = ({ wobble = 0.03, off = { x: 0, y: 0 }, drift = 0 } = {}) =>
   Array.from({ length: 100 }, (_, i) => { const t = -1.1 + i * 0.017;
     return { t, x: off.x + wobble * Math.sin(t * 9) + drift * t, y: off.y + wobble * Math.cos(t * 7) }; });
 
+test('daily: hard and the record run use true-size targets and no assists; easier levels enlarge targets and tell you more', () => {
+  const hard = E.dailyEmplacements('hard'), easy = E.dailyEmplacements('easy'), med = E.dailyEmplacements('medium');
+  assert.deepEqual(E.dailyEmplacements(), hard, 'the default is the record difficulty');
+  for (const e of hard) { const q = E.qualTarget(e.distanceM), k = E.RANGE.target_scale;
+    assert.ok(Math.abs(e.halfWidthMoa - q.halfWidthMoa / k) < 0.02, 'hard is true angular size');
+    const z = easy.find((x) => x.id === e.id), m = med.find((x) => x.id === e.id);
+    assert.equal(z.xMoa, e.xMoa, 'a target stands in the same place at every size');
+    assert.ok(Math.abs(z.groundYMoa - e.groundYMoa) < 0.03, 'feet on the same ground');
+    assert.ok(z.halfWidthMoa > m.halfWidthMoa && m.halfWidthMoa > e.halfWidthMoa); }
+  const far = hard.find((e) => e.distanceM === 300), near = hard.find((e) => e.distanceM === 100);
+  assert.ok(far.halfWidthMoa < 3 && far.halfWidthMoa > 2.5, '300 m is under 6 MOA wide, like the real thing');
+  assert.ok(Math.abs(near.halfHeightMoa / E.dailyEmplacements('hard').find((e) => e.distanceM === 50).halfHeightMoa - 0.5) < 0.01, 'twice as far is half the size');
+  const c = E.dailyCourse('2026-12-05'), ce = E.dailyCourse('2026-12-05', 'easy');
+  assert.deepEqual(c.events.map((e) => [e.upS, e.targets.map((g) => g.emplacement)]), ce.events.map((e) => [e.upS, e.targets.map((g) => g.emplacement)]), 'same course at every size');
+  assert.ok(ce.events[3].targets[0].halfWidthMoa > c.events[3].targets[0].halfWidthMoa);
+  assert.deepEqual(E.dailyAssists(), { round_count: false, reload_call: false }, 'the record run tells you nothing');
+  assert.deepEqual(E.dailyAssists('easy'), { round_count: true, reload_call: true });
+  assert.equal(E.dailyAssists('medium').reload_call, true); assert.equal(E.dailyAssists('medium').round_count, false);
+});
+
 test('try-it lab: groups are measured, a small gap is called even, and the carrier is never offered', () => {
   const ring = (r, hit = true) => [[r, 0], [-r, 0], [0, r], [0, -r], [0, 0]].map(([x, y]) => ({ x: x + 1, y: y - 0.5, hit, tape: E.analyzeTape({ samples: tape(), breakT: 0, ringMoa: 4 }) }));
   const tight = E.labGroup(ring(1), 200), loose = E.labGroup(ring(3), 200), near = E.labGroup(ring(1.1), 200);

@@ -35,7 +35,7 @@ button{font:inherit;color:inherit}
 .hudSm{font:600 12px var(--display);letter-spacing:.1em;color:var(--steel);text-transform:uppercase;text-shadow:0 1px 2px #000;font-variant-numeric:tabular-nums}
 #clockBar{position:absolute;left:0;right:0;top:var(--safe-t);height:3px;background:rgba(255,255,255,.12);overflow:hidden;pointer-events:none;z-index:3}
 #clockFill{height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--amber2))}
-#mags{display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;justify-content:flex-end;max-width:90px}
+#mags{pointer-events:auto;cursor:pointer;display:flex;gap:4px;margin-top:4px;flex-wrap:wrap;justify-content:flex-end;max-width:90px}
 #mags i{width:9px;height:18px;border-radius:2px;background:linear-gradient(#d6c9a5,#8c7e5c);box-shadow:0 1px 2px #000a;display:block}
 #mags i.used{background:rgba(255,255,255,.14);box-shadow:none}
 #radio{position:absolute;left:50%;top:calc(78px + var(--safe-t));transform:translate(-50%,-6px);max-width:calc(100% - 24px);padding:7px 14px 7px 30px;border-radius:999px;background:rgba(10,12,9,.78);border:1px solid var(--line2);
@@ -75,6 +75,17 @@ button{font:inherit;color:inherit}
 #why .bars u{position:absolute;left:0;right:0;bottom:0;border-radius:3px;opacity:.55}
 #why .bars i.f u{opacity:1}#why .bars i.f{outline:1px solid rgba(255,255,255,.5)}
 #why .bars s{position:absolute;left:0;right:0;bottom:2px;text-align:center;text-decoration:none;font:700 8px/1 var(--display);letter-spacing:.06em;color:#fff;text-shadow:0 1px 2px #000}
+#clear{position:absolute;left:50%;top:calc(112px + var(--safe-t));transform:translateX(-50%);width:min(340px,92%);z-index:5;pointer-events:none;padding:14px 16px;border-radius:16px;background:rgba(10,12,9,.93);border:2px solid #f2c14b;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#clear[hidden]{display:none}#clear.ok{border-color:#8fe39a}#clear.bad{border-color:#ff6b55}
+#clear h3{margin:0 0 6px;font:800 26px/1.05 var(--display);letter-spacing:.06em;text-transform:uppercase;color:#f2c14b}#clear.ok h3{color:#8fe39a;font-size:40px}#clear.bad h3{color:#ff6b55}
+#clear canvas{width:100%;height:auto}
+#clear ol{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px;text-align:left}
+#clear li{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.05);font:700 17px var(--display);letter-spacing:.04em;color:var(--dim)}
+#clear li::before{content:"";width:18px;height:18px;border-radius:50%;border:2px solid currentColor;flex:none}
+#clear li.now{color:#fff;background:rgba(242,193,75,.18);box-shadow:inset 0 0 0 1px rgba(242,193,75,.6)}
+#clear li.done{color:#8fe39a}#clear li.done::before{background:#8fe39a;border-color:#8fe39a}
+#clNow{margin:10px 0 0;font:800 20px/1.2 var(--display);letter-spacing:.04em;color:#fff}#clT{margin:4px 0 0;font:600 13px var(--body);color:var(--dim)}
+#why.mini{padding:6px 10px;align-items:center}#why.mini canvas,#why.mini .bars{display:none}#why.mini .n{font-size:22px;min-width:30px}#why.mini .l{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
@@ -120,7 +131,11 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #act small{font:600 11px var(--display);letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
 #act .dots{display:flex;gap:5px;margin-top:4px}#act .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}#act .dots i.done{background:var(--good)}#act .dots i.now{background:var(--amber2)}
 #act.bad{animation:shake .25s}@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
-@media (orientation:landscape) and (max-height:520px){#app{grid-template:"breath view trig" 1fr / 160px 1fr 136px;max-width:none}#hands{display:contents}#breath{grid-area:breath;margin:8px}#trig{grid-area:trig;margin:8px;width:auto}#coach span{display:none}#breath{padding-left:46px}#breath .t{font-size:15px}#breath small{font-size:11px}}
+@media (orientation:landscape) and (max-height:520px){#app{grid-template:"view" 1fr / 1fr;max-width:none}#hands{display:contents}#view{grid-area:view}
+#breath,#trig{grid-area:view;align-self:end;z-index:6;margin:8px;height:min(240px,calc(100% - 84px));background:rgba(12,14,11,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#breath{justify-self:start;width:138px;padding-left:46px}#trig{justify-self:end;width:138px}
+#coach,#why{left:156px;right:156px}#coach span{display:none}#breath .t{font-size:15px}#breath small{font-size:11px}
+#clear{top:8px;width:min(520px,60%);padding:8px 12px}#clear canvas{display:none}#clear ol{grid-template-columns:repeat(3,1fr)}#clear li{font-size:13px;padding:6px}#clear h3{font-size:20px}#clNow{font-size:17px;margin-top:6px}}
 
 /* ---------- overlays ---------- */
 .ov{position:absolute;inset:0;z-index:9;overflow:auto;touch-action:pan-y;-webkit-overflow-scrolling:touch}
@@ -201,7 +216,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 #hxl{position:absolute;left:-99px;top:0;width:1px;height:1px;overflow:hidden}#hx{opacity:0;pointer-events:none;width:1px;height:1px}
 #app.menuing #hands{filter:saturate(.6) brightness(.7)}
 #app.lefty #hands{flex-direction:row-reverse}
-@media (orientation:landscape) and (max-height:520px){#app.lefty{grid-template:"trig view breath" 1fr / 136px 1fr 160px}}
+@media (orientation:landscape) and (max-height:520px){#app.lefty #breath{justify-self:end}#app.lefty #trig{justify-self:start}}
 </style>
 </head>
 <body>
@@ -215,6 +230,9 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="clockBar" hidden><div id="clockFill"></div></div>
     <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Stop moving and you hold your breath.<br>Flick toward a target to swing onto it.</span></div>
     <div id="call" aria-live="polite"><b></b><small></small></div>
+    <div id="clear" hidden aria-live="assertive"><h3 id="clH">Unload and show clear</h3><canvas id="clC" width="360" height="132" aria-hidden="true"></canvas>
+      <ol id="clS"><li data-s="drop">Magazine out</li><li data-s="lock">Bolt locked back</li><li data-s="show">Show clear</li></ol>
+      <p id="clNow"></p><p id="clT"></p></div>
     <div id="why" hidden aria-live="polite"><canvas></canvas><div class="t"><div class="h"><b class="n"></b><span class="l"></span></div><div class="bars"></div></div></div>
     <div id="tally" hidden></div>
     <div id="radio"><span id="rTxt"></span><small id="rSub"></small></div>
@@ -251,6 +269,10 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
       <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
+      <div class="lab">What the range tells you</div>
+      <div class="toggle"><span>Show rounds left<br><small style="color:var(--mute)">Off: count your own rounds</small></span><button class="sw" id="pCount" aria-pressed="false" aria-label="Show rounds left"></button></div>
+      <div class="toggle"><span>Call my reloads<br><small style="color:var(--mute)">Off: nobody tells you. The bolt locks back and the trigger goes dead. Tap your magazines, top right, to reload</small></span><button class="sw" id="pCall" aria-pressed="false" aria-label="Call my reloads"></button></div>
+      <div class="toggle"><span>True-size targets<br><small style="color:var(--mute)">300 m looks and shoots like 300 m. Off: larger targets to learn on</small></span><button class="sw" id="pTrue" aria-pressed="false" aria-label="True-size targets"></button></div>
       <button class="ghost" id="goPrac">Practice lane</button>
     </div>
     <div class="card" id="labCard">
@@ -271,7 +293,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Score.</b> Center hits pay full, edge hits half. Pairs pay 1.5x and triples 2x if you drop them all. Faster is worth more.</li>
       <li><b>Limits and safety.</b> Stay between the red and white stakes. A round outside your lane or after cease fire costs points. After cease fire: unload and show clear within 15 seconds.</li>
       <li><b>The trigger.</b> Slack, then the wall, then a stiff creep to a break you cannot see coming. After the shot, hold it back, then ease out only to the green RESET mark and press again from there. A paired game controller works too: right trigger fires, left stick aims, left trigger holds your breath.</li>
-      <li><b>After each practice shot.</b> A card replays your sights into the target, scores the shot out of 100 and says in one line why the round went where it did. The record run shows the call only.</li>
+      <li><b>After each practice shot.</b> One line under the sights scores the shot out of 100 and says why the round went where it did. The lab and familiarization show the full replay. The record run shows the call only.</li>
+      <li><b>What the range tells you.</b> Easy shows your rounds, calls your reloads and uses larger targets. Hard, and the record run, tell you nothing and use true-size targets: when the bolt locks back the trigger goes dead, and you tap your magazines (top right) to reload. In practice you can set each one yourself.</li>
       <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
       <li><b>Hands.</b> Drag anywhere to move the rifle. Flick toward a target and it swings onto it; slow down and it settles. Stop moving and you hold your breath (or touch the breath pad to hold right away). Right thumb works the trigger. Press in the pause, before the air runs out.</li></ol></details>
     <div class="board" id="mBoard"></div>

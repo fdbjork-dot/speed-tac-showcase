@@ -127,7 +127,7 @@ function resize() {
   const r = view.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
   scope.width = Math.round(r.width * dpr); scope.height = Math.round(r.height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
-                 : Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110));
+                 : Math.min(2.3, Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110)));   // one scale in portrait and landscape: turning the phone shows more range, not bigger targets
   const F = E.DAILY.lane_limit_moa + 40; maxPanPx = F * ppm + 40;   // the view follows the rifle all the way to the limits
 }
 addEventListener('resize', resize);
@@ -158,10 +158,12 @@ let aimTravel = 0, lastMoveT = 0;
 function upTargets() { if (G.mode !== 'run' && G.mode !== 'fam') return []; return ownTargets(S.t - G.t0).filter((o) => o.st.up01 > 0.6 && !(o.st.fall01 > 0.05)).map((o) => o.tg); }
 function aimMove(dx, dy, ts) {
   if (Math.hypot(dx, dy) > 1.2) lastMoveT = S.t;
-  if (!isRun()) { S.aim.x -= dx / ppm * 0.45; S.aim.y -= dy / ppm * 0.45; return; }
+  if (!isRun()) { aimPend.x -= dx / ppm * 0.45; aimPend.y -= dy / ppm * 0.45; return; }
   const dtm = Math.max(4, Math.min(60, ts - aimT)); aimT = ts;
   // Slow drag settles a 300 m target; a quick thumb flick crosses the lane.
-  const v = Math.hypot(dx, dy) / dtm, flickMoa = Math.min(3.4, Math.pow(Math.max(0, v - 0.07), 1.2) * 7.2);
+  // Thumb speed is read over a few events, and the gain ramps in gently, so the reticle never lurches.
+  aimV = aimV * 0.6 + (Math.hypot(dx, dy) / dtm) * 0.4;
+  const v = Math.max(aimV, Math.hypot(dx, dy) / dtm * 0.5), flickMoa = Math.min(3.4, Math.pow(Math.max(0, aimV - 0.12), 1.5) * 6);
   const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;
   let g = 0.75 / (ppm * fine) + flickMoa; const F = E.DAILY.lane_limit_moa + 40;
   if (S.glide) return;
@@ -170,11 +172,18 @@ function aimMove(dx, dy, ts) {
   // Flick toward a target and the rifle swings to it and stops just short: you finish the aim.
   if (v > 0.6 && vis.length) { const ux = -dx / Math.hypot(dx, dy), uy = -dy / Math.hypot(dx, dy); let best = null, bs = 0;
     for (const t of vis) { const tx = t.xMoa - S.aim.x, ty = t.yMoa - S.aim.y, d = Math.hypot(tx, ty); if (d < t.halfWidthMoa * 3) continue; const c = (tx * ux + ty * uy) / d; if (c > 0.8 && c / (1 + d / 200) > bs) { bs = c / (1 + d / 200); best = { t, tx, ty, d }; } }
-    if (best) { const k = 1 - Math.min(0.5, (best.t.halfWidthMoa * 1.6) / best.d); S.glide = { fx: S.aim.x, fy: S.aim.y, tx: S.aim.x + best.tx * k, ty: S.aim.y + best.ty * k, t0: S.t, dur: 0.13 + Math.min(0.1, best.d / 1500) }; S.aimVel = 200; return; } }
+    if (best) { const k = 1 - Math.min(0.5, (best.t.halfWidthMoa * 1.6) / best.d); aimPend.x = aimPend.y = 0; S.glide = { fx: S.aim.x, fy: S.aim.y, tx: S.aim.x + best.tx * k, ty: S.aim.y + best.ty * k, t0: S.t, dur: 0.13 + Math.min(0.1, best.d / 1500) }; S.aimVel = 200; return; } }
   // Slow near a target: the last little bit is fine work, like settling a real rifle.
   if (v < 0.3) for (const t of vis) { const d = Math.max(Math.abs(S.aim.x - t.xMoa) / t.halfWidthMoa, Math.abs(S.aim.y - t.yMoa) / t.halfHeightMoa); if (d < 2.5) { g *= d < 1 ? 0.5 : 0.5 + 0.5 * (d - 1) / 1.5; break; } }
   S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * g / (dtm / 1000));
-  S.aim.x = Math.max(-F, Math.min(F, S.aim.x - dx * g)); S.aim.y = Math.max(-40, Math.min(34, S.aim.y - dy * g));
+  aimPend.x -= dx * g; aimPend.y -= dy * g;
+}
+// The drag lands on the rifle over a few frames instead of all at once: same distance, no steps.
+let aimV = 0; const aimPend = { x: 0, y: 0 };
+function aimEase(dt) {
+  if (!aimPend.x && !aimPend.y) return; const k = 1 - Math.exp(-dt / 0.038), F = E.DAILY.lane_limit_moa + 40, run = isRun();
+  const ax = aimPend.x * k, ay = aimPend.y * k; aimPend.x -= ax; aimPend.y -= ay; if (Math.abs(aimPend.x) < 0.003) aimPend.x = 0; if (Math.abs(aimPend.y) < 0.003) aimPend.y = 0;
+  S.aim.x += ax; S.aim.y += ay; if (run) { S.aim.x = Math.max(-F, Math.min(F, S.aim.x)); S.aim.y = Math.max(-40, Math.min(34, S.aim.y)); }
 }
 function isLeftPad(e) {
   if (!live() && G.mode !== 'load') return false;
@@ -208,8 +217,8 @@ function setPad(mode, list = []) {
 // The rifle, side view, so you can see what your hands just did: magazine in, seated or out; bolt
 // forward or locked back; what is in the chamber. The part the next step works on glows.
 const PART_OF = { drop: 'mag', insert: 'mag', strip: 'mag', tap: 'mag', release: 'bolt', rack: 'bolt', lock: 'bolt', clear: 'bolt', show: 'chamber' };
-function drawWeaponState(focus) {
-  const cv = $('wpn'); if (!cv || !S.weapon) return; const g = cv.getContext('2d'), w = S.weapon, W = cv.width, H = cv.height;
+function drawWeaponState(focus, cv = $('wpn')) {
+  if (!cv || !S.weapon) return; const g = cv.getContext('2d'), w = S.weapon, W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H); const amber = '#f2c14b', steel = '#5b5f58', dark = '#2a2c28', glow = (on) => { g.shadowColor = on ? amber : 'transparent'; g.shadowBlur = on ? 14 : 0; };
   // Stock, lower, upper, barrel.
   g.fillStyle = dark; g.fillRect(8, 40, 64, 30); g.fillRect(70, 46, 26, 22);
@@ -241,6 +250,17 @@ function renderAct() {
   $('aLab').textContent = lab; $('aHow').textContent = how;
   $('aDots').innerHTML = steps.map((_, i) => `<i class="${i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}"></i>`).join('');
   drawWeaponState(PART_OF[s]);
+  if (padMode === 'unload') clearCard(s);
+}
+// Unload and show clear, in front of the shooter: the rifle, the three steps, and what to do now.
+function clearCard(s, state) {
+  const c = $('clear'); c.hidden = false; c.className = state || '';
+  if (state === 'ok') { $('clH').textContent = 'Clear'; $('clNow').textContent = `Lane ${E.DAILY.lane_number} is clear.`; $('clT').textContent = ''; [...$('clS').children].forEach((li) => { li.className = 'done'; }); drawWeaponState(null, $('clC')); return; }
+  if (state === 'bad') { $('clH').textContent = 'Not cleared'; $('clNow').textContent = 'Always unload and show clear.'; $('clT').textContent = ''; return; }
+  $('clH').textContent = 'Unload and show clear'; const order = ['drop', 'lock', 'show'], at = order.indexOf(s);
+  [...$('clS').children].forEach((li) => { const i = order.indexOf(li.dataset.s); li.className = i < at ? 'done' : i === at ? 'now' : ''; });
+  const [lab, how] = LABEL[s]; $('clNow').textContent = `${lab}: ${how}`; $('clT').textContent = `Do it on the trigger pad, bottom ${lefty ? 'left' : 'right'}. You have ${E.DAILY.clear_s} seconds.`;
+  drawWeaponState(PART_OF[s], $('clC'));
 }
 function classify(a, b, dt) {
   const dy = b.y - a.y, dx = b.x - a.x;
@@ -278,7 +298,7 @@ function finishSteps() {
   if (S.body && (mode === 'reload' || mode === 'ia' || mode === 'remedial')) E.bodyEvent(S.body, mode === 'reload' ? 'reload' : 'malfunction');
   setPad('trigger'); newTrack();
   if (G.mode === 'load') { onLoaded(); return; }
-  if (mode === 'unload') { setPad('off'); showCall('hit', 'CLEAR', `shown in ${took.toFixed(1)} s`); setCoach('Weapon clear.', 'That is how every string ends.', 'good'); say(`Lane ${E.DAILY.lane_number}, clear.`, '', () => finish()); return; }
+  if (mode === 'unload') { setPad('off'); clearCard(null, 'ok'); setCoach('Weapon clear.', 'That is how every string ends.', 'good'); say(`Lane ${E.DAILY.lane_number}, clear.`, '', () => finish()); return; }
   if (mode === 'reload') setCoach(`Reloaded in ${took.toFixed(1)} s.`, 'Back on target.', took < 3 ? 'good' : 'mid');
   else if (mode === 'ia' || mode === 'remedial') setCoach(`Back in the fight in ${took.toFixed(1)} s.`, 'Reassess and press.', took < 2.5 ? 'good' : 'mid');
 }
@@ -361,6 +381,10 @@ function sightNoKick() { const s = sightOffset(); return { x: s.x - S.kick.x, y:
 let lastPress = null;
 const HOLD_TIP = { red_dot: 'Hold high at 250 and 300.', chevron_bdc: 'Chevron tip out to 150, the inside point at 200, the lit tip of the post (level with the chevron base) at 300.', irons: 'Zeroed for 300: hold low, at the belt, from 100 to 200.' };
 const windNow = () => (G.course && !G.lab ? E.dailyWindAt(G.course.wind, G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : S.t - (G.nbT0 || 0)) : 0);
+// Does the range call your reloads? On hard, and on the record run, nobody tells you: the bolt locks
+// back, the trigger goes dead, and you reach for a magazine yourself.
+const callOn = () => !G.assist || G.assist.call || G.mode !== 'run';
+function reachForMag() { if (G.mode !== 'run' || padMode !== 'trigger' || !S.weapon) return; const ws = E.weaponStatus(S.weapon); if (!ws.boltLocked) return; audio.tick(900, 0.03, 0.06); setPad(ws.spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); }
 function pStop() { return G.record || G.lab ? 0 : (1 / Math.max(50, stats.mrbs)) * (G.drills ? E.WEAPON.practice_stoppage_mult : 1); }
 function fire(samples) {
   const heldTp = tp, press = E.evaluatePress(samples, S.feel.judgeTrack, { fromReset: !!(tp && tp.fromReset) });
@@ -370,8 +394,8 @@ function fire(samples) {
     // A click or a dead trigger: no recoil, no round. The shooter has to work out what to do.
     trig.classList.add('hold'); $('knob').textContent = pull.event === 'click' ? 'CLICK' : 'DEAD'; setKnob(Math.min(1, S.track.breakAt + 0.1), 0);
     if (pull.event === 'click') audio.click(); buzz(8);
-    if (E.weaponStatus(S.weapon).boltLocked) { setCoach('Bolt is locked back.', 'Reload: drop, insert, release.', 'mid'); later(() => setPad('reload', E.WEAPON.emergency_reload.slice()), 250); }
-    else { setCoach(pull.event === 'click' ? 'Click.' : 'Dead trigger.', 'Immediate action: tap, rack.', 'bad'); later(() => setPad('ia', E.WEAPON.immediate_action.slice()), 200); }
+    if (E.weaponStatus(S.weapon).boltLocked) { setCoach(callOn() ? 'Bolt is locked back.' : 'Dead trigger.', callOn() ? 'Reload: drop, insert, release.' : '', 'mid'); later(() => setPad(E.weaponStatus(S.weapon).spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()), 250); }
+    else { setCoach(pull.event === 'click' ? 'Click.' : 'Dead trigger.', callOn() ? 'Immediate action: tap, rack.' : '', 'bad'); later(() => setPad('ia', E.WEAPON.immediate_action.slice()), 200); }
     if (G.mode === 'cease') G.afterCease += 0;     // no round went downrange
     newTrack(); return;
   }
@@ -418,10 +442,10 @@ function fire(samples) {
       // Practice only: the record run is a test, so it gets the call and nothing else.
       if (!G.record && sess === session && (G.mode === 'run' || G.mode === 'fam')) { const hit = !!(shot.hit && !run.cross && !run.after), lesson = E.shotLesson({ why, tape, hit });
         if (entry) entry.lesson = lesson.focus;
-        whycam.show({ tape, lesson, target: { type: tg.type, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa }, impact: { x: shot.impactXMoa, y: shot.impactYMoa }, hit }); } } }); }
+        whycam.show({ mini: G.mode === 'run', tape, lesson, target: { type: tg.type, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa }, impact: { x: shot.impactXMoa, y: shot.impactYMoa }, hit }); } } }); }
   S.later.sort((a, b) => a.at - b.at); newTrack();
   if (G.mode === 'fam' && (++G.famShots >= (G.lab ? E.LAB.rounds : FAM.rounds) || pull.after === 'bolt_locked')) later(G.lab ? endLabString : endFam, G.lab ? 1900 : 1400);
-  if (pull.after === 'bolt_locked' && G.mode !== 'fam') S.later.push({ at: S.t + 0.45, fn: () => { if (live()) { setCoach('Bolt locked back.', E.weaponStatus(S.weapon).spareMags ? 'Reload: drop, insert, release.' : 'That was your last round.', 'mid'); setPad(E.weaponStatus(S.weapon).spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); } } });
+  if (pull.after === 'bolt_locked' && G.mode !== 'fam') S.later.push({ at: S.t + 0.45, fn: () => { if (live() && !callOn()) { audio.lockBack(); buzz(18); } else if (live()) { setCoach('Bolt locked back.', E.weaponStatus(S.weapon).spareMags ? 'Reload: drop, insert, release.' : 'That was your last round.', 'mid'); setPad(E.weaponStatus(S.weapon).spareMags ? 'reload' : 'empty', E.WEAPON.emergency_reload.slice()); } } });
 }
 function finishFollowThrough(held) {
   S.ft.done = true; const f = E.evaluateFollowThrough(held);
@@ -528,7 +552,10 @@ let famOn = store.get('ht_fam', true) !== false;
 const pulse = createPulse(E); let pracPulse = !!store.get('ht_prac_pulse', false);
 let pracDiff = store.get('ht_prac_diff', 'medium'); if (!E.DAILY.difficulty[pracDiff]) pracDiff = 'medium';
 let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_optic', 'red_dot')) ? store.get('ht_prac_optic', 'red_dot') : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
+const presetAssist = (d) => { const a = E.dailyAssists(d); return { count: a.round_count, call: a.reload_call, trueSize: E.dailyTargetScale(d) === 1 }; };
+let pracAssist = { ...presetAssist(pracDiff), ...(store.get('ht_prac_assist', null) || {}) };
 function syncMenu() {
+  $('pCount').setAttribute('aria-pressed', pracAssist.count); $('pCall').setAttribute('aria-pressed', pracAssist.call); $('pTrue').setAttribute('aria-pressed', pracAssist.trueSize);
   syncLab();
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
@@ -536,7 +563,10 @@ function syncMenu() {
   $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : audio.state === 'running' ? '' : '(tap anywhere to wake it)';
 }
-$('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { pracDiff = b.dataset.diff; store.set('ht_prac_diff', pracDiff); syncMenu(); } };
+$('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { pracDiff = b.dataset.diff; store.set('ht_prac_diff', pracDiff); pracAssist = presetAssist(pracDiff); store.set('ht_prac_assist', pracAssist); syncMenu(); } };
+for (const [id, key] of [['pCount', 'count'], ['pCall', 'call'], ['pTrue', 'trueSize']]) $(id).onclick = () => { pracAssist[key] = !pracAssist[key]; store.set('ht_prac_assist', pracAssist); syncMenu(); };
+const pracSizeDiff = () => (pracAssist.trueSize ? 'hard' : pracDiff === 'hard' ? 'easy' : pracDiff);
+$('mags').addEventListener('pointerdown', (e) => { e.stopPropagation(); reachForMag(); });
 $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
 $('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse', pracPulse); syncMenu(); };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
@@ -558,7 +588,7 @@ function boardHtml(el, key, meCode) {
     const b = document.createElement('b'); b.textContent = r.name; const s = document.createElement('span'); s.textContent = `${r.score} · ${r.hits}/40`; d.append(n, b, s); el.appendChild(d); });
 }
 function showMenu() {
-  whycam.hide(); G.lab = null; $('labDone').hidden = true;
+  $('clear').hidden = true; whycam.hide(); G.lab = null; $('labDone').hidden = true;
   session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
@@ -580,7 +610,8 @@ function startGame(record) {
   G.pulse = !record && pracPulse; G.realBpm = null; pulse.reset(); $('pulseBox').hidden = !G.pulse; G.fam = famOn && (!FAST || qp.get('fam') === '1'); G.diff = record ? E.DAILY.record_difficulty : pracDiff; G.drills = !record && pracDrill; G.holdoff = !record && pracHold; G.spotter = !record && pracSpot;
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.course = E.dailyCourse(G.key); scene.setTheme(qp.get('light') || themeForKey(G.key));
+  G.assist = record ? presetAssist(E.DAILY.record_difficulty) : { ...pracAssist }; G.sizeDiff = record ? E.DAILY.record_difficulty : pracSizeDiff();
+  G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key));
   if (FAST) { $('menu').hidden = true; toLine(); return; }
   $('bKick').textContent = record ? `Record run · ${E.dailyKey()}` : `Practice · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
   [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
@@ -666,7 +697,7 @@ function startLab() {
   audio.unlock(); const c = labChoice();
   G.record = false; G.key = 'lab-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = pracDiff; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.course = E.dailyCourse(G.key); scene.setTheme(qp.get('light') || themeForKey(G.key));
+  G.assist = { count: true, call: true }; G.sizeDiff = pracSizeDiff(); G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key));
   const tg = scene.emplacements.filter((e) => e.distanceM === labDist).sort((p, q) => Math.abs(p.xMoa) - Math.abs(q.xMoa))[0];
   G.lab = { kind: labKind, ids: [c.a, c.b], opts: [E.labOption(labKind, c.a), E.labOption(labKind, c.b)], distM: labDist, step: 0, shots: [[], []],
     base: { optic: pracOptic, trigger: 'trig_milspec', position: 'prone_supported' }, tgt: { ...tg, id: 'lab', emplacement: tg.id, distanceYd: tg.distanceM * 1.0936 } };
@@ -732,10 +763,10 @@ function startUnload() {
   G.unloadT0 = S.t; G.notCleared = false;
   const list = E.WEAPON.unload_show_clear.filter((s) => !(s === 'drop' && S.weapon && S.weapon.magIn == null));
   setPad('unload', list); setCoach('Unload and show clear.', `Mag out, lock the bolt back, show it clear. ${E.DAILY.clear_s} seconds.`, 'mid');
-  later(() => { if (G.mode === 'cease' && padMode === 'unload') { G.notCleared = true; showCall('pen', 'NOT CLEARED', `minus ${E.DAILY.penalties.not_cleared}`); setCoach('Not cleared.', `Minus ${E.DAILY.penalties.not_cleared}. Always unload and show clear.`, 'bad'); setPad('off'); later(finish, 900); } }, E.DAILY.clear_s * 1000);
+  later(() => { if (G.mode === 'cease' && padMode === 'unload') { G.notCleared = true; clearCard(null, 'bad'); showCall('pen', 'NOT CLEARED', `minus ${E.DAILY.penalties.not_cleared}`); setCoach('Not cleared.', `Minus ${E.DAILY.penalties.not_cleared}. Always unload and show clear.`, 'bad'); setPad('off'); later(finish, 900); } }, E.DAILY.clear_s * 1000);
 }
 function finish() {
-  whycam.hide();
+  setTimeout(() => { $('clear').hidden = true; }, FAST ? 0 : 1200); whycam.hide();
   if (G.mode === 'done') return; G.mode = 'done'; banner(''); setPad('off'); setTimeout(() => { $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true; }, FAST ? 0 : 400);
   const r = E.scoreDailyRun(G.course, G.hits, G.shots, { crossLane: G.crossLane, afterCeaseFire: G.afterCease, notCleared: G.notCleared }), code = E.runCode(G.key, G.name, r.score, r.hits);
   const marks = G.course.events.flatMap((e) => e.targets.map((t) => (G.scored.has(t.id) ? (G.zoneOf.get(t.id) === 'edge' ? 2 : 1) : 0)));
@@ -818,7 +849,7 @@ function updateHud() {
   else { const rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : 0, dur = G.course ? G.course.durationS : 1, left = Math.max(0, dur - rt);
     $('hScore').textContent = G.score; $('hSub').textContent = `${G.scored.size}/40 hits`; $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / dur) + '%'; }
   { const wm = G.course && !G.record && (G.mode === 'run' || G.mode === 'ready') ? windNow() : null; $('hWind').textContent = wm == null ? '' : Math.abs(wm) < 1 ? 'WIND CALM' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; }
-  const w = S.weapon; if (w) { const ms = w.mags.map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : i === w.magIn ? 'in' : ''}"></i>`).join('') + (w.mags.length > 1 ? `<b class="mlab">${w.magIn != null ? `MAG ${w.magIn + 1}/${w.mags.length}` : 'NO MAG'}</b>` : ''); if ($('mags').innerHTML !== ms) $('mags').innerHTML = ms; }
+  const w = S.weapon; if (w) { const ms = w.mags.map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : i === w.magIn ? 'in' : ''}"></i>`).join('') + (w.mags.length > 1 ? `<b class="mlab">${w.magIn != null ? `MAG ${w.magIn + 1}/${w.mags.length}` : 'NO MAG'}${G.assist && G.assist.count && G.mode === 'run' && w.magIn != null ? ` · ${w.mags[w.magIn].rounds + (w.chamber && w.chamber !== 'empty' ? 1 : 0)} RDS` : ''}</b>` : ''); if ($('mags').innerHTML !== ms) $('mags').innerHTML = ms; }
 }
 
 // ---------------------------------------------------------------- frame
@@ -827,7 +858,7 @@ function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; S.t += dt;
   // The body (engine): heart, lungs and air. Position changes and stoppages raise the heart rate,
   // steady breathing brings it down, and a held breath runs out.
-  const b = S.breath;
+  const b = S.breath; aimEase(dt);
   if (S.glide) { const u = Math.min(1, (S.t - S.glide.t0) / S.glide.dur), e2 = 1 - (1 - u) ** 3; S.aim.x = S.glide.fx + (S.glide.tx - S.glide.fx) * e2; S.aim.y = S.glide.fy + (S.glide.ty - S.glide.fy) * e2; S.aimVel = Math.max(S.aimVel || 0, 120 * (1 - u)); if (u >= 1) S.glide = null; }
   // Dragging on the range: while the rifle is moving you breathe; stop, and you hold.
   if (leftPtr !== null && !leftOnPad) b.holding = !S.glide && S.t - lastMoveT > 0.18;
@@ -1191,6 +1222,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, startLab, whycam, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, startLab, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

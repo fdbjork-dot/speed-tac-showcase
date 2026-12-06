@@ -47,6 +47,7 @@ export function createWhyCam(root, E) {
     const L = o.lesson; nEl.textContent = L.score == null ? '' : L.score; nEl.className = 'n ' + (L.score == null ? '' : L.score >= 80 ? 'good' : L.score >= 55 ? 'mid' : 'bad');
     lEl.textContent = L.line;
     bars.innerHTML = L.parts ? PART.map(([key, label]) => { const v = L.parts[key]; return `<i class="${L.focus === key ? 'f' : ''}"><u style="height:${Math.max(8, v)}%;background:${v >= 80 ? '#8fe39a' : v >= 55 ? '#f2c14b' : '#ff6b55'}"></u><s>${label}</s></i>`; }).join('') : '';
+    root.classList.toggle('mini', !!o.mini);
     root.hidden = false; root.classList.add('on'); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
     clearTimeout(hideT); hideT = setTimeout(hide, 4200);
   }

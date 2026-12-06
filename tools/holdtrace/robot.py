@@ -31,6 +31,9 @@ async def main():
             if st['mode'] == 'done': break
             if st['pad'] in ('ia', 'remedial') and 'ia' not in shots: await pg.screenshot(path='r_ia.png'); shots['ia'] = 1
             if st['pad'] == 'remedial': log['remedial'] = log.get('remedial', 0) + 1
+            # Nobody calls the reload on hard: a careful shooter sees the bolt lock back and reaches for a magazine.
+            if st['mode'] == 'run' and st['pad'] == 'trigger' and SKILL != 'sloppy' and await pg.evaluate("(()=>{const L=window.__LAB;return !!(L.S.weapon&&L.E.weaponStatus(L.S.weapon).boltLocked)})()"):
+                await pg.wait_for_timeout(350); await pg.evaluate("window.__LAB.reachForMag()"); continue
             if st['pad'] not in ('trigger', 'off', 'empty') and st['steps']:
                 await pg.wait_for_timeout(260 if SKILL != 'sloppy' else 520)
                 await pg.evaluate("(g)=>window.__LAB.doStep(g)", G2[st['steps'][0]]); log['steps'] += 1; continue

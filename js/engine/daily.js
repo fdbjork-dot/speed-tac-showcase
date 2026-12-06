@@ -2,7 +2,7 @@
 // One course per date, the same for every player: a timed zero, then 40 pop-up targets that come
 // up as singles, pairs and triples across the field. Scoring is fixed and published here, so a
 // run can be re-scored from its shot log.
-import { DAILY } from './catalog.js';
+import { DAILY, RANGE } from './catalog.js';
 import { createSeededRng, hashString } from './util.js';
 import { qualTarget, onSilhouette } from './qual.js';
 import { evaluateExternalBallistics } from './range.js';
@@ -38,12 +38,21 @@ export function dailyGroundYMoa(m) {
 
 // The fixed target emplacements of a lane: three per distance, one in each third. The same every day;
 // what changes is which ones come up, and when.
-export function dailyEmplacements() {
+// How large the day's targets are, by difficulty. 1.0 is true angular size (hard, and the record run).
+export function dailyTargetScale(difficultyId = DAILY.record_difficulty) { return dailyDifficulty(difficultyId).target_scale ?? RANGE.target_scale; }
+// What the range tells the shooter at a difficulty: the round count, and the call to reload.
+export function dailyAssists(difficultyId = DAILY.record_difficulty) { return { round_count: false, reload_call: false, ...(dailyDifficulty(difficultyId).assists || {}) }; }
+function dailyTarget(m, difficultyId) {
+  const tg = qualTarget(m), k = dailyTargetScale(difficultyId) / RANGE.target_scale;
+  return { ...tg, halfWidthMoa: Number((tg.halfWidthMoa * k).toFixed(2)), halfHeightMoa: Number((tg.halfHeightMoa * k).toFixed(2)) };
+}
+export function dailyEmplacements(difficultyId = DAILY.record_difficulty) {
   const D = DAILY, third = (D.field_half_width_moa * 2) / 3, out = [];
   for (const m of D.distances_m) for (const slot of [-1, 0, 1]) {
-    const tg = qualTarget(m), r = createSeededRng(hashString(`empl:${m}:${slot}`) || 1);
-    const x = slot * third + (r() - 0.5) * Math.max(0, third - tg.halfWidthMoa * 2 - 8);
-    const y = fieldY(m) + (r() - 0.5) * 6;
+    // Where a target stands never changes with its size: the place comes from the full-size target.
+    const base = qualTarget(m), tg = dailyTarget(m, difficultyId), r = createSeededRng(hashString(`empl:${m}:${slot}`) || 1);
+    const x = slot * third + (r() - 0.5) * Math.max(0, third - base.halfWidthMoa * 2 - 8);
+    const y = fieldY(m) + (r() - 0.5) * 6 - base.halfHeightMoa + tg.halfHeightMoa;      // feet on the same ground
     out.push({ id: `${m}:${slot}`, type: tg.type, distanceM: m, slot, xMoa: Number(x.toFixed(1)), yMoa: Number(y.toFixed(1)),
                halfWidthMoa: tg.halfWidthMoa, halfHeightMoa: tg.halfHeightMoa, groundYMoa: Number((y - tg.halfHeightMoa).toFixed(2)) });
   }
@@ -94,10 +103,10 @@ export function bermImpact({ xMoa, yMoa, muzzleVelFps }) {
 }
 
 // Build the course for a key (a date, or any string for practice).
-export function dailyCourse(key) {
+export function dailyCourse(key, difficultyId = DAILY.record_difficulty) {
   const D = DAILY, rng = createSeededRng(hashString('daily:' + key) || 1);
   const events = []; let made = 0, t = D.lead_in_s, id = 0;
-  const EMPL = dailyEmplacements(), magSize = D.mags[0];
+  const EMPL = dailyEmplacements(difficultyId), magSize = D.mags[0];
   while (made < D.targets) {
     let size = pick(rng, D.group_weight.map((g) => g[0]), D.group_weight.map((g) => g[1]));
     size = Math.min(size, D.targets - made);
@@ -105,7 +114,7 @@ export function dailyCourse(key) {
     if (opening) size = 1;                                                    // the opening shot: one close target, standing
     const slots = opening ? [0] : [-1, 0, 1].sort(() => rng() - 0.5).slice(0, size);          // left, middle, right thirds: never stacked
     const targets = slots.map((slot) => {
-      const m = opening ? D.opening.distance_m : pick(rng, D.distances_m, D.distance_weight), tg = qualTarget(m);
+      const m = opening ? D.opening.distance_m : pick(rng, D.distances_m, D.distance_weight), tg = dailyTarget(m, difficultyId);
       const em = EMPL.find((e) => e.distanceM === m && e.slot === slot);
       return { id: id++, emplacement: em.id, type: tg.type, distanceM: m, distanceYd: tg.distanceYd, xMoa: em.xMoa, yMoa: em.yMoa,
                halfWidthMoa: tg.halfWidthMoa, halfHeightMoa: tg.halfHeightMoa, points: D.points[m] };
