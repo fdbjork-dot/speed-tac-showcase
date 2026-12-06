@@ -35,6 +35,7 @@ import {
   reticleSpec,
   trajectoryPath,
   triggerTrack,
+  triggerFeel,
   evaluatePress,
   evaluateFollowThrough,
   explainShot,
@@ -134,15 +135,29 @@ export class LiveRangeController {
     this._trackRng = createSeededRng(54321);
     this._lastUpdateWallMs = 0;
 
-    // Trigger Slide & Follow-Through state (Train modes: Zero 25m & 5-Shot Group)
+    // Engine 3.2 Trigger Feel, Riding the Reset, Smooth Aim & Closed-Bolt Proving state
     this._trigTrack = null;
+    this._trigFeel = null;
     this._trigPtr = null;
+    this._trigHeld = null;
+    this._trigMustLift = false;
     this._trigKnob = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
     this._followThrough = null;
     this._followThroughPenaltyMult = 1.0;
     this._lastPressResult = null;
     this._lastShotWhy = null;
     this._spaceSqueeze = null;
+    this._glide = null;
+    this._aimTravel = 0;
+    this._lastAimMoveT = 0;
+    this._lastAimPtrTs = 0;
+    this._rangeDragging = false;
+    this._breathPadPtr = null;
+    this._breathPadLast = null;
+    this._gp = { on: false, hold: false, pad: null, btn: {}, rt: 0 };
+    this._provingMagState = 'latched'; // 'dropped' | 'stalled' | 'latched'
+    this._provingAnimPct = 100;
+    this._lastBuildSig = '';
 
     // 3D Corridor & Targets
     this.corridorGroup = null;
@@ -258,7 +273,7 @@ export class LiveRangeController {
         background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(251, 191, 36, 0.08) 65%, rgba(217, 119, 6, 0.12) 100%);
       }
 
-      /* Single-Row Compact Top Bar (~48px tall on phone — never wraps into multiple rows!) */
+      /* Single-Row Compact Top Bar (~48px tall on phone - never wraps into multiple rows!) */
       .lr-top-bar {
         position: absolute;
         top: 8px;
@@ -571,15 +586,15 @@ export class LiveRangeController {
         background: radial-gradient(circle at 50% 50%, #ef4444, #7f1d1d);
       }
 
-      /* Mode 2 (Train: Zero 25m & 5-Shot Group): Slide-Down Trigger Squeeze Pad (Engine 2.2) */
+      /* Engine 3.2 Side-View Trigger Blade & Feel Gauge Pod (active in ALL modes) */
       .lr-trig-slide {
         position: relative;
-        width: 104px;
-        height: 192px;
-        min-width: 96px;
-        min-height: 148px;
-        border-radius: 22px;
-        background: rgba(10, 15, 24, 0.90);
+        width: 120px;
+        height: 194px;
+        min-width: 108px;
+        min-height: 152px;
+        border-radius: 18px;
+        background: radial-gradient(120% 90% at 50% 10%, rgba(26, 32, 24, 0.94), rgba(10, 14, 20, 0.95));
         border: 1.5px solid rgba(244, 196, 90, 0.48);
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.68);
         cursor: ns-resize;
@@ -588,78 +603,181 @@ export class LiveRangeController {
         touch-action: none;
         overflow: hidden;
       }
-      .lr-trig-slide.live { border-color: #f4c45a; }
-      .lr-trig-slide.hold { border-color: #4ade80; box-shadow: 0 0 22px rgba(74, 222, 128, 0.28); }
-      #lr-trig-rail {
+      .lr-trig-slide::before {
+        content: 'TRIGGER';
         position: absolute;
-        left: 50%;
-        top: 28px;
-        width: 4px;
-        height: 132px;
-        margin-left: -2px;
-        background: rgba(148, 163, 184, 0.26);
-        border-radius: 2px;
-        pointer-events: none;
-      }
-      #lr-trig-wall {
-        position: absolute;
-        left: 16px;
-        right: 16px;
-        height: 3px;
-        background: #f4c45a;
-        border-radius: 2px;
-        display: none;
-        pointer-events: none;
-        box-shadow: 0 0 8px rgba(244, 196, 90, 0.65);
-      }
-      #lr-trig-wall::after {
-        content: 'WALL';
-        position: absolute;
-        right: 0;
-        top: -13px;
-        font-family: var(--mono, monospace);
-        font-size: 8.5px;
-        font-weight: 800;
-        color: #f4c45a;
-        letter-spacing: 0.06em;
-      }
-      #lr-trig-knob {
-        position: absolute;
-        left: 10px;
-        right: 10px;
-        top: 12px;
-        height: 46px;
-        border-radius: 13px;
-        background: linear-gradient(180deg, #334155, #1e293b);
-        border: 1.5px solid rgba(248, 250, 252, 0.35);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-family: var(--mono, monospace);
-        font-size: 11px;
-        font-weight: 900;
-        letter-spacing: 0.06em;
-        color: #f8fafc;
-        pointer-events: none;
-        box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
-      }
-      .lr-trig-slide.hold #lr-trig-knob {
-        background: linear-gradient(180deg, #166534, #14532d);
-        border-color: #4ade80;
-        color: #dcfce7;
-      }
-      .lr-trig-cap {
-        position: absolute;
-        bottom: 6px;
+        top: 6px;
         left: 0;
         right: 0;
         text-align: center;
         font-family: var(--mono, monospace);
-        font-size: 9px;
-        font-weight: 700;
+        font-size: 9.5px;
+        font-weight: 800;
+        letter-spacing: 0.14em;
         color: #94a3b8;
         pointer-events: none;
+        z-index: 2;
       }
+      .lr-trig-slide.live { border-color: #f4c45a; box-shadow: 0 0 20px rgba(244, 196, 90, 0.25); }
+      .lr-trig-slide.hold { border-color: #4ade80; box-shadow: 0 0 22px rgba(74, 222, 128, 0.28); }
+      #lr-trig-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #lr-trig-rail, #lr-trig-wall, #lr-trig-knob, #lr-trig-cap, #lr-fire-icon, #lr-fire-btn-txt {
+        display: none !important;
+      }
+
+      /* 1-Tap Closed-Bolt 30-Rd Reload Proving Widget on Firing Line */
+      .lr-proving-card {
+        width: min(304px, calc(100vw - 148px));
+        background: rgba(9, 14, 24, 0.92);
+        border: 1px solid rgba(244, 196, 90, 0.42);
+        border-radius: 13px;
+        padding: 8px 9px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.62);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        box-sizing: border-box;
+      }
+      .lr-proving-hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 800;
+        color: #f4c45a;
+        letter-spacing: 0.05em;
+      }
+      .lr-proving-badge {
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-size: 8.5px;
+        font-weight: 900;
+        white-space: nowrap;
+      }
+      .lr-proving-badge.verified {
+        background: rgba(244, 196, 90, 0.20);
+        border: 1px solid #f4c45a;
+        color: #fef08a;
+      }
+      .lr-proving-badge.modeled {
+        background: rgba(148, 163, 184, 0.16);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        color: #cbd5e1;
+      }
+      .lr-proving-sub {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: #e2e8f0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .lr-proving-track {
+        position: relative;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.10);
+        overflow: hidden;
+      }
+      .lr-proving-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+      }
+      .lr-proving-status {
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 800;
+        line-height: 1.25;
+      }
+      .lr-proving-btns {
+        display: flex;
+        gap: 5px;
+      }
+      .lr-prove-btn {
+        flex: 1;
+        min-height: 42px;
+        min-width: 44px;
+        border-radius: 9px;
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        background: rgba(18, 27, 44, 0.94);
+        color: #f8fafc;
+        font-family: var(--mono, monospace);
+        font-size: 10.5px;
+        font-weight: 800;
+        padding: 0 7px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .lr-prove-btn.seat {
+        border-color: rgba(244, 196, 90, 0.68);
+        background: rgba(244, 196, 90, 0.18);
+        color: #fef08a;
+      }
+      .lr-prove-btn.slap {
+        border-color: rgba(248, 113, 113, 0.78);
+        background: rgba(220, 38, 38, 0.24);
+        color: #fecaca;
+      }
+      .lr-quick-swap-row {
+        display: flex;
+        gap: 4px;
+        flex-wrap: nowrap;
+      }
+      .lr-qswap-btn {
+        flex: 1;
+        min-height: 40px;
+        min-width: 42px;
+        border-radius: 8px;
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        background: rgba(15, 23, 38, 0.90);
+        color: #cbd5e1;
+        font-family: var(--mono, monospace);
+        font-size: 9.5px;
+        font-weight: 800;
+        padding: 0 5px;
+        cursor: pointer;
+      }
+      .lr-qswap-btn.active {
+        border-color: #38d6f5;
+        background: rgba(56, 214, 245, 0.18);
+        color: #e0f2fe;
+      }
+      .lr-qswap-btn.gold.active {
+        border-color: #f4c45a;
+        background: rgba(244, 196, 90, 0.22);
+        color: #fef08a;
+      }
+      #lr-aim-hint {
+        position: absolute;
+        left: 50%;
+        top: 43%;
+        transform: translate(-50%, -50%);
+        z-index: 3;
+        pointer-events: none;
+        text-align: center;
+        padding: 10px 15px;
+        border-radius: 13px;
+        background: rgba(9, 14, 24, 0.78);
+        border: 1px solid rgba(244, 196, 90, 0.35);
+        color: #f8fafc;
+        max-width: min(290px, 78vw);
+      }
+      #lr-aim-hint.hidden { display: none !important; }
+      #lr-aim-hint b { display: block; font-size: 13px; color: #fef08a; letter-spacing: 0.04em; }
+      #lr-aim-hint span { display: block; font-size: 11px; color: #cbd5e1; margin-top: 3px; line-height: 1.35; }
 
       .lr-act-btn {
         background: rgba(12, 18, 30, 0.90);
@@ -1134,13 +1252,18 @@ export class LiveRangeController {
 
       <div id="lr-coach-strip" title="Tap for shot details">
         <span id="lr-shot-banner"><b>Steel Run 60s</b> · Hit plates &amp; switch distances for streak</span>
-        <span id="lr-press-pill"><span id="lr-press-qual">—</span><canvas id="lr-press-trace" width="42" height="16"></canvas></span>
+        <span id="lr-press-pill"><span id="lr-press-qual">--</span><canvas id="lr-press-trace" width="42" height="16"></canvas></span>
+      </div>
+
+      <div id="lr-aim-hint" class="hidden">
+        <b>DRAG ANYWHERE TO AIM</b>
+        <span>Flick toward steel to swing close · Slow drag settles · Pause 0.18s to hold breath</span>
       </div>
 
       <div class="lr-gauges hidden" id="lr-details-drawer" role="dialog" aria-label="Range setup">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="font-family:var(--mono);font-size:10.5px;font-weight:800;color:#f4c45a;">RANGE SETUP &amp; GEAR</span>
-          <span class="lr-metric" style="padding:0;">Split <b id="lr-lbl-split">—</b> · <b id="lr-lbl-group" style="color:#4ade80;">— MOA</b></span>
+          <span class="lr-metric" style="padding:0;">Split <b id="lr-lbl-split">--</b> · <b id="lr-lbl-group" style="color:#4ade80;">-- MOA</b></span>
         </div>
 
         <div style="display:flex;gap:5px;">
@@ -1187,20 +1310,42 @@ export class LiveRangeController {
       <div class="lr-bottom-bar" id="lr-bottom-bar">
         <div class="lr-thumb-left">
           <button class="lr-act-btn" id="lr-btn-quick-reload" style="display:none;border-color:#f87171;color:#fecaca;">🔋 Reload</button>
+          <div class="lr-proving-card" id="lr-proving-widget" aria-label="Closed-bolt 30-round reload proving">
+            <div class="lr-proving-hdr">
+              <span>CLOSED-BOLT 30-RD PROVING</span>
+              <span class="lr-proving-badge modeled" id="lr-prove-badge">MODELED</span>
+            </div>
+            <div class="lr-proving-sub" id="lr-prove-parts">Standard Flat · 30-Rd PMAG · Mil-Spec</div>
+            <div class="lr-proving-track"><div class="lr-proving-fill" id="lr-prove-bar" style="width:100%;background:#4ade80;"></div></div>
+            <div class="lr-proving-status" id="lr-prove-status" style="color:#cbd5e1;">BOLT CLOSED · DROP &amp; SEAT FULL MAG</div>
+            <div class="lr-proving-btns">
+              <button class="lr-prove-btn" id="lr-prove-drop" type="button">1 · Drop Mag</button>
+              <button class="lr-prove-btn seat" id="lr-prove-seat" type="button">2 · Seat 30-Rd</button>
+              <button class="lr-prove-btn slap" id="lr-prove-slap" type="button" style="display:none;">Slap Home</button>
+            </div>
+            <div class="lr-quick-swap-row lr-hide-xs" id="lr-prove-quickswap">
+              <button class="lr-qswap-btn" data-lr-qcarrier="carrier_standard" type="button" title="Equip Standard Flat Carrier">Flat Carrier</button>
+              <button class="lr-qswap-btn gold" data-lr-qcarrier="carrier_speedtac" type="button" title="Equip Speed-Tac Dual-Relief Carrier (U.S. Pat. 11,204,208 B1)">Speed-Tac</button>
+              <button class="lr-qswap-btn" data-lr-qtrig="trig_milspec" type="button" title="Equip Mil-Spec 1-Stage">Mil-Spec</button>
+              <button class="lr-qswap-btn" data-lr-qtrig="trig_twostage" type="button" title="Equip Match Two-Stage">2-Stage</button>
+              <button class="lr-qswap-btn" data-lr-qtrig="trig_cassette" type="button" title="Equip Drop-In Cassette">Cassette</button>
+            </div>
+          </div>
           <button class="lr-breath-pad" id="lr-btn-breath" aria-label="Hold breath">
             <div class="lr-lung-well"><div class="lr-lung-fill" id="lr-lung-fill"></div></div>
             <span id="lr-breath-btn-txt">Breathing in</span>
-            <span id="lr-breath-sub">hold to stop</span>
+            <span id="lr-breath-sub">hold &amp; drag aim</span>
           </button>
         </div>
         <div class="lr-thumb-right">
           <button class="lr-act-btn" id="lr-btn-zoom-cycle" style="display:none;" title="Cycle optic magnification">🔍 4x</button>
-          <div class="lr-fire-btn" id="lr-btn-fire" role="button" tabindex="0" aria-label="Fire rifle">
-            <div id="lr-trig-rail" style="display:none;"></div>
-            <div id="lr-trig-wall" style="display:none;"></div>
-            <div id="lr-trig-knob" style="display:none;">PRESS</div>
-            <div class="lr-trig-cap" id="lr-trig-cap" style="display:none;">SLIDE DOWN</div>
-            <span id="lr-fire-icon" style="font-size:16px;">🔥</span>
+          <div class="lr-trig-slide" id="lr-btn-fire" role="slider" tabindex="0" aria-label="Trigger slide">
+            <canvas id="lr-trig-canvas" aria-hidden="true"></canvas>
+            <div id="lr-trig-rail"></div>
+            <div id="lr-trig-wall"></div>
+            <div id="lr-trig-knob">PRESS</div>
+            <div class="lr-trig-cap" id="lr-trig-cap">SLIDE DOWN</div>
+            <span id="lr-fire-icon">🔥</span>
             <span id="lr-fire-btn-txt">FIRE</span>
           </div>
         </div>
@@ -1250,11 +1395,14 @@ export class LiveRangeController {
     return Boolean(this.zeroUI?.active || this.rangeMode !== 'steel_run');
   }
 
+  _wallStop() {
+    return this._trigFeel && this._trigFeel.stages === 2 ? 0.14 : 0.07;
+  }
+
   _slideNeed(stats) {
     const st = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1);
     const b = 0.97;
-    const wallExtra = this._trigTrack?.wallAt != null ? 0.14 : 0;
-    return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + wallExtra;
+    return (1 - Math.sqrt(Math.max(0, 1 - 4 * st * b))) / (2 * st) + this._wallStop();
   }
 
   _slideLen(startY, stats) {
@@ -1266,6 +1414,7 @@ export class LiveRangeController {
 
   _newTriggerTrack(stats) {
     this._trigTrack = triggerTrack(stats, this._trackRng);
+    this._trigFeel = triggerFeel(stats, this._trigTrack);
     this._trigKnob = { y: 0, x: 0, ty: 0, tx: 0, squash: 0 };
     this._syncTriggerModeVisuals(stats);
   }
@@ -1273,54 +1422,161 @@ export class LiveRangeController {
   _syncTriggerModeVisuals(stats) {
     const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
     if (!fireEl) return;
-    const train = this._isTrainMode();
-    fireEl.classList.toggle('lr-fire-btn', !train);
-    fireEl.classList.toggle('lr-trig-slide', train);
-    fireEl.setAttribute('role', train ? 'slider' : 'button');
-    fireEl.setAttribute('aria-label', train ? 'Trigger slide' : 'Fire rifle');
-
-    const rail = fireEl.querySelector('#lr-trig-rail');
-    const wall = fireEl.querySelector('#lr-trig-wall');
-    const knob = fireEl.querySelector('#lr-trig-knob');
-    const cap = fireEl.querySelector('#lr-trig-cap');
-    const icon = fireEl.querySelector('#lr-fire-icon');
-    const txt = fireEl.querySelector('#lr-fire-btn-txt');
-
-    if (rail) rail.style.display = train ? 'block' : 'none';
-    if (knob) knob.style.display = train ? 'flex' : 'none';
-    if (cap) cap.style.display = train ? 'block' : 'none';
-    if (icon) icon.style.display = train ? 'none' : '';
-    if (txt) txt.style.display = train ? 'none' : '';
-
+    if (!this._trigTrack) this._trigTrack = triggerTrack(stats, this._trackRng);
+    if (!this._trigFeel) this._trigFeel = triggerFeel(stats, this._trigTrack);
+    fireEl.classList.remove('lr-fire-btn');
+    fireEl.classList.add('lr-trig-slide');
+    fireEl.setAttribute('role', 'slider');
+    fireEl.setAttribute('aria-label', 'Trigger slide');
     const pill = this.hudEl?.querySelector('#lr-press-pill');
-    if (pill) pill.style.display = train ? 'inline-flex' : 'none';
+    if (pill) pill.style.display = 'inline-flex';
+    this._drawTriggerBladeAndGauge(stats);
+    this._syncProvingWidget(stats);
+  }
 
-    if (train) {
-      if (!this._trigTrack) this._trigTrack = triggerTrack(stats, this._trackRng);
-      const boxH = fireEl.clientHeight || 192;
-      const travelPx = Math.max(56, boxH - 76);
-      if (rail) rail.style.height = `${travelPx + 20}px`;
-      if (wall) {
-        if (this._trigTrack.wallAt != null) {
-          wall.style.display = 'block';
-          wall.style.top = `${Math.round(12 + 46 + this._trigTrack.wallAt * travelPx)}px`;
-        } else {
-          wall.style.display = 'none';
-        }
-      }
-    } else if (wall) {
-      wall.style.display = 'none';
+  _drawTriggerBladeAndGauge(stats) {
+    const cv = this.hudEl?.querySelector('#lr-trig-canvas');
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    const f = this._trigFeel;
+    if (!cv || !fireEl || !f) return;
+    const w = fireEl.clientWidth;
+    const h = fireEl.clientHeight;
+    if (!w || !h) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
     }
+    const g = cv.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+
+    const y = this._trigKnob.y;
+    const live = Boolean(this._trigPtr || this._spaceSqueeze);
+    const held = Boolean(this._trigHeld) || fireEl.classList.contains('hold');
+    const gx = 16;
+    const gt = 34;
+    const gb = Math.max(gt + 76, h - 48);
+    const Y = (v) => gt + (gb - gt) * v;
+    const bar = (a, b, col, wd = 6) => {
+      g.fillStyle = col;
+      g.fillRect(gx - wd / 2, Y(a), wd, Y(b) - Y(a));
+    };
+
+    bar(0, 1, 'rgba(255,255,255,0.08)');
+    bar(0, f.wallAt, 'rgba(255,255,255,0.13)');
+    bar(f.wallAt, f.breakFrom, 'rgba(244,196,90,0.42)');
+    bar(f.breakFrom, f.breakTo, 'rgba(248,113,113,0.68)', 10);
+    g.fillStyle = '#f4c45a';
+    g.fillRect(gx - 9, Y(f.wallAt) - 1, 18, 2.5);
+    if (held || (this._trigPtr && this._trigPtr.fromReset)) {
+      g.fillStyle = '#4ade80';
+      g.fillRect(gx - 9, Y(f.resetAt) - 1, 18, 2.5);
+    }
+    g.font = '800 8px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.textAlign = 'left';
+    g.fillStyle = 'rgba(226,232,240,0.72)';
+    g.fillText('WALL', gx + 10, Y(f.wallAt) + 3);
+    g.fillText('BREAK', gx + 10, Y((f.breakFrom + f.breakTo) / 2) + 3);
+    if (held || (this._trigPtr && this._trigPtr.fromReset)) {
+      g.fillStyle = '#86efac';
+      g.fillText('RESET', gx + 10, Y(f.resetAt) + 3);
+    }
+    g.beginPath();
+    g.arc(gx, Y(Math.min(1, y)), 5.2, 0, Math.PI * 2);
+    g.fillStyle = held ? '#4ade80' : live ? '#fef08a' : '#e2e8f0';
+    g.fill();
+
+    // Side-view receiver, trigger guard & swinging curved/flat trigger blade
+    const gl = 58;
+    const px = gl + (w - gl - 10) * 0.52;
+    const py = 50;
+    const ang = Math.min(y, 1) * 0.42;
+    const bl = Math.max(44, gb - py - 10);
+    const k = bl / 82;
+    const isFlatShoe = stats?.parts?.shoe?.id === 'flat';
+
+    g.fillStyle = '#1e293b';
+    g.beginPath();
+    if (g.roundRect) g.roundRect(gl - 4, 30, w - gl - 4, 20, 4);
+    else g.rect(gl - 4, 30, w - gl - 4, 20);
+    g.fill();
+
+    g.strokeStyle = '#475569';
+    g.lineWidth = 4.6;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(gl, 50);
+    g.quadraticCurveTo(gl - 2, gb + 6, gl + 16, gb + 8);
+    g.lineTo(w - 20, gb + 8);
+    g.quadraticCurveTo(w - 9, gb + 6, w - 10, 50);
+    g.stroke();
+
+    g.save();
+    g.translate(px, py);
+    g.rotate(-ang);
+    g.scale(k, k);
+    const gr = g.createLinearGradient(-14, 0, 10, 0);
+    const c1 = held ? '#bbf7d0' : live ? '#fef08a' : '#e2e8f0';
+    const c2 = held ? '#22c55e' : live ? '#d97706' : '#94a3b8';
+    gr.addColorStop(0, c1);
+    gr.addColorStop(1, c2);
+    g.fillStyle = gr;
+    g.shadowColor = live ? 'rgba(244,196,90,0.45)' : 'transparent';
+    g.shadowBlur = live ? 9 : 0;
+    g.beginPath();
+    if (isFlatShoe) {
+      g.moveTo(-6, -2);
+      g.lineTo(-9, 82);
+      g.lineTo(3, 81);
+      g.lineTo(6, -2);
+    } else {
+      g.moveTo(-8, -2);
+      g.quadraticCurveTo(-20, 42, -6, 82);
+      g.lineTo(5, 80);
+      g.quadraticCurveTo(-6, 42, 8, -2);
+    }
+    g.closePath();
+    g.fill();
+    g.restore();
+
+    g.fillStyle = '#0f172a';
+    g.beginPath();
+    g.arc(px, py, 3.4, 0, Math.PI * 2);
+    g.fill();
+
+    const base = fireEl.querySelector('#lr-trig-knob')?.textContent || 'PRESS';
+    const lab = live
+      ? (this._trigPtr?.atWall ? 'WALL' : y < f.wallAt - 0.01 ? 'SLACK' : 'PRESS')
+      : this._trigHeld
+        ? (this._followThrough && this._followThrough.done ? 'EASE OUT' : 'HOLD')
+        : base;
+    g.textAlign = 'center';
+    g.font = '900 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.fillStyle = held ? '#86efac' : live ? '#fef08a' : '#f8fafc';
+    g.fillText(lab, w / 2, gb + 24);
+
+    g.font = '700 8.5px ui-monospace, SFMono-Regular, Menlo, monospace';
+    g.fillStyle = '#94a3b8';
+    const trigShort = stats?.parts?.trigger?.shortName || '';
+    g.fillText(
+      this._trigHeld ? 'ease to green reset' : this._gp.on ? 'RT trigger' : (trigShort ? trigShort.slice(0, 16) : 'slide or tap'),
+      w / 2,
+      gb + 38
+    );
   }
 
   pressInfo() {
     const { stats } = this.getBuildAndStats();
     if (!this._trigTrack) this._trigTrack = triggerTrack(stats, this._trackRng);
+    if (!this._trigFeel) this._trigFeel = triggerFeel(stats, this._trigTrack);
     return {
       isTrain: this._isTrainMode(),
       needPx: Math.ceil(this._slideNeed(stats) * this._trigTrack.lengthPx * 0.48),
       inPause: breathState(this.breathPhase).inPause,
       lastPress: this._lastPressResult,
+      feel: this._trigFeel ? { wallAt: this._trigFeel.wallAt, resetAt: this._trigFeel.resetAt, stages: this._trigFeel.stages, grit: this._trigFeel.grit } : null,
+      provingState: this._provingMagState,
       zeroActive: Boolean(this.zeroUI?.active),
     };
   }
@@ -1328,6 +1584,10 @@ export class LiveRangeController {
   _playSubtleTick(freq = 820, dur = 0.04) {
     try {
       navigator.vibrate?.(8);
+      if (this.audio?.playTriggerWallTick) {
+        this.audio.playTriggerWallTick(freq, dur, 0.09);
+        return;
+      }
       const ctx = this.audio?.ctx;
       if (!ctx || ctx.state !== 'running') return;
       const now = ctx.currentTime;
@@ -1392,39 +1652,68 @@ export class LiveRangeController {
     }
   }
 
-  _pressProgress(stats) {
-    const tp = this._trigPtr;
-    if (!tp || !this._trigTrack) return { y: 0, x: 0, xPx: 0, squash: 0 };
-    const wall = this._trigTrack.wallAt;
-    const stop = 0.14;
+  _pressProgress(stats, t = this._trigPtr) {
+    if (!t || !this._trigTrack) return { y: 0, x: 0, xPx: 0, squash: 0 };
+    if (!this._trigFeel) this._trigFeel = triggerFeel(stats, this._trigTrack);
+    const f = this._trigFeel;
+    const wall = f.wallAt;
+    const stop = this._wallStop();
     const stiff = 0.06 + 0.08 * (stats.parts.trigger.pull_rel ?? 1);
-    const len = tp.len;
-    let raw = Math.max(0, (tp.y - tp.y0) / len);
+    const len = t.len || 1;
+    let raw = t.gp ? t.raw : Math.max(0, (t.y - t.y0) / len);
     let squash = 0;
-    if (wall != null) {
-      const rw = (1 - Math.sqrt(Math.max(0, 1 - 4 * stiff * wall))) / (2 * stiff);
-      if (raw >= rw && raw < rw + stop) {
-        squash = (raw - rw) / stop;
-        raw = rw;
-        if (!tp.walled) {
-          tp.walled = true;
-          this._playSubtleTick(920, 0.045);
-        }
-      } else if (raw >= rw + stop) {
-        raw -= stop;
-        if (!tp.through) {
-          tp.through = true;
-          this._playSubtleTick(620, 0.035);
-        }
+    t.atWall = false;
+    const rw = (1 - Math.sqrt(Math.max(0, 1 - 4 * stiff * wall))) / (2 * stiff);
+    if (raw >= rw && raw < rw + stop) {
+      squash = (raw - rw) / stop;
+      raw = rw;
+      t.atWall = true;
+      if (!t.walled) {
+        t.walled = true;
+        this._playSubtleTick(920, 0.045);
+      }
+    } else if (raw >= rw + stop) {
+      raw -= stop;
+      if (!t.through) {
+        t.through = true;
+        this._playSubtleTick(620, 0.035);
       }
     }
-    const y = raw - stiff * raw * raw;
+    const y = Math.min(1, Math.max(0, raw - stiff * raw * raw));
+    if (t === this._trigPtr && y > wall + 0.01) {
+      const step = Math.floor((y - wall) / Math.max(0.02, (f.breakTo - wall) / f.creepTicks));
+      if (t.grit != null && step > t.grit) {
+        this.audio?.playCreepGrit?.(f.grit);
+        try { navigator.vibrate?.(3); } catch (_) {}
+      }
+      t.grit = step;
+    }
     return {
-      y: Math.min(1, Math.max(0, y)),
-      x: -(tp.x - tp.x0) / len,
-      xPx: Math.max(-18, Math.min(18, tp.x - tp.x0)),
+      y,
+      x: t.gp ? 0 : -(t.x - t.x0) / len,
+      xPx: t.gp ? 0 : Math.max(-18, Math.min(18, t.x - t.x0)),
       squash,
     };
+  }
+
+  _liftTrigger() {
+    if (this._followThrough && !this._followThrough.done) {
+      this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
+      this._playTriggerResetClick();
+    } else if (this._trigHeld || this._trigMustLift) {
+      this._playTriggerResetClick();
+    }
+    this._trigPtr = null;
+    this._trigHeld = null;
+    this._trigMustLift = false;
+    this.audio?.setTriggerTakeupSpeed?.(0);
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    fireEl?.classList.remove('live', 'hold', 'pressed');
+    const knob = fireEl?.querySelector('#lr-trig-knob');
+    if (knob) knob.textContent = 'PRESS';
+    this._trigKnob.ty = 0;
+    this._trigKnob.tx = 0;
+    this._trigKnob.squash = 0;
   }
 
   handleViewportClick() {
@@ -1433,15 +1722,13 @@ export class LiveRangeController {
       this._showShotBanner('Train mode: slide the trigger pad down (or hold Space) to squeeze.', false, 'mid');
       return;
     }
+    this._trigKnob.y = 0.88;
+    this._trigKnob.ty = 0;
     this.fireShot(null);
   }
 
   handleSpaceKeyDown(isRepeat = false) {
     if (!this.active || this._cardOpen() || isRepeat) return;
-    if (!this._isTrainMode()) {
-      this.fireShot(null);
-      return;
-    }
     const { stats } = this.getBuildAndStats();
     if (!this._trigTrack) this._newTriggerTrack(stats);
     if (this._followThrough && !this._followThrough.done) {
@@ -1458,21 +1745,16 @@ export class LiveRangeController {
     if (!this.active) return;
     if (this._spaceSqueeze) {
       if (!this._spaceSqueeze.fired) {
-        this._showShotBanner('Hold Space smoothly through the break — do not tap.', false, 'mid');
+        if (this._isTrainMode()) {
+          this._showShotBanner('Hold Space smoothly through the break - do not tap.', false, 'mid');
+        } else {
+          this._trigKnob.y = 0.88;
+          this.fireShot(null);
+        }
       }
       this._spaceSqueeze = null;
     }
-    if (this._followThrough && !this._followThrough.done) {
-      this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
-    }
-    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
-    fireEl?.classList.remove('live', 'hold');
-    const knob = this.hudEl?.querySelector('#lr-trig-knob');
-    if (knob) knob.textContent = 'PRESS';
-    this._trigKnob.ty = 0;
-    this._trigKnob.tx = 0;
-    this._trigKnob.squash = 0;
-    this._playTriggerResetClick();
+    this._liftTrigger();
   }
 
   _applyInputDeviceCopy() {
@@ -1481,12 +1763,17 @@ export class LiveRangeController {
     const help = this.hudEl.querySelector('#lr-help-copy');
     if (help) {
       help.textContent = touch
-        ? 'Drag view to aim · Hold Breath at the 2.5s pause · Slide trigger down in Train or tap FIRE in Steel Run'
-        : 'Drag or move to aim · Hold Shift at the pause · Hold Space or slide trigger in Train · Click/Space in Steel Run';
+        ? 'Drag anywhere to aim · Pause 0.18s or hold Breath pad · Slide trigger down (ease to green to ride reset)'
+        : 'Drag or move to aim · Hold Shift or pause 0.18s · Slide trigger or hold Space (or Gamepad RT) to feel wall & reset';
     }
   }
 
   _playTriggerResetClick() {
+    if (this.audio?.playTriggerReset) {
+      try { navigator.vibrate?.(8); } catch (_) {}
+      this.audio.playTriggerReset(null);
+      return;
+    }
     try {
       navigator.vibrate?.(8);
       const ctx = this.audio?.ctx;
@@ -1514,7 +1801,10 @@ export class LiveRangeController {
 
   _fireFromTriggerSlide(samples) {
     if (!this._trigTrack) return;
-    const press = evaluatePress(samples, this._trigTrack);
+    const { stats } = this.getBuildAndStats();
+    if (!this._trigFeel) this._trigFeel = triggerFeel(stats, this._trigTrack);
+    const heldTp = this._trigPtr;
+    const press = evaluatePress(samples, this._trigFeel.judgeTrack, { fromReset: Boolean(heldTp && heldTp.fromReset) });
     this._lastPressResult = press;
     const qEl = this.hudEl?.querySelector('#lr-press-qual');
     if (qEl) qEl.textContent = String(press.quality);
@@ -1529,12 +1819,15 @@ export class LiveRangeController {
     this._trigKnob.tx = 0;
     this._trigKnob.squash = 0;
     this._trigPtr = null;
+    this._trigMustLift = true;
+    this._trigHeld = heldTp ? { ...heldTp, reset: false, moved: false } : null;
     this._followThrough = { t0: performance.now(), done: false };
     this._followThroughPenaltyMult = 1.0;
 
     this.fireShot(press);
-    const { stats } = this.getBuildAndStats();
-    this._trigTrack = triggerTrack(stats, this._trackRng);
+    const latest = this.getBuildAndStats().stats;
+    this._trigTrack = triggerTrack(latest, this._trackRng);
+    this._trigFeel = triggerFeel(latest, this._trigTrack);
   }
 
   _bindHudEvents() {
@@ -1585,19 +1878,16 @@ export class LiveRangeController {
         this._sawTouchEvent = true;
         this._applyInputDeviceCopy();
       }
+      this.audio?.ensureRunning?.();
       this._lastFirePointerDownTs = performance.now();
-      if (!this._isTrainMode()) {
-        fireBtn.classList.add('pressed');
-        this._triggerHeldDown = true;
-        this.fireShot(null);
-        return;
-      }
       const { stats } = this.getBuildAndStats();
       if (!this._trigTrack) this._newTriggerTrack(stats);
       if (this._followThrough && !this._followThrough.done) {
         this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
       }
-      fireBtn.classList.remove('hold');
+      this._trigMustLift = false;
+      this._trigHeld = null;
+      fireBtn.classList.remove('hold', 'pressed');
       const knob = fireBtn.querySelector('#lr-trig-knob');
       if (knob) knob.textContent = 'PRESS';
       this._trigPtr = {
@@ -1610,6 +1900,8 @@ export class LiveRangeController {
         samples: [{ t: 0, y: 0, x: 0 }],
         walled: false,
         through: false,
+        moved: false,
+        grit: null,
         len: this._slideLen(e.clientY, stats),
       };
       try { fireBtn.setPointerCapture(e.pointerId); } catch (_) {}
@@ -1617,51 +1909,33 @@ export class LiveRangeController {
     });
 
     fireBtn?.addEventListener('pointermove', (e) => {
-      if (!this._trigPtr || e.pointerId !== this._trigPtr.id) return;
-      this._trigPtr.x = e.clientX;
-      this._trigPtr.y = e.clientY;
-      const { stats } = this.getBuildAndStats();
-      const p = this._pressProgress(stats);
-      const tNow = (performance.now() - this._trigPtr.t0) / 1000;
-      const prev = this._trigPtr.samples[this._trigPtr.samples.length - 1];
-      if (!prev || tNow - prev.t >= 0.004 || Math.abs(p.y - prev.y) >= 0.005) {
-        this._trigPtr.samples.push({ t: tNow, y: p.y, x: p.x });
-      }
-      this._trigKnob.ty = p.y;
-      this._trigKnob.tx = p.xPx;
-      this._trigKnob.squash = p.squash;
-      if (p.y >= this._trigTrack.breakAt) {
-        this._fireFromTriggerSlide(this._trigPtr.samples);
-      }
+      const t = (this._trigPtr && e.pointerId === this._trigPtr.id)
+        ? this._trigPtr
+        : (this._trigHeld && e.pointerId === this._trigHeld.id)
+          ? this._trigHeld
+          : null;
+      if (!t) return;
+      t.x = e.clientX;
+      t.y = e.clientY;
+      t.moved = true;
     });
 
     const endTriggerGesture = (e) => {
       this._lastFirePointerUpTs = performance.now();
-      if (!this._isTrainMode()) {
-        fireBtn?.classList.remove('pressed');
-        if (this._triggerHeldDown) {
-          this._triggerHeldDown = false;
-          this._playTriggerResetClick();
-        }
-        return;
-      }
-      const hadTap = this._trigPtr && Math.abs(this._trigPtr.y - this._trigPtr.y0) < 14;
+      const mine = (this._trigPtr && (!e || e.pointerId === undefined || e.pointerId === this._trigPtr.id))
+        || (this._trigHeld && (!e || e.pointerId === undefined || e.pointerId === this._trigHeld.id));
+      if (!mine && !(this._trigMustLift && !this._trigPtr && !this._trigHeld)) return;
+      const hadTap = this._trigPtr && !this._trigPtr.fromReset && Math.abs(this._trigPtr.y - this._trigPtr.y0) < 14;
       if (hadTap && !this._cardOpen()) {
-        this._showShotBanner('<b>Slide it down. Do not tap.</b>', false, 'mid');
+        if (this._isTrainMode()) {
+          this._showShotBanner('<b>Slide it down. Do not tap.</b>', false, 'mid');
+        } else {
+          // Rapid Steel Run / Free-Shoot quick tap fires immediately while sliding gives full Engine 3.2 squeeze & reset
+          this._trigKnob.y = 0.88;
+          this.fireShot(null);
+        }
       }
-      if (this._followThrough && !this._followThrough.done) {
-        this._finishFollowThrough((performance.now() - this._followThrough.t0) / 1000);
-        this._playTriggerResetClick();
-      }
-      if (this._trigPtr && (!e || e.pointerId === undefined || e.pointerId === this._trigPtr.id)) {
-        this._trigPtr = null;
-      }
-      fireBtn?.classList.remove('live', 'hold');
-      const knob = fireBtn?.querySelector('#lr-trig-knob');
-      if (knob) knob.textContent = 'PRESS';
-      this._trigKnob.ty = 0;
-      this._trigKnob.tx = 0;
-      this._trigKnob.squash = 0;
+      this._liftTrigger();
     };
     fireBtn?.addEventListener('pointerup', endTriggerGesture);
     fireBtn?.addEventListener('pointercancel', endTriggerGesture);
@@ -1672,31 +1946,99 @@ export class LiveRangeController {
         if (this._isTrainMode()) {
           this._showShotBanner('<b>Slide it down. Do not tap.</b>', false, 'mid');
         } else {
+          this._trigKnob.y = 0.88;
           this.fireShot(null);
         }
       }
     });
 
+    // Breath pad: holds breath immediately AND drags aim like a smooth trackpad
     breathBtn?.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') {
         this._sawTouchEvent = true;
         this._applyInputDeviceCopy();
       }
+      this.audio?.ensureRunning?.();
       this.breathHolding = true;
+      this._breathPadPtr = e.pointerId;
+      this._breathPadLast = [e.clientX, e.clientY];
       try { breathBtn.setPointerCapture(e.pointerId); } catch (_) {}
     });
-    const endBreath = () => {
+    breathBtn?.addEventListener('pointermove', (e) => {
+      if (this._breathPadPtr === e.pointerId && this._breathPadLast) {
+        const dx = e.clientX - this._breathPadLast[0];
+        const dy = e.clientY - this._breathPadLast[1];
+        this._breathPadLast = [e.clientX, e.clientY];
+        this.handlePointerAim(dx, dy, e.pointerType === 'touch');
+      }
+    });
+    const endBreath = (e) => {
+      if (!e || e.pointerId === undefined || e.pointerId === this._breathPadPtr) {
+        this._breathPadPtr = null;
+        this._breathPadLast = null;
+      }
       if (this.breathHolding && !this._shiftKeyDown) this.breathHolding = false;
     };
     breathBtn?.addEventListener('pointerup', endBreath);
     breathBtn?.addEventListener('pointercancel', endBreath);
-    window.addEventListener('pointerup', () => {
-      if (!this._isTrainMode() && this._triggerHeldDown) {
-        fireBtn?.classList.remove('pressed');
-        this._triggerHeldDown = false;
-        this._playTriggerResetClick();
+    window.addEventListener('pointerdown', (e) => {
+      if (!this.active) return;
+      if (e.target && e.target.tagName === 'CANVAS' && !e.target.closest('.lr-top-bar, #lr-coach-strip, .lr-gauges, .lr-thumb-left, .lr-thumb-right')) {
+        this._rangeDragging = true;
+        this._lastAimMoveT = this.rangeElapsed;
       }
-      if (this.breathHolding && !this._shiftKeyDown) this.breathHolding = false;
+    });
+    window.addEventListener('pointerup', () => {
+      this._rangeDragging = false;
+      if (this._breathPadPtr === null && this.breathHolding && !this._shiftKeyDown && !this._gp.hold) {
+        this.breathHolding = false;
+      }
+    });
+
+    // 1-Tap Closed-Bolt 30-Rd Reload Proving Widget handlers
+    this.hudEl.querySelector('#lr-prove-drop')?.addEventListener('click', () => this.proveDropMag());
+    this.hudEl.querySelector('#lr-prove-seat')?.addEventListener('click', () => this.proveSeatClosedBolt());
+    this.hudEl.querySelector('#lr-prove-slap')?.addEventListener('click', () => this.proveSlapHome());
+    this.hudEl.querySelectorAll('[data-lr-qcarrier]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cid = btn.dataset.lrQcarrier;
+        const bb = window.__SPEEDTAC_DEBUG__?.buildBench;
+        if (bb?.setBuildPatch) {
+          bb.setBuildPatch({ carrier: cid, magazine: 'mag_pmag_30' });
+          const { stats } = this.getBuildAndStats();
+          this._provingMagState = 'dropped';
+          this._provingAnimPct = 0;
+          this._syncHudLabels();
+          this.proveSeatClosedBolt();
+          if (cid === 'carrier_speedtac') {
+            this._showShotBanner('<b>Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1)</b> · Twin relief pockets seat all 30 on a closed bolt', true, 'good');
+          }
+        } else {
+          this.exit();
+          this.onReturnToBench?.();
+        }
+      });
+    });
+    this.hudEl.querySelectorAll('[data-lr-qtrig]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tid = btn.dataset.lrQtrig;
+        const bb = window.__SPEEDTAC_DEBUG__?.buildBench;
+        if (bb?.setBuildPatch) {
+          bb.setBuildPatch({ trigger: tid });
+          const { stats } = this.getBuildAndStats();
+          this._newTriggerTrack(stats);
+          this._syncHudLabels();
+          const f = this._trigFeel;
+          this._showShotBanner(
+            `<b>${stats.parts.trigger.shortName}</b> · ${f.stages === 2 ? 'Long 1st-stage take-up to glass WALL' : `1-stage WALL @ ${Math.round(f.wallAt * 100)}%`} · Slide trigger to feel`,
+            true,
+            'mid'
+          );
+        } else {
+          this.exit();
+          this.onReturnToBench?.();
+        }
+      });
     });
 
     const detBtn = this.hudEl.querySelector('#lr-btn-details');
@@ -1806,7 +2148,8 @@ export class LiveRangeController {
     this._applyInputDeviceCopy();
     this._syncShadesVisuals();
 
-    // C1: Lower South Blast Wall smoothly to reveal the Golden-Hour Arizona Outdoor Range!
+    // C1: Roll open Bay 02 Blast Door via SpeedTacPortal & lower South Wall to reveal the Arizona Outdoor Range!
+    window.SpeedTacPortal?.openDoor?.({ source: 'liveRange' });
     if (typeof this.world?.openRangeDoor === 'function') {
       this.world.openRangeDoor();
     } else {
@@ -1952,12 +2295,22 @@ export class LiveRangeController {
     this.recoilYawRad = 0.0;
     this.recoilBackZ = 0.0;
     this._trigPtr = null;
+    this._trigHeld = null;
+    this._trigMustLift = false;
     this._spaceSqueeze = null;
     this._followThrough = null;
     this._followThroughPenaltyMult = 1.0;
+    this._glide = null;
+    this._aimTravel = 0;
     this._aimMovedInString = false;
     this._steelRunFinished = false;
     this.magRoundsLeft = stats.parts.mag.capacity || 30;
+    this._provingMagState = 'latched';
+    this._provingAnimPct = 100;
+    const ah = this.hudEl?.querySelector('#lr-aim-hint');
+    let seenHint = false;
+    try { seenHint = localStorage.getItem('speedtac.lrAimHint.v1') === '1'; } catch (_) {}
+    if (ah) ah.classList.toggle('hidden', seenHint || Boolean(this.zeroUI?.active));
     this.stringStartTime = this.rangeElapsed;
     this.lastShotTime = null;
     this.zoomPenaltyAccumSec = 0.0;
@@ -2048,17 +2401,84 @@ export class LiveRangeController {
       this._sawTouchEvent = true;
       this._applyInputDeviceCopy();
     }
-    if (!this._aimMovedInString && Math.hypot(dxPx, dyPx) > 0.4) {
+    const moveMag = Math.hypot(dxPx, dyPx);
+    if (moveMag > 1.2) {
+      this._lastAimMoveT = this.rangeElapsed;
+    }
+    if (!this._aimMovedInString && moveMag > 0.4) {
       this._aimMovedInString = true;
       if (this.shots.length === 0) {
         this.stringStartTime = this.rangeElapsed;
       }
     }
+    this._aimTravel += moveMag;
+    if (this._aimTravel > 120) {
+      const ah = this.hudEl?.querySelector('#lr-aim-hint');
+      if (ah && !ah.classList.contains('hidden')) {
+        ah.classList.add('hidden');
+        try { localStorage.setItem('speedtac.lrAimHint.v1', '1'); } catch (_) {}
+      }
+    }
+    if (this._glide) return;
+
+    const nowMs = performance.now();
+    const dtm = Math.max(4, Math.min(60, nowMs - (this._lastAimPtrTs || nowMs - 16)));
+    this._lastAimPtrTs = nowMs;
+    const v = moveMag / dtm;
     const { stats } = this.getBuildAndStats();
-    // Smooth relative angular drag scaled to current sight-picture magnification
     const ppm = pixelsPerMoa(window.innerHeight, viewFovDeg(stats));
-    const sens = (MOA_TO_RAD / ppm) * (isTouch ? 0.68 : 0.5);
-    this.userYawRad = THREE.MathUtils.clamp(this.userYawRad - dxPx * sens, -0.10, 0.10);
+    let sens = (MOA_TO_RAD / ppm) * (isTouch ? 0.68 : 0.5);
+
+    // Flick-to-target glide: quick flick toward a steel lane swings to it and stops ~1.5 target widths short
+    if (!this.zeroUI?.active && v > 0.65 && moveMag > 6) {
+      const ux = -dxPx / moveMag;
+      const uy = -dyPx / moveMag;
+      let best = null;
+      let bestScore = 0;
+      for (let i = 0; i < this.targetNodes.length; i++) {
+        const n = this.targetNodes[i];
+        const dYawMoa = (n.yawRad - this.userYawRad) * RAD_TO_MOA;
+        const dPitchMoa = (0 - this.userPitchRad) * RAD_TO_MOA;
+        const dMoa = Math.hypot(dYawMoa, dPitchMoa);
+        if (dMoa < n.radiusMoa * 3.2) continue;
+        const cosA = (dYawMoa * ux + dPitchMoa * uy) / dMoa;
+        const sc = cosA / (1 + dMoa / 240);
+        if (cosA > 0.78 && sc > bestScore) {
+          bestScore = sc;
+          best = { idx: i, node: n, dYawRad: n.yawRad - this.userYawRad, dPitchRad: -this.userPitchRad, dMoa };
+        }
+      }
+      if (best) {
+        const stopShortMoa = best.node.radiusMoa * 3.0; // ~1.5 full target widths short
+        const k = 1 - Math.min(0.5, stopShortMoa / best.dMoa);
+        this._glide = {
+          fYaw: this.userYawRad,
+          fPitch: this.userPitchRad,
+          tYaw: THREE.MathUtils.clamp(this.userYawRad + best.dYawRad * k, -0.14, 0.14),
+          tPitch: THREE.MathUtils.clamp(this.userPitchRad + best.dPitchRad * k, -0.06, 0.06),
+          t0: this.rangeElapsed,
+          dur: 0.14 + Math.min(0.10, best.dMoa / 1600),
+        };
+        this.selectedLaneIdx = best.idx;
+        this.hudEl?.querySelectorAll('[data-lr-lane]').forEach((b, idx) => b.classList.toggle('active', idx === best.idx));
+        return;
+      }
+    }
+
+    // Slow-drag settle damping: lose half speed inside target silhouette
+    if (!this.zeroUI?.active && v < 0.32) {
+      for (const n of this.targetNodes) {
+        const dYawMoa = Math.abs(this.userYawRad - n.yawRad) * RAD_TO_MOA;
+        const dPitchMoa = Math.abs(this.userPitchRad) * RAD_TO_MOA;
+        const d = Math.hypot(dYawMoa, dPitchMoa) / Math.max(1, n.radiusMoa);
+        if (d < 2.5) {
+          sens *= d < 1.0 ? 0.5 : 0.5 + (0.5 * (d - 1.0)) / 1.5;
+          break;
+        }
+      }
+    }
+
+    this.userYawRad = THREE.MathUtils.clamp(this.userYawRad - dxPx * sens, -0.14, 0.14);
     this.userPitchRad = THREE.MathUtils.clamp(this.userPitchRad - dyPx * sens, -0.06, 0.06);
   }
 
@@ -2072,33 +2492,143 @@ export class LiveRangeController {
     this.breathHolding = this._shiftKeyDown;
   }
 
+  proveDropMag() {
+    if (!this.active) return;
+    this.audio?.ensureRunning?.();
+    this._provingMagState = 'dropped';
+    this._provingAnimPct = 0;
+    this.magRoundsLeft = 0;
+    if (this.audio?.playMagDetach) this.audio.playMagDetach(null);
+    this._showShotBanner('<b>Mag Dropped</b> · Bolt remains CLOSED in battery · Tap <b>2 · Seat 30-Rd</b>', true, 'mid');
+    this._syncHudLabels();
+  }
+
+  proveSeatClosedBolt() {
+    if (!this.active) return;
+    this.audio?.ensureRunning?.();
+    const { build, stats } = this.getBuildAndStats();
+    const reload = resolveTacReload(stats);
+    const cap = stats.parts.mag.capacity || 30;
+    this.didTacReload = true;
+    this.tacReloadLatched = reload.latched;
+
+    if (reload.latched) {
+      this._provingMagState = 'latched';
+      this._provingAnimPct = 100;
+      this.magRoundsLeft = cap;
+      if (this.audio?.playMagInsert) this.audio.playMagInsert(true, null);
+      else this.audio?.playMagSeatClick?.();
+      const patNote = build.carrier === 'carrier_speedtac' ? ' · Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1)' : '';
+      this._showShotBanner(
+        `<b>CLICK! ${stats.seating.roundsSeated}/${cap} LATCHED ON CLOSED BOLT</b> (${stats.seating.peakForceLbf} lbf · +0.00s)${patNote}`,
+        true,
+        'good'
+      );
+    } else {
+      this._provingMagState = 'stalled';
+      this._provingAnimPct = reload.stopPct;
+      this.magRoundsLeft = 0;
+      if (this._isSteelRunActive() && this.shots.length > 0) {
+        this.reloadPenaltyAccumSec += reload.penaltySec;
+      }
+      if (this.audio?.playMagInsert) this.audio.playMagInsert(false, null);
+      else this.audio?.playFlatStackBind?.();
+      this._showShotBanner(
+        `<b>STALLED AT ${reload.stopPct}%!</b> ${stats.parts.carrier.shortName} blocks full ${cap}-rd mag on closed bolt (+${reload.penaltySec.toFixed(2)}s slap penalty)`,
+        false,
+        'miss'
+      );
+    }
+    this._syncHudLabels();
+  }
+
+  proveSlapHome() {
+    if (!this.active) return;
+    this.audio?.ensureRunning?.();
+    const { stats } = this.getBuildAndStats();
+    const cap = stats.parts.mag.capacity || 30;
+    this._provingMagState = 'latched';
+    this._provingAnimPct = 100;
+    this.magRoundsLeft = cap;
+    if (this.audio?.playPalmTap) this.audio.playPalmTap(true, null);
+    else this.audio?.playMagSeatClick?.();
+    this._showShotBanner(`<b>Double-Slap Seated</b> · Forced latch after +${RANGE.reload_stall_penalty_s.toFixed(2)}s stall penalty`, true, 'mid');
+    this._syncHudLabels();
+  }
+
+  _syncProvingWidget(stats) {
+    if (!this.hudEl || !stats) return;
+    const { build } = this.getBuildAndStats();
+    const badge = this.hudEl.querySelector('#lr-prove-badge');
+    const partsEl = this.hudEl.querySelector('#lr-prove-parts');
+    const barEl = this.hudEl.querySelector('#lr-prove-bar');
+    const statusEl = this.hudEl.querySelector('#lr-prove-status');
+    const slapBtn = this.hudEl.querySelector('#lr-prove-slap');
+    const seatBtn = this.hudEl.querySelector('#lr-prove-seat');
+
+    const isSpeedTac = build?.carrier === 'carrier_speedtac';
+    if (badge) {
+      badge.className = `lr-proving-badge ${isSpeedTac ? 'verified' : 'modeled'}`;
+      badge.textContent = isSpeedTac ? 'VERIFIED SLOT · PAT. 11,204,208 B1' : 'MODELED';
+    }
+    if (partsEl) {
+      partsEl.textContent = `${stats.parts.carrier.shortName} · ${stats.parts.mag.shortName} · ${stats.parts.trigger.shortName}`;
+    }
+    const cap = stats.parts.mag.capacity || 30;
+    if (seatBtn) {
+      seatBtn.textContent = `2 · Seat ${cap}-Rd`;
+    }
+    if (barEl && statusEl) {
+      if (this._provingMagState === 'dropped') {
+        barEl.style.width = '0%';
+        barEl.style.background = '#64748b';
+        statusEl.style.color = '#cbd5e1';
+        statusEl.textContent = `MAG OUT · BOLT CLOSED · TAP SEAT ${cap}-RD`;
+        if (slapBtn) slapBtn.style.display = 'none';
+      } else if (this._provingMagState === 'stalled') {
+        barEl.style.width = `${stats.seating.stopPct}%`;
+        barEl.style.background = 'linear-gradient(90deg, #f59e0b, #ef4444)';
+        statusEl.style.color = '#fca5a5';
+        statusEl.textContent = `${stats.seating.statusText.replace(/\u2014/g, '-')} (+${RANGE.reload_stall_penalty_s.toFixed(2)}s)`;
+        if (slapBtn) slapBtn.style.display = 'inline-flex';
+      } else {
+        const readyText = stats.seating.latched
+          ? `${stats.seating.statusText.replace(/\u2014/g, '-')}${isSpeedTac ? ' · Stripped carrier only · Fit depends on your magazine.' : ''}`
+          : `READY (${this.magRoundsLeft}/${cap}) · CLOSED-BOLT RELOAD STALLS AT ${stats.seating.stopPct}%`;
+        barEl.style.width = '100%';
+        barEl.style.background = stats.seating.latched ? 'linear-gradient(90deg, #22c55e, #4ade80)' : 'linear-gradient(90deg, #38bdf8, #fbbf24)';
+        statusEl.style.color = stats.seating.latched ? '#86efac' : '#fde68a';
+        statusEl.textContent = readyText;
+        if (slapBtn) slapBtn.style.display = 'none';
+      }
+    }
+    this.hudEl.querySelectorAll('[data-lr-qcarrier]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lrQcarrier === build?.carrier);
+    });
+    this.hudEl.querySelectorAll('[data-lr-qtrig]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.lrQtrig === build?.trigger);
+    });
+  }
+
   performTacticalReload() {
     if (!this.active) return;
     const { stats } = this.getBuildAndStats();
-    const wasBoltLockedOpen = this.magRoundsLeft <= 0;
-    this.magRoundsLeft = stats.parts.mag.capacity || 30;
+    const wasBoltLockedOpen = this.magRoundsLeft <= 0 && this._provingMagState !== 'dropped' && this._provingMagState !== 'stalled';
 
     if (wasBoltLockedOpen) {
       // Empty magazine reload on an open bolt: any in-spec mag seats, costs a standard bolt-release beat (0.85s)
+      this.magRoundsLeft = stats.parts.mag.capacity || 30;
+      this._provingMagState = 'latched';
+      this._provingAnimPct = 100;
       this.reloadPenaltyAccumSec += 0.85;
       this._showShotBanner(`BOLT-RELEASE RELOAD · ${this.magRoundsLeft} RDS LOADED (+0.85s)`, true);
-      this.audio?.playMagSeatClick?.();
+      if (this.audio?.playBoltDrop) this.audio.playBoltDrop(null);
+      else this.audio?.playMagSeatClick?.();
       this._syncHudLabels();
       return;
     }
 
-    const reload = resolveTacReload(stats);
-    this.didTacReload = true;
-    this.tacReloadLatched = reload.latched;
-    if (reload.latched) {
-      this._showShotBanner(`CLICK! ${stats.seating.roundsSeated}-RD CLOSED-BOLT TAC-RELOAD LATCHED (+0.00s)`, true);
-      this.audio?.playMagSeatClick?.();
-    } else {
-      this.reloadPenaltyAccumSec += reload.penaltySec;
-      this._showShotBanner(`MAG STALLED AT ${reload.stopPct}%! DOUBLE-SLAP RETRY (+${reload.penaltySec.toFixed(2)}s PENALTY)`, false);
-      this.audio?.playFlatStackBind?.();
-    }
-    this._syncHudLabels();
+    this.proveSeatClosedBolt();
   }
 
   _isSteelRunActive() {
@@ -2129,6 +2659,10 @@ export class LiveRangeController {
   }
 
   _playOutdoorGunshot(recoilIdx = 1.0) {
+    if (this.audio?.playShot556) {
+      this.audio.playShot556({ hit: false, recoilIdx, pos: null });
+      return;
+    }
     try {
       const ctx = this.audio?.ctx;
       if (!ctx || ctx.state !== 'running') return;
@@ -2430,14 +2964,32 @@ export class LiveRangeController {
     if (this._isSteelRunActive() && this._steelRunFinished) return;
     const { stats } = this.getBuildAndStats();
 
+    if (this._provingMagState === 'dropped' || this._provingMagState === 'stalled') {
+      this.audio?.playDryFire?.(null);
+      this._showShotBanner(
+        this._provingMagState === 'stalled'
+          ? '<b>Magazine not latched!</b> · Tap <b>Slap Home</b> or swap to Speed-Tac Dual-Relief'
+          : '<b>Magazine out!</b> · Tap <b>2 · Seat 30-Rd</b> on closed bolt',
+        false,
+        'miss'
+      );
+      return;
+    }
     if (this._isSteelRunActive() && this.magRoundsLeft <= 0) {
-      this._playTriggerResetClick();
-      this._showShotBanner('<b>Magazine empty</b> · Tap 🔋 Reload', false, 'miss');
+      if (this.audio?.playDryFire) this.audio.playDryFire(null);
+      else this._playTriggerResetClick();
+      this._showShotBanner('<b>Magazine empty</b> · Tap 🔋 Reload or Seat 30-Rd', false, 'miss');
       return;
     }
     if (this._isSteelRunActive()) {
       this.magRoundsLeft = Math.max(0, this.magRoundsLeft - 1);
     }
+    const ah = this.hudEl?.querySelector('#lr-aim-hint');
+    if (ah && !ah.classList.contains('hidden')) ah.classList.add('hidden');
+    try {
+      const vib = this._gp?.pad?.vibrationActuator;
+      if (vib?.playEffect) vib.playEffect('dual-rumble', { duration: 150, strongMagnitude: 0.85, weakMagnitude: 0.5 });
+    } catch (_) {}
 
     // 1. Trigger outdoor gunshot crack, mechanical pulse & corner-of-eye brass along ejectionClock!
     this._playOutdoorGunshot(stats.recoilIndex);
@@ -2713,7 +3265,7 @@ export class LiveRangeController {
 
     const splitEl = this.hudEl.querySelector('#lr-lbl-split');
     if (splitEl) {
-      splitEl.textContent = grp.shots > 1 ? `${this.shots[grp.shots - 1].splitSec.toFixed(2)}s` : '—';
+      splitEl.textContent = grp.shots > 1 ? `${this.shots[grp.shots - 1].splitSec.toFixed(2)}s` : '--';
     }
 
     const zeroEl = this.hudEl.querySelector('#lr-lbl-zero');
@@ -2724,7 +3276,7 @@ export class LiveRangeController {
 
     const grpEl = this.hudEl.querySelector('#lr-lbl-group');
     if (grpEl) {
-      grpEl.textContent = grp.shots >= 2 ? `${grp.groupMoa.toFixed(2)} MOA` : (grp.shots === 1 ? `${grp.hits}/1 HIT` : '— MOA');
+      grpEl.textContent = grp.shots >= 2 ? `${grp.groupMoa.toFixed(2)} MOA` : (grp.shots === 1 ? `${grp.hits}/1 HIT` : '-- MOA');
     }
 
     this._syncTriggerModeVisuals(stats);
@@ -3440,7 +3992,7 @@ export class LiveRangeController {
     deltaLines.push(`🎯 <b>Zero:</b> ${this.zeroUI.statusText(stats)}.${this.zeroUI.zeroFor(stats).confirmed ? '' : ' Shots are landing off your point of aim until you zero this optic.'}`);
     if (build.carrier === 'carrier_speedtac') {
       deltaLines.push(
-        `★ <b>Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1):</b> ${stats.seating.statusText} — zero closed-bolt reload penalty.`
+        `★ <b>Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1):</b> ${stats.seating.statusText.replace(/\u2014/g, '-')} - zero closed-bolt reload penalty.`
       );
     } else if (!stats.seating.latched) {
       deltaLines.push(
@@ -3519,7 +4071,7 @@ export class LiveRangeController {
             </div>
             <div class="rr-kpi">
               <div class="rr-kpi-lbl"><span>Avg Split</span><span class="cred-badge modeled">MODELED</span></div>
-              <div class="rr-kpi-val" style="color:#38d6f5;">${sr.summary.shots > 0 ? `${sr.summary.avgSplitSec}s` : '—'}</div>
+              <div class="rr-kpi-val" style="color:#38d6f5;">${sr.summary.shots > 0 ? `${sr.summary.avgSplitSec}s` : '--'}</div>
               <div class="rr-kpi-sub">Zero: ${zeroUsedTxt}</div>
             </div>
           </div>
@@ -3586,12 +4138,12 @@ export class LiveRangeController {
           </div>
           <div class="rr-kpi">
             <div class="rr-kpi-lbl"><span>Group Size</span><span class="cred-badge modeled">MODELED</span></div>
-            <div class="rr-kpi-val">${grp.shots >= 2 ? `${grp.groupMoa} MOA` : '—'}</div>
+            <div class="rr-kpi-val">${grp.shots >= 2 ? `${grp.groupMoa} MOA` : '--'}</div>
             <div class="rr-kpi-sub">${grp.shots >= 2 ? (grp.mixedDistance ? 'mixed distances' : `${grp.groupInches}" @ ${grp.distanceYd} yd`) : 'Fire 2+ shots for group'}</div>
           </div>
           <div class="rr-kpi">
             <div class="rr-kpi-lbl"><span>Avg Split</span><span class="cred-badge modeled">MODELED</span></div>
-            <div class="rr-kpi-val">${grp.shots > 0 ? `${grp.avgSplitSec}s` : '—'}</div>
+            <div class="rr-kpi-val">${grp.shots > 0 ? `${grp.avgSplitSec}s` : '--'}</div>
             <div class="rr-kpi-sub">Total ${grp.totalTimeSec}s</div>
           </div>
           <div class="rr-kpi">
@@ -3679,7 +4231,7 @@ export class LiveRangeController {
     };
     drawBox(76, 380, 448, 172, 'HITS ON AR500 STEEL', `${sr.summary.hits} / ${sr.summary.shots}`, `25m:${sr.byLane.yd25.hits} · 100m:${sr.byLane.yd100.hits} · 300m:${sr.byLane.yd300.hits}`, '#4ade80');
     drawBox(556, 380, 448, 172, 'BEST STREAK', `${sr.bestStreak}x STREAK`, `${sr.transitions} distance transitions`, '#fb923c');
-    drawBox(76, 578, 448, 172, 'AVERAGE SPLIT', sr.summary.shots > 0 ? `${sr.summary.avgSplitSec}s` : '—', `${sr.summary.hitPct}% hit rate`, '#38d6f5');
+    drawBox(76, 578, 448, 172, 'AVERAGE SPLIT', sr.summary.shots > 0 ? `${sr.summary.avgSplitSec}s` : '--', `${sr.summary.hitPct}% hit rate`, '#38d6f5');
     drawBox(556, 578, 448, 172, 'ZERO USED', zeroUsedTxt, 'Public marksmanship standard', '#fef08a');
 
     g.fillStyle = '#f8fafc';
@@ -3701,7 +4253,7 @@ export class LiveRangeController {
   }
 
   // ===========================================================================
-  // P5: "RIDE THE BULLET" — 3D SLOW-MO BULLET CAM + SIDE-VIEW TRAJECTORY & MOA CARD
+  // P5: "RIDE THE BULLET" - 3D SLOW-MO BULLET CAM + SIDE-VIEW TRAJECTORY & MOA CARD
   // ===========================================================================
   _clearBulletReplay3D() {
     if (this._bulletReplay?.group) {
@@ -3898,7 +4450,7 @@ export class LiveRangeController {
     if (endH < -1.8 && endD >= 250) {
       coachHeadline = `At ${endD}m the round is ${Math.abs(endH).toFixed(1)} in low (${holdMoa.toFixed(1)} MOA). Hold the second / 300 mark.`;
     } else if (endD <= 35 && endH < -0.4) {
-      coachHeadline = `At ${endD}m the round is ${Math.abs(endH).toFixed(1)} in low — it leaves the barrel ${path.sightHeightIn.toFixed(1)} in below your sights. Hold slightly high.`;
+      coachHeadline = `At ${endD}m the round is ${Math.abs(endH).toFixed(1)} in low - it leaves the barrel ${path.sightHeightIn.toFixed(1)} in below your sights. Hold slightly high.`;
     } else if (endH > 0.5) {
       coachHeadline = `At ${endD}m the round is ${endH.toFixed(1)} in high (+${Math.abs(holdMoa).toFixed(1)} MOA) near the top of its arc.`;
     } else {
@@ -3919,7 +4471,7 @@ export class LiveRangeController {
 
         <div style="margin-top:10px;background:rgba(4,8,15,0.95);border:1px solid rgba(56,214,245,0.32);border-radius:11px;padding:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;font-family:var(--mono,monospace);font-size:10px;color:#94a3b8;margin-bottom:4px;">
-            <span><b style="color:#38d6f5;">— Line of Sight</b> (straight) &nbsp;·&nbsp; <b style="color:#f4c45a;">⌒ 5.56 Bullet Arc</b></span>
+            <span><b style="color:#38d6f5;">-- Line of Sight</b> (straight) &nbsp;·&nbsp; <b style="color:#f4c45a;">⌒ 5.56 Bullet Arc</b></span>
             <span style="color:#fbbf24;">⚠️ Vertical scale exaggerated so inches are visible over ${endD}m</span>
           </div>
           <canvas id="traj-side-canvas" width="720" height="230" style="width:100%;height:auto;display:block;border-radius:7px;"></canvas>
@@ -3930,11 +4482,11 @@ export class LiveRangeController {
             🧠 THE "1–2–3 INCH" MOA RULE (REMEMBER IT FOREVER):
           </div>
           <div style="font-size:12.5px;color:#e2e8f0;margin-top:4px;line-height:1.45;">
-            <b>1 MOA</b> spreads like a cone — about <b>one thumb-width at arm's length</b>:<br>
+            <b>1 MOA</b> spreads like a cone - about <b>one thumb-width at arm's length</b>:<br>
             <span style="font-family:var(--mono,monospace);color:#fef08a;font-weight:800;">
               ¼" @ 25m &nbsp;·&nbsp; 1" @ 100m &nbsp;·&nbsp; 2" @ 200m &nbsp;·&nbsp; 3" @ 300m
             </span>
-            <span style="color:#94a3b8;"> — so ${Math.abs(endH).toFixed(1)}" at ${endD}m = ${Math.abs(holdMoa).toFixed(1)} MOA!</span>
+            <span style="color:#94a3b8;"> - so ${Math.abs(endH).toFixed(1)}" at ${endD}m = ${Math.abs(holdMoa).toFixed(1)} MOA!</span>
           </div>
         </div>
 
@@ -4019,6 +4571,76 @@ export class LiveRangeController {
       this.startBulletReplay();
     });
   }
+  _pollGamepad(sdt, stats) {
+    let gp = null;
+    try {
+      const list = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const x of list) {
+        if (x && x.connected && x.buttons.length > 7) { gp = x; break; }
+      }
+    } catch (_) {}
+    if (!gp) {
+      if (this._gp.on) {
+        this._gp.on = false;
+        this._gp.pad = null;
+        if (this._gp.hold && !this._shiftKeyDown && this._breathPadPtr === null) this.breathHolding = false;
+        this._gp.hold = false;
+      }
+      return;
+    }
+    if (!this._gp.on) {
+      this._gp.on = true;
+      this.audio?.ensureRunning?.();
+      this._showShotBanner('<b>Controller Connected</b> · LS aim · LT hold breath · RT trigger feel &amp; reset · D-pad reload', true, 'good');
+    }
+    this._gp.pad = gp;
+
+    const dz = (v) => (Math.abs(v) < 0.12 ? 0 : (v - Math.sign(v) * 0.12) / 0.88);
+    const ax = dz(gp.axes[0] || 0);
+    const ay = dz(gp.axes[1] || 0);
+    if ((ax || ay) && !this._cardOpen()) {
+      const fine = 1 / Math.max(1, (stats.activeMag || 1) * 0.65);
+      const sp = (v) => Math.sign(v) * (6 * Math.abs(v) + 55 * Math.abs(v) ** 3) * fine * MOA_TO_RAD;
+      this.userYawRad = THREE.MathUtils.clamp(this.userYawRad - sp(ax) * sdt, -0.14, 0.14);
+      this.userPitchRad = THREE.MathUtils.clamp(this.userPitchRad - sp(ay) * sdt, -0.06, 0.06);
+      this._aimMovedInString = true;
+    }
+
+    const hold = (gp.buttons[6]?.value || 0) > 0.3 || Boolean(gp.buttons[4]?.pressed);
+    if (hold !== this._gp.hold) {
+      this._gp.hold = hold;
+      if (!this._shiftKeyDown && this._breathPadPtr === null) this.breathHolding = hold;
+    }
+
+    const rt = gp.buttons[7]?.value || 0;
+    const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+    if (!this._trigTrack) this._newTriggerTrack(stats);
+    const raw = rt * this._slideNeed(stats) * 1.04;
+    if (!this._trigPtr && !this._trigHeld && !this._trigMustLift && rt > 0.04 && !this._cardOpen()) {
+      this._trigPtr = { id: 'gp', gp: true, raw, x0: 0, x: 0, y0: 0, y: 0, t0: performance.now(), samples: [], walled: false, through: false, moved: true, grit: null, len: 1 };
+      fireEl?.classList.remove('hold');
+      fireEl?.classList.add('live');
+    }
+    const t = (this._trigPtr && this._trigPtr.gp) ? this._trigPtr : (this._trigHeld && this._trigHeld.gp) ? this._trigHeld : null;
+    if (t) {
+      if (raw !== t.raw) { t.raw = raw; t.moved = true; }
+      if (rt < 0.02) this._liftTrigger();
+    } else if (this._trigMustLift && !this._trigPtr && !this._trigHeld && rt < 0.02 && this._gp.rt >= 0.02) {
+      this._liftTrigger();
+    }
+    this._gp.rt = rt;
+
+    const edge = (i) => {
+      const nowP = Boolean(gp.buttons[i]?.pressed);
+      const wasP = Boolean(this._gp.btn[i]);
+      this._gp.btn[i] = nowP;
+      return nowP && !wasP;
+    };
+    if (edge(13)) this.proveDropMag();
+    if (edge(12)) this.proveSeatClosedBolt();
+    if (edge(0) && this._provingMagState === 'stalled') this.proveSlapHome();
+  }
+
   // ===========================================================================
   // 60-FPS LIVE RANGE CAMERA, SWAY, BREATH, RECOIL & TARGET PHYSICS UPDATE
   // ===========================================================================
@@ -4064,6 +4686,26 @@ export class LiveRangeController {
     const ar = this.world?.arCycle3D;
     if (!ar) return false;
     const { build, stats } = this.getBuildAndStats();
+
+    // Live-sync Trigger Feel Gauge & Closed-Bolt Proving Widget whenever any bench/marketplace part changes
+    const buildSig = `${build.carrier}|${build.carrierFinish}|${build.trigger}|${build.triggerShoe}|${build.optic}|${build.barrel}|${build.magazine}|${build.buffer}|${build.gasSystem}`;
+    if (buildSig !== this._lastBuildSig) {
+      this._lastBuildSig = buildSig;
+      this._newTriggerTrack(stats);
+      this._syncHudLabels();
+    }
+
+    // Flick-to-target glide & 0.18s auto-breath-hold when dragging on the range
+    if (this._glide) {
+      const u = Math.min(1, (this.rangeElapsed - this._glide.t0) / Math.max(0.05, this._glide.dur));
+      const e2 = 1 - (1 - u) ** 3;
+      this.userYawRad = this._glide.fYaw + (this._glide.tYaw - this._glide.fYaw) * e2;
+      this.userPitchRad = this._glide.fPitch + (this._glide.tPitch - this._glide.fPitch) * e2;
+      if (u >= 1) this._glide = null;
+    }
+    if (this._rangeDragging && this._breathPadPtr === null && !this._shiftKeyDown && !this._gp.hold) {
+      this.breathHolding = !this._glide && (this.rangeElapsed - this._lastAimMoveT > 0.18);
+    }
 
     // 1. Breath Cycle (6.5s with 2.5s natural pause), Hold Stamina & Rifle-Weight Fatigue
     const canHold = this.breathHolding && this.exhaustedTimer <= 0.01;
@@ -4136,50 +4778,93 @@ export class LiveRangeController {
     if (Math.abs(this.recoilPitchRad) < 1e-6) this.recoilPitchRad = 0;
     if (Math.abs(this.recoilYawRad) < 1e-6) this.recoilYawRad = 0;
 
-    // 4b. Train Mode Trigger Slide & Desktop Space-Hold Squeeze + Follow-Through
-    if (this._isTrainMode()) {
-      if (this._spaceSqueeze && !this._spaceSqueeze.fired && this._trigTrack) {
-        const elSec = (nowWallMs - this._spaceSqueeze.t0) / 1000;
-        const yProg = Math.min(1, elSec / Math.max(0.55, PRESS.good_press_s * 1.1));
-        this._spaceSqueeze.samples.push({ t: elSec, y: yProg, x: 0 });
-        this._trigKnob.ty = yProg;
-        this._trigKnob.tx = 0;
-        if (yProg >= this._trigTrack.breakAt) {
-          this._spaceSqueeze.fired = true;
-          this._fireFromTriggerSlide(this._spaceSqueeze.samples);
-        }
-      } else if (this._trigPtr && this._trigTrack) {
-        const p = this._pressProgress(stats);
-        const tNow = (nowWallMs - this._trigPtr.t0) / 1000;
-        const prev = this._trigPtr.samples[this._trigPtr.samples.length - 1];
-        if (!prev || tNow - prev.t >= 0.025) {
-          this._trigPtr.samples.push({ t: tNow, y: p.y, x: p.x });
-        }
-        this._trigKnob.ty = p.y;
-        this._trigKnob.tx = p.xPx;
-        this._trigKnob.squash = p.squash;
-        if (p.y >= this._trigTrack.breakAt) {
-          this._fireFromTriggerSlide(this._trigPtr.samples);
-        }
+    // 4b. Engine 3.2 Side-View Trigger Blade, Riding the Reset, Space Squeeze & Gamepad RT (ALL modes!)
+    if (!this._trigTrack) this._newTriggerTrack(stats);
+    if (!this._trigFeel) this._trigFeel = triggerFeel(stats, this._trigTrack);
+
+    if (this._spaceSqueeze && !this._spaceSqueeze.fired && this._trigTrack) {
+      const elSec = (nowWallMs - this._spaceSqueeze.t0) / 1000;
+      const yProg = Math.min(1, elSec / Math.max(0.55, PRESS.good_press_s * 1.1));
+      this._spaceSqueeze.samples.push({ t: elSec, y: yProg, x: 0 });
+      this._trigKnob.ty = yProg;
+      this._trigKnob.tx = 0;
+      if (yProg >= this._trigTrack.breakAt) {
+        this._spaceSqueeze.fired = true;
+        this._fireFromTriggerSlide(this._spaceSqueeze.samples);
       }
-      if (this._followThrough && !this._followThrough.done) {
-        const heldSec = (nowWallMs - this._followThrough.t0) / 1000;
-        if (heldSec >= PRESS.follow_through_s) {
-          this._finishFollowThrough(PRESS.follow_through_s);
-          const knob = this.hudEl?.querySelector('#lr-trig-knob');
-          if (knob) knob.textContent = 'RESET';
-        }
+    } else if (this._trigPtr && this._trigTrack) {
+      const p = this._pressProgress(stats, this._trigPtr);
+      if (this._trigPtr.fromReset && p.y <= (this._trigPtr.minY ?? p.y) + 0.008) {
+        this._trigPtr.minY = Math.min(this._trigPtr.minY ?? p.y, p.y);
+        this._trigPtr.samples = [];
+        this._trigPtr.t0 = nowWallMs;
       }
-      const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
-      const knobEl = this.hudEl?.querySelector('#lr-trig-knob');
-      if (fireEl && knobEl) {
-        const kAlpha = Math.min(1, sdt * (this._trigPtr || this._spaceSqueeze ? 26 : 14));
-        this._trigKnob.y += (this._trigKnob.ty - this._trigKnob.y) * kAlpha;
-        this._trigKnob.x += (this._trigKnob.tx - this._trigKnob.x) * kAlpha;
-        const travelPx = Math.max(56, (fireEl.clientHeight || 192) - 76);
-        knobEl.style.transform = `translate(${this._trigKnob.x.toFixed(1)}px, ${(this._trigKnob.y * travelPx).toFixed(1)}px) scaleY(${(1 - (this._trigKnob.squash || 0) * 0.12).toFixed(3)})`;
+      const tNow = (nowWallMs - this._trigPtr.t0) / 1000;
+      if (this._trigPtr.moved || !this._trigPtr.samples.length) {
+        this._trigPtr.samples.push({ t: tNow, y: p.y, x: p.x });
+        this._trigPtr.moved = false;
+      }
+      this._trigKnob.ty = p.y;
+      this._trigKnob.tx = p.xPx;
+      this._trigKnob.squash = p.squash;
+      this.audio?.setTriggerTakeupSpeed?.(Math.abs(p.y - (this._trigPtr.ly ?? p.y)) / Math.max(1e-3, sdt));
+      this._trigPtr.ly = p.y;
+      if (p.y >= this._trigTrack.breakAt) {
+        this._fireFromTriggerSlide(this._trigPtr.samples);
+      }
+    } else {
+      this.audio?.setTriggerTakeupSpeed?.(0);
+    }
+
+    // Riding the reset: hold through recoil, ease forward to the green RESET click, press again on the shorter clock!
+    if (this._trigHeld && this._trigFeel) {
+      const p = this._pressProgress(stats, this._trigHeld);
+      this._trigKnob.ty = Math.min(this._trigFeel.overtravelTo, Math.max(p.y, 0));
+      this._trigKnob.tx = p.xPx;
+      this._trigKnob.squash = 0;
+      if (!this._trigHeld.reset && this._trigHeld.moved && p.y <= this._trigFeel.resetAt) {
+        this._trigHeld.reset = true;
+        this._playTriggerResetClick();
+        if (this._followThrough && !this._followThrough.done) {
+          this._finishFollowThrough((nowWallMs - this._followThrough.t0) / 1000);
+        }
+        if (!this._cardOpen()) {
+          this._trigPtr = {
+            ...this._trigHeld,
+            t0: nowWallMs,
+            samples: [],
+            minY: null,
+            fromReset: true,
+            walled: true,
+            through: true,
+            moved: true,
+            grit: null,
+            ly: null,
+          };
+          this._trigHeld = null;
+          this._trigMustLift = false;
+          const fireEl = this.hudEl?.querySelector('#lr-btn-fire');
+          fireEl?.classList.remove('hold');
+          fireEl?.classList.add('live');
+        }
       }
     }
+
+    if (this._followThrough && !this._followThrough.done) {
+      const heldSec = (nowWallMs - this._followThrough.t0) / 1000;
+      if (heldSec >= PRESS.follow_through_s) {
+        this._finishFollowThrough(PRESS.follow_through_s);
+        const knob = this.hudEl?.querySelector('#lr-trig-knob');
+        if (knob) knob.textContent = 'RESET';
+      }
+    }
+
+    this._pollGamepad(sdt, stats);
+
+    const kAlpha = Math.min(1, sdt * (this._trigPtr || this._trigHeld || this._spaceSqueeze ? 30 : 14));
+    this._trigKnob.y += (this._trigKnob.ty - this._trigKnob.y) * kAlpha;
+    this._trigKnob.x += (this._trigKnob.tx - this._trigKnob.x) * kAlpha;
+    this._drawTriggerBladeAndGauge(stats);
 
     // 5. Single-Shot Bolt/Ejection Cycle Sweep on AR Rig when a shot was just fired!
     if (this._shotCycleAnimT > 0) {
