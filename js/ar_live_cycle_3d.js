@@ -3740,6 +3740,23 @@ export class ARLiveCycle3D {
     return this.cyclePaused;
   }
 
+  /**
+   * Giant Superman X-Ray Vise 1-click indoor firing straight out the open Bay 02 Blast Door.
+   * Ensures Ghost Shell X-Ray visibility if desired and triggers a crisp live firing cycle.
+   */
+  fireSingleShotOutBlastDoor({ slowMo = true, enableXRay = false } = {}) {
+    if (enableXRay && typeof this.setXRay === 'function') {
+      this.setXRay(true);
+    }
+    this._manualExactFrac = null;
+    this._manualCycleIdx = null;
+    this.mode = 'cycle';
+    this.cyclePaused = false;
+    this.cycleSpeed = slowMo ? 0.35 : 1.0;
+    this._cycleTime = 0.38; // Jump right into ignition / firing out the blast door!
+    return { mode: this.mode, cycleSpeed: this.cycleSpeed, xray: Boolean(this.xray) };
+  }
+
   setCncCutProgress(t01) {
     if (t01 === null || t01 === undefined) {
       this._manualCncProgress = null;

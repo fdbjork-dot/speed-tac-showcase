@@ -19,4 +19,5 @@ export * from './lab.js';
 export * from './trajectory.js';
 export * from './daily.js';
 export * from './weapon.js';
+export * from './assembly_graph.js';
 export const ENGINE_VERSION = '2.9.0';

@@ -47,13 +47,23 @@ except ModuleNotFoundError:
     from playwright.async_api import async_playwright
 
 
-LAUNCH_ARGS = [
-    '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-    '--no-sandbox',
-]
+LAUNCH_ARGS = (
+    [
+        '--use-gl=angle',
+        '--use-angle=metal',
+        '--enable-webgl',
+        '--ignore-gpu-blocklist',
+        '--no-sandbox',
+    ]
+    if sys.platform == 'darwin'
+    else [
+        '--use-gl=angle',
+        '--use-angle=swiftshader',
+        '--enable-unsafe-swiftshader',
+        '--ignore-gpu-blocklist',
+        '--no-sandbox',
+    ]
+)
 
 CHROME_CANDIDATES = [
     '/usr/bin/google-chrome',

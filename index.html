@@ -1831,7 +1831,7 @@
     import { ShaderPass } from './vendor/ShaderPass.js';
 
     import { SpatialAudioEngine } from './js/spatial_audio.js?v=20261206v3';
-    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261206v3';
+    import { Bay02World, HALL_BOUNDS } from './js/world.js?v=20261206v4';
     import { CutawayPhysicsLab } from './js/cutaway_lab.js?v=20261204a';
     import { PowersOfTenDirector } from './js/powers_of_ten_director.js?v=20261204a';
     import { MiniatureJoyrideController, JOYRIDE_STOPS } from './js/miniature_joyride.js?v=20261204a';
@@ -1839,7 +1839,7 @@
     import { IglooAtmosphereAndScroll } from './js/igloo_atmosphere.js?v=20261204a';
     import { EngineeringMarvelController } from './js/engineering_marvel.js?v=20261204a';
     import { BuildBenchController } from './js/build_bench_ui.js?v=20261206v3';
-    import { LiveRangeController } from './js/live_range.js?v=20261206v3';
+    import { LiveRangeController } from './js/live_range.js?v=20261206v4';
     import { DailyRunController } from './js/range/daily_run_ui.js?v=20261206v3';
     import { SpeedTacPbrRifle } from './js/pbr_rifle_twin.js?v=20261206v3';
     import { initSpatialHub } from './js/spatial_hub_ui.js?v=20261206v3';
@@ -3796,12 +3796,54 @@
         if (picked) {
           openPartCallout(picked.part);
         } else {
-          closePartCallout();
+          // Check V4 Bay 02 Physical 5S Stations for smooth camera-to-station inspection zoom!
+          let hitStation = null;
+          if (world?.armoryStations && !buildBench?.isOpen) {
+            const rect = viewportEl.getBoundingClientRect();
+            pointerNdc.set(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1
+            );
+            raycaster.setFromCamera(pointerNdc, camera);
+            hitStation = world.armoryStations.raycastStation(raycaster);
+          }
+          if (hitStation) {
+            closePartCallout();
+            world.armoryStations.focusStation(hitStation.stationId, camera, {
+              currentLookAt: camState.target.clone(),
+              onArrive: (lookPt) => {
+                camState.target.copy(lookPt);
+                camState.pos.copy(camera.position);
+              },
+              onToggleXRay: (nextVal) => setXRay(nextVal),
+              onFireOutDoor: () => {
+                if (world.portal && !world.portal.isOpen?.()) world.portal.openDoor?.({ source: 'xrayVise' });
+                world.arCycle3D?.fireSingleShotOutBlastDoor?.({ slowMo: true, enableXRay: true });
+                setXRay(true);
+              },
+              onOpenBenchCategory: (cat) => {
+                if (buildBench) {
+                  buildBench.open?.(cat);
+                  syncCinemaSpotlightUi?.();
+                }
+              },
+            });
+          } else {
+            closePartCallout();
+          }
         }
       }
       if (liveRange?.active && pType !== 'touch' && liveRange._triggerHeldDown) {
         liveRange._triggerHeldDown = false;
         liveRange._playTriggerResetClick?.();
+      }
+    });
+
+    viewportEl.addEventListener('contextmenu', (e) => {
+      if (liveRange?.active) {
+        e.preventDefault();
+        ensureAudioInit();
+        liveRange.toggleAds();
       }
     });
 
@@ -3910,6 +3952,11 @@
         return;
       }
       if (liveRange?.active) {
+        if (e.code === 'Tab' || k === 'tab') {
+          e.preventDefault();
+          toggleScopeCamView(false);
+          return;
+        }
         if (e.code === 'Space' || k === ' ') {
           e.preventDefault();
           liveRange.handleSpaceKeyDown(e.repeat);
@@ -3917,6 +3964,14 @@
         }
         if (['1', '2', '3'].includes(k)) {
           liveRange.selectTargetLane(Number(k) - 1, true);
+          return;
+        }
+        if (k === 'c') {
+          liveRange.cyclePosture();
+          return;
+        }
+        if (k === 'f') {
+          liveRange.toggleSandbagRest();
           return;
         }
         if (k === 'r') {
@@ -5540,7 +5595,19 @@
       syncBayDoorButtons();
 
       // Handles for automated browser tests. Not used by the app itself.
-      window.__SPEEDTAC_DEBUG__ = { buildBench, liveRange, dailyRun, marvel, world, portal, marketplace, spatialHub, pbrRifle: SpeedTacPbrRifle };
+      window.__SPEEDTAC_DEBUG__ = {
+        buildBench,
+        liveRange,
+        dailyRun,
+        marvel,
+        world,
+        portal,
+        marketplace,
+        spatialHub,
+        armoryStations: world.armoryStations,
+        rangeAtmosphere: world.rangeAtmosphere,
+        pbrRifle: SpeedTacPbrRifle,
+      };
 
       // Pre-warm CinemaPhotorealShader / cinemaPass to avoid first-toggle [U] compile hitch
       const prevCinemaEnabled = cinemaPass.enabled;

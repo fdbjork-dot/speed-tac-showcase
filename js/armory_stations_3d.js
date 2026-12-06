@@ -1,0 +1,614 @@
+// =============================================================================
+// SPEED-TAC V4 · BAY 02 PHYSICAL 5S ARMORY STATIONS & GIANT X-RAY VISE DIRECTOR
+// =============================================================================
+// 4 physical UFC 4-179-02 / 5S charcoal-and-gold foam stations inside Bay 02:
+//   1. hardware_wall : Left Wall (+X) Hardware Shadow-Board (Barrels, BCGs,
+//                      Triggers, Muzzle Devices, Buffers)
+//   2. xray_vise     : Center Giant Superman X-Ray Vise (1-click Ghost Shell
+//                      Receiver + Fire Straight Out the Open Blast Door)
+//   3. optic_case    : Right (-X) Pelican Optic Foam Case (TA31 4x32 ACOG with
+//                      red fiber-optic rib, M68 CCO, 1-6x24 LPVO, Iron Sights)
+//   4. ready_bench   : Blast-Door Ready Bench (4 Mags + 55/62/77gr Ammo Cans +
+//                      Shot-Group Corkboard right inside the blast door)
+// Clicking any station smoothly glides the camera perpendicular to the tray.
+// =============================================================================
+
+import * as THREE from '../vendor/three.module.js';
+
+export const BAY02_STATIONS = {
+  hardware_wall: {
+    id: 'hardware_wall',
+    label: 'Left Wall Hardware Shadow-Board',
+    shortLabel: 'Hardware 5S Wall',
+    subtitle: 'Barrels · Speed-Tac BCG · Triggers · Buffers',
+    benchCategory: 'carrier',
+    worldPos: new THREE.Vector3(6.4, 2.0, 6.2),
+    camPos: new THREE.Vector3(2.45, 2.32, 6.2),
+    lookAt: new THREE.Vector3(6.4, 2.02, 6.2),
+    accentHex: 0xf4c45a,
+  },
+  xray_vise: {
+    id: 'xray_vise',
+    label: 'Giant Superman X-Ray Vise',
+    shortLabel: 'X-Ray Proving Vise',
+    subtitle: '1-Click Ghost Shell X-Ray & Fire Out Blast Door',
+    benchCategory: 'carrier',
+    worldPos: new THREE.Vector3(0.0, 2.35, 6.2),
+    camPos: new THREE.Vector3(-6.6, 2.48, 6.6),
+    lookAt: new THREE.Vector3(0.0, 2.25, 6.45),
+    accentHex: 0x38d6f5,
+  },
+  optic_case: {
+    id: 'optic_case',
+    label: 'Right Optic Foam Case',
+    shortLabel: 'Optic 5S Case',
+    subtitle: 'TA31 4x32 ACOG · M68 CCO · 1-6x24 LPVO · Irons',
+    benchCategory: 'optic',
+    worldPos: new THREE.Vector3(-6.2, 1.32, 6.6),
+    camPos: new THREE.Vector3(-3.35, 2.28, 6.6),
+    lookAt: new THREE.Vector3(-6.2, 1.32, 6.6),
+    accentHex: 0xf97316,
+  },
+  ready_bench: {
+    id: 'ready_bench',
+    label: 'Blast-Door Ready Bench',
+    shortLabel: 'Mags & Ammo Bench',
+    subtitle: '30-Rd Mags · 55/62/77gr Ammo Cans · Corkboard',
+    benchCategory: 'magazine',
+    worldPos: new THREE.Vector3(-3.8, 1.26, 14.4),
+    camPos: new THREE.Vector3(-1.35, 2.12, 12.6),
+    lookAt: new THREE.Vector3(-3.8, 1.24, 14.4),
+    accentHex: 0x4ade80,
+  },
+};
+
+export const BAY02_STATION_ORDER = ['hardware_wall', 'xray_vise', 'optic_case', 'ready_bench'];
+
+export class ArmoryStations3D {
+  constructor({ scene, world = null } = {}) {
+    this.scene = scene;
+    this.world = world;
+    this.group = new THREE.Group();
+    this.group.name = 'Bay02_5S_ArmoryStations';
+
+    this.stationMeshes = new Map(); // stationId -> Group
+    this.pickables = []; // clickable meshes tagged with userData.stationId
+    this.activeStationId = null;
+
+    // Smooth camera-to-station inspection glide state
+    this._glide = null;
+    this._pulseElapsed = 0;
+    this._highlightRings = new Map();
+    this._acogFiberMat = null;
+
+    // Shared 5S charcoal & gold materials
+    this._mats = {
+      steelDark: new THREE.MeshStandardMaterial({ color: 0x1a202c, roughness: 0.44, metalness: 0.72 }),
+      foamCharcoal: new THREE.MeshStandardMaterial({ color: 0x14171f, roughness: 0.94, metalness: 0.04 }),
+      foamGold: new THREE.MeshStandardMaterial({ color: 0xd4a12a, roughness: 0.65, metalness: 0.25 }),
+      gunmetal: new THREE.MeshStandardMaterial({ color: 0x2a313d, roughness: 0.36, metalness: 0.84 }),
+      titanium: new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.90 }),
+      brass: new THREE.MeshStandardMaterial({ color: 0xd8a632, roughness: 0.26, metalness: 0.88 }),
+      odGreen: new THREE.MeshStandardMaterial({ color: 0x3b4a30, roughness: 0.56, metalness: 0.38 }),
+      polymerTan: new THREE.MeshStandardMaterial({ color: 0x8a7554, roughness: 0.78, metalness: 0.08 }),
+      pelicanShell: new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.68, metalness: 0.16 }),
+      cork: new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.92, metalness: 0.02 }),
+      acogFiberRed: new THREE.MeshStandardMaterial({
+        color: 0xff2a1a,
+        emissive: 0xff2410,
+        emissiveIntensity: 1.9,
+        roughness: 0.15,
+        metalness: 0.05,
+      }),
+    };
+    this._acogFiberMat = this._mats.acogFiberRed;
+
+    this._buildHardwareWallStation();
+    this._buildXRayViseStationBeacon();
+    this._buildOpticFoamCaseStation();
+    this._buildBlastDoorReadyBenchStation();
+    this._mountStationPopover();
+  }
+
+  _makeHeaderPlacard(title, subtitle, accentCss = '#f4c45a') {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#0d1119';
+    g.fillRect(0, 0, 512, 128);
+    g.strokeStyle = accentCss;
+    g.lineWidth = 6;
+    g.strokeRect(4, 4, 504, 120);
+    g.fillStyle = accentCss;
+    g.font = '900 28px ui-monospace, Menlo, monospace';
+    g.textAlign = 'center';
+    g.fillText(title, 256, 52);
+    g.fillStyle = '#cbd5e1';
+    g.font = '600 18px ui-sans-serif, system-ui, sans-serif';
+    g.fillText(subtitle, 256, 92);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.Mesh(
+      new THREE.PlaneGeometry(1.75, 0.44),
+      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    );
+  }
+
+  _tagPickable(obj, stationId) {
+    obj.traverse((n) => {
+      if (n.isMesh) {
+        n.userData.stationId = stationId;
+        this.pickables.push(n);
+      }
+    });
+  }
+
+  _makeFloorRing(radius, hex) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(radius - 0.045, radius, 48),
+      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.018;
+    return ring;
+  }
+
+  // Station 1: Left Wall (+X) 5S Hardware Shadow-Board
+  _buildHardwareWallStation() {
+    const def = BAY02_STATIONS.hardware_wall;
+    const grp = new THREE.Group();
+    grp.name = 'Station_HardwareWall_5S';
+    grp.position.set(def.worldPos.x, 0, def.worldPos.z);
+    grp.rotation.y = -Math.PI * 0.5; // Face center vise (-X)
+
+    // Heavy steel shadow-board cabinet + charcoal/gold 5S foam backing
+    const cabinet = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.45, 0.24), this._mats.steelDark);
+    cabinet.position.set(0, 1.85, -0.14);
+    grp.add(cabinet);
+
+    const foamGoldBack = new THREE.Mesh(new THREE.BoxGeometry(3.16, 2.08, 0.04), this._mats.foamGold);
+    foamGoldBack.position.set(0, 1.82, -0.02);
+    grp.add(foamGoldBack);
+
+    const foamCharcoal = new THREE.Mesh(new THREE.BoxGeometry(3.08, 1.98, 0.05), this._mats.foamCharcoal);
+    foamCharcoal.position.set(0, 1.82, 0.01);
+    grp.add(foamCharcoal);
+
+    // Mounted 5S Hardware Silhouettes: 2 Barrels, 2 BCGs (Speed-Tac & Flat), 3 Triggers, 2 Muzzle Devices, 3 Buffers
+    for (let i = 0; i < 2; i++) {
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 1.35, 14), this._mats.gunmetal);
+      barrel.rotation.z = Math.PI * 0.5;
+      barrel.position.set(-0.65, 2.42 - i * 0.24, 0.075);
+      const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.038, 0.16, 12), i === 0 ? this._mats.titanium : this._mats.gunmetal);
+      muzzle.rotation.z = Math.PI * 0.5;
+      muzzle.position.set(0.08, 2.42 - i * 0.24, 0.075);
+      grp.add(barrel, muzzle);
+    }
+
+    // Dual BCG comparison tray (Gold-highlighted Speed-Tac Dual-Relief vs Standard Flat)
+    const stBcg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.52, 16), this._mats.titanium);
+    stBcg.rotation.z = Math.PI * 0.5;
+    stBcg.position.set(0.86, 2.40, 0.08);
+    const stGoldHalo = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.16, 0.02), this._mats.foamGold);
+    stGoldHalo.position.set(0.86, 2.40, 0.04);
+
+    const flatBcg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.52, 16), this._mats.gunmetal);
+    flatBcg.rotation.z = Math.PI * 0.5;
+    flatBcg.position.set(0.86, 2.12, 0.08);
+    grp.add(stBcg, stGoldHalo, flatBcg);
+
+    // 3 Drop-in / Two-stage Triggers
+    for (let t = 0; t < 3; t++) {
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.08), t === 2 ? this._mats.foamGold : this._mats.gunmetal);
+      housing.position.set(-1.05 + t * 0.42, 1.48, 0.075);
+      const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.03), this._mats.titanium);
+      shoe.position.set(-1.05 + t * 0.42, 1.35, 0.08);
+      grp.add(housing, shoe);
+    }
+
+    // 4 Carbine / H1 / H2 / H3 Buffers
+    for (let b = 0; b < 4; b++) {
+      const buf = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.24, 12), this._mats.titanium);
+      buf.position.set(0.32 + b * 0.24, 1.48, 0.075);
+      const bumper = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.05, 12), this._mats.foamGold);
+      bumper.position.set(0.32 + b * 0.24, 1.35, 0.075);
+      grp.add(buf, bumper);
+    }
+
+    // Base work ledge
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.12, 0.68), this._mats.steelDark);
+    ledge.position.set(0, 0.78, 0.16);
+    grp.add(ledge);
+
+    const sign = this._makeHeaderPlacard('STATION 1 · 5S HARDWARE WALL', 'Barrels · Speed-Tac BCG · Triggers · Buffers', '#f4c45a');
+    sign.position.set(0, 3.28, 0.02);
+    grp.add(sign);
+
+    const ring = this._makeFloorRing(1.55, def.accentHex);
+    ring.position.set(0, 0.018, 0.55);
+    grp.add(ring);
+    this._highlightRings.set(def.id, ring);
+
+    this._tagPickable(grp, def.id);
+    this.stationMeshes.set(def.id, grp);
+    this.group.add(grp);
+  }
+
+  // Station 2: Center Giant Superman X-Ray Vise Floor Beacon & Placard
+  _buildXRayViseStationBeacon() {
+    const def = BAY02_STATIONS.xray_vise;
+    const grp = new THREE.Group();
+    grp.name = 'Station_GiantXRayVise_5S';
+    grp.position.set(def.worldPos.x, 0, def.worldPos.z);
+
+    const ring = this._makeFloorRing(2.85, def.accentHex);
+    grp.add(ring);
+    this._highlightRings.set(def.id, ring);
+
+    // Subtle low-profile floor lectern at front-right of pedestal so it never obscures the giant rifle
+    const lectern = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.36), this._mats.steelDark);
+    lectern.position.set(-1.68, 0.46, -1.65);
+    lectern.rotation.y = 0.52;
+    const sign = this._makeHeaderPlacard('STATION 2 · GIANT X-RAY VISE', 'Click: Ghost Shell X-Ray & Fire Out Door', '#38d6f5');
+    sign.scale.setScalar(0.56);
+    sign.position.set(-1.68, 1.02, -1.65);
+    sign.rotation.y = 0.52;
+    sign.rotation.x = -0.38;
+    grp.add(lectern, sign);
+
+    this._tagPickable(grp, def.id);
+    this.stationMeshes.set(def.id, grp);
+    this.group.add(grp);
+  }
+
+  // Station 3: Right (-X) Pelican Optic Foam Case (TA31 4x32 ACOG, M68 CCO, LPVO, Irons)
+  _buildOpticFoamCaseStation() {
+    const def = BAY02_STATIONS.optic_case;
+    const grp = new THREE.Group();
+    grp.name = 'Station_OpticFoamCase_5S';
+    grp.position.set(def.worldPos.x, 0, def.worldPos.z);
+    grp.rotation.y = Math.PI * 0.5; // Face center vise (+X)
+
+    // Heavy steel armorers table
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.08, 1.12), this._mats.steelDark);
+    top.position.set(0, 0.92, 0);
+    grp.add(top);
+    for (const [lx, lz] of [[-1.04, -0.44], [1.04, -0.44], [-1.04, 0.44], [1.04, 0.44]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.92, 0.08), this._mats.steelDark);
+      leg.position.set(lx, 0.46, lz);
+      grp.add(leg);
+    }
+
+    // Open Pelican-style hard case with 5S charcoal + gold contrast foam
+    const caseBase = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.16, 0.84), this._mats.pelicanShell);
+    caseBase.position.set(0, 1.04, 0.04);
+    const caseLid = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.76, 0.10), this._mats.pelicanShell);
+    caseLid.position.set(0, 1.46, -0.38);
+    caseLid.rotation.x = -0.18;
+    const foamGold = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.03, 0.74), this._mats.foamGold);
+    foamGold.position.set(0, 1.12, 0.04);
+    const foamTop = new THREE.Mesh(new THREE.BoxGeometry(1.80, 0.04, 0.70), this._mats.foamCharcoal);
+    foamTop.position.set(0, 1.14, 0.04);
+    grp.add(caseBase, caseLid, foamGold, foamTop);
+
+    // 1. Sculpted TA31 4x32 ACOG with glowing red fiber-optic top light-collector rib!
+    const acogGrp = new THREE.Group();
+    acogGrp.name = 'StationOptic_TA31_ACOG';
+    acogGrp.position.set(-0.62, 1.24, 0.05);
+    const acogBody = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.054, 0.34, 16), this._mats.gunmetal);
+    acogBody.rotation.z = Math.PI * 0.5;
+    const acogObj = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.068, 0.11, 16), this._mats.gunmetal);
+    acogObj.rotation.z = Math.PI * 0.5;
+    acogObj.position.x = 0.19;
+    const acogFiber = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.24, 10), this._acogFiberMat);
+    acogFiber.rotation.z = Math.PI * 0.5;
+    acogFiber.position.set(0.02, 0.076, 0);
+    const acogMount = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.048, 0.068), this._mats.steelDark);
+    acogMount.position.set(-0.02, -0.068, 0);
+    acogGrp.add(acogBody, acogObj, acogFiber, acogMount);
+    grp.add(acogGrp);
+
+    // 2. Sculpted M68 CCO (Aimpoint CompM4s tube + QRP2 knob + flip caps)
+    const ccoGrp = new THREE.Group();
+    ccoGrp.name = 'StationOptic_M68_CCO';
+    ccoGrp.position.set(-0.10, 1.24, 0.05);
+    const ccoTube = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.28, 16), this._mats.gunmetal);
+    ccoTube.rotation.z = Math.PI * 0.5;
+    const ccoBat = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.10, 12), this._mats.steelDark);
+    ccoBat.rotation.z = Math.PI * 0.5;
+    ccoBat.position.set(-0.04, -0.045, 0.048);
+    const ccoQrp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.062, 0.066), this._mats.steelDark);
+    ccoQrp.position.set(0, -0.066, 0);
+    ccoGrp.add(ccoTube, ccoBat, ccoQrp);
+    grp.add(ccoGrp);
+
+    // 3. Sculpted 1-6x24 LPVO in cantilever mount
+    const lpvoGrp = new THREE.Group();
+    lpvoGrp.name = 'StationOptic_LPVO_1_6x24';
+    lpvoGrp.position.set(0.48, 1.25, 0.05);
+    const lpvoTube = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.52, 16), this._mats.gunmetal);
+    lpvoTube.rotation.z = Math.PI * 0.5;
+    const lpvoBell = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.046, 0.14, 16), this._mats.gunmetal);
+    lpvoBell.rotation.z = Math.PI * 0.5;
+    lpvoBell.position.x = -0.24;
+    const lpvoTurret = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.05, 12), this._mats.foamGold);
+    lpvoTurret.position.set(0.0, 0.055, 0);
+    lpvoGrp.add(lpvoTube, lpvoBell, lpvoTurret);
+    grp.add(lpvoGrp);
+
+    const sign = this._makeHeaderPlacard('STATION 3 · OPTIC 5S FOAM CASE', 'TA31 4x32 ACOG · M68 CCO · 1-6x24 LPVO', '#f97316');
+    sign.position.set(0, 2.28, -0.34);
+    grp.add(sign);
+
+    const ring = this._makeFloorRing(1.42, def.accentHex);
+    grp.add(ring);
+    this._highlightRings.set(def.id, ring);
+
+    this._tagPickable(grp, def.id);
+    this.stationMeshes.set(def.id, grp);
+    this.group.add(grp);
+  }
+
+  // Station 4: Blast-Door Ready Bench (Mags, 55/62/77gr Ammo Cans & Shot-Group Corkboard)
+  _buildBlastDoorReadyBenchStation() {
+    const def = BAY02_STATIONS.ready_bench;
+    const grp = new THREE.Group();
+    grp.name = 'Station_BlastDoorReadyBench_5S';
+    grp.position.set(def.worldPos.x, 0, def.worldPos.z);
+    grp.rotation.y = 0.42;
+
+    const top = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.08, 0.96), this._mats.steelDark);
+    top.position.set(0, 0.90, 0);
+    grp.add(top);
+    for (const [lx, lz] of [[-0.92, -0.38], [0.92, -0.38], [-0.92, 0.38], [0.92, 0.38]]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.90, 0.07), this._mats.steelDark);
+      leg.position.set(lx, 0.45, lz);
+      grp.add(leg);
+    }
+
+    // 4 Magazines lined up in 5S tray (28-Rd USGI, 30-Rd USGI, 30-Rd PMAG, 30-Rd Lancer)
+    const magColors = [0x475569, 0x64748b, 0x1e293b, 0x785a3a];
+    for (let m = 0; m < 4; m++) {
+      const magMat = new THREE.MeshStandardMaterial({ color: magColors[m], roughness: 0.62, metalness: m < 2 ? 0.65 : 0.14 });
+      const mag = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.26, 0.14), magMat);
+      mag.position.set(-0.74 + m * 0.22, 1.07, 0.12);
+      mag.rotation.x = 0.12;
+      const topBrass = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.08, 8), this._mats.brass);
+      topBrass.rotation.x = Math.PI * 0.5;
+      topBrass.position.set(-0.74 + m * 0.22, 1.21, 0.12);
+      grp.add(mag, topBrass);
+    }
+
+    // 3 M2A1 OD-Green Ammo Cans (55gr M193, 62gr M855, 77gr OTM)
+    for (let a = 0; a < 3; a++) {
+      const can = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.38), this._mats.odGreen);
+      can.position.set(0.22 + a * 0.30, 1.07, 0.02);
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.04, 0.40), this._mats.odGreen);
+      lid.position.set(0.22 + a * 0.30, 1.21, 0.02);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.225, 0.03, 0.12), this._mats.foamGold);
+      stripe.position.set(0.22 + a * 0.30, 1.12, 0.14);
+      grp.add(can, lid, stripe);
+    }
+
+    // Shot-Group Corkboard mounted above the Ready Bench
+    const corkFrame = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.92, 0.06), this._mats.steelDark);
+    corkFrame.position.set(0, 1.92, -0.36);
+    const corkFace = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.82, 0.04), this._mats.cork);
+    corkFace.position.set(0, 1.92, -0.34);
+    grp.add(corkFrame, corkFace);
+
+    // Pinned paper zero target cards on corkboard
+    const paperMat = new THREE.MeshBasicMaterial({ color: 0xf1f5f9 });
+    for (let p = 0; p < 3; p++) {
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.36), paperMat);
+      card.position.set(-0.42 + p * 0.42, 1.94 + (p % 2 ? 0.04 : -0.04), -0.315);
+      card.rotation.z = (p - 1) * 0.06;
+      grp.add(card);
+    }
+
+    const sign = this._makeHeaderPlacard('STATION 4 · READY-LINE BENCH', '30-Rd Mags · 55/62/77gr Ammo · Corkboard', '#4ade80');
+    sign.position.set(0, 2.66, -0.34);
+    grp.add(sign);
+
+    const ring = this._makeFloorRing(1.36, def.accentHex);
+    grp.add(ring);
+    this._highlightRings.set(def.id, ring);
+
+    this._tagPickable(grp, def.id);
+    this.stationMeshes.set(def.id, grp);
+    this.group.add(grp);
+  }
+
+  _mountStationPopover() {
+    if (typeof document === 'undefined' || document.getElementById('bay02-station-popover')) return;
+    const style = document.createElement('style');
+    style.textContent = `
+      #bay02-station-popover {
+        position: fixed;
+        bottom: 84px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 64;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: center;
+        padding: 10px 14px;
+        border-radius: 14px;
+        background: rgba(11, 15, 24, 0.92);
+        border: 1px solid rgba(244, 196, 90, 0.45);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.55);
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        color: #f8fafc;
+        max-width: calc(100vw - 24px);
+      }
+      #bay02-station-popover.hidden { display: none !important; }
+      .b02-st-meta { display: flex; flex-direction: column; margin-right: 6px; }
+      .b02-st-title { font-size: 13px; font-weight: 800; color: #fef08a; letter-spacing: 0.02em; }
+      .b02-st-sub { font-size: 11px; color: #94a3b8; }
+      .b02-st-btn {
+        min-height: 46px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: rgba(30, 41, 59, 0.9);
+        color: #f8fafc;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .b02-st-btn.primary { border-color: rgba(56, 214, 245, 0.72); background: rgba(14, 116, 144, 0.42); color: #e0f2fe; }
+      .b02-st-btn.gold { border-color: rgba(244, 196, 90, 0.75); background: rgba(180, 125, 22, 0.34); color: #fef08a; }
+    `;
+    document.head.appendChild(style);
+
+    const pop = document.createElement('div');
+    pop.id = 'bay02-station-popover';
+    pop.className = 'hidden';
+    pop.setAttribute('role', 'region');
+    pop.setAttribute('aria-label', 'Bay 02 Station Inspector');
+    for (const ev of ['pointerdown', 'pointerup', 'click']) {
+      pop.addEventListener(ev, (e) => e.stopPropagation());
+    }
+    document.body.appendChild(pop);
+    this._popoverEl = pop;
+  }
+
+  hidePopover() {
+    this.activeStationId = null;
+    this._popoverEl?.classList.add('hidden');
+  }
+
+  _renderPopoverForStation(stationId, hooks = {}) {
+    const pop = this._popoverEl;
+    const def = BAY02_STATIONS[stationId];
+    if (!pop || !def) return;
+
+    const ar = this.world?.arCycle3D;
+    const xrayOn = Boolean(ar?.xray);
+
+    if (stationId === 'xray_vise') {
+      pop.innerHTML = `
+        <div class="b02-st-meta">
+          <span class="b02-st-title">${def.label}</span>
+          <span class="b02-st-sub">${def.subtitle}</span>
+        </div>
+        <button type="button" class="b02-st-btn primary" id="b02-act-xray">${xrayOn ? 'Ghost Shell: ON' : '1-Click Ghost Shell X-Ray'}</button>
+        <button type="button" class="b02-st-btn gold" id="b02-act-fire-door">Fire Out Blast Door (Slow-Mo)</button>
+        <button type="button" class="b02-st-btn" id="b02-act-close">Done</button>
+      `;
+      pop.querySelector('#b02-act-xray')?.addEventListener('click', () => {
+        const next = !(this.world?.arCycle3D?.xray);
+        if (typeof hooks.onToggleXRay === 'function') hooks.onToggleXRay(next);
+        else this.world?.arCycle3D?.setXRay?.(next);
+        this._renderPopoverForStation('xray_vise', hooks);
+      });
+      pop.querySelector('#b02-act-fire-door')?.addEventListener('click', () => {
+        if (typeof hooks.onFireOutDoor === 'function') hooks.onFireOutDoor();
+        else this.world?.arCycle3D?.fireSingleShotOutBlastDoor?.({ slowMo: true });
+      });
+      pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
+    } else {
+      pop.innerHTML = `
+        <div class="b02-st-meta">
+          <span class="b02-st-title">${def.label}</span>
+          <span class="b02-st-sub">${def.subtitle}</span>
+        </div>
+        <button type="button" class="b02-st-btn gold" id="b02-act-open-bench">Inspect &amp; Equip Parts</button>
+        <button type="button" class="b02-st-btn primary" id="b02-act-vise">Back to X-Ray Vise</button>
+        <button type="button" class="b02-st-btn" id="b02-act-close">Done</button>
+      `;
+      pop.querySelector('#b02-act-open-bench')?.addEventListener('click', () => {
+        this.hidePopover();
+        hooks.onOpenBenchCategory?.(def.benchCategory);
+      });
+      pop.querySelector('#b02-act-vise')?.addEventListener('click', () => {
+        this.focusStation('xray_vise', hooks.camera, hooks);
+      });
+      pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
+    }
+    pop.classList.remove('hidden');
+  }
+
+  /**
+   * Smoothly glides the camera perpendicular to the requested physical 5S station.
+   */
+  focusStation(stationId, camera, hooks = {}) {
+    const def = BAY02_STATIONS[stationId];
+    if (!def || !camera) return null;
+    this.activeStationId = stationId;
+
+    this._glide = {
+      stationId,
+      fromPos: camera.position.clone(),
+      toPos: def.camPos.clone(),
+      fromLook: hooks.currentLookAt ? hooks.currentLookAt.clone() : def.lookAt.clone(),
+      toLook: def.lookAt.clone(),
+      t0: performance.now(),
+      durMs: 650,
+      onDone: hooks.onArrive || null,
+    };
+
+    if (!hooks.silentPopover) {
+      this._renderPopoverForStation(stationId, { ...hooks, camera });
+    }
+    return def;
+  }
+
+  raycastStation(raycaster) {
+    if (!raycaster || !this.pickables.length) return null;
+    const hits = raycaster.intersectObjects(this.pickables, false);
+    if (!hits.length) return null;
+    const sid = hits[0].object?.userData?.stationId || null;
+    return sid ? { stationId: sid, def: BAY02_STATIONS[sid], distance: hits[0].distance } : null;
+  }
+
+  getStationList() {
+    return BAY02_STATION_ORDER.map((id) => ({
+      id,
+      label: BAY02_STATIONS[id].label,
+      shortLabel: BAY02_STATIONS[id].shortLabel,
+      benchCategory: BAY02_STATIONS[id].benchCategory,
+    }));
+  }
+
+  update(dt, camera = null, sunFactor = 1.0) {
+    const sdt = Math.min(0.05, dt || 0.016);
+    this._pulseElapsed += sdt;
+
+    // Pulse floor station rings gently; brighten active station
+    for (const [id, ring] of this._highlightRings.entries()) {
+      const isAct = id === this.activeStationId;
+      ring.material.opacity = isAct
+        ? 0.72 + Math.sin(this._pulseElapsed * 4.0) * 0.16
+        : 0.28 + Math.sin(this._pulseElapsed * 1.8) * 0.08;
+    }
+
+    // Sunlight-reactive TA31 ACOG fiber-optic light collector on Station 3
+    if (this._acogFiberMat) {
+      this._acogFiberMat.emissiveIntensity = 1.15 + Math.max(0.15, sunFactor) * 1.35;
+    }
+
+    // Smooth camera-to-station inspection glide
+    if (this._glide && camera) {
+      const u = THREE.MathUtils.clamp((performance.now() - this._glide.t0) / this._glide.durMs, 0, 1);
+      const ease = 1 - Math.pow(1 - u, 3);
+      camera.position.lerpVectors(this._glide.fromPos, this._glide.toPos, ease);
+      const curLook = new THREE.Vector3().lerpVectors(this._glide.fromLook, this._glide.toLook, ease);
+      camera.lookAt(curLook);
+      if (u >= 1.0) {
+        const done = this._glide.onDone;
+        this._glide = null;
+        done?.(curLook);
+      }
+      return true;
+    }
+    return false;
+  }
+}

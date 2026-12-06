@@ -8,6 +8,8 @@ import { ARLiveCycle3D } from './ar_live_cycle_3d.js?v=20261203m';
 import { EastManufacturingSpine } from './east_manufacturing_spine.js?v=20261203m';
 import { BayRangePortal, PORTAL_CONFIG, registerSpeedTacPortal } from './bay_range_portal.js';
 import { GaussianSplatBackdrop, registerSpeedTacSplatBackdrop } from './splat_backdrop.js';
+import { RangeAtmosphereRDR2 } from './range_atmosphere_rdr2.js?v=20261206v4';
+import { ArmoryStations3D } from './armory_stations_3d.js?v=20261206v4';
 
 export const HALL_BOUNDS = {
   minX: -16.0,
@@ -484,6 +486,14 @@ export class Bay02World {
     this.portal.attachToDesertRange(this.desertRangeGroup);
     registerSpeedTacPortal(this.portal);
     this.portal.mountDoorToggleChip();
+
+    // Mount V4 RDR2 Living Range Atmosphere (GPU Sonoran grass, burlap sandbags, solar clock, everywhere-dirt)
+    this.rangeAtmosphere = new RangeAtmosphereRDR2({ scene: this.scene, world: this });
+    this.desertRangeGroup.add(this.rangeAtmosphere.group);
+
+    // Mount V4 Bay 02 Physical 5S Stations (Hardware Wall, X-Ray Vise, Optic Foam Case, Blast-Door Ready Bench)
+    this.armoryStations = new ArmoryStations3D({ scene: this.scene, world: this });
+    this.scene.add(this.armoryStations.group);
 
     if (onProgress) onProgress(1.0);
     return {
@@ -3026,10 +3036,17 @@ export class Bay02World {
           window.__SPEEDTAC_DEBUG__?.liveRange?.active ||
           window.__SPEEDTAC_DEBUG__?.dailyRun?.active
         );
+        if (!inLiveShoot && this.rangeAtmosphere) {
+          this.rangeAtmosphere.update(dt, wMph);
+        }
         if (inExteriorZone && !inLiveShoot && t > this._nextDistantGunfireAt) {
           this._nextDistantGunfireAt = t + 6.8 + ((Math.sin(t * 5.3) + 1) * 2.8);
           this._playOutdoorMicroFoley('gunfire');
         }
+      }
+      if (this.armoryStations) {
+        const sunFactor = this.rangeAtmosphere?.getSolarTelemetry?.().sunlightFactor ?? 1.0;
+        this.armoryStations.update(dt, activeCam, sunFactor);
       }
   }
 }

@@ -70,6 +70,51 @@ export const HANGOUT_MODES = [
   { id: 'reload_drill',   shortLabel: '5 · Reload Drill', title: 'Closed-Bolt 30-Rd Reload Drill (Pat. 11,204,208 B1)' },
 ];
 
+export const TACTICAL_POSTURES = {
+  standing: {
+    id: 'standing',
+    label: 'Standing',
+    shortLabel: 'Stand 1.62m',
+    heightM: 1.62,
+    eyeDeltaY: 0.0,
+    swayMult: 1.00,
+    recoilRecoveryMult: 1.00,
+    enginePosId: 'standing_unsupported',
+  },
+  kneeling: {
+    id: 'kneeling',
+    label: 'Kneeling',
+    shortLabel: 'Kneel 1.12m',
+    heightM: 1.12,
+    eyeDeltaY: -0.50,
+    swayMult: 0.72,
+    recoilRecoveryMult: 1.18,
+    enginePosId: 'kneeling_unsupported',
+  },
+  prone: {
+    id: 'prone',
+    label: 'Prone',
+    shortLabel: 'Prone 0.30m',
+    heightM: 0.30,
+    eyeDeltaY: -1.32,
+    swayMult: 0.42,
+    recoilRecoveryMult: 1.48,
+    enginePosId: 'prone_unsupported',
+  },
+  sandbag_rest: {
+    id: 'sandbag_rest',
+    label: 'Sandbag Rest',
+    shortLabel: 'Bags 1.22m',
+    heightM: 1.22,
+    eyeDeltaY: -0.40,
+    swayMult: 0.30,
+    recoilRecoveryMult: 1.65,
+    enginePosId: 'prone_supported',
+  },
+};
+
+export const POSTURE_CYCLE_ORDER = ['standing', 'kneeling', 'prone'];
+
 const MOA_TO_RAD = (Math.PI / 180) / 60; // 0.0002908882 rad per MOA
 const RAD_TO_MOA = 1.0 / MOA_TO_RAD;
 
@@ -205,6 +250,14 @@ export class LiveRangeController {
     this.exhaustedTimer = 0.0;
     this.fatigueAccum = 0.0;
     this.positionId = 'standing_unsupported';
+    this.postureId = 'standing';
+    this._prevNonBagPostureId = 'standing';
+    this._postureEyeOffsetY = 0.0;
+    this.adsActive = true;
+    this._adsBlend = 1.0;
+    this._proneDustAlpha = 0.0;
+    this._proneDustBlastCount = 0;
+    this._everywhereDirtHits = 0;
     this.shooterProfile = { hand: 'right', breathPattern: 'vertical', kit: 'slick', nerves: 0 };
     this.fineRedDot = false;
 
@@ -360,6 +413,41 @@ export class LiveRangeController {
       #lr-shades-tint.amber {
         opacity: 1;
         background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, rgba(251, 191, 36, 0.08) 65%, rgba(217, 119, 6, 0.12) 100%);
+      }
+      #lr-prone-dust-blast {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0;
+        background:
+          radial-gradient(ellipse 95% 65% at 50% 78%, rgba(214, 182, 134, 0.86), rgba(180, 144, 96, 0.48) 48%, rgba(164, 128, 82, 0.12) 82%, transparent 100%),
+          radial-gradient(circle at 28% 66%, rgba(228, 202, 162, 0.55), transparent 52%),
+          radial-gradient(circle at 74% 62%, rgba(218, 188, 142, 0.50), transparent 48%);
+        transition: opacity 0.06s linear;
+        z-index: 4;
+      }
+      #lr-btn-posture {
+        min-height: 46px;
+        padding: 0 11px;
+        border-color: rgba(56, 214, 245, 0.52);
+        color: #e0f2fe;
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
+      }
+      #lr-btn-posture.rested {
+        border-color: rgba(74, 222, 128, 0.72);
+        color: #bbf7d0;
+        background: rgba(20, 83, 45, 0.55);
+      }
+      #lr-btn-doors {
+        min-height: 46px;
+        padding: 0 12px;
+        border-color: #f4c45a;
+        color: #fef08a;
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
       }
 
       /* Single-Row Compact Top Bar (~52px tall - all buttons >= 44px touch target!) */
@@ -1932,6 +2020,12 @@ export class LiveRangeController {
     this._fpBrassGroup.name = 'LiveRange_FPBrassGroup';
     root.add(this._fpBrassGroup);
 
+    // Layer-2 First-Person Woven Burlap Sandbag Rest (visible when resting in Sandbag Rest 1.22m!)
+    if (this.world?.rangeAtmosphere?.createFirstPersonSandbagRest) {
+      this._fpSandbagRest = this.world.rangeAtmosphere.createFirstPersonSandbagRest();
+      root.add(this._fpSandbagRest);
+    }
+
     this._setObjectLayerRecursive(root, 2);
 
     // Cameras for Layer-2 3D Weapon Rig & Both-Eyes-Open 44-deg Peripheral Picture-in-Picture
@@ -2010,6 +2104,7 @@ export class LiveRangeController {
     hud.className = 'hidden';
     hud.innerHTML = `
       <div id="lr-shades-tint"></div>
+      <div id="lr-prone-dust-blast" aria-hidden="true"></div>
       <div id="live-range-overlay" data-peripheral="both-eyes-open"></div>
       <div id="lr-vignette" class="wide-view"></div>
       <canvas id="lr-reticle" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"></canvas>
@@ -2023,11 +2118,12 @@ export class LiveRangeController {
         </div>
         <div class="lr-strip-stats">
           <span class="lr-live-tally" id="lr-live-tally">FREE · 0 HIT</span>
+          <button class="lr-act-btn" id="lr-btn-posture" aria-label="Cycle shooting posture" title="Cycle Shooting Posture">Stand 1.62m</button>
           <span class="lr-metric lr-hide-xs">Mag <b id="lr-lbl-mag">30/30</b></span>
           <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24</b></span>
           <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
           <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false" aria-label="Range setup" title="Range Setup &amp; Gear">⚙️</button>
-          <button class="lr-act-btn" id="lr-btn-doors" aria-label="Exit range" title="Exit to Doors" style="border-color:#f4c45a;color:#fef08a;">&times;</button>
+          <button class="lr-act-btn" id="lr-btn-doors" aria-label="Step Inside Armory" title="Step Inside Bay 02 Armory">&larr; Armory</button>
         </div>
       </div>
 
@@ -2078,6 +2174,10 @@ export class LiveRangeController {
           <button class="lr-act-btn" id="lr-btn-shades" style="flex:1;font-size:11px;">🕶️ Clear</button>
           <button class="lr-act-btn" id="lr-btn-hand" style="flex:1;font-size:11px;">✋ Right</button>
           <button class="lr-act-btn active" id="lr-btn-toggle-heat" style="flex:1;font-size:11px;">Heat: ON</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="lr-act-btn" id="lr-btn-solar" style="flex:1;font-size:11px;">☀️ High Noon</button>
+          <button class="lr-act-btn" id="lr-btn-sandbags" style="flex:1;font-size:11px;">Sandbags: OFF</button>
         </div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -2132,13 +2232,6 @@ export class LiveRangeController {
               <button class="lr-prove-btn seat" id="lr-prove-seat" type="button">2 · Seat 30-Rd</button>
               <button class="lr-prove-btn slap" id="lr-prove-slap" type="button" style="display:none;">Slap Home</button>
             </div>
-            <div class="lr-quick-swap-row lr-hide-xs" id="lr-prove-quickswap">
-              <button class="lr-qswap-btn" data-lr-qcarrier="carrier_standard" type="button" title="Equip Standard Flat Carrier">Flat Carrier</button>
-              <button class="lr-qswap-btn gold" data-lr-qcarrier="carrier_speedtac" type="button" title="Equip Speed-Tac Dual-Relief Carrier (U.S. Pat. 11,204,208 B1)">Speed-Tac</button>
-              <button class="lr-qswap-btn" data-lr-qtrig="trig_milspec" type="button" title="Equip Mil-Spec 1-Stage">Mil-Spec</button>
-              <button class="lr-qswap-btn" data-lr-qtrig="trig_twostage" type="button" title="Equip Match Two-Stage">2-Stage</button>
-              <button class="lr-qswap-btn" data-lr-qtrig="trig_cassette" type="button" title="Equip Drop-In Cassette">Cassette</button>
-            </div>
           </div>
           <button class="lr-breath-pad" id="lr-btn-breath" aria-label="Hold breath">
             <div class="lr-lung-well"><div class="lr-lung-fill" id="lr-lung-fill"></div></div>
@@ -2147,7 +2240,6 @@ export class LiveRangeController {
           </button>
         </div>
         <div class="lr-thumb-right">
-          <button class="lr-act-btn" id="lr-btn-zoom-cycle" style="display:none;" title="Cycle optic magnification">🔍 4x</button>
           <div class="lr-trig-slide" id="lr-btn-fire" role="slider" tabindex="0" aria-label="Trigger slide">
             <canvas id="lr-trig-canvas" aria-hidden="true"></canvas>
             <div id="lr-trig-rail"></div>
@@ -2568,9 +2660,106 @@ export class LiveRangeController {
     const help = this.hudEl.querySelector('#lr-help-copy');
     if (help) {
       help.textContent = touch
-        ? 'Drag anywhere to aim · Pause 0.18s or hold Breath pad · Slide trigger down (ease to green to ride reset)'
-        : 'Drag or move to aim · Hold Shift or pause 0.18s · Slide trigger or hold Space (or Gamepad RT) to feel wall & reset';
+        ? 'Drag anywhere to aim · Tap posture pill for Stand/Kneel/Prone/Bags · Hold Breath pad · Slide trigger down'
+        : 'Move to aim · RMB Low Ready/ADS · C Stand/Kneel/Prone · F Sandbags · Shift Breath · R Reload · Tab Armory';
     }
+    const exitBtn = this.hudEl.querySelector('#lr-btn-doors');
+    if (exitBtn) {
+      exitBtn.innerHTML = touch ? '&larr; Armory' : '&larr; Step Inside Armory';
+    }
+  }
+
+  setPosture(postureId, { silent = false } = {}) {
+    const def = TACTICAL_POSTURES[postureId] || TACTICAL_POSTURES.standing;
+    if (def.id !== 'sandbag_rest') this._prevNonBagPostureId = def.id;
+    this.postureId = def.id;
+    this.positionId = def.enginePosId;
+    this.supportedPosition = def.id === 'sandbag_rest';
+
+    if (this._fpSandbagRest) {
+      this._fpSandbagRest.visible = def.id === 'sandbag_rest';
+    }
+    const postBtn = this.hudEl?.querySelector('#lr-btn-posture');
+    if (postBtn) {
+      postBtn.textContent = def.shortLabel;
+      postBtn.classList.toggle('rested', def.id === 'sandbag_rest');
+    }
+    const bagBtn = this.hudEl?.querySelector('#lr-btn-sandbags');
+    if (bagBtn) {
+      bagBtn.textContent = def.id === 'sandbag_rest' ? 'Sandbags: ON' : 'Sandbags: OFF';
+      bagBtn.classList.toggle('active', def.id === 'sandbag_rest');
+    }
+    const selPos = this.hudEl?.querySelector('#lr-sel-pos');
+    if (selPos && SHOOTER.positions[this.positionId]) {
+      selPos.value = this.positionId;
+    }
+    if (!silent) {
+      this._showShotBanner(
+        `<b>${def.label} (${def.heightM.toFixed(2)}m)</b> · Sway ×${def.swayMult.toFixed(2)} · Recoil recovery ×${def.recoilRecoveryMult.toFixed(2)}`,
+        true,
+        def.id === 'sandbag_rest' || def.id === 'prone' ? 'good' : 'mid'
+      );
+    }
+    return def;
+  }
+
+  cyclePosture() {
+    const idx = POSTURE_CYCLE_ORDER.indexOf(this.postureId);
+    const nextId = idx >= 0
+      ? POSTURE_CYCLE_ORDER[(idx + 1) % POSTURE_CYCLE_ORDER.length]
+      : 'standing';
+    return this.setPosture(nextId);
+  }
+
+  cycleAllPosturesTouch() {
+    const order = ['standing', 'kneeling', 'prone', 'sandbag_rest'];
+    const idx = order.indexOf(this.postureId);
+    return this.setPosture(order[(idx + 1) % order.length]);
+  }
+
+  toggleSandbagRest() {
+    if (this.postureId === 'sandbag_rest') {
+      return this.setPosture(this._prevNonBagPostureId || 'standing');
+    }
+    return this.setPosture('sandbag_rest');
+  }
+
+  toggleAds(force = null) {
+    this.adsActive = force !== null ? Boolean(force) : !this.adsActive;
+    const retCv = this.hudEl?.querySelector('#lr-reticle');
+    if (retCv) {
+      retCv.style.opacity = this.adsActive ? '1' : '0.18';
+    }
+    this._showShotBanner(
+      this.adsActive
+        ? '<b>ADS Active</b> · Cheek weld locked on optic centerline'
+        : '<b>Low Ready</b> · Wide desert peripheral scan',
+      true,
+      'mid'
+    );
+    return this.adsActive;
+  }
+
+  _triggerProneBrakeDust(build, stats) {
+    if (this.postureId !== 'prone') return false;
+    const muzzleId = String(build?.muzzle || build?.muzzleDevice || stats?.parts?.muzzle?.id || 'muzzle_brake').toLowerCase();
+    // Flash hiders and suppressors stay clean when firing prone; muzzle brakes kick up caliche dust!
+    const isCleanMuzzle = muzzleId.includes('suppressor') || muzzleId.includes('flash') || muzzleId.includes('a2');
+    if (isCleanMuzzle) return false;
+
+    this._proneDustAlpha = 0.92;
+    this._proneDustBlastCount += 1;
+    const blastEl = this.hudEl?.querySelector('#lr-prone-dust-blast');
+    if (blastEl) blastEl.style.opacity = String(this._proneDustAlpha);
+
+    // Also kick a low-altitude caliche dust puff right in front of the prone muzzle!
+    if (this.camera && this.world?.rangeAtmosphere) {
+      const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      const blastPos = this.camera.position.clone().addScaledVector(fwd, 2.2);
+      blastPos.y = 0.14;
+      this.world.rangeAtmosphere.spawnCalicheDirtGeyser(blastPos, this.currentWindMph, 0.55);
+    }
+    return true;
   }
 
   _playTriggerResetClick() {
@@ -2833,46 +3022,21 @@ export class LiveRangeController {
     this.hudEl.querySelector('#lr-prove-drop')?.addEventListener('click', () => this.proveDropMag());
     this.hudEl.querySelector('#lr-prove-seat')?.addEventListener('click', () => this.proveSeatClosedBolt());
     this.hudEl.querySelector('#lr-prove-slap')?.addEventListener('click', () => this.proveSlapHome());
-    this.hudEl.querySelectorAll('[data-lr-qcarrier]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const cid = btn.dataset.lrQcarrier;
-        const bb = window.__SPEEDTAC_DEBUG__?.buildBench;
-        if (bb?.setBuildPatch) {
-          bb.setBuildPatch({ carrier: cid, magazine: 'mag_pmag_30' });
-          const { stats } = this.getBuildAndStats();
-          this._provingMagState = 'dropped';
-          this._provingAnimPct = 0;
-          this._syncHudLabels();
-          this.proveSeatClosedBolt();
-          if (cid === 'carrier_speedtac') {
-            this._showShotBanner('<b>Speed-Tac Dual-Relief (U.S. Pat. 11,204,208 B1)</b> · Twin relief pockets seat all 30 on a closed bolt', true, 'good');
-          }
-        } else {
-          this.exit();
-          this.onReturnToBench?.();
-        }
-      });
+
+    // Posture Badge (tap cycles Stand -> Kneel -> Prone -> Sandbags on mobile or desktop)
+    this.hudEl.querySelector('#lr-btn-posture')?.addEventListener('click', () => {
+      this.cycleAllPosturesTouch();
     });
-    this.hudEl.querySelectorAll('[data-lr-qtrig]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tid = btn.dataset.lrQtrig;
-        const bb = window.__SPEEDTAC_DEBUG__?.buildBench;
-        if (bb?.setBuildPatch) {
-          bb.setBuildPatch({ trigger: tid });
-          const { stats } = this.getBuildAndStats();
-          this._newTriggerTrack(stats);
-          this._syncHudLabels();
-          const f = this._trigFeel;
-          this._showShotBanner(
-            `<b>${stats.parts.trigger.shortName}</b> · ${f.stages === 2 ? 'Long 1st-stage take-up to glass WALL' : `1-stage WALL @ ${Math.round(f.wallAt * 100)}%`} · Slide trigger to feel`,
-            true,
-            'mid'
-          );
-        } else {
-          this.exit();
-          this.onReturnToBench?.();
-        }
-      });
+    this.hudEl.querySelector('#lr-btn-sandbags')?.addEventListener('click', () => {
+      this.toggleSandbagRest();
+    });
+    this.hudEl.querySelector('#lr-btn-solar')?.addEventListener('click', () => {
+      const tel = this.world?.rangeAtmosphere?.cycleSolarPreset?.();
+      if (tel) {
+        const btn = this.hudEl?.querySelector('#lr-btn-solar');
+        if (btn) btn.textContent = `${tel.floodlightsOn ? '🌙' : '☀️'} ${tel.phaseName}`;
+        this._showShotBanner(`<b>Maricopa Solar: ${tel.phaseName} (${tel.clockStr})</b>${tel.floodlightsOn ? ' · Canopy floodlights ON' : ''}`, true, 'mid');
+      }
     });
 
     const detBtn = this.hudEl.querySelector('#lr-btn-details');
@@ -2925,13 +3089,6 @@ export class LiveRangeController {
     this.hudEl.querySelector('#lr-btn-follow-round')?.addEventListener('click', () => {
       this._setSetupDrawerOpen(false);
       this.startBulletReplay();
-    });
-
-    this.hudEl.querySelector('#lr-btn-zoom-cycle')?.addEventListener('click', () => {
-      const { stats } = this.getBuildAndStats();
-      const cur = stats.activeMag;
-      const next = cur < 2.2 ? 3.0 : (cur < 5.0 ? 6.0 : 1.0);
-      this.setOpticZoom(next);
     });
 
     this.hudEl.querySelector('#lr-btn-results')?.addEventListener('click', () => {
@@ -3318,6 +3475,7 @@ export class LiveRangeController {
     const startCamQuat = this.camera.quaternion.clone();
 
     this.active = true;
+    this.world?.armoryStations?.hidePopover?.();
     document.body.classList.add('range-mode-active');
     this._applyInputDeviceCopy();
     this._syncShadesVisuals();
@@ -4607,6 +4765,15 @@ export class LiveRangeController {
     });
     if (this.chronoShots.length > 40) this.chronoShots.shift();
 
+    // Record persistent spent brass on concrete firing pad & trickle burlap sandbag grains on recoil!
+    this.world?.rangeAtmosphere?.recordSpentBrass?.();
+    if (this.postureId === 'sandbag_rest') {
+      this.world?.rangeAtmosphere?.triggerSandbagTrickle?.(1.15, this.fpRifleGroup);
+    } else {
+      this.world?.rangeAtmosphere?.triggerSandbagTrickle?.(0.45, null);
+    }
+    this._triggerProneBrakeDust(build, effStats);
+
     // 4. Standard Lane / Zero Paper / Reload Drill Visuals & Speed-of-Sound Acoustic Scheduling
     if (!reactiveHandled) {
       const worldDx = bestNode.def.zDistFromEye * Math.tan(impactXMoa * MOA_TO_RAD);
@@ -4635,14 +4802,22 @@ export class LiveRangeController {
             this._spawnSteelSparks(bestNode.worldPos.x + worldDx, bestNode.worldPos.y + worldDy, bestNode.worldPos.z, 14);
             bestNode.swingVel = 0.95 + (300 / Math.max(25, bestNode.def.distanceYd)) * 0.18;
           } else if (!zeroing && !hit) {
-            const bermZ = bestNode.worldPos.z + 3.4;
-            const bermScale = Math.max(0.20, bestNode.worldRadius * 0.76);
-            this._spawnBermDustPuff(
-              bestNode.worldPos.x + worldDx * 1.04,
-              bestNode.worldPos.y + worldDy,
-              bermZ,
-              bermScale
-            );
+            // Everywhere-dirt 3D raycast into desert floor, berm slopes, or props for supersonic caliche dirt geyser!
+            const aimDir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+            const dirtHit = this.world?.rangeAtmosphere?.raycastEverywhereDirt?.(this.camera.position, aimDir);
+            if (dirtHit?.point) {
+              this._everywhereDirtHits += 1;
+              this.world.rangeAtmosphere.spawnCalicheDirtGeyser(dirtHit.point, this.currentWindMph, 1.0);
+            } else {
+              const bermZ = bestNode.worldPos.z + 3.4;
+              const bermScale = Math.max(0.20, bestNode.worldRadius * 0.76);
+              this._spawnBermDustPuff(
+                bestNode.worldPos.x + worldDx * 1.04,
+                bestNode.worldPos.y + worldDy,
+                bermZ,
+                bermScale
+              );
+            }
           }
         },
       });
@@ -4820,11 +4995,6 @@ export class LiveRangeController {
       opticLbl.textContent = build.optic === 'optic_lpvo'
         ? `1-6x24 @ ${stats.activeMag.toFixed(1)}x`
         : stats.parts.optic.shortName;
-    }
-    const zoomCycleBtn = this.hudEl.querySelector('#lr-btn-zoom-cycle');
-    if (zoomCycleBtn) {
-      zoomCycleBtn.style.display = build.optic === 'optic_lpvo' ? 'inline-flex' : 'none';
-      zoomCycleBtn.textContent = `🔍 ${stats.activeMag.toFixed(0)}x`;
     }
 
     const vig = this.hudEl.querySelector('#lr-vignette');
@@ -5006,6 +5176,12 @@ export class LiveRangeController {
       zero: this.zeroUI?.getTelemetry?.(stats) || null,
       carrier: build.carrier,
       optic: build.optic,
+      postureId: this.postureId,
+      postureHeightM: (TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing).heightM,
+      adsActive: Boolean(this.adsActive),
+      proneDustBlastCount: this._proneDustBlastCount,
+      everywhereDirtHits: this._everywhereDirtHits,
+      solar: this.world?.rangeAtmosphere?.getSolarTelemetry?.() || null,
     };
   }
 
@@ -6490,8 +6666,9 @@ export class LiveRangeController {
     // 2. Barrel Heat Cooling H(t) (uses real wall-clock dt so low FPS never freezes heat)
     this.barrelHeat = decayBarrelHeat(this.barrelHeat, rawWallDt);
 
-    // 3. Sway & Breath Angles (in MOA) from Engine 2.2
-    const sway = computeSwayAndBreathMoa(this.rangeElapsed, stats, {
+    // 3. Sway & Breath Angles (in MOA) from Engine 2.2 + V4 Posture Scaling
+    const postureDef = TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing;
+    const swayRaw = computeSwayAndBreathMoa(this.rangeElapsed, stats, {
       holding: canHold,
       holdElapsed: this.holdElapsed,
       exhausted: this.exhaustedTimer,
@@ -6500,12 +6677,17 @@ export class LiveRangeController {
       position: this._effectivePosition(),
       shooter: this.shooterProfile,
     });
+    const sway = {
+      ...swayRaw,
+      swayXMoa: swayRaw.swayXMoa * postureDef.swayMult,
+      swayYMoa: swayRaw.swayYMoa * postureDef.swayMult,
+    };
     this._lastSway = sway;
 
-    // 4. Wall-Clock Exponential Recoil Recovery (never stacks un-settled recoil on low-FPS headless browsers!)
-    const baseSettle = (this.zeroUI?.active || this._effectivePosition() === 'prone_supported')
+    // 4. Wall-Clock Exponential Recoil Recovery (scaled by biomechanical posture)
+    const baseSettle = ((this.zeroUI?.active || this._effectivePosition() === 'prone_supported')
       ? 14.0
-      : (8.5 / Math.max(0.55, stats.recoilIndex));
+      : (8.5 / Math.max(0.55, stats.recoilIndex))) * postureDef.recoilRecoveryMult;
     const ftMult = Math.max(1.0, this._followThroughPenaltyMult || 1.0);
     const recDecay = Math.exp(-rawWallDt * (baseSettle / ftMult));
     this.recoilPitchRad *= recDecay;
@@ -6617,8 +6799,16 @@ export class LiveRangeController {
 
     // 6. Animate AR500 Steel Swing, Real-Time Projectiles, Vapor Trace, Sparks, Wind Flags, Dueling Tree & Texas Star!
     this.barrelTempF = 78.0 + (this.barrelTempF - 78.0) * Math.exp(-rawWallDt / 22.0);
-    // Natural Sonoran breeze micro-gust around baseWindMph
+    // Natural Sonoran breeze micro-gust around baseWindMph + sync RDR2 Living Range!
     this.currentWindMph = this.baseWindMph + Math.sin(this.rangeElapsed * 0.45) * 1.1 + Math.cos(this.rangeElapsed * 1.15) * 0.45;
+    this.world?.rangeAtmosphere?.update?.(sdt, this.currentWindMph);
+
+    // Decay prone muzzle-brake caliche dust blast across optic glass
+    if (this._proneDustAlpha > 0.005) {
+      this._proneDustAlpha = Math.max(0, this._proneDustAlpha - rawWallDt * 1.15);
+      const blastEl = this.hudEl?.querySelector('#lr-prone-dust-blast');
+      if (blastEl) blastEl.style.opacity = this._proneDustAlpha.toFixed(3);
+    }
 
     for (const node of this.targetNodes) {
       if (Math.abs(node.swingAngle) > 0.001 || Math.abs(node.swingVel) > 0.001) {
@@ -6841,13 +7031,17 @@ export class LiveRangeController {
       }
     }
 
-    // 7. Position Eyepiece, Smooth Bench-to-Shoulder Glide & Layer-2 3D First-Person Rifle Rig!
+    // 7. Position Eyepiece, Smooth Posture Height Transition, Low Ready <-> ADS & Layer-2 3D Rifle Rig!
     const boreY = ar.boreY ?? 2.40;
     const boltFaceZ = ar.boltFaceZ ?? 7.65;
-    const sightY = boreY + 0.96;
+    const targetEyeDelta = (TACTICAL_POSTURES[this.postureId] || TACTICAL_POSTURES.standing).eyeDeltaY;
+    this._postureEyeOffsetY += (targetEyeDelta - this._postureEyeOffsetY) * Math.min(1, sdt * 8.5);
+    this._adsBlend += ((this.adsActive ? 1.0 : 0.0) - this._adsBlend) * Math.min(1, sdt * 11.0);
+    const sightY = boreY + 0.96 + this._postureEyeOffsetY;
 
     const eyeOffsetZ = -3.36;
-    const targetFov = viewFovDeg(stats);
+    const adsFov = viewFovDeg(stats);
+    const targetFov = THREE.MathUtils.lerp(48.0, adsFov, this._adsBlend);
 
     if (Math.abs(this.camera.fov - targetFov) > 0.04) {
       this.camera.fov = targetFov;
@@ -6923,9 +7117,10 @@ export class LiveRangeController {
       const handSign = this.shooterProfile.hand === 'left' ? -1 : 1;
       const spec = reticleSpec(stats, 0);
       const magnified = (spec.kind === 'chevron' || spec.kind === 'ffp_cross') && stats.activeMag > 1.08;
-      const baseShoulderX = (magnified ? 0.195 : 0.125) * handSign;
-      const baseShoulderY = (magnified ? -0.115 : -0.118) - mountRaiseOffset;
-      const baseShoulderZ = -0.42 + this._fpRecoilKickZ;
+      const lowReadyDrop = (1.0 - this._adsBlend) * 0.135;
+      const baseShoulderX = (magnified ? 0.195 : 0.125) * handSign + (1.0 - this._adsBlend) * 0.055 * handSign;
+      const baseShoulderY = (magnified ? -0.115 : -0.118) - mountRaiseOffset - lowReadyDrop;
+      const baseShoulderZ = -0.42 + this._fpRecoilKickZ + (1.0 - this._adsBlend) * 0.04;
 
       this._fpGunPivot.position.set(
         baseShoulderX + this._fpSwayLagX,
@@ -6933,7 +7128,7 @@ export class LiveRangeController {
         baseShoulderZ
       );
       this._fpGunPivot.rotation.set(
-        this._fpRecoilPitch - mountRaiseOffset * 0.6 + 0.04,
+        this._fpRecoilPitch - mountRaiseOffset * 0.6 - lowReadyDrop * 1.1 + 0.04,
         0.16 * handSign, // angled inward from shooter's right shoulder toward target so upper, port & handguard read crisply!
         -0.14 * handSign + this._fpRecoilRoll
       );
