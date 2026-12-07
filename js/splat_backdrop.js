@@ -72,8 +72,9 @@ const SPLAT_VERTEX_SHADER = /* glsl */ `
     float crestFade = smoothstep(uMaxWorldY, uMaxWorldY - 4.2, worldPos.y);
     vec4 viewPos = viewMatrix * worldPos;
 
-    // Cull splats behind camera or above sky/ridge crest so 4K Poly Haven skyline stays 100% speckle-free
-    if (viewPos.z > -0.6 || aColor.a * crestFade < 0.012) {
+    // Cull splats behind camera, inside the 0..146m shooting range corridor, or above sky/ridge crest
+    bool insideRangeCorridor = (worldPos.z > -18.0 && worldPos.z < 146.0 && abs(worldPos.x) < 34.0);
+    if (viewPos.z > -0.6 || insideRangeCorridor || aColor.a * crestFade < 0.012) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       vQuad = vec2(0.0);
       vColor = vec4(0.0);

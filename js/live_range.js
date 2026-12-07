@@ -69,11 +69,11 @@ export const AMMO_LOADS = {
 };
 
 export const HANGOUT_MODES = [
-  { id: 'free_chrono',    shortLabel: '1 · Free & Chrono', title: 'Free Shoot & Chrono (25m-300m)' },
-  { id: 'precision_zero', shortLabel: '2 · Precision Zero', title: 'Precision Zero (25m/100m + Turrets)' },
-  { id: 'dueling_tree',   shortLabel: '3 · Dueling Tree', title: 'Dueling Tree (6 Reactive Paddles)' },
-  { id: 'texas_star',     shortLabel: '4 · Texas Star', title: 'Texas Star (5 Spinning Latched Plates)' },
-  { id: 'reload_drill',   shortLabel: '5 · Reload Drill', title: 'Closed-Bolt 30-Rd Reload Drill (Pat. 11,204,208 B1)' },
+  { id: 'free_chrono',    shortLabel: '1·Free',  title: 'Free Shoot & Chrono (25m-300m)' },
+  { id: 'precision_zero', shortLabel: '2·Zero',  title: 'Precision Zero (25m/100m + Turrets)' },
+  { id: 'dueling_tree',   shortLabel: '3·Duel',  title: 'Dueling Tree (6 Reactive Paddles)' },
+  { id: 'texas_star',     shortLabel: '4·Star',  title: 'Texas Star (5 Spinning Latched Plates)' },
+  { id: 'reload_drill',   shortLabel: '5·Drill', title: 'Closed-Bolt 30-Rd Reload Drill (Pat. 11,204,208 B1)' },
 ];
 
 export const TACTICAL_POSTURES = {
@@ -104,8 +104,8 @@ export const TACTICAL_POSTURES = {
     label: 'Prone',
     shortLabel: 'Prone 0.30m',
     heightM: 0.30,
-    eyeDeltaY: -1.32,
-    eyeDeltaZ: 1.40,
+    eyeDeltaY: -1.78,
+    eyeDeltaZ: 22.56,
     swayMult: 0.42,
     recoilRecoveryMult: 1.48,
     enginePosId: 'prone_unsupported',
@@ -130,9 +130,9 @@ const RAD_TO_MOA = 1.0 / MOA_TO_RAD;
 
 // 3D placement only. Distance and plate size come from the engine's TARGET_LANES.
 const LANE_VISUALS = {
-  yd25:  { zDistFromEye: 19.8,  yawDeg: 5.6 },   // Left bay (+X)
+  yd25:  { zDistFromEye: 34.2,  yawDeg: 6.2 },   // Right bay (+X), clear ahead of forward Prone mat (Z=26.85m)
   yd100: { zDistFromEye: 54.0,  yawDeg: 0.0 },   // Center bay
-  yd300: { zDistFromEye: 126.0, yawDeg: -5.6 },  // Right bay (-X)
+  yd300: { zDistFromEye: 126.0, yawDeg: -5.6 },  // Left bay (-X)
 };
 const TARGET_LANES = ENGINE_LANES.map((lane) => ({ ...lane, ...LANE_VISUALS[lane.id] }));
 
@@ -470,22 +470,22 @@ export class LiveRangeController {
         white-space: nowrap;
       }
 
-      /* Single-Row Compact Top Bar (~52px tall - all buttons >= 44px touch target!) */
+      /* Compact Unified Top Bar + Inline Mode Strip (<= 96px total height including coach strip!) */
       .lr-top-bar {
         position: absolute;
-        top: 6px;
+        top: 4px;
         left: 8px;
         right: 8px;
-        min-height: 50px;
+        min-height: 48px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 6px;
+        gap: 5px;
         flex-wrap: nowrap;
-        background: rgba(8, 12, 20, 0.84);
-        border: 1px solid rgba(56, 214, 245, 0.34);
+        background: rgba(8, 12, 20, 0.86);
+        border: 1px solid rgba(212, 168, 87, 0.34);
         border-radius: 12px;
-        padding: 3px 6px;
+        padding: 2px 6px;
         backdrop-filter: blur(12px);
         pointer-events: auto;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -499,7 +499,7 @@ export class LiveRangeController {
         min-width: 0;
       }
       .lr-strip-stats {
-        flex: 1 1 auto;
+        flex: 0 1 auto;
         justify-content: flex-end;
       }
       .lr-lane-btn {
@@ -510,9 +510,9 @@ export class LiveRangeController {
         height: 44px;
         min-height: 44px;
         min-width: 44px;
-        padding: 0 9px;
+        padding: 0 8px;
         font-family: var(--mono, monospace);
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 800;
         cursor: pointer;
         display: inline-flex;
@@ -527,63 +527,55 @@ export class LiveRangeController {
       }
       .lr-live-tally {
         font-family: var(--mono, monospace);
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 800;
         color: #f8fafc;
-        padding: 0 6px;
+        padding: 0 5px;
         white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
         min-width: 0;
       }
       .lr-metric {
         font-family: var(--mono, monospace);
-        font-size: 11px;
+        font-size: 10.5px;
         color: #cbd5e1;
-        padding: 2px 6px;
+        padding: 2px 5px;
         white-space: nowrap;
       }
       .lr-metric b { color: #f8fafc; }
 
-      /* 5-Mode Hangout Sandbox Strip (#lr-mode-bar) */
+      /* 5-Mode Hangout Sandbox Strip (#lr-mode-bar) - docked inline on Desktop so top HUD <= 90px! */
       #lr-mode-bar {
-        position: absolute;
-        top: 60px;
-        left: 50%;
-        transform: translateX(-50%);
         display: flex;
         align-items: center;
-        gap: 5px;
-        max-width: calc(100vw - 16px);
+        gap: 4px;
         overflow-x: auto;
         scrollbar-width: none;
-        padding: 3px 6px;
-        border-radius: 12px;
-        background: rgba(8, 13, 22, 0.82);
-        border: 1px solid rgba(244, 196, 90, 0.34);
-        backdrop-filter: blur(10px);
+        padding: 0 4px;
         pointer-events: auto;
         z-index: 6;
         box-sizing: border-box;
+        flex: 1 1 auto;
+        justify-content: center;
+        min-width: 0;
       }
       #lr-mode-bar::-webkit-scrollbar { display: none; }
       .lr-mode-pill {
         min-height: 44px;
         min-width: 44px;
-        padding: 0 10px;
+        padding: 0 8px;
         border-radius: 9px;
         border: 1px solid rgba(255, 255, 255, 0.16);
         background: rgba(16, 24, 38, 0.88);
         color: #cbd5e1;
         font-family: var(--mono, monospace);
-        font-size: 10.5px;
+        font-size: 10px;
         font-weight: 800;
         white-space: nowrap;
         cursor: pointer;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 4px;
+        gap: 3px;
         flex-shrink: 0;
       }
       .lr-mode-pill:hover { border-color: rgba(244, 196, 90, 0.65); color: #fef08a; }
@@ -591,7 +583,7 @@ export class LiveRangeController {
         background: linear-gradient(180deg, rgba(244, 196, 90, 0.28), rgba(217, 164, 65, 0.16));
         border-color: #f4c45a;
         color: #fef08a;
-        box-shadow: 0 0 14px rgba(244, 196, 90, 0.22);
+        box-shadow: 0 0 12px rgba(244, 196, 90, 0.20);
       }
       .lr-mode-pill.cam.active {
         border-color: #38d6f5;
@@ -599,22 +591,23 @@ export class LiveRangeController {
         color: #e0f2fe;
       }
 
-      /* Compact 1-Line Coach Strip right under mode bar */
+      /* Compact Untruncated Coach Strip right under unified top bar (total top HUD <= 90px!) */
       #lr-coach-strip {
         position: absolute;
-        top: 112px;
+        top: 55px;
         left: 50%;
         transform: translateX(-50%);
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 8px;
-        max-width: min(640px, calc(100vw - 20px));
-        padding: 5px 12px;
+        max-width: min(860px, calc(100vw - 24px));
+        padding: 4px 13px;
         border-radius: 999px;
-        background: rgba(9, 14, 24, 0.84);
+        background: rgba(9, 14, 24, 0.86);
         border: 1px solid rgba(148, 163, 184, 0.28);
         color: #e2e8f0;
-        font-size: 11.5px;
+        font-size: 11px;
         line-height: 1.25;
         backdrop-filter: blur(8px);
         pointer-events: auto;
@@ -627,9 +620,10 @@ export class LiveRangeController {
       #lr-coach-strip.miss { border-color: rgba(248, 113, 113, 0.68); }
       #lr-shot-banner {
         font-weight: 700;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        text-align: center;
         min-width: 0;
       }
       #lr-shot-banner b { color: #fef08a; font-weight: 800; }
@@ -882,96 +876,61 @@ export class LiveRangeController {
         display: none !important;
       }
 
-      /* Garmin-Style Bench Digital Chronograph & Ammo Selector (#lr-chrono-pod) */
+      /* Compact Ammo & Wind Pill Strip (#lr-chrono-pod) - 3D XERO CHRONO renders FPS/SD/ES/FT-LB/ms on bench! */
       .lr-chrono-card {
-        width: min(308px, calc(100vw - 148px));
-        background: linear-gradient(180deg, rgba(6, 12, 22, 0.92), rgba(10, 16, 28, 0.94));
-        border: 1.5px solid rgba(56, 214, 245, 0.46);
-        border-radius: 13px;
-        padding: 7px 9px;
+        width: auto;
+        max-width: calc(100vw - 144px);
+        background: rgba(8, 13, 22, 0.88);
+        border: 1px solid rgba(148, 163, 184, 0.32);
+        border-radius: 999px;
+        padding: 2px 6px;
         backdrop-filter: blur(10px);
-        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
-        display: flex;
-        flex-direction: column;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.52);
+        display: inline-flex;
+        flex-direction: row;
+        align-items: center;
         gap: 5px;
         box-sizing: border-box;
       }
-      .lr-chrono-hdr {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-        font-family: var(--mono, monospace);
-        font-size: 9px;
-        font-weight: 900;
-        color: #38d6f5;
-        letter-spacing: 0.05em;
-      }
-      .lr-chrono-main {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .lr-chrono-fps {
-        font-family: var(--mono, monospace);
-        font-size: 21px;
-        font-weight: 900;
-        color: #fef08a;
-        letter-spacing: -0.02em;
-        line-height: 1.05;
-      }
-      .lr-chrono-fps small {
-        font-size: 10px;
-        color: #94a3b8;
-        font-weight: 800;
-        margin-left: 2px;
-      }
-      .lr-chrono-grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 4px;
-        background: rgba(15, 23, 38, 0.85);
-        border: 1px solid rgba(255, 255, 255, 0.09);
-        border-radius: 8px;
-        padding: 4px 6px;
-        font-family: var(--mono, monospace);
-        font-size: 9px;
-        color: #94a3b8;
-      }
-      .lr-chrono-grid b {
-        display: block;
-        font-size: 10.5px;
-        color: #f8fafc;
-        font-weight: 800;
+      .lr-chrono-legacy-telemetry {
+        display: none !important;
       }
       .lr-ammo-row {
-        display: flex;
-        gap: 4px;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
       }
       .lr-ammo-btn {
-        flex: 1;
         min-height: 44px;
-        min-width: 44px;
-        border-radius: 8px;
-        border: 1px solid rgba(148, 163, 184, 0.28);
-        background: rgba(14, 22, 36, 0.92);
+        min-width: 48px;
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.26);
+        background: rgba(15, 23, 38, 0.92);
         color: #cbd5e1;
+        font-family: var(--mono, monospace);
+        font-size: 10px;
+        font-weight: 800;
+        padding: 0 8px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .lr-ammo-btn.active {
+        border-color: #d4a857;
+        background: rgba(212, 168, 87, 0.22);
+        color: #fef08a;
+      }
+      .lr-wind-chip {
         font-family: var(--mono, monospace);
         font-size: 9.5px;
         font-weight: 800;
-        padding: 0 4px;
-        cursor: pointer;
-      }
-      .lr-ammo-btn.active {
-        border-color: #38d6f5;
-        background: rgba(56, 214, 245, 0.20);
-        color: #e0f2fe;
+        color: #7dd3fc;
+        padding: 0 7px 0 3px;
+        white-space: nowrap;
       }
 
-      /* 1-Tap Closed-Bolt 30-Rd Reload Proving Widget on Firing Line */
+      /* 1-Tap Closed-Bolt 30-Rd Reload Proving Widget - auto-collapses into 1-line pill unless reload_drill or unlatched! */
       .lr-proving-card {
-        width: min(308px, calc(100vw - 148px));
+        width: min(304px, calc(100vw - 144px));
         background: rgba(9, 14, 24, 0.90);
         border: 1px solid rgba(244, 196, 90, 0.42);
         border-radius: 13px;
@@ -982,6 +941,40 @@ export class LiveRangeController {
         flex-direction: column;
         gap: 5px;
         box-sizing: border-box;
+      }
+      .lr-proving-card.compact {
+        width: auto;
+        max-width: calc(100vw - 144px);
+        flex-direction: row;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 6px 2px 11px;
+        border-radius: 999px;
+      }
+      .lr-proving-card.compact .lr-proving-hdr,
+      .lr-proving-card.compact .lr-proving-sub,
+      .lr-proving-card.compact .lr-proving-track,
+      .lr-proving-card.compact #lr-prove-seat,
+      .lr-proving-card.compact #lr-prove-slap {
+        display: none !important;
+      }
+      .lr-proving-card.compact .lr-proving-status {
+        font-size: 9.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 168px;
+      }
+      .lr-proving-card.compact .lr-proving-btns {
+        gap: 0;
+        flex-shrink: 0;
+      }
+      .lr-proving-card.compact #lr-prove-drop {
+        min-height: 44px;
+        min-width: 68px;
+        border-radius: 999px;
+        padding: 0 10px;
+        font-size: 9.5px;
       }
       .lr-proving-hdr {
         display: flex;
@@ -1101,8 +1094,9 @@ export class LiveRangeController {
       #lr-aim-hint {
         position: absolute;
         left: 50%;
-        top: 43%;
-        transform: translate(-50%, -50%);
+        bottom: 108px;
+        top: auto;
+        transform: translateX(-50%);
         z-index: 3;
         pointer-events: none;
         text-align: center;
@@ -1119,6 +1113,9 @@ export class LiveRangeController {
       #lr-aim-hint.hidden { display: none !important; }
       #lr-aim-hint b { display: block; font-size: 13px; color: #fef08a; letter-spacing: 0.04em; }
       #lr-aim-hint span { display: block; font-size: 11px; color: #cbd5e1; margin-top: 3px; line-height: 1.35; }
+      @media (max-width: 760px) {
+        #lr-aim-hint { bottom: 214px; }
+      }
 
       .lr-act-btn {
         background: rgba(12, 18, 30, 0.90);
@@ -1142,19 +1139,67 @@ export class LiveRangeController {
         background: rgba(56, 214, 245, 0.20);
         color: #e0f2fe;
       }
-      @media (max-width: 760px) {
+      @media (max-width: 1120px) {
+        .lr-hide-md { display: none !important; }
+      }
+      @media (max-width: 960px) {
         .lr-hide-xs { display: none !important; }
-        .lr-top-bar { padding: 3px 4px; gap: 3px; }
+        .lr-top-bar { padding: 2px 4px; gap: 3px; }
         .lr-strip-lanes { gap: 3px; }
         .lr-lane-btn { padding: 0 6px; font-size: 11px; min-width: 44px; height: 44px; min-height: 44px; }
-        .lr-live-tally { font-size: 11px; padding: 0 3px; }
+        .lr-live-tally { font-size: 10.5px; padding: 0 3px; }
         .lr-act-btn { min-width: 44px; min-height: 44px; padding: 0 7px; }
-        #lr-mode-bar { top: 58px; left: 8px; right: 8px; transform: none; max-width: calc(100vw - 16px); padding: 2px 4px; }
+        #lr-mode-bar {
+          position: fixed;
+          top: 54px;
+          left: 8px;
+          right: 8px;
+          justify-content: flex-start;
+          max-width: calc(100vw - 16px);
+          padding: 2px 4px;
+          border-radius: 10px;
+          background: rgba(8, 13, 22, 0.84);
+          border: 1px solid rgba(244, 196, 90, 0.30);
+        }
         .lr-mode-pill { min-height: 44px; min-width: 44px; padding: 0 8px; font-size: 10px; }
-        #lr-coach-strip { top: 110px; font-size: 11px; padding: 4px 10px; }
-        .lr-chrono-grid { display: none; }
-        .lr-chrono-card { padding: 5px 8px; gap: 4px; }
-        .lr-chrono-fps { font-size: 16px; }
+        #lr-coach-strip { top: 104px; font-size: 10.5px; padding: 4px 10px; }
+        .lr-wind-chip { display: none; }
+      }
+      @media (max-width: 640px) {
+        .lr-top-bar { flex-wrap: wrap; row-gap: 4px; }
+        .lr-strip-lanes { flex-shrink: 0; }
+        .lr-strip-stats { flex-shrink: 0; margin-left: auto; }
+        .lr-live-tally { display: none; }
+        #lr-mode-bar { top: 104px; }
+        #lr-coach-strip { top: 156px; }
+      }
+      .rr-holiday-banner {
+        margin-top: 10px;
+        padding: 8px 12px;
+        border-radius: 10px;
+        background: linear-gradient(90deg, rgba(212, 160, 48, 0.24), rgba(120, 82, 18, 0.20));
+        border: 1px solid rgba(244, 196, 90, 0.62);
+        color: #fef08a;
+        font-family: var(--mono, monospace);
+        font-size: 10.5px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-align: center;
+      }
+      .rr-holiday-cta {
+        min-height: 44px;
+        padding: 0 14px;
+        border-radius: 10px;
+        border: 1.5px solid #fbbf24;
+        background: linear-gradient(135deg, #f4c45a, #d97706);
+        color: #080c14;
+        font-size: 11.5px;
+        font-weight: 900;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
       }
       @media (max-height: 500px) {
         .lr-trig-slide { height: 148px; }
@@ -1346,7 +1391,14 @@ export class LiveRangeController {
         def: lane,
         yawRad,
         radiusMoa,
+        baseZDist: lane.zDistFromEye,
+        currentZDist: lane.zDistFromEye,
+        baseWorldZ: tz,
+        baseWorldRadius: worldRadius,
         worldRadius,
+        basePostH: postH,
+        signScale,
+        standClone: null,
         worldPos: new THREE.Vector3(tx, sightY, tz),
         group: tGrp,
         platePivot,
@@ -1503,6 +1555,7 @@ export class LiveRangeController {
               }
             });
             node.group.add(standClone);
+            node.standClone = standClone;
             addGroundContactShadow(node.group, node.worldRadius * 5.2, node.worldRadius * 3.4, 0, 0);
           }
         }
@@ -1552,11 +1605,11 @@ export class LiveRangeController {
           }
           return cl;
         };
-        // Flanking Qualification Lane (Lane 03 / Lane 05) props ready for Claude's Table VI engine:
-        placeProp('propSandbagRest', 1.55, 0.02, eyeZ + 9.2, -0.18, propScale * 1.15, false);
-        placeProp('propBarricadeVTAC', -3.65, 0.02, eyeZ + 13.5, 0.12, propScale, false);
-        placeProp('qualTargetF', 3.40, 0.08, eyeZ + 32.0, 0.0, propScale * 1.35, true);
-        placeProp('qualTargetE', -4.80, 0.08, eyeZ + 44.0, 0.0, propScale * 1.35, true);
+        // Flanking Qualification Lane (Lane 03 / Lane 05) props kept wide (|X| >= 5.2m) so Prone sightlines are 100% clear:
+        placeProp('propSandbagRest', 5.25, 0.02, eyeZ + 18.2, -0.18, propScale * 1.15, false);
+        placeProp('propBarricadeVTAC', -5.65, 0.02, eyeZ + 19.5, 0.12, propScale, false);
+        placeProp('qualTargetF', 7.40, 0.08, eyeZ + 38.0, 0.0, propScale * 1.35, true);
+        placeProp('qualTargetE', -6.80, 0.08, eyeZ + 46.0, 0.0, propScale * 1.35, true);
       },
       undefined,
       () => {}
@@ -1589,7 +1642,7 @@ export class LiveRangeController {
     flagGroup.name = 'LiveRange_WindFlags';
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.45, metalness: 0.78, fog: false });
     const specs = [
-      { distM: 50,  zOff: 32.0, xPos: 1.56,   color: 0xf97316, label: '50M WIND' },
+      { distM: 50,  zOff: 38.0, xPos: 3.10,   color: 0xf97316, label: '50M WIND' },
       { distM: 150, zOff: 74.0, xPos: -3.48,  color: 0xfacc15, label: '150M WIND' },
       { distM: 300, zOff: 123.5, xPos: -17.8, color: 0xef4444, label: '300M WIND' },
     ];
@@ -2057,12 +2110,89 @@ export class LiveRangeController {
     this._periphCam = new THREE.PerspectiveCamera(44, 16 / 9, 0.18, 330.0);
     this._periphCam.layers.set(0);
 
-    // Orthographic circular lens compositor for magnified Picture-in-Picture
+    // Orthographic circular lens compositor with custom GLSL Schott optical glass shader
+    // (pincushion k1=0.028, RGB edge dispersion, displacement-based exit-pupil lunar shadow, heat mirage & multi-coat Fresnel)
     this._pipOrthoScene = new THREE.Scene();
     this._pipOrthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
     this._pipOrthoCam.position.z = 2;
     const lensGeo = new THREE.CircleGeometry(1, 64);
-    const lensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, depthWrite: false, toneMapped: true });
+    this._pipLensUniforms = {
+      tDiffuse: { value: null },
+      uUvCenter: { value: new THREE.Vector2(0.5, 0.5) },
+      uUvScale: { value: new THREE.Vector2(0.35, 0.35) },
+      uEyeOffset: { value: new THREE.Vector2(0.0, 0.0) },
+      uEyeBoxTightness: { value: 1.0 },
+      uBarrelHeat: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uTint: { value: new THREE.Vector3(0.992, 1.004, 0.996) },
+    };
+    const lensMat = new THREE.ShaderMaterial({
+      uniforms: this._pipLensUniforms,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      vertexShader: /* glsl */ `
+        varying vec2 vDisc;
+        void main() {
+          vDisc = position.xy;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform vec2 uUvCenter;
+        uniform vec2 uUvScale;
+        uniform vec2 uEyeOffset;
+        uniform float uEyeBoxTightness;
+        uniform float uBarrelHeat;
+        uniform float uTime;
+        uniform vec3 uTint;
+        varying vec2 vDisc;
+
+        void main() {
+          float r2 = dot(vDisc, vDisc);
+          if (r2 > 1.0) discard;
+          float r = sqrt(r2);
+
+          // 1. Subtle Schott ocular pincushion distortion (k1 = 0.028)
+          vec2 p = vDisc * (1.0 + 0.028 * r2);
+
+          // 2. Rising barrel heat-mirage UV shimmer when barrelTempF climbs
+          if (uBarrelHeat > 0.01) {
+            float wave = sin(p.y * 22.0 - uTime * 9.5) * cos(p.x * 16.0 + uTime * 5.2);
+            p += vec2(wave * 0.0028, abs(wave) * 0.0034) * uBarrelHeat;
+          }
+
+          // 3. Subtle lateral RGB chromatic dispersion near outer objective rim (0.0014 * r^2)
+          float disp = 0.0014 * r2;
+          vec2 uvR = clamp(uUvCenter + p * (1.0 + disp) * uUvScale, vec2(0.001), vec2(0.999));
+          vec2 uvG = clamp(uUvCenter + p * uUvScale, vec2(0.001), vec2(0.999));
+          vec2 uvB = clamp(uUvCenter + p * (1.0 - disp) * uUvScale, vec2(0.001), vec2(0.999));
+
+          vec3 col = vec3(
+            texture2D(tDiffuse, uvR).r,
+            texture2D(tDiffuse, uvG).g,
+            texture2D(tDiffuse, uvB).b
+          ) * uTint;
+
+          // 4. Displacement-based exit-pupil lunar shadow driven by real sway/recoil offset & eye-box tightness
+          vec2 pupilCenter = uEyeOffset * (0.46 * uEyeBoxTightness);
+          float pupilDist = length(vDisc - pupilCenter);
+          float pupilRadius = max(0.56, 1.08 - 0.09 * uEyeBoxTightness);
+          float lunarVig = 1.0 - smoothstep(pupilRadius - 0.18, pupilRadius + 0.14, pupilDist);
+          float rimVig = 1.0 - smoothstep(0.90, 1.01, r);
+          col *= lunarVig * (0.76 + 0.24 * rimVig);
+
+          // 5. Multi-coat emerald / ruby anti-reflective glass Fresnel edge sheen
+          float fresnel = pow(r, 4.2);
+          float coatAng = vDisc.x * 0.65 + vDisc.y * 0.76;
+          vec3 coatCol = mix(vec3(0.08, 0.42, 0.30), vec3(0.42, 0.11, 0.20), clamp(coatAng * 0.5 + 0.5, 0.0, 1.0));
+          col += coatCol * (fresnel * 0.11);
+
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
     this._pipLensMesh = new THREE.Mesh(lensGeo, lensMat);
     this._pipOrthoScene.add(this._pipLensMesh);
   }
@@ -2147,22 +2277,21 @@ export class LiveRangeController {
           <button class="lr-lane-btn" data-lr-lane="2" id="lr-lane-2">300</button>
           <button class="lr-lane-btn" id="lr-btn-zero" title="25 m Boresight &amp; Zero">Zero</button>
         </div>
+        <div id="lr-mode-bar" role="tablist" aria-label="Range Modes">
+          ${HANGOUT_MODES.map((m) => `<button type="button" class="lr-mode-pill${m.id === 'free_chrono' ? ' active' : ''}" data-lr-mode="${m.id}" title="${m.title}">${m.shortLabel}</button>`).join('')}
+          <button type="button" class="lr-mode-pill cam" id="lr-btn-ride-cam" title="Toggle Slow-Mo Bullet Follow Cam">🎥 Cam</button>
+          <button type="button" class="lr-mode-pill" id="lr-btn-turrets-toggle" title="Toggle Tactile 0.5 MOA Scope Turret Dial">🔧 Turrets</button>
+          <button type="button" class="lr-mode-pill" id="lr-btn-reset-target" style="display:none;border-color:#4ade80;color:#86efac;" title="Reset Reactive Targets">🔄 Reset</button>
+        </div>
         <div class="lr-strip-stats">
           <span class="lr-live-tally" id="lr-live-tally">FREE · 0 HIT</span>
           <button class="lr-act-btn" id="lr-btn-posture" aria-label="Cycle shooting posture" title="Cycle Shooting Posture">Stand 1.62m</button>
           <span class="lr-metric lr-hide-xs">Mag <b id="lr-lbl-mag">30/30</b></span>
-          <span class="lr-metric lr-hide-xs">Optic <b id="lr-lbl-optic">1-6x24</b></span>
-          <span class="lr-metric lr-hide-xs">Zero <b id="lr-lbl-zero">Factory</b></span>
+          <span class="lr-metric lr-hide-xs lr-hide-md">Optic <b id="lr-lbl-optic">1-6x24</b></span>
+          <span class="lr-metric lr-hide-xs lr-hide-md">Zero <b id="lr-lbl-zero">Factory</b></span>
           <button class="lr-act-btn" id="lr-btn-details" aria-expanded="false" aria-label="Range setup" title="Range Setup &amp; Gear">⚙️</button>
           <button class="lr-act-btn" id="lr-btn-doors" aria-label="Step Inside Armory" title="Step Inside Bay 02 Armory">&larr; Armory</button>
         </div>
-      </div>
-
-      <div id="lr-mode-bar" role="tablist" aria-label="Range Modes">
-        ${HANGOUT_MODES.map((m) => `<button type="button" class="lr-mode-pill${m.id === 'free_chrono' ? ' active' : ''}" data-lr-mode="${m.id}" title="${m.title}">${m.shortLabel}</button>`).join('')}
-        <button type="button" class="lr-mode-pill cam" id="lr-btn-ride-cam" title="Toggle Slow-Mo Bullet Follow Cam">🎥 Bullet Cam</button>
-        <button type="button" class="lr-mode-pill" id="lr-btn-turrets-toggle" title="Toggle Tactile 0.5 MOA Scope Turret Dial">🔧 Turrets</button>
-        <button type="button" class="lr-mode-pill" id="lr-btn-reset-target" style="display:none;border-color:#4ade80;color:#86efac;" title="Reset Reactive Targets">🔄 Reset</button>
       </div>
 
       <div id="lr-coach-strip" title="Tap for shot details">
@@ -2229,37 +2358,32 @@ export class LiveRangeController {
       <div class="lr-bottom-bar" id="lr-bottom-bar">
         <div class="lr-thumb-left">
           <button class="lr-act-btn" id="lr-btn-quick-reload" style="display:none;border-color:#f87171;color:#fecaca;">🔋 Reload</button>
-          <div class="lr-chrono-card" id="lr-chrono-pod" aria-label="Bench digital chronograph">
-            <div class="lr-chrono-hdr">
-              <span>BENCH DIGITAL CHRONO</span>
-              <span id="lr-chrono-wind">💨 6.5 MPH L</span>
-            </div>
-            <div class="lr-chrono-main">
-              <div class="lr-chrono-fps"><span id="lr-chrono-mv">2970</span><small>FPS MV</small></div>
-              <span style="font-family:var(--mono,monospace);font-size:9.5px;color:#86efac;font-weight:800;" id="lr-chrono-temp">🌡️ 78°F</span>
-            </div>
-            <div class="lr-chrono-grid">
-              <div>SD<b id="lr-chrono-sd">0.0</b></div>
-              <div>ES<b id="lr-chrono-es">0</b></div>
-              <div>ENERGY<b id="lr-chrono-ke">1077 ft·lb</b></div>
-              <div>TOF<b id="lr-chrono-tof">107 ms</b></div>
-            </div>
+          <div class="lr-chrono-card" id="lr-chrono-pod" aria-label="Ammo and wind strip">
             <div class="lr-ammo-row" role="group" aria-label="Ammunition load selector">
-              <button type="button" class="lr-ammo-btn active" data-lr-ammo="m193_55">55gr M193</button>
-              <button type="button" class="lr-ammo-btn" data-lr-ammo="m855_62">62gr M855</button>
-              <button type="button" class="lr-ammo-btn" data-lr-ammo="otm_77">77gr OTM</button>
+              <button type="button" class="lr-ammo-btn active" data-lr-ammo="m193_55">55gr</button>
+              <button type="button" class="lr-ammo-btn" data-lr-ammo="m855_62">62gr</button>
+              <button type="button" class="lr-ammo-btn" data-lr-ammo="otm_77">77gr</button>
+            </div>
+            <span class="lr-wind-chip" id="lr-chrono-wind">💨 6.5 MPH</span>
+            <div class="lr-chrono-legacy-telemetry" aria-hidden="true">
+              <span id="lr-chrono-mv">2970</span>
+              <span id="lr-chrono-temp">78°F</span>
+              <b id="lr-chrono-sd">0.0</b>
+              <b id="lr-chrono-es">0</b>
+              <b id="lr-chrono-ke">1077 ft·lb</b>
+              <b id="lr-chrono-tof">107 ms</b>
             </div>
           </div>
-          <div class="lr-proving-card" id="lr-proving-widget" aria-label="Closed-bolt 30-round reload proving">
+          <div class="lr-proving-card compact" id="lr-proving-widget" aria-label="Closed-bolt 30-round reload proving">
             <div class="lr-proving-hdr">
               <span>CLOSED-BOLT 30-RD PROVING</span>
               <span class="lr-proving-badge modeled" id="lr-prove-badge">MODELED</span>
             </div>
             <div class="lr-proving-sub" id="lr-prove-parts">Standard Flat · 30-Rd PMAG · Mil-Spec</div>
             <div class="lr-proving-track"><div class="lr-proving-fill" id="lr-prove-bar" style="width:100%;background:#4ade80;"></div></div>
-            <div class="lr-proving-status" id="lr-prove-status" style="color:#cbd5e1;">BOLT CLOSED · DROP &amp; SEAT FULL MAG</div>
+            <div class="lr-proving-status" id="lr-prove-status" style="color:#cbd5e1;">30-RD CLOSED-BOLT READY</div>
             <div class="lr-proving-btns">
-              <button class="lr-prove-btn" id="lr-prove-drop" type="button">1 · Drop Mag</button>
+              <button class="lr-prove-btn" id="lr-prove-drop" type="button">Drop Mag</button>
               <button class="lr-prove-btn seat" id="lr-prove-seat" type="button">2 · Seat 30-Rd</button>
               <button class="lr-prove-btn slap" id="lr-prove-slap" type="button" style="display:none;">Slap Home</button>
             </div>
@@ -2696,7 +2820,7 @@ export class LiveRangeController {
     }
     const exitBtn = this.hudEl.querySelector('#lr-btn-doors');
     if (exitBtn) {
-      exitBtn.innerHTML = touch ? '&larr; Armory' : '&larr; Step Inside Armory';
+      exitBtn.innerHTML = '&larr; Armory';
     }
   }
 
@@ -2788,6 +2912,10 @@ export class LiveRangeController {
     this.postureId = def.id;
     this.positionId = def.enginePosId;
     this.supportedPosition = def.id === 'sandbag_rest';
+    if (silent) {
+      this._postureEyeOffsetY = baseDef.eyeDeltaY;
+      this._postureEyeOffsetZ = baseDef.eyeDeltaZ || 0.0;
+    }
 
     if (this._fpSandbagRest) {
       this._fpSandbagRest.visible = def.id === 'sandbag_rest';
@@ -3464,7 +3592,7 @@ export class LiveRangeController {
   }
 
   _getScopeLensRadiusPx(w, h) {
-    return Math.min(w * 0.41, h * 0.35);
+    return Math.min(w * 0.39, h * 0.322);
   }
 
   _ensureScopeRenderTarget(renderer) {
@@ -3495,14 +3623,9 @@ export class LiveRangeController {
 
     const r = this._getScopeLensRadiusPx(w, h);
     this._pipLensMesh.scale.set(r, r, 1);
-    const pos = this._pipLensMesh.geometry.attributes.position;
-    const uv = this._pipLensMesh.geometry.attributes.uv;
-    for (let i = 0; i < pos.count; i++) {
-      const nx = pos.getX(i); // -1..1 on unit circle
-      const ny = pos.getY(i);
-      uv.setXY(i, 0.5 + (nx * r) / Math.max(1, w), 0.5 + (ny * r) / Math.max(1, h));
+    if (this._pipLensUniforms) {
+      this._pipLensUniforms.uUvScale.value.set(r / Math.max(1, w), r / Math.max(1, h));
     }
-    uv.needsUpdate = true;
   }
 
   _installPipAfterRenderHook() {
@@ -3550,20 +3673,34 @@ export class LiveRangeController {
         }
 
         if (magnified && this._scopeLensRT && this._periphCam && this._pipLensMesh) {
-          // 1. Render Both-Eyes-Open 48-deg Peripheral Arizona Desert Range from the outdoor Firing Pad (z=19.2m)
-          //    past the Bay 02 doorway so 100% of the peripheral surround shows sunlit desert & foothills!
+          // 1. Render Both-Eyes-Open 48-deg Peripheral Arizona Desert Range from clear outdoor position
+          //    (or forward Prone Shooting Mat at Z=26.85m!) so 100% of peripheral surround has unobstructed desert sightlines!
           this._periphCam.fov = 48;
           this._periphCam.aspect = aspect;
-          this._periphCam.position.set(0, 2.65, 19.2);
+          const periphZ = Math.max(19.2, this.camera.position.z);
+          const periphY = this.postureId === 'prone'
+            ? Math.max(0.88, this.camera.position.y)
+            : 2.65;
+          this._periphCam.position.set(0, periphY, periphZ);
           this._periphCam.quaternion.copy(this.camera.quaternion);
           this._periphCam.updateProjectionMatrix();
           renderer.autoClear = true;
           renderer.render(this.scene, this._periphCam);
 
-          // 2. Composite razor-sharp magnified optical view cleanly inside the circular scope lens!
+          // 2. Composite razor-sharp magnified optical view via custom GLSL Schott shader (zero per-frame shader recompile!)
           renderer.autoClear = false;
-          this._pipLensMesh.material.map = this._scopeLensRT.texture;
-          this._pipLensMesh.material.needsUpdate = true;
+          if (this._pipLensUniforms) {
+            this._pipLensUniforms.tDiffuse.value = this._scopeLensRT.texture;
+            this._pipLensUniforms.uEyeOffset.value.set(
+              -(this._eyeShadowX || 0) - (this.recoilYawRad || 0) * 6.5,
+              -(this._eyeShadowY || 0) + (this.recoilPitchRad || 0) * 6.5
+            );
+            const isAcogOptic = spec.kind === 'chevron';
+            this._pipLensUniforms.uEyeBoxTightness.value = isAcogOptic ? 1.55 : (0.55 + 0.75 * Math.max(0, (stats.activeMag - 1.0) / 5.0));
+            const heatNorm = THREE.MathUtils.clamp((this.barrelTempF - 245.0) / 140.0, 0.0, 1.0);
+            this._pipLensUniforms.uBarrelHeat.value = Math.max(heatNorm, Math.max(0, (this.barrelHeat || 0) - 0.55) * 1.4);
+            this._pipLensUniforms.uTime.value = this.rangeElapsed || 0.0;
+          }
           this._updatePipLensQuad(w, h);
           renderer.clearDepth();
           renderer.render(this._pipOrthoScene, this._pipOrthoCam);
@@ -3771,7 +3908,7 @@ export class LiveRangeController {
       this._savedFogRef = null;
     }
     this.camera.near = 0.04;
-    this.camera.far = this._savedCamFar || 150;
+    this.camera.far = Math.max(this._savedCamFar || 520, 520);
     this.camera.updateProjectionMatrix();
 
     if (this.corridorGroup) this.corridorGroup.visible = false;
@@ -3898,6 +4035,7 @@ export class LiveRangeController {
     this.fatigueAccum = 0.0;
     this.lungStamina = 1.0;
     this.holdElapsed = 0.0;
+    this.breathPhase = 0.72; // Start settled in natural respiratory exhale pause
     this.resultsModalEl?.classList.add('hidden');
     this._clearSplatters();
     this._newTriggerTrack(stats);
@@ -4161,12 +4299,20 @@ export class LiveRangeController {
   _syncProvingWidget(stats) {
     if (!this.hudEl || !stats) return;
     const { build } = this.getBuildAndStats();
+    const proveCard = this.hudEl.querySelector('#lr-proving-widget');
     const badge = this.hudEl.querySelector('#lr-prove-badge');
     const partsEl = this.hudEl.querySelector('#lr-prove-parts');
     const barEl = this.hudEl.querySelector('#lr-prove-bar');
     const statusEl = this.hudEl.querySelector('#lr-prove-status');
     const slapBtn = this.hudEl.querySelector('#lr-prove-slap');
+    const dropBtn = this.hudEl.querySelector('#lr-prove-drop');
     const seatBtn = this.hudEl.querySelector('#lr-prove-seat');
+
+    const shouldExpand = this.rangeMode === 'reload_drill' || this._provingMagState !== 'latched';
+    proveCard?.classList.toggle('compact', !shouldExpand);
+    if (dropBtn) {
+      dropBtn.textContent = shouldExpand ? '1 · Drop Mag' : 'Drop Mag';
+    }
 
     const isSpeedTac = build?.carrier === 'carrier_speedtac';
     if (badge) {
@@ -4575,8 +4721,8 @@ export class LiveRangeController {
     // Schedule stereo-panned multi-bounce brass-on-concrete clink in spatial audio!
     this.audio?.playBrassConcreteClink?.({ clockHours: clockHr, delaySec: 0.34, bounces: 3 });
 
-    // Spawn Layer-2 3D Bottlenecked 5.56x45mm Brass Casing directly from the 3D Rifle's Ejection Port!
-    if (this._fpBrassGroup) {
+    // Spawn Layer-2 3D Bottlenecked 5.56x45mm Brass Casing only when external PBR rig isn't already ejecting 3D brass!
+    if (this._fpBrassGroup && !this._fpExternalRig) {
       const caseGrp = new THREE.Group();
       caseGrp.name = 'LiveRange_BrassCasing_556';
       const brassMat = new THREE.MeshStandardMaterial({
@@ -4687,13 +4833,18 @@ export class LiveRangeController {
     this.audio?.playBufferBottomThump?.(stats.cycle?.bufferImpactJ ?? 1.0);
     this._spawnCornerBrass(stats);
     this._shotCycleAnimT = 0.001;
-    this._fpBoltCarrierZ = 0.088; // 3D carrier slams rearward in ejection port!
-    this._fpRecoilKickZ = Math.min(0.085, 0.042 * stats.recoilIndex);
-    this._fpRecoilPitch = 0.038 * stats.recoilIndex;
-    this._fpRecoilRoll = (Math.random() - 0.35) * 0.035 * stats.recoilIndex;
     this._fpMuzzleFlashAlpha = 0.92;
     if (this._fpExternalRig) {
-      window.SpeedTacPbrRifle?.triggerShotImpulse?.(this._fpExternalRig, stats.cycle);
+      window.SpeedTacPbrRifle?.triggerShotImpulse?.(this._fpExternalRig, stats);
+      this._fpBoltCarrierZ = 0;
+      this._fpRecoilKickZ = 0;
+      this._fpRecoilPitch = 0;
+      this._fpRecoilRoll = 0;
+    } else {
+      this._fpBoltCarrierZ = 0.088; // Fallback procedural 3D carrier reciprocation
+      this._fpRecoilKickZ = Math.min(0.085, 0.042 * stats.recoilIndex);
+      this._fpRecoilPitch = 0.038 * stats.recoilIndex;
+      this._fpRecoilRoll = (Math.random() - 0.35) * 0.035 * stats.recoilIndex;
     }
 
     // 2. Step recoil, breath & sway to exact wall-clock instant of sear break
@@ -5012,7 +5163,7 @@ export class LiveRangeController {
       this._spawnProjectileAndVaporTrace({
         effStats,
         distanceYd: bestNode.def.distanceYd,
-        zDist: bestNode.def.zDistFromEye,
+        zDist: bestNode.currentZDist || bestNode.def.zDistFromEye,
         targetWorldPos: bestNode.worldPos,
         impactXMoa,
         impactYMoa,
@@ -5206,7 +5357,7 @@ export class LiveRangeController {
 
     if ((zeroing || this.rangeMode === 'group_5') && this.shots.length >= this.targetShotsPerString) {
       setTimeout(() => {
-        if (this.active && (this.zeroUI.active || this.rangeMode === 'group_5') && this.shots.length >= this.targetShotsPerString) {
+        if (this.active && (this.zeroUI.active || this.rangeMode === 'group_5') && this.shots.length >= this.targetShotsPerString && !this._cardOpen()) {
           if (this.zeroUI.active) this.zeroUI.showGroupCard();
           else this.showResultsCard();
         }
@@ -5590,8 +5741,8 @@ export class LiveRangeController {
     const specEff = reticleSpec(effStats, schemeShiftY);
     const magnified = specEff.kind === 'chevron' || specEff.kind === 'ffp_cross';
 
-    // 1x lower-1/3 cowitness FSB silhouette inside Red Dot window (real 3D AR-15 rig renders in Layer 2!)
-    if (!magnified && specEff.kind === 'dot') {
+    // Skip duplicate 2D ghost front-sight silhouette whenever the real Layer-2 3D M4A1 rig is visible!
+    if (!magnified && specEff.kind === 'dot' && !this._fpExternalRig?.visible) {
       this._drawFirstPerson1xLayer(g, w, h, cx, cy, 'dot', ppm);
     }
 
@@ -6292,7 +6443,12 @@ export class LiveRangeController {
             </div>
           </div>
 
+          <div class="rr-holiday-banner">
+            HOLIDAY EVENT (DEC 7 - DEC 25) · FREE U.S. SHIPPING APPLIED AUTOMATICALLY AT SPEED-TAC.COM
+          </div>
+
           <div class="rr-actions">
+            <a class="rr-holiday-cta" href="https://speed-tac.com/?utm_source=speedtac_3d_range&amp;utm_medium=referral&amp;utm_campaign=dec7_holiday_free_shipping" target="_blank" rel="noopener noreferrer">Order Proven ST2 / ST3 Carrier · Free U.S. Shipping</a>
             <button class="lr-act-btn" id="rr-btn-save-png" style="border-color:#4ade80;color:#86efac;">📸 Save Scorecard PNG</button>
             <button class="lr-act-btn" id="rr-btn-follow-round" style="border-color:#f4c45a;color:#fef08a;">🎥 Follow Round</button>
             <button class="lr-act-btn active" id="rr-btn-reshoot">⚡ Run Again (60s)</button>
@@ -6366,7 +6522,12 @@ export class LiveRangeController {
           ${deltaLines.map((ln) => `<div class="rr-delta-item">${ln}</div>`).join('')}
         </div>
 
+        <div class="rr-holiday-banner">
+          HOLIDAY EVENT (DEC 7 - DEC 25) · FREE U.S. SHIPPING APPLIED AUTOMATICALLY AT SPEED-TAC.COM
+        </div>
+
         <div class="rr-actions">
+          <a class="rr-holiday-cta" href="https://speed-tac.com/?utm_source=speedtac_3d_range&amp;utm_medium=referral&amp;utm_campaign=dec7_holiday_free_shipping" target="_blank" rel="noopener noreferrer">Order Proven ST2 / ST3 Carrier · Free U.S. Shipping</a>
           <button class="lr-act-btn" id="rr-btn-follow-round" style="border-color:#f4c45a;color:#fef08a;">🎥 Follow the Round</button>
           <button class="lr-act-btn" id="rr-btn-reshoot">🔄 Shoot Another String</button>
           <button class="bb-cta-range" id="rr-btn-swap-bench">🔧 Back to Bench &amp; Swap Parts</button>
@@ -7337,6 +7498,39 @@ export class LiveRangeController {
     const sightY = boreY + 0.96 + this._postureEyeOffsetY;
 
     const eyeOffsetZ = -3.36 + this._postureEyeOffsetZ;
+    const curEyeZ = boltFaceZ + eyeOffsetZ;
+    const baseSightY = boreY + 0.96;
+
+    // Dynamically keep 25m, 100m, 300m targets & zero stand aligned to active posture sightline at exact engine MOA!
+    for (const node of this.targetNodes) {
+      const dz = Math.max(8.0, node.baseWorldZ - curEyeZ);
+      const scaleRatio = dz / node.baseZDist;
+      const tx = Math.sin(node.yawRad) * dz;
+      node.currentZDist = dz;
+      node.worldRadius = node.baseWorldRadius * scaleRatio;
+      node.group.position.set(tx, 0, node.baseWorldZ);
+      node.platePivot.position.y = sightY;
+      node.platePivot.scale.setScalar(scaleRatio);
+      node.worldPos.set(tx, sightY, node.baseWorldZ);
+      if (node.standClone) {
+        node.standClone.position.y = sightY;
+        node.standClone.scale.set(
+          (node.baseWorldRadius / (node.def.id === 'yd25' ? 2.5146 : node.def.id === 'yd100' ? 2.9718 : 3.6576)) * scaleRatio,
+          Math.max(0.22, sightY / baseSightY) * (node.baseWorldRadius / (node.def.id === 'yd25' ? 2.5146 : node.def.id === 'yd100' ? 2.9718 : 3.6576)),
+          (node.baseWorldRadius / (node.def.id === 'yd25' ? 2.5146 : node.def.id === 'yd100' ? 2.9718 : 3.6576)) * scaleRatio
+        );
+      }
+      if (node.procPost) {
+        const ph = Math.max(0.22, sightY - node.worldRadius * 0.95);
+        node.procPost.scale.set(scaleRatio, ph / Math.max(0.2, node.basePostH), scaleRatio);
+        node.procPost.position.y = ph * 0.5;
+      }
+      if (node.sign) {
+        node.sign.position.y = sightY + node.worldRadius * 2.65 + node.signScale * scaleRatio * 0.52;
+      }
+    }
+    this.zeroUI?.syncPostureSightline?.(curEyeZ, sightY);
+
     const adsFov = viewFovDeg(stats);
     const targetFov = THREE.MathUtils.lerp(48.0, adsFov, this._adsBlend);
 

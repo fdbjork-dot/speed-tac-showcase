@@ -1373,8 +1373,8 @@ export class ARLiveCycle3D {
       () => { /* keep procedural fallback */ }
     );
 
-    // Downrange West-Spine Armored Ballistic Bullet Trap & Target (Z = 14.35m)
-    this.targetTrapZ = 14.35;
+    // Downrange West-Spine Armored Ballistic Bullet Trap & Target (Z = 17.65m, clear ahead of QD 5.56 Suppressor tip!)
+    this.targetTrapZ = 17.65;
     const trapGrp = new THREE.Group();
     trapGrp.name = 'WestSpine_BallisticBulletTrap';
     trapGrp.position.set(0, 0, this.targetTrapZ);
@@ -2440,7 +2440,7 @@ export class ARLiveCycle3D {
         depthWrite: false,
       })
     );
-    this.targetImpactRing.position.set(0, this.boreY, (this.targetTrapZ || 14.35) - 0.14);
+    this.targetImpactRing.position.set(0, this.boreY, (this.targetTrapZ || 17.65) - 0.14);
     this.group.add(this.targetImpactRing);
 
     // Bolt-Over-Base Jammed Cartridge (pmag_30 pre-cut malfunction)
@@ -3470,6 +3470,13 @@ export class ARLiveCycle3D {
         this._pbrV4Cco.visible = false;
         root.add(this._pbrV4Cco);
       }
+      this._pbrV4Lpvo = registerPeelShell(v4Hw.lpvo_1_6x24, +0.008);
+      if (this._pbrV4Lpvo) {
+        this._pbrV4Lpvo.name = 'Bay02_Mounted_LPVO_1_6x24';
+        this._pbrV4Lpvo.position.set(0, 0.0265, -0.062);
+        this._pbrV4Lpvo.visible = false;
+        root.add(this._pbrV4Lpvo);
+      }
       this._pbrV4Brake = registerPeelShell(v4Hw.brake_3chamber, +0.005);
       if (this._pbrV4Brake) {
         this._pbrV4Brake.name = 'Bay02_Mounted_Brake_3Chamber';
@@ -3609,13 +3616,16 @@ export class ARLiveCycle3D {
     // Sculpted Blender V4 Optics (TA31 ACOG / M68 CCO) mounted on top Picatinny rail
     const isAcog = oKind === 'prism4x';
     const isCco = oKind === 'reddot';
+    const isLpvo = (oKind === 'lpvo');
     const hasV4Acog = Boolean(this._pbrV4Acog);
     const hasV4Cco = Boolean(this._pbrV4Cco);
+    const hasV4Lpvo = Boolean(this._pbrV4Lpvo);
     if (this._pbrV4Acog) this._pbrV4Acog.visible = isAcog;
     if (this._pbrV4Cco) this._pbrV4Cco.visible = isCco;
+    if (this._pbrV4Lpvo) this._pbrV4Lpvo.visible = isLpvo;
     if (this.opticPrismGroup) this.opticPrismGroup.visible = isAcog && !hasV4Acog;
     if (this.opticRedDotGroup) this.opticRedDotGroup.visible = isCco && !hasV4Cco;
-    if (this.scopeOpticGroup) this.scopeOpticGroup.visible = (oKind === 'lpvo');
+    if (this.scopeOpticGroup) this.scopeOpticGroup.visible = isLpvo && !hasV4Lpvo;
 
     this.v4HardwareState = {
       optic: isAcog ? 'acog_ta31' : (isCco ? 'cco_m68' : (oKind === 'irons' ? 'irons' : 'lpvo')),
@@ -4854,7 +4864,7 @@ export class ARLiveCycle3D {
 
     // LIVE COPPER PROJECTILE SEPARATION, RIFLED BORE FLIGHT, MUZZLE FLASH & TARGET IMPACT!
     const muzzleZ = this.muzzleZ || (this.boltFaceZ + 3.92);
-    const trapZ = (this.targetTrapZ || 14.35) - 0.16;
+    const trapZ = (this.targetTrapZ || 17.65) - 0.16;
     const bulletStartZ = this.boltFaceZ + 0.92;
 
     if (this.firedBulletGroup) {

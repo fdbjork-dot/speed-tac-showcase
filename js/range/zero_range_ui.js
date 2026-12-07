@@ -292,7 +292,10 @@ export class ZeroRangeUI {
     const eyeZ = (ar?.boltFaceZ ?? 7.65) - 3.36;
     const sightY = (ar?.boreY ?? 2.40) + 0.96;
     this._eyeZ = eyeZ;
+    this._baseEyeZ = eyeZ;
+    this._curEyeZ = eyeZ;
     this._sightY = sightY;
+    this._curSightY = sightY;
 
     const grp = new THREE.Group();
     grp.name = 'ZeroRange_25m_Target';
@@ -352,19 +355,26 @@ export class ZeroRangeUI {
     this.zeroDistanceMode = next;
     const zDist = next === '100m' ? Z_DIST_100M : Z_DIST_25M;
     const scaleRatio = zDist / Z_DIST_25M;
+    const baseZ = this._baseEyeZ ?? this._eyeZ;
+    const curEyeZ = this._curEyeZ ?? this._eyeZ;
+    const curSightY = this._curSightY ?? this._sightY;
+    const targetWorldZ = Math.max(curEyeZ + 10.0, baseZ + (next === '100m' ? Z_DIST_100M : 34.2));
+    const dz = Math.max(8.0, targetWorldZ - curEyeZ);
+    const dynScale = dz / Z_DIST_25M;
     if (this._standInner) {
-      this._standInner.position.set(0, this._sightY, this._eyeZ + zDist);
-      this._standInner.scale.setScalar(scaleRatio);
+      this._standInner.position.set(0, curSightY, targetWorldZ);
+      this._standInner.scale.setScalar(dynScale);
     }
     this.node.def = {
       id: next === '100m' ? 'zero100m' : 'zero25m',
       distanceYd: next === '100m' ? 100 : ZERO.distance_yd,
       plateRadiusIn: next === '100m' ? 8.0 : 4.0,
-      zDistFromEye: zDist,
+      zDistFromEye: dz,
       label: next === '100m' ? '100 M ZERO' : '25 M ZERO',
     };
-    this.node.worldRadius = this._baseHalfW25 * 0.12 * scaleRatio;
-    this.node.worldPos.set(0, this._sightY, this._eyeZ + zDist);
+    this.node.currentZDist = dz;
+    this.node.worldRadius = this._baseHalfW25 * 0.12 * dynScale;
+    this.node.worldPos.set(0, curSightY, targetWorldZ);
     this._redraw3DPaperTexture(this.lr?.shots || []);
     if (this.active) {
       this.lr?.startNewString?.();
@@ -383,6 +393,52 @@ export class ZeroRangeUI {
     if (!this.active) return;
     this._redraw3DPaperTexture(shots);
     this.syncLiveTurretPod();
+  }
+
+  syncPostureSightline(curEyeZ, curSightY) {
+    this._curEyeZ = curEyeZ;
+    this._curSightY = curSightY;
+    if (!this.active || !this._standInner) return;
+    const baseZ = this._baseEyeZ ?? this._eyeZ;
+    const targetWorldZ = Math.max(curEyeZ + 10.0, baseZ + (this.zeroDistanceMode === '100m' ? Z_DIST_100M : 34.2));
+    const dz = Math.max(8.0, targetWorldZ - curEyeZ);
+    const dynScale = dz / Z_DIST_25M;
+    this._standInner.position.set(0, curSightY, targetWorldZ);
+    this._standInner.scale.setScalar(dynScale);
+    if (this.node?.def) this.node.def.zDistFromEye = dz;
+    this.node.currentZDist = dz;
+    this.node.worldRadius = this._baseHalfW25 * 0.12 * dynScale;
+    this.node.worldPos.set(0, curSightY, targetWorldZ);
+  }
+
+  fireBenchRestGroup(count = ZERO.rounds_per_group) {
+    const lr = this.lr;
+    if (!lr || !this.active) return false;
+    lr.userYawRad = 0;
+    lr.userPitchRad = 0;
+    for (let i = 0; i < count; i++) {
+      lr.recoilPitchRad = 0;
+      lr.recoilYawRad = 0;
+      lr.recoilBackZ = 0;
+      lr.breathPhase = 0.72;
+      lr.rangeElapsed += 0.85;
+      lr.fireShot({
+        label: 'MODELED',
+        broke: true,
+        breakT: 0.92,
+        durationS: 0.92,
+        quality: 94,
+        magMult: 0.45,
+        biasX: 0,
+        biasY: 0,
+        evenness: 0.96,
+        driftX: 0,
+        call: 'clean',
+        line: 'Clean bench-rest press.',
+      });
+    }
+    this.showGroupCard();
+    return true;
   }
 
   // ---- Tactile Live Scope Turret Dial Pod (#zr-live-turret-pod) -----------
@@ -415,12 +471,17 @@ export class ZeroRangeUI {
       </div>
       <div class="zr-pod-readout" id="zr-pod-readout">ELEV 0.0' (0) · WIND 0.0' (0)</div>
       <div class="zr-pod-es" id="zr-pod-es">GROUP ES: --" (-- MOA)</div>
+      <button type="button" class="zr-btn primary" id="zr-pod-quick-group" style="width:100%;margin-top:6px;min-height:44px;font-size:11px;display:none;">⚡ Fire 5-Rd Bench Group</button>
     `;
     for (const ev of ['pointerdown', 'pointerup', 'click']) {
       pod.addEventListener(ev, (e) => e.stopPropagation());
     }
     hud.appendChild(pod);
     this.livePodEl = pod;
+
+    pod.querySelector('#zr-pod-quick-group')?.addEventListener('click', () => {
+      this.fireBenchRestGroup(ZERO.rounds_per_group);
+    });
 
     pod.querySelectorAll('[data-lr-turret]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -555,6 +616,10 @@ export class ZeroRangeUI {
       distBar.querySelectorAll('[data-zr-dist]').forEach((b) => {
         b.classList.toggle('active', b.dataset.zrDist === this.zeroDistanceMode);
       });
+    }
+    const quickGrpBtn = this.livePodEl.querySelector('#zr-pod-quick-group');
+    if (quickGrpBtn) {
+      quickGrpBtn.style.display = this.active ? 'inline-flex' : 'none';
     }
 
     const elevMoa = z.clicksY * z.clickMoa;
@@ -731,10 +796,10 @@ export class ZeroRangeUI {
       }
       .zr-pod-dist-pills { display: inline-flex; gap: 3px; }
       .zr-mini-pill {
-        min-height: 28px;
-        min-width: 34px;
-        padding: 0 6px;
-        border-radius: 6px;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 8px;
+        border-radius: 7px;
         border: 1px solid rgba(255,255,255,0.2);
         background: rgba(15, 23, 38, 0.9);
         color: #cbd5e1;
@@ -839,7 +904,8 @@ export class ZeroRangeUI {
             <div class="zr-col">
               <div class="zr-eyebrow">2 · START</div>
               <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
-                <button class="zr-btn primary" data-zr-start="bore">Boresight &amp; shoot</button>
+                <button class="zr-btn primary" data-zr-start="quick_group">⚡ Boresight &amp; Fire 5-Rd Group</button>
+                <button class="zr-btn" data-zr-start="bore">Boresight &amp; shoot</button>
                 <button class="zr-btn" data-zr-start="skip">Skip boresight</button>
               </div>
               ${current.factory ? '' : `<div class="zr-note">Saved: ${this.statusText(stats)}.</div>`}
@@ -857,9 +923,12 @@ export class ZeroRangeUI {
         this._groupHistory = [];
         this.zeroDistanceMode = distChoice;
         let z = unzeroedState(stats, scheme, `attempt${this._attempt}-${Date.now() % 100000}`);
-        if (b.dataset.zrStart === 'bore') z = applyBoresight(z);
+        if (b.dataset.zrStart === 'bore' || b.dataset.zrStart === 'quick_group') z = applyBoresight(z);
         this._set(stats, z);
         this._enterRange();
+        if (b.dataset.zrStart === 'quick_group') {
+          this.fireBenchRestGroup(ZERO.rounds_per_group);
+        }
       }));
       this.modal.querySelector('[data-zr-cancel]')?.addEventListener('click', () => this.modal.classList.add('hidden'));
     };
@@ -870,6 +939,8 @@ export class ZeroRangeUI {
   // Called by the Live Range when a 5-round group is complete.
   showGroupCard() {
     const lr = this.lr;
+    if (this._shownForShotsRef === lr.shots) return;
+    this._shownForShotsRef = lr.shots;
     const { stats } = lr.getBuildAndStats();
     let zero = this.zeroFor(stats);
     zero = { ...zero, roundsFired: zero.roundsFired + lr.shots.length, groupsFired: zero.groupsFired + 1 };
@@ -958,7 +1029,7 @@ export class ZeroRangeUI {
                   <div class="zr-eyebrow" style="color:${canDial ? '#f4c45a' : '#94a3b8'};">
                     ${canDial ? `🔧 TACTILE SCOPE TURRETS (${zero.clickMoa} MOA / CLICK)` : '🔒 COACH LOCK (TIGHTEN GROUP <= 4 MOA FIRST)'}
                   </div>
-                  ${!c.touchSights ? `<button class="zr-btn" data-zr-unlock style="min-height:36px;padding:4px 8px;font-size:10.5px;">${this.manualTurretUnlock ? 'Lock' : 'Manual Dial'}</button>` : ''}
+                  ${!c.touchSights ? `<button class="zr-btn" data-zr-unlock style="min-height:44px;padding:6px 10px;font-size:10.5px;">${this.manualTurretUnlock ? 'Lock' : 'Manual Dial'}</button>` : ''}
                 </div>
                 <div style="display:flex;align-items:center;gap:10px;margin-top:6px;">
                   <canvas id="zr-modal-drum" width="64" height="64" style="flex-shrink:0;"></canvas>
@@ -976,7 +1047,8 @@ export class ZeroRangeUI {
                   </div>
                 </div>` : ''}
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-                  <button class="zr-btn primary" data-zr-act="apply">${applyLabel}</button>
+                  <button class="zr-btn primary" data-zr-act="apply_confirm">⚡ ${clickParts.length ? `Dial ${clickParts.join(', ')} &amp; Fire Confirm Group` : 'Fire 5-Rd Confirm Group'}</button>
+                  <button class="zr-btn" data-zr-act="apply">${applyLabel}</button>
                   ${canDial ? '<button class="zr-btn" data-zr-act="leave">Leave sights</button>' : ''}
                   ${zero.boresighted ? '' : '<button class="zr-btn" data-zr-act="bore">Boresight now</button>'}
                   <button class="zr-btn" data-zr-act="confirm300" title="Test current zero at 300m steel">300m Steel</button>
@@ -1021,7 +1093,8 @@ export class ZeroRangeUI {
         draw();
       }));
       this.modal.querySelectorAll('[data-zr-act]').forEach((b) => b.addEventListener('click', () => {
-        if (b.dataset.zrAct === 'apply' && (c.touchSights || this.manualTurretUnlock) && (this.pending.x !== 0 || this.pending.y !== 0)) {
+        if ((b.dataset.zrAct === 'apply' || b.dataset.zrAct === 'apply_confirm') && (c.touchSights || this.manualTurretUnlock) && (this.pending.x !== 0 || this.pending.y !== 0)) {
+          this._totalTurretClicksSession += Math.abs(this.pending.x) + Math.abs(this.pending.y);
           this._playGerberTurretClick('up', zero.clickMoa);
         }
         this._act(b.dataset.zrAct, stats, a, c);
@@ -1034,12 +1107,15 @@ export class ZeroRangeUI {
   _act(action, stats, analysis, coach = null) {
     const lr = this.lr;
     let zero = this.zeroFor(stats);
-    if (action === 'apply') {
+    if (action === 'apply' || action === 'apply_confirm') {
       if (analysis.readable && (!coach || coach.touchSights || this.manualTurretUnlock) && (this.pending.x !== 0 || this.pending.y !== 0)) {
         zero = applyClicks(zero, this.pending.x, this.pending.y);
       }
       this._set(stats, zero);
       this._enterRange();
+      if (action === 'apply_confirm') {
+        this.fireBenchRestGroup(ZERO.rounds_per_group);
+      }
     } else if (action === 'leave') {
       this._enterRange();
     } else if (action === 'bore') {

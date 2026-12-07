@@ -263,14 +263,23 @@ export class RangeAtmosphereRDR2 {
     const palette = [0x9e8f55, 0x877b47, 0xb19c62, 0x737c47, 0x93824d];
 
     let placed = 0;
-    for (let i = 0; i < count * 2 && placed < count; i++) {
-      const z = 25.5 + hash2(i, 1.7) * 145.0;
+    for (let i = 0; i < count * 8 && placed < count; i++) {
+      const z = 28.5 + hash2(i, 1.7) * 142.0;
       const xSpread = 16.0 + (z - 25.0) * 0.48;
       const x = (hash2(i, 3.9) - 0.5) * 2.0 * xSpread;
-      // Keep direct center firing lane clear near the concrete pad
-      if (z < 36.0 && Math.abs(x) < 3.6) continue;
-      // Avoid standing right on top of the 25m / 100m steel bases
-      if (Math.abs(z - 29.0) < 1.8 && Math.abs(x) < 2.2) continue;
+      // Keep mowed central shooting lanes & forward Prone Shooting Mat (Z = 25..136m, |X| < 6.5m) 100% clear of tall grass blades
+      if (z < 136.0 && Math.abs(x) < 6.5) continue;
+      // Exclude 25m Berm & rubble footprint (X = 1.5..9.8m, Z = 39.2..47.5m)
+      if (z > 39.2 && z < 47.5 && x > 1.5 && x < 9.8) continue;
+      // Exclude 100m Berm, gravel/rubble shoulders & tie wall (X = -6.5..9.5m, Z = 59.8..70.2m)
+      if (z > 59.8 && z < 70.2 && x > -6.5 && x < 9.5) continue;
+      // Exclude Flanking Talus & Gravel Mounds along 40m-96m corridor
+      if (Math.abs(z - 42.5) < 4.2 && Math.abs(x + 10.8) < 4.2) continue;
+      if (Math.abs(z - 46.0) < 4.2 && Math.abs(x - 11.4) < 4.2) continue;
+      if (Math.abs(z - 88.0) < 5.2 && Math.abs(x + 15.2) < 5.2) continue;
+      if (Math.abs(z - 92.0) < 5.2 && Math.abs(x - 14.8) < 5.2) continue;
+      // Exclude 300m Grand Backstop Berm & Talus slope (Z = 135.5..150.5m across X = -39..+36m)
+      if (z > 135.5 && z < 150.5 && x > -39.0 && x < 36.0) continue;
 
       const s = 0.72 + hash2(i, 6.1) * 1.15;
       dummy.position.set(x, 0.0, z);
@@ -626,6 +635,8 @@ export class RangeAtmosphereRDR2 {
   _buildFloodlights() {
     const flGrp = new THREE.Group();
     flGrp.name = 'DesertRange_CanopyFloodlights';
+    this._floodLightGrp = flGrp;
+    this._floodHousings = [];
     this._floodLights = [];
     this._floodBulbs = [];
 
@@ -634,6 +645,8 @@ export class RangeAtmosphereRDR2 {
       const housing = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.24), fixtureMat);
       housing.position.set(fx, 4.45, 20.6);
       housing.rotation.x = 0.28;
+      housing.visible = false;
+      this._floodHousings.push(housing);
 
       const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff3d6, fog: false });
       const bulb = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.14), bulbMat);
@@ -726,9 +739,13 @@ export class RangeAtmosphereRDR2 {
       this.world.desertSunLight.intensity = sunIntensity;
     }
 
-    // Tint overhead floodlights on at dusk!
+    // Tint overhead floodlights on at dusk, and keep unattached canopy housings hidden unless dusk!
     const floodIntensity = isDusk ? 26.0 : (h > 17.5 ? THREE.MathUtils.lerp(0, 26.0, (h - 17.5) / 0.85) : 0.0);
     for (const pl of this._floodLights) pl.intensity = floodIntensity;
+    if (this._floodHousings) {
+      const showHousing = floodIntensity > 1.0 && (typeof document !== 'undefined' && document.body?.classList?.contains('range-mode-active'));
+      for (const hs of this._floodHousings) hs.visible = showHousing;
+    }
     for (const bm of this._floodBulbs) {
       bm.color.setHex(floodIntensity > 1.0 ? 0xfff3c4 : 0x475569);
     }

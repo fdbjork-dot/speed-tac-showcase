@@ -1364,21 +1364,32 @@ async def journey_4_zero_25m_with_turrets(pg, dev: str, log: list[dict]) -> bool
     ):
         return False
 
-    # Start boresighted 25m session if setup modal is presented
+    # Use 1-tap Bench-Rest Boresight & 5-Rd Group when available; otherwise manual boresight + 5 slides
+    has_quick_bore = await pg.evaluate('Boolean(document.querySelector(\'[data-zr-start="quick_group"]\'))')
     has_bore = await pg.evaluate('Boolean(document.querySelector(\'[data-zr-start="bore"]\'))')
-    if has_bore:
+    if has_quick_bore:
+        if not await act_click(pg, dev, ['[data-zr-start="quick_group"]'], log, 'Boresight & fire 5-rd bench group', wait_ms=550):
+            return False
+    elif has_bore:
         if not await act_click(pg, dev, ['[data-zr-start="bore"]'], log, 'Boresight & start 25m group', wait_ms=500):
             return False
 
     dialed_or_confirmed = False
     for grp_idx in range(3):
-        for s_idx in range(5):
-            await pg.wait_for_timeout(240)
-            if not await act_slide_trigger(pg, dev, '#lr-btn-fire', log, f'Zero G{grp_idx + 1} shot {s_idx + 1}', dur_ms=680, steps=20):
-                return False
-        await pg.wait_for_timeout(650)
+        card_already_open = await pg.evaluate('Boolean(!document.getElementById(\'zero-range-modal\')?.classList.contains(\'hidden\'))')
+        if not card_already_open:
+            has_pod_quick = await pg.evaluate('Boolean(document.querySelector(\'#zr-pod-quick-group\') && getComputedStyle(document.querySelector(\'#zr-pod-quick-group\')).display !== \'none\')')
+            if has_pod_quick:
+                if not await act_click(pg, dev, ['#zr-pod-quick-group'], log, f'Fire Zero G{grp_idx + 1} bench group', wait_ms=550):
+                    return False
+            else:
+                for s_idx in range(5):
+                    await pg.wait_for_timeout(240)
+                    if not await act_slide_trigger(pg, dev, '#lr-btn-fire', log, f'Zero G{grp_idx + 1} shot {s_idx + 1}', dur_ms=680, steps=20):
+                        return False
+                await pg.wait_for_timeout(650)
 
-        if await pg.evaluate('Boolean(document.querySelector(\'[data-zr-act="confirm300"]\'))'):
+        if await pg.evaluate('Boolean(document.querySelector(\'[data-zr-act="confirm300"]\') && !document.querySelector(\'[data-zr-act="apply"]\'))'):
             return True
 
         # Dial a visible turret click if unlocked, then apply adjustment
@@ -1386,7 +1397,6 @@ async def journey_4_zero_25m_with_turrets(pg, dev: str, log: list[dict]) -> bool
             'Boolean(document.querySelector(\'#zero-range-modal [data-zr-dial]:not([disabled]), [data-lr-turret], [data-turret-click]\'))'
         )
         if has_enabled_dial and not dialed_or_confirmed:
-            # Apply pre-loaded coach sight clicks (or click turret directly if pending is 0)
             pending_zero = await pg.evaluate("""() => {
               const p = window.__SPEEDTAC_DEBUG__.liveRange?.zeroUI?.pending;
               return p ? (p.x === 0 && p.y === 0) : true;
@@ -1404,8 +1414,13 @@ async def journey_4_zero_25m_with_turrets(pg, dev: str, log: list[dict]) -> bool
                 )
             dialed_or_confirmed = True
 
-        if not await act_click(pg, dev, ['[data-zr-act="apply"]'], log, 'Apply turret adjustment & shoot confirm group', wait_ms=550):
-            return False
+        has_apply_confirm = await pg.evaluate('Boolean(document.querySelector(\'[data-zr-act="apply_confirm"]\'))')
+        if has_apply_confirm:
+            if not await act_click(pg, dev, ['[data-zr-act="apply_confirm"]'], log, 'Dial turret clicks & fire confirm group', wait_ms=550):
+                return False
+        else:
+            if not await act_click(pg, dev, ['[data-zr-act="apply"]'], log, 'Apply turret adjustment & shoot confirm group', wait_ms=550):
+                return False
 
     return bool(await pg.evaluate("""() => {
       const lr = window.__SPEEDTAC_DEBUG__.liveRange;
@@ -1459,8 +1474,13 @@ async def journey_5_custom_build_practice_qual(pg, dev: str, log: list[dict]) ->
             if not await act_click(pg, dev, ['#btn-door-daily', '#btn-hdr-daily'], log, 'Open Daily Qual', wait_ms=650):
                 return False
 
-    if not await act_click(pg, dev, ['#dr-pRifle [data-rifle="bench"]', '[data-rifle="bench"]'], log, 'Choose My Bench Build', wait_ms=350):
-        return False
+    bench_already_selected = await pg.evaluate("""() => {
+      const b = document.querySelector('#dr-pRifle [data-rifle="bench"]');
+      return Boolean(b && b.getAttribute('aria-pressed') === 'true');
+    }""")
+    if not bench_already_selected:
+        if not await act_click(pg, dev, ['#dr-pRifle [data-rifle="bench"]', '[data-rifle="bench"]'], log, 'Choose My Bench Build', wait_ms=350):
+            return False
     if not await act_click(pg, dev, ['#dr-goPrac'], log, 'Start Practice Qual', wait_ms=700):
         return False
 

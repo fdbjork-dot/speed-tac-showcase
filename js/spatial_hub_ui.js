@@ -196,6 +196,12 @@ export class SpatialHubController {
       oldShoot.id = 'btn-cin-scopecam-legacy';
       newShoot.id = 'btn-cin-scopecam';
     }
+    const oldLearn = document.querySelector('#three-doors-bar #btn-door-learn');
+    const newLearn = this.rootBarEl?.querySelector('[data-sh-station="learn"]');
+    if (oldLearn && newLearn && oldLearn !== newLearn) {
+      oldLearn.id = 'btn-door-learn-legacy';
+      newLearn.id = 'btn-door-learn';
+    }
     this._legacyIdsRehomed = true;
   }
 
@@ -323,7 +329,22 @@ export class SpatialHubController {
           transform: translateX(-50%);
         }
       }
-      @media (max-width: 1240px) and (min-width: 821px) {
+      @media (max-width: 1420px) and (min-width: 1201px) {
+        #spatial-brand-plaque {
+          max-width: 325px;
+          padding: 7px 11px;
+        }
+        #spatial-place-bar {
+          gap: 4px;
+          padding: 4px;
+        }
+        .sh-station-btn {
+          padding: 8px 10px;
+          font-size: 11px;
+          gap: 4px;
+        }
+      }
+      @media (max-width: 1200px) and (min-width: 821px) {
         #spatial-brand-plaque {
           display: none !important;
         }
@@ -753,12 +774,6 @@ export class SpatialHubController {
           border-radius: 14px;
           box-sizing: border-box;
         }
-        #spatial-place-bar [data-sh-station="shop"] {
-          grid-column: span 2;
-        }
-        #spatial-place-bar [data-sh-station="more"] {
-          grid-column: span 1;
-        }
         .sh-station-btn {
           min-height: 46px !important;
           min-width: 46px !important;
@@ -856,7 +871,12 @@ export class SpatialHubController {
         <button type="button" class="sh-station-btn" id="sh-btn-shop" data-sh-station="shop" data-spatial-station="shop" title="Open Try-Before-You-Buy Armory Shop, Pro Presets &amp; Partner Specs">
           <span class="sh-num">4 ·</span>
           <span class="sh-desk-lbl">Armory Shop</span>
-          <span class="sh-mob-lbl">Armory Shop</span>
+          <span class="sh-mob-lbl">Shop</span>
+        </button>
+        <button type="button" class="sh-station-btn" id="sh-btn-learn-init" data-sh-station="learn" data-spatial-station="learn" title="Interactive Closed-Bolt 30-Round Proof: Standard Flat vs Speed-Tac Dual-Relief">
+          <span class="sh-num">5 ·</span>
+          <span class="sh-desk-lbl">30-Rd Proof</span>
+          <span class="sh-mob-lbl">Proof</span>
         </button>
         <button type="button" class="sh-station-btn" id="sh-btn-more" data-sh-station="more" data-spatial-station="more" aria-expanded="false" title="Daily Qual, Time of Day, Blast Door, Physics Blueprint, Joyride &amp; Crew Shorts">
           <span>&#8943;</span>
@@ -945,7 +965,7 @@ export class SpatialHubController {
         zone: 'bay_vise',
         label: '[ GUNSMITH VISE · MOD RIFLE ]',
         cls: 'pin-cyan',
-        getPos: () => [0.0, 1.5, 10.6],
+        getPos: () => [0.0, 0.78, 8.95],
         onClick: () => this.goStation('bench'),
       },
       {
@@ -953,7 +973,7 @@ export class SpatialHubController {
         zone: 'bay_vise',
         label: '[ STEP OUT TO RANGE -> ]',
         cls: 'pin-gold',
-        getPos: () => [0.0, 2.4, 18.2],
+        getPos: () => [0.0, 3.65, 18.2],
         onClick: () => this.goStation('shoot'),
       },
       {
@@ -961,7 +981,7 @@ export class SpatialHubController {
         zone: 'bay_vise',
         label: '[ ARMORY WALL · 24 PARTS ]',
         cls: '',
-        getPos: () => [6.2, 2.35, 6.8],
+        getPos: () => [6.2, 4.45, 1.4],
         onClick: () => this.goStation('shop'),
       },
     ];
@@ -1055,7 +1075,7 @@ export class SpatialHubController {
       if (typeof portal?.walkIntoArmory === 'function') {
         portal.walkIntoArmory({ fromUser: true });
       } else if (typeof cw?.setCamera === 'function') {
-        cw.setCamera([-3.15, 2.55, 7.15], [0.0, 2.32, 7.10], 42);
+        cw.setCamera([-13.80, 3.45, 9.05], [0.0, 2.22, 8.95], 50);
       } else if (typeof cw?.setPreset === 'function') {
         cw.setPreset(3);
       }
@@ -1086,6 +1106,19 @@ export class SpatialHubController {
         document.getElementById('btn-hdr-scopecam')?.click();
       }
       this.sayRadio('firing_line');
+      this.sync();
+      return;
+    }
+
+    if (stationId === 'learn') {
+      this._exitActiveSubmodes({ keepTryCard: true });
+      this.currentStation = 'bay_vise';
+      if (typeof portal?.walkIntoArmory === 'function') {
+        portal.walkIntoArmory({ fromUser: true });
+      }
+      this.tryCardPinned = true;
+      document.body.classList.add('cinema-first', 'door-learn-active', 'sh-try-card-open');
+      this.sayRadio('closed_bolt_speedtac');
       this.sync();
       return;
     }

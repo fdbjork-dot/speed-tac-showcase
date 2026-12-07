@@ -21,7 +21,7 @@ import {
   evaluateBuildStats,
 } from './engine/index.js';
 
-export const SPEEDTAC_DIRECT_URL = 'https://speed-tac.com/?utm_source=speedtac_armory&utm_medium=try_on_range';
+export const SPEEDTAC_DIRECT_URL = 'https://speed-tac.com/?utm_source=speedtac_armory&utm_medium=try_on_range&utm_campaign=dec7_holiday_free_shipping';
 
 // Clean Partner / Affiliate & OEM Verification Slot Architecture
 // Ready for AvantLink, Primary Arms, Brownells, and direct OEM verified-CAD sponsorships.
@@ -751,6 +751,31 @@ export class MarketplaceDrawer {
       .mp-btn.close-btn {
         border-color: rgba(248, 113, 113, 0.52);
         color: #fecaca;
+      }
+
+      /* Brushed-Gold Monday Dec 7 Holiday Free U.S. Shipping Launch Banner */
+      .mp-holiday-banner {
+        padding: 9px 20px;
+        background: linear-gradient(90deg, rgba(212, 160, 48, 0.26) 0%, rgba(146, 98, 18, 0.20) 50%, rgba(212, 160, 48, 0.24) 100%);
+        border-bottom: 1px solid rgba(244, 196, 90, 0.58);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        flex-shrink: 0;
+      }
+      .mp-holiday-banner-txt {
+        font-family: var(--mono, monospace);
+        font-size: 11px;
+        font-weight: 900;
+        color: #fef08a;
+        letter-spacing: 0.05em;
+      }
+      .mp-holiday-banner-sub {
+        font-size: 11px;
+        font-weight: 700;
+        color: #fde68a;
       }
 
       /* Compact Equipped Build Receipt Bar */
@@ -1619,6 +1644,11 @@ export class MarketplaceDrawer {
         </div>
       </header>
 
+      <div class="mp-holiday-banner" role="region" aria-label="Holiday Launch Free U.S. Shipping Offer">
+        <span class="mp-holiday-banner-txt">HOLIDAY EVENT (DEC 7 - DEC 25) &middot; FREE U.S. SHIPPING APPLIED AUTOMATICALLY AT SPEED-TAC.COM</span>
+        <span class="mp-holiday-banner-sub">Stripped carrier only &middot; Fit depends on your magazine.</span>
+      </div>
+
       <section class="mp-receipt-bar" id="mp-equipped-receipt" aria-label="Equipped Build Receipt">
         <div class="mp-receipt-slots">
           <span class="mp-eyebrow" style="margin-right:4px;">EQUIPPED BUILD RECEIPT:</span>
@@ -1703,7 +1733,7 @@ export class MarketplaceDrawer {
               </button>
             </div>
             <a class="mp-btn gold-solid" id="mp-btn-buy-speedtac-direct" href="${buildPartnerSpecLink('carrier_speedtac', 'speedtac_direct', this.flagshipFinish)}" target="_blank" rel="noopener noreferrer">
-              Buy Direct at Speed-Tac.com &#8599;
+              Order Proven ST2 / ST3 Carrier &middot; Free U.S. Shipping &#8599;
             </a>
           </div>
         </section>

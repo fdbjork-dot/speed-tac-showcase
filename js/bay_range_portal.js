@@ -22,9 +22,9 @@ export const ZONE_KEYFRAMES = {
     fov: 56,
   },
   bay_vise: {
-    pos: [-2.55, 2.74, 4.35],
-    look: [0.00, 2.34, 6.65],
-    fov: 45,
+    pos: [-14.45, 3.48, 9.05],
+    look: [0.00, 2.22, 9.05],
+    fov: 50,
   },
   firing_line: {
     pos: [-0.22, 2.45, 20.18],
@@ -464,7 +464,7 @@ export class BayRangePortal {
     const eyeZ = 4.29;
     const sightY = 3.36;
     const specs = [
-      { zDist: 19.8, yawDeg: 5.6, rad: 0.42, ipsc: false },
+      { zDist: 34.2, yawDeg: 6.2, rad: 0.56, ipsc: false },
       { zDist: 54.0, yawDeg: 0.0, rad: 0.85, ipsc: false },
       { zDist: 126.0, yawDeg: -5.6, rad: 1.85, ipsc: true },
     ];
@@ -614,15 +614,15 @@ export class BayRangePortal {
       if (this._savedStudioCamFar === null) {
         this._savedStudioCamFar = cam.far;
       }
-      if (cam.far < 460) {
-        cam.far = 460;
+      if (cam.far < 520) {
+        cam.far = 520;
         cam.updateProjectionMatrix();
       }
       if (dbg?.cinemaPass?.uniforms?.uNearFar?.value) {
-        dbg.cinemaPass.uniforms.uNearFar.value.y = 460.0;
+        dbg.cinemaPass.uniforms.uNearFar.value.y = 520.0;
       }
     } else if (this._savedStudioCamFar !== null) {
-      cam.far = Math.max(this._savedStudioCamFar, 380);
+      cam.far = Math.max(this._savedStudioCamFar, 520);
       cam.updateProjectionMatrix();
       if (dbg?.cinemaPass?.uniforms?.uNearFar?.value) {
         dbg.cinemaPass.uniforms.uNearFar.value.y = cam.far;
@@ -1101,14 +1101,41 @@ export class BayRangePortal {
   }
 
   _applyMechanicalPose(ease, elapsed = 0) {
-    // 1. Roll / telescope the 4 heavy horizontal ribbed blast-door panels upward into the overhead hood
+    // 1. Roll / telescope the 4 heavy horizontal ribbed blast-door panels upward clear of the sky throat
     for (const p of this.doorPanels) {
       const localU = THREE.MathUtils.clamp((ease * 1.12) - p.idx * 0.035, 0, 1);
-      const stowedY = 6.04 + p.idx * 0.34;
+      const stowedY = 8.95 + p.idx * 0.16;
       const stowedZ = p.baseZ - 0.14 - p.idx * 0.065;
       p.node.position.y = THREE.MathUtils.lerp(p.baseY, stowedY, localU);
       p.node.position.z = THREE.MathUtils.lerp(p.baseZ, stowedZ, THREE.MathUtils.smoothstep(localU, 0.55, 1.0));
       p.node.rotation.x = THREE.MathUtils.smoothstep(localU, 0.62, 1.0) * -0.16;
+      p.node.visible = localU < 0.985;
+    }
+
+    // 1b. Retract upper portal header wall & stow overhead hood when blast door opens so y > 5.76m reveals sunlit desert sky!
+    const portalHeader = this.scene.getObjectByName('ObsidianHall_Wall_PortalHeader');
+    if (portalHeader) {
+      if (portalHeader.userData.closedY === undefined) portalHeader.userData.closedY = portalHeader.position.y;
+      portalHeader.position.y = portalHeader.userData.closedY + ease * 3.6;
+      portalHeader.visible = ease < 0.88;
+    }
+    const frame7 = this.scene.getObjectByName('ObsidianHall_PortalFrame_7');
+    if (frame7) {
+      if (frame7.userData.closedY === undefined) frame7.userData.closedY = frame7.position.y;
+      frame7.position.y = frame7.userData.closedY + ease * 3.2;
+    }
+    const sculptedPortal = this.rootGroup.getObjectByName('ObsidianHall_SculptedBay02Portal');
+    if (sculptedPortal) {
+      for (const hoodName of ['Portal_ArmoredFrame', 'Portal_BallisticBaffleSoffit', 'Portal_HydraulicCylinders', 'Portal_StructuralTrim']) {
+        const hn = sculptedPortal.getObjectByName(hoodName);
+        if (hn) {
+          if (hn.userData.closedY === undefined) hn.userData.closedY = hn.position.y;
+          hn.position.y = hn.userData.closedY + ease * 3.15;
+        }
+      }
+    }
+    if (this.fallbackGroup) {
+      this.fallbackGroup.position.y = ease * 3.15;
     }
 
     // 2. Telescope twin chrome hydraulic lift piston rods cleanly into upper cylinders

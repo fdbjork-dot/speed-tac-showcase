@@ -305,6 +305,8 @@ async def run_v4_deep_audit(browser, url: str, out_dir: str, errors: dict) -> di
     await pg.evaluate("""() => {
       const lr = window.__SPEEDTAC_DEBUG__?.liveRange;
       lr.setMuzzleConfig('supp_qd_556');
+      lr.userYawRad = 0;
+      lr.userPitchRad = 0;
       // Let previous brake dust fade completely
       for (let i = 0; i < 90; i++) window.__CLEANSHEET_WORLD__?.stepFrame?.(1 / 60);
     }""")

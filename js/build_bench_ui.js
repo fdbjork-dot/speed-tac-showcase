@@ -528,14 +528,14 @@ export class BuildBenchController {
           border-radius: 14px;
         }
         .bb-closedbolt-card {
-          flex-wrap: nowrap;
-          overflow-x: auto;
-          scrollbar-width: none;
+          flex-wrap: wrap;
           padding: 4px 7px;
           margin-top: 4px;
+          gap: 4px;
         }
-        .bb-closedbolt-card::-webkit-scrollbar { display: none; }
-        .bb-cb-left, .bb-cb-right { flex-wrap: nowrap; flex-shrink: 0; }
+        .bb-cb-left { flex-wrap: nowrap; width: 100%; justify-content: space-between; }
+        .bb-cb-right { flex-wrap: nowrap; width: 100%; justify-content: space-between; gap: 4px; }
+        .bb-cb-right button { flex: 1 1 0; min-width: 0; padding: 0 6px; font-size: 10px; }
         .bb-cb-disc { display: none !important; }
         .bb-top-bar {
           gap: 5px;
@@ -1019,6 +1019,7 @@ export class BuildBenchController {
           <button type="button" class="bb-cta-market" id="bb-btn-marketplace" title="Open Try-Before-You-Buy Armory Marketplace, Presets &amp; Partner Specs">
             🏛️ Shop<span class="bb-kbd-hint"> · Try &amp; Buy</span>
           </button>
+          <button type="button" class="bb-prop-btn" id="bb-btn-daily-qual" data-spatial-action="daily" title="Test this custom build on the 40-Target Qualification Course">🎖️ Qual</button>
           <button type="button" class="bb-prop-btn" id="bb-btn-share-link" title="Copy shareable URL for this exact rifle build">🔗 Share Build</button>
           <button type="button" class="bb-prop-btn" id="bb-btn-doors" title="Return to Place Hub">☰ Hub</button>
           <button type="button" class="bb-cta-range" id="bb-btn-shoot-range" title="Open Bay 02 blast door and carry this exact rifle build out to the firing line!">🎯 Carry Rifle to Firing Line -&gt;<span class="bb-kbd-hint"> [O]</span></button>
@@ -1094,6 +1095,21 @@ export class BuildBenchController {
 
     this.rootEl.querySelector('#bb-btn-marketplace')?.addEventListener('click', () => {
       this.marketplace?.open('all');
+    });
+
+    this.rootEl.querySelector('#bb-btn-daily-qual')?.addEventListener('click', () => {
+      this.close();
+      const dr = window.__SPEEDTAC_DEBUG__?.dailyRun || window.__CLEANSHEET_WORLD__?.dailyRun;
+      if (dr) {
+        dr._pracRifle = 'bench';
+        try { localStorage.setItem('ht_prac_rifle', 'bench'); } catch (_) {}
+      }
+      if (window.SpeedTacSpatialHub?.launchMode) {
+        window.SpeedTacSpatialHub.launchMode('daily_qual');
+      } else {
+        document.getElementById('btn-hdr-daily')?.click();
+      }
+      dr?._syncPracControls?.();
     });
 
     this.rootEl.querySelector('#bb-btn-share-link')?.addEventListener('click', () => {

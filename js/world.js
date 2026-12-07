@@ -17,7 +17,7 @@ export const HALL_BOUNDS = {
   minZ: -18.0,
   maxZ: 34.0,
   height: 8.8,
-  camMinX: -14.5,
+  camMinX: -15.2,
   camMaxX: 18.5,
   camMinZ: -39.5,
   camMaxZ: 24.5,
@@ -82,11 +82,11 @@ function makeHonedObsidianFloorTextures() {
   gB.fillStyle = '#808080';
   gB.fillRect(0, 0, sz, sz);
 
-  // Target floor roughness ~0.36 (byte ~92) for silky satin honed-obsidian sheen without harsh glare hotspots
-  gR.fillStyle = '#5c5c5c';
+  // Target honed-obsidian floor roughness ~0.46 (clamped min byte >= 224 -> >= 118 invariant, zero specular blowout)
+  gR.fillStyle = '#ececec';
   gR.fillRect(0, 0, sz, sz);
 
-  // Subtle mineral veining & micro-polish zones
+  // Subtle mineral veining & satin micro-variation (never mirror-glossy)
   for (let i = 0; i < 48; i++) {
     const u1 = ((Math.sin(i * 19.3 + 0.7) * 28411.7) % 1 + 1) % 1;
     const u2 = ((Math.sin(i * 53.1 + 4.9) * 19283.1) % 1 + 1) % 1;
@@ -94,7 +94,7 @@ function makeHonedObsidianFloorTextures() {
     const y = u2 * sz;
     const rad = 52 + (i % 6) * 28;
     const rg = g.createRadialGradient(x, y, 4, x, y, rad);
-    rg.addColorStop(0.0, i % 2 === 0 ? 'rgba(34, 41, 54, 0.24)' : 'rgba(12, 15, 20, 0.26)');
+    rg.addColorStop(0.0, i % 2 === 0 ? 'rgba(34, 41, 54, 0.22)' : 'rgba(12, 15, 20, 0.24)');
     rg.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
     g.fillStyle = rg;
     g.beginPath();
@@ -102,8 +102,8 @@ function makeHonedObsidianFloorTextures() {
     g.fill();
 
     const rrg = gR.createRadialGradient(x, y, 4, x, y, rad);
-    rrg.addColorStop(0.0, i % 2 === 0 ? 'rgba(50, 50, 50, 0.45)' : 'rgba(72, 72, 72, 0.40)');
-    rrg.addColorStop(1.0, 'rgba(61, 61, 61, 0)');
+    rrg.addColorStop(0.0, i % 2 === 0 ? 'rgba(226, 226, 226, 0.38)' : 'rgba(244, 244, 244, 0.35)');
+    rrg.addColorStop(1.0, 'rgba(236, 236, 236, 0)');
     gR.fillStyle = rrg;
     gR.beginPath();
     gR.arc(x, y, rad, 0, Math.PI * 2);
@@ -139,10 +139,20 @@ function makeHonedObsidianFloorTextures() {
     gB.fillRect(p, 0, 3, sz);
     gB.fillRect(0, p, sz, 3);
 
-    gR.fillStyle = '#8a8a8a';
+    gR.fillStyle = '#f6f6f6';
     gR.fillRect(p, 0, 3, sz);
     gR.fillRect(0, p, sz, 3);
   }
+
+  // Hard clamp procedural roughness map min byte >= 118 (enforced >= 224 so material.roughness 0.46 never dips below ~0.40)
+  const rImg = gR.getImageData(0, 0, sz, sz);
+  const rData = rImg.data;
+  for (let idx = 0; idx < rData.length; idx += 4) {
+    if (rData[idx] < 224) rData[idx] = 224;
+    if (rData[idx + 1] < 224) rData[idx + 1] = 224;
+    if (rData[idx + 2] < 224) rData[idx + 2] = 224;
+  }
+  gR.putImageData(rImg, 0, 0);
 
   const mapTex = new THREE.CanvasTexture(cMap);
   mapTex.colorSpace = THREE.SRGBColorSpace;
@@ -505,17 +515,17 @@ export class Bay02World {
   _setupStudioAtmosphere() {
     // Pixar 80/20 Low-Key Velvet Obsidian Atmosphere: 80% rich dark falloff, 20% sculpted hero rim & key!
     this.scene.background = new THREE.Color(0x070a10);
-    this.scene.fog = new THREE.FogExp2(0x070a10, 0.0105);
+    this.scene.fog = new THREE.FogExp2(0x070a10, 0.0085);
     if (this.renderer) {
-      this.renderer.toneMappingExposure = 1.24;
+      this.renderer.toneMappingExposure = 1.06;
     }
 
     // Subtle dark-studio hemisphere so distant walls stay moody while 32-bit HDRI lights the metal
-    this.hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x1e2636, 0.62);
+    this.hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x1e2636, 0.56);
     this.scene.add(this.hemiLight);
 
     // Sculpted Warm Tungsten Hero Key Light
-    this.keyLight = new THREE.DirectionalLight(0xfff1dc, 1.85);
+    this.keyLight = new THREE.DirectionalLight(0xfff1dc, 1.48);
     this.keyLight.position.set(-7.5, 11.5, 13.5);
     this.keyLight.target.position.set(1.5, 2.0, 5.8);
     this.keyLight.castShadow = true;
@@ -552,21 +562,21 @@ export class Bay02World {
     this.eastFillLight.castShadow = false;
     this.scene.add(this.eastFillLight, this.eastFillLight.target);
 
-    // Hero Pixar Spotlight right onto Speed-Tac BCG, Magwell & Cutaway Bore!
-    this.westSpot = new THREE.SpotLight(0xfff2de, 5.60, 18.0, Math.PI * 0.30, 0.88, 1.15);
+    // Hero Pixar Spotlight right onto Speed-Tac BCG, Magwell & Cutaway Bore (balanced so floor highlights never clip!)
+    this.westSpot = new THREE.SpotLight(0xfff2de, 2.35, 16.5, Math.PI * 0.28, 0.94, 1.35);
     this.westSpot.position.set(-2.9, 5.4, 7.1);
-    this.westSpot.target.position.set(0.0, 2.15, 6.55);
+    this.westSpot.target.position.set(0.0, 2.28, 6.55);
     this.westSpot.castShadow = false;
     this.scene.add(this.westSpot, this.westSpot.target);
 
-    this.westFillLight = new THREE.DirectionalLight(0xdbeafe, 0.95);
+    this.westFillLight = new THREE.DirectionalLight(0xdbeafe, 0.82);
     this.westFillLight.position.set(-10.5, 4.5, 7.5);
     this.westFillLight.target.position.set(0.0, 1.9, 6.2);
     this.westFillLight.castShadow = false;
     this.scene.add(this.westFillLight, this.westFillLight.target);
 
     // Warm upward bounce into Speed-Tac Dual-Relief underside pockets!
-    this.westCutawayBounce = new THREE.PointLight(0xffdfb0, 2.35, 8.5, 1.25);
+    this.westCutawayBounce = new THREE.PointLight(0xffdfb0, 1.55, 8.5, 1.35);
     this.westCutawayBounce.position.set(-1.5, 1.35, 6.5);
     this.scene.add(this.westCutawayBounce);
 
@@ -619,7 +629,7 @@ export class Bay02World {
     this.envRenderTarget = pmrem.fromScene(envScene, 0.03);
     this.scene.environment = this.envRenderTarget.texture;
     if ('environmentIntensity' in this.scene) {
-      this.scene.environmentIntensity = 1.95;
+      this.scene.environmentIntensity = 1.18;
     }
 
     for (const d of disposables) {
@@ -643,7 +653,7 @@ export class Bay02World {
         if (this._activeEnvMode === 'studio') {
           this.scene.environment = hdrRT.texture;
           if ('environmentIntensity' in this.scene) {
-            this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 2.05 : 1.65;
+            this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 1.18 : 1.12;
           }
         }
         hdrTex.dispose();
@@ -664,16 +674,16 @@ export class Bay02World {
         bumpMap: floorTex.bumpTex,
         bumpScale: 0.018,
         roughnessMap: floorTex.roughTex,
-        color: 0x6b778d,
-        roughness: 0.24,
-        metalness: 0.22,
-        envMapIntensity: 1.05,
+        color: 0x566276,
+        roughness: 0.46,
+        metalness: 0.14,
+        envMapIntensity: 0.62,
       }),
       obsidianPlinth: new THREE.MeshStandardMaterial({
         color: 0x161b24,
-        roughness: 0.24,
-        metalness: 0.42,
-        envMapIntensity: 1.35,
+        roughness: 0.44,
+        metalness: 0.34,
+        envMapIntensity: 0.62,
       }),
       anodizedFrame: new THREE.MeshStandardMaterial({
         color: 0x181e28,
@@ -1241,28 +1251,28 @@ export class Bay02World {
     const name = this.lightingPresets[this.lightingPresetIdx];
     const presets = [
       {
-        hemiSky: 0xdbe8ff, hemiGnd: 0x1e2636, hemiInt: 0.62,
-        keyCol: 0xfff1dc, keyInt: 1.85, westShadowInt: 1.55,
-        eastCol: 0x9ec5ff, eastInt: 1.15,
-        westFillInt: 0.95, westBounceInt: 2.35,
-        spotInt: 5.60, eastPtInt: 0.72, aisleNInt: 0.75, aisleSInt: 0.85,
-        envInt: 2.05, exposure: 1.24, coveEmit: 0.95, bgHex: 0x070a10, fogD: 0.0105,
+        hemiSky: 0xdbe8ff, hemiGnd: 0x1e2636, hemiInt: 0.56,
+        keyCol: 0xfff1dc, keyInt: 1.48, westShadowInt: 1.32,
+        eastCol: 0x9ec5ff, eastInt: 1.05,
+        westFillInt: 0.82, westBounceInt: 1.55,
+        spotInt: 2.35, eastPtInt: 0.68, aisleNInt: 0.70, aisleSInt: 0.78,
+        envInt: 1.18, exposure: 1.06, coveEmit: 0.88, bgHex: 0x070a10, fogD: 0.0085,
       },
       {
-        hemiSky: 0xf4f8ff, hemiGnd: 0x8ea0ba, hemiInt: 1.85,
-        keyCol: 0xfff5e6, keyInt: 1.55, westShadowInt: 1.15,
-        eastCol: 0xe6f1ff, eastInt: 1.45,
-        westFillInt: 1.40, westBounceInt: 2.45,
-        spotInt: 3.85, eastPtInt: 1.45, aisleNInt: 2.10, aisleSInt: 2.00,
-        envInt: 1.75, exposure: 1.28, coveEmit: 1.45, bgHex: 0x111620, fogD: 0.0055,
+        hemiSky: 0xf4f8ff, hemiGnd: 0x8ea0ba, hemiInt: 1.45,
+        keyCol: 0xfff5e6, keyInt: 1.35, westShadowInt: 1.10,
+        eastCol: 0xe6f1ff, eastInt: 1.25,
+        westFillInt: 1.15, westBounceInt: 1.65,
+        spotInt: 2.15, eastPtInt: 1.15, aisleNInt: 1.60, aisleSInt: 1.55,
+        envInt: 1.15, exposure: 1.08, coveEmit: 1.15, bgHex: 0x111620, fogD: 0.0050,
       },
       {
-        hemiSky: 0xf8fbff, hemiGnd: 0x7e8fa8, hemiInt: 2.65,
-        keyCol: 0xffffff, keyInt: 1.80, westShadowInt: 1.35,
-        eastCol: 0xf0f6ff, eastInt: 2.10,
-        westFillInt: 1.85, westBounceInt: 2.60,
-        spotInt: 5.40, eastPtInt: 2.00, aisleNInt: 2.80, aisleSInt: 2.60,
-        envInt: 1.80, exposure: 1.32, coveEmit: 1.75, bgHex: 0x181e28, fogD: 0.0036,
+        hemiSky: 0xf8fbff, hemiGnd: 0x7e8fa8, hemiInt: 1.95,
+        keyCol: 0xffffff, keyInt: 1.50, westShadowInt: 1.20,
+        eastCol: 0xf0f6ff, eastInt: 1.55,
+        westFillInt: 1.35, westBounceInt: 1.80,
+        spotInt: 2.65, eastPtInt: 1.45, aisleNInt: 1.95, aisleSInt: 1.85,
+        envInt: 1.22, exposure: 1.12, coveEmit: 1.30, bgHex: 0x181e28, fogD: 0.0034,
       },
     ];
     const p = presets[this.lightingPresetIdx];
@@ -1776,6 +1786,64 @@ export class Bay02World {
     bermBump.wrapS = THREE.RepeatWrapping;
     bermBump.wrapT = THREE.RepeatWrapping;
 
+    // High-frequency tiled Sonoran caliche/gravel normalMap + roughnessMap (14x14 repeat) for 4x/6x magnified berm clarity
+    const calSize = 256;
+    const calH = new Float32Array(calSize * calSize);
+    for (let cy = 0; cy < calSize; cy++) {
+      for (let cx = 0; cx < calSize; cx++) {
+        const g1 = hash2(cx * 0.5, cy * 0.5);
+        const g2 = hash2(Math.floor(cx * 0.25) + 17, Math.floor(cy * 0.25) + 31);
+        const pebble = Math.pow(hash2(cx + 91, cy + 47), 3.0) * 0.65;
+        calH[cy * calSize + cx] = g1 * 0.35 + g2 * 0.40 + pebble;
+      }
+    }
+    const normData = new Uint8Array(calSize * calSize * 4);
+    const roughData = new Uint8Array(calSize * calSize * 4);
+    for (let cy = 0; cy < calSize; cy++) {
+      const ym = ((cy - 1 + calSize) % calSize) * calSize;
+      const yp = ((cy + 1) % calSize) * calSize;
+      const yc = cy * calSize;
+      for (let cx = 0; cx < calSize; cx++) {
+        const xm = (cx - 1 + calSize) % calSize;
+        const xp = (cx + 1) % calSize;
+        const dx = (calH[yc + xp] - calH[yc + xm]) * 2.6;
+        const dy = (calH[yp + cx] - calH[ym + cx]) * 2.6;
+        const invL = 1.0 / Math.hypot(dx, dy, 1.0);
+        const idx4 = (yc + cx) * 4;
+        normData[idx4] = Math.round((-dx * invL * 0.5 + 0.5) * 255);
+        normData[idx4 + 1] = Math.round((-dy * invL * 0.5 + 0.5) * 255);
+        normData[idx4 + 2] = Math.round((invL * 0.5 + 0.5) * 255);
+        normData[idx4 + 3] = 255;
+        const rv = Math.max(198, Math.min(252, Math.round(206 + calH[yc + cx] * 42)));
+        roughData[idx4] = rv;
+        roughData[idx4 + 1] = rv;
+        roughData[idx4 + 2] = rv;
+        roughData[idx4 + 3] = 255;
+      }
+    }
+    const calicheNormalMap = new THREE.DataTexture(normData, calSize, calSize, THREE.RGBAFormat);
+    calicheNormalMap.wrapS = THREE.RepeatWrapping;
+    calicheNormalMap.wrapT = THREE.RepeatWrapping;
+    calicheNormalMap.magFilter = THREE.LinearFilter;
+    calicheNormalMap.minFilter = THREE.LinearMipmapLinearFilter;
+    calicheNormalMap.generateMipmaps = true;
+    calicheNormalMap.anisotropy = 8;
+    calicheNormalMap.repeat.set(14, 14);
+    calicheNormalMap.needsUpdate = true;
+
+    const calicheRoughMap = new THREE.DataTexture(roughData, calSize, calSize, THREE.RGBAFormat);
+    calicheRoughMap.wrapS = THREE.RepeatWrapping;
+    calicheRoughMap.wrapT = THREE.RepeatWrapping;
+    calicheRoughMap.magFilter = THREE.LinearFilter;
+    calicheRoughMap.minFilter = THREE.LinearMipmapLinearFilter;
+    calicheRoughMap.generateMipmaps = true;
+    calicheRoughMap.anisotropy = 8;
+    calicheRoughMap.repeat.set(14, 14);
+    calicheRoughMap.needsUpdate = true;
+
+    this._calicheNormalMap = calicheNormalMap;
+    this._calicheRoughMap = calicheRoughMap;
+
     const timberMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1c, bumpMap: bermBump, bumpScale: 0.05, roughness: 0.93, fog: false });
     const iBeamMat = new THREE.MeshStandardMaterial({ color: 0x4a3b31, roughness: 0.62, metalness: 0.68, fog: false });
     const impactSandMat = new THREE.MeshStandardMaterial({ map: gndTex, color: 0xcbb089, roughness: 0.96, fog: false });
@@ -1808,9 +1876,12 @@ export class Bay02World {
       mGeo.computeVertexNormals();
       const bMat = new THREE.MeshStandardMaterial({
         map: bermTex,
+        normalMap: calicheNormalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: calicheRoughMap,
         bumpMap: bermBump,
         bumpScale: 0.14,
-        roughness: 0.96,
+        roughness: 0.94,
         metalness: 0.02,
         fog: false,
       });
@@ -1845,7 +1916,7 @@ export class Bay02World {
       bGrp.position.set(x, 0, z);
       grp.add(bGrp);
     };
-    addBerm('DesertRange_Berm25', 3.4, 29.0, 5.2, 3.45, 4.4, -1.3);
+    addBerm('DesertRange_Berm25', 5.2, 43.2, 5.2, 3.45, 4.4, -1.3);
     addBerm('DesertRange_Berm100', 1.8, 64.5, 7.2, 3.80, 5.4, -1.8);
     addBerm('DesertRange_Berm300', -4.0, 141.0, 88.0, 4.25, 8.8, -8.2);
 
@@ -1908,7 +1979,8 @@ export class Bay02World {
       grp.add(cGrp);
     });
 
-    for (let i = 0; i < 28; i++) {
+    // Disable legacy smooth green icosahedron scrub blobs so only real Sonoran instanced grass & PBR props render
+    for (let i = 0; i < 0; i++) {
       const side = i % 2 === 0 ? 1 : -1;
       const bGrp = new THREE.Group();
       bGrp.name = `DesertRange_Scrub_${i + 1}`;
@@ -1928,7 +2000,7 @@ export class Bay02World {
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.42, metalness: 0.78, fog: false });
     const flagCols = [0xc82828, 0xd95f18, 0xc82828];
     const flagSpecs = [
-      { x: 5.4, z: 25.2, h: 4.5 },
+      { x: 6.4, z: 39.5, h: 4.5 },
       { x: 4.5, z: 59.5, h: 5.0 },
       { x: -16.8, z: 130.0, h: 5.6 },
     ];
@@ -2006,6 +2078,8 @@ export class Bay02World {
       metalness: 0.06,
       fog: false,
     });
+    const fallbackBenchTops = [];
+    const benchTopSlots = [];
     for (const [bx, bz, bry] of [[-0.96, 22.36, 0.12], [1.04, 22.42, -0.12]]) {
       const bNode = new THREE.Group();
       bNode.position.set(bx, 0, bz);
@@ -2022,9 +2096,65 @@ export class Bay02World {
       top.castShadow = true;
       top.receiveShadow = true;
       bNode.add(top, makeGroundShadow(1.50, 1.72, 0.62));
+      fallbackBenchTops.push(top);
+      benchTopSlots.push(bNode);
       firingBenchGrp.add(bNode);
     }
     grp.add(firingBenchGrp);
+
+    // Upgrade shooting bench top slabs with chamfered concrete + oiled walnut Blender GLB
+    try {
+      new GLTFLoader().load(
+        './assets/models/v4_hardware/concrete_wood_bench.glb?v=20261206v4',
+        (bGltf) => {
+          const srcSlab = bGltf?.scene;
+          if (!srcSlab) return;
+          for (let bi = 0; bi < benchTopSlots.length; bi++) {
+            const slab = srcSlab.clone(true);
+            slab.name = `DesertRange_SculptedWalnutBenchSlab_${bi + 1}`;
+            slab.position.set(0, 1.765, 0);
+            slab.traverse((m) => {
+              if (!m.isMesh) return;
+              m.castShadow = true;
+              m.receiveShadow = true;
+              const mats = Array.isArray(m.material) ? m.material : [m.material];
+              for (const mt of mats) {
+                if (mt && 'fog' in mt) mt.fog = false;
+              }
+            });
+            benchTopSlots[bi].add(slab);
+            if (fallbackBenchTops[bi]) fallbackBenchTops[bi].visible = false;
+          }
+        },
+        undefined,
+        () => {}
+      );
+    } catch (_) {}
+
+    // Subtle Dark Ballistic-Rubber Prone Shooting Mat at clear forward firing point (Z = 27.05m, ahead of benches & tie walls!)
+    const proneMatGrp = new THREE.Group();
+    proneMatGrp.name = 'DesertRange_ProneShootingMat';
+    const matBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.26, 0.022, 2.16),
+      new THREE.MeshStandardMaterial({ color: 0x1e2228, roughness: 0.88, metalness: 0.04, fog: false })
+    );
+    matBody.position.set(0, 0.014, 0);
+    matBody.receiveShadow = true;
+    const gripPad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.08, 0.008, 0.72),
+      new THREE.MeshStandardMaterial({ color: 0x15181d, roughness: 0.94, metalness: 0.02, fog: false })
+    );
+    gripPad.position.set(0, 0.026, 0.56);
+    gripPad.receiveShadow = true;
+    const trimBar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.28, 0.024, 0.045),
+      new THREE.MeshStandardMaterial({ color: 0x6e5632, roughness: 0.72, metalness: 0.18, fog: false })
+    );
+    trimBar.position.set(0, 0.015, 1.07);
+    proneMatGrp.add(matBody, gripPad, trimBar, makeGroundShadow(1.48, 2.38, 0.58));
+    proneMatGrp.position.set(0.0, 0.0, 27.05);
+    grp.add(proneMatGrp);
+
     this._makeGroundShadow = makeGroundShadow;
     this._desertCalicheMat = desertGround.material;
     this._desertApronMat = desertApron.material;
@@ -2138,16 +2268,19 @@ export class Bay02World {
       } else if (this.envRenderTarget) {
         this.scene.environment = this.envRenderTarget.texture;
         if ('environmentIntensity' in this.scene) {
-          this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 2.05 : 1.65;
+          this.scene.environmentIntensity = this.lightingPresetIdx === 0 ? 1.18 : 1.12;
         }
         if (this.scene.fog) {
-          this.scene.fog.color.setHex(0x070a10);
-          this.scene.fog.density = 0.0105;
+          this.scene.fog.color.setHex(doorEase > 0.25 ? 0x263244 : 0x070a10);
+          this.scene.fog.density = doorEase > 0.25 ? 0.0028 : 0.0085;
         }
         if (this.renderer) {
-          this.renderer.toneMappingExposure = 1.24;
+          this.renderer.toneMappingExposure = 1.06;
         }
       }
+    } else if (wantMode === 'studio' && this.scene.fog) {
+      this.scene.fog.color.setHex(doorEase > 0.25 ? 0x263244 : 0x070a10);
+      this.scene.fog.density = doorEase > 0.25 ? 0.0028 : 0.0085;
     }
 
     if (this.parkingLotGroup) {
@@ -2395,6 +2528,84 @@ export class Bay02World {
             const root = gltf?.scene;
             if (!root) { resolve(false); return; }
 
+        // Strip disconnected floating decimated polyhedron shards & baked floating weeds (< 120 verts) from heap meshes!
+        const cleanFloatingHeapIslands = (geo) => {
+          if (!geo?.attributes?.position) return geo;
+          const pos = geo.attributes.position;
+          const vCount = pos.count;
+          if (vCount < 160) return geo;
+          const idxAttr = geo.index;
+          const triCount = idxAttr ? Math.floor(idxAttr.count / 3) : Math.floor(vCount / 3);
+          const parent = new Int32Array(vCount);
+          for (let i = 0; i < vCount; i++) parent[i] = i;
+          const find = (a) => {
+            while (parent[a] !== a) {
+              parent[a] = parent[parent[a]];
+              a = parent[a];
+            }
+            return a;
+          };
+          const unite = (a, b) => {
+            const ra = find(a);
+            const rb = find(b);
+            if (ra !== rb) parent[rb] = ra;
+          };
+          // Weld coincident seam vertices (1mm grid) so UV seams stay in the continuous main mound
+          const spatialMap = new Map();
+          for (let i = 0; i < vCount; i++) {
+            const kx = Math.round(pos.getX(i) * 1000);
+            const ky = Math.round(pos.getY(i) * 1000);
+            const kz = Math.round(pos.getZ(i) * 1000);
+            const key = `${kx}_${ky}_${kz}`;
+            const prev = spatialMap.get(key);
+            if (prev !== undefined) unite(prev, i);
+            else spatialMap.set(key, i);
+          }
+          for (let t = 0; t < triCount; t++) {
+            const a = idxAttr ? idxAttr.getX(t * 3) : t * 3;
+            const b = idxAttr ? idxAttr.getX(t * 3 + 1) : t * 3 + 1;
+            const c = idxAttr ? idxAttr.getX(t * 3 + 2) : t * 3 + 2;
+            unite(a, b);
+            unite(b, c);
+          }
+          const compSize = new Map();
+          for (let i = 0; i < vCount; i++) {
+            const r = find(i);
+            compSize.set(r, (compSize.get(r) || 0) + 1);
+          }
+          const keptIndices = [];
+          for (let t = 0; t < triCount; t++) {
+            const a = idxAttr ? idxAttr.getX(t * 3) : t * 3;
+            const b = idxAttr ? idxAttr.getX(t * 3 + 1) : t * 3 + 1;
+            const c = idxAttr ? idxAttr.getX(t * 3 + 2) : t * 3 + 2;
+            if ((compSize.get(find(a)) || 0) >= 120) {
+              keptIndices.push(a, b, c);
+            }
+          }
+          if (keptIndices.length > 0 && keptIndices.length < triCount * 3) {
+            const clonedGeo = geo.clone();
+            clonedGeo.setIndex(keptIndices);
+            clonedGeo.computeBoundingSphere();
+            clonedGeo.computeBoundingBox();
+            return clonedGeo;
+          }
+          return geo;
+        };
+
+        for (const heapName of [
+          'SM_CS_Ground_RubbleHeap_dirty',
+          'SM_CS_Ground_SoilHeap_dirty',
+          'SM_CS_Ground_GravelHeap_dirty',
+          'SM_CS_Ground_SandHeap_dirty',
+        ]) {
+          const heapObj = root.getObjectByName(heapName);
+          heapObj?.traverse((m) => {
+            if (m.isMesh && m.geometry) {
+              m.geometry = cleanFloatingHeapIslands(m.geometry);
+            }
+          });
+        }
+
         // Ensure all PBR materials ignore indoor dark studio fog & reflect PMREM sky/caliche
         root.traverse((o) => {
           if (!o.isMesh) return;
@@ -2448,11 +2659,11 @@ export class Bay02World {
         applyTileMaps('PBRTile_CalicheGravel', [rngGnd], 42, 34, 0.90);
         applyTileMaps('PBRTile_CalicheGravel', [rngApr], 7.5, 2.8, 0.85);
 
-        // Hide legacy flat procedural berm mounds & low-poly cartoon boulders now that real scanned PBR props lead!
+        // Hide ALL legacy procedural berm child meshes (including BoxGeometry railroad ties & H-piles) now that scanned PBR props lead!
         for (const bName of ['DesertRange_Berm25', 'DesertRange_Berm100', 'DesertRange_Berm300']) {
           const bGrp = this.desertRangeGroup?.getObjectByName(bName);
           bGrp?.traverse((n) => {
-            if (n.isMesh && (n.geometry?.type === 'PlaneGeometry' || n.geometry?.type === 'CircleGeometry') && !n.material?.transparent) {
+            if (n.isMesh && !n.material?.transparent) {
               n.visible = false;
             }
           });
@@ -2471,12 +2682,29 @@ export class Bay02World {
             ? `ParkingLot_${safeSrc}_${cleanTag}`
             : `PBR_Berm_${safeSrc}_${cleanTag}`;
           let subIdx = 0;
+          const isBermHeap = srcName.includes('Ground_') && srcName.includes('Heap');
           clone.traverse((node) => {
             node.name = subIdx === 0 ? prefix : `${prefix}_m${subIdx}`;
             subIdx++;
             if (node.isMesh) {
               node.castShadow = true;
               node.receiveShadow = true;
+              if (isBermHeap && this._calicheNormalMap) {
+                if (node.geometry && !node.geometry.userData?.calicheSmooth) {
+                  node.geometry.computeVertexNormals();
+                  node.geometry.userData = { ...(node.geometry.userData || {}), calicheSmooth: true };
+                }
+                if (node.material && !Array.isArray(node.material) && !node.material.userData?.calicheUpgraded) {
+                  const cm = node.material.clone();
+                  cm.normalMap = this._calicheNormalMap;
+                  cm.normalScale = new THREE.Vector2(0.82, 0.82);
+                  cm.roughnessMap = this._calicheRoughMap;
+                  cm.roughness = 0.94;
+                  cm.metalness = 0.02;
+                  cm.userData = { ...(cm.userData || {}), calicheUpgraded: true };
+                  node.material = cm;
+                }
+              }
             }
           });
           clone.position.set(x, y, z);
@@ -2636,25 +2864,25 @@ export class Bay02World {
         placeProp(rngPbr, 'SM_CS_Barriers_FenceRun_dirty', 'AZRange_Fence_E1', 13.80, 0.0, 31.0, -Math.PI * 0.48, 1.1);
         placeProp(rngPbr, 'SM_CS_Machines_LightTowerRaised_clean', 'AZRange_FloodlightTower_E', 12.20, 0.0, 23.60, -0.58, 1.05, 3.1, 2.6);
 
-        // 3. Real Scanned/PBR Earth, Gravel, Sand, Rubble & Railroad-Tie Berms at 25m (Z=29m), 100m (Z=64.5m) & 300m (Z=141m)!
-        // 25m Impact Berm PBR Dressing (centered around X=3.4, Z=29.2 - target plate sits at X=1.93, Z=24.09, Y=3.36)
-        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm25_SoilCore', 3.35, 0.0, 29.60, 0.08, [2.15, 3.15, 1.95]);
-        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm25_SandToe', 2.45, 0.0, 27.65, -0.15, [1.55, 1.85, 1.45]);
-        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm25_RockFlank', 6.15, 0.0, 29.90, 0.65, [1.55, 1.95, 1.55]);
-        placeProp(rngPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZRange_Berm25_TieWall', 3.30, 0.0, 26.55, 0.0, [1.15, 1.25, 1.15]);
+        // 3. Real Scanned/PBR Earth, Gravel, Sand, Rubble & Railroad-Tie Berms at 25m (Z=43.2m), 100m (Z=64.5m) & 300m (Z=141m)!
+        // Every heap mesh is sunk firmly (-0.18m) into the desert slope so zero rock or soil rim ever floats!
+        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm25_SoilCore', 5.15, -0.18, 43.80, 0.08, [2.15, 3.15, 1.95]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm25_SandToe', 4.25, -0.18, 41.85, -0.15, [1.55, 1.85, 1.45]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm25_RockFlank', 7.85, -0.18, 44.10, 0.65, [1.55, 1.95, 1.55]);
+        placeProp(rngPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZRange_Berm25_TieWall', 5.10, -0.05, 40.75, 0.0, [1.15, 1.25, 1.15]);
 
-        // 100m Impact Berm PBR Dressing (centered around X=1.8, Z=65.2 - target plate sits at X=0.0, Z=58.29, Y=3.36)
-        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm100_SoilCore', 1.65, 0.0, 65.80, -0.12, [2.85, 3.65, 2.35]);
-        placeProp(rngPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZRange_Berm100_GravelShoulderL', -2.85, 0.0, 66.20, 0.35, [2.25, 2.65, 2.05]);
-        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm100_RubbleShoulderR', 6.20, 0.0, 66.10, -0.45, [2.15, 2.55, 2.05]);
-        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm100_ImpactPocket', 0.25, 0.0, 63.10, 0.05, [1.95, 2.15, 1.65]);
-        placeProp(rngPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZRange_Berm100_TieWall', 1.50, 0.0, 61.40, 0.0, [1.65, 1.45, 1.25]);
+        // 100m Impact Berm PBR Dressing (centered around X=1.8, Z=65.2 - target plate sits at X=0.0, Z=58.29)
+        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm100_SoilCore', 1.65, -0.22, 65.80, -0.12, [2.85, 3.65, 2.35]);
+        placeProp(rngPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZRange_Berm100_GravelShoulderL', -2.85, -0.22, 66.20, 0.35, [2.25, 2.65, 2.05]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm100_RubbleShoulderR', 6.20, -0.22, 66.10, -0.45, [2.15, 2.55, 2.05]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm100_ImpactPocket', 0.25, -0.20, 63.10, 0.05, [1.95, 2.15, 1.65]);
+        placeProp(rngPbr, 'SM_CS_Materials_TimberBundle_dirty', 'AZRange_Berm100_TieWall', 1.50, -0.35, 61.40, 0.0, [1.45, 0.58, 1.05]);
 
-        // Flanking Desert Talus & Gravel Mounds along 40m-110m Corridor Edges (|X| > 9.5m)
-        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_FlankTalus_W1', -10.8, 0.0, 42.5, 0.7, [2.1, 1.8, 2.0]);
-        placeProp(rngPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZRange_FlankGravel_E1', 11.4, 0.0, 46.0, -0.9, [2.2, 1.9, 2.1]);
-        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_FlankMound_W2', -15.2, 0.0, 88.0, 0.4, [2.8, 2.5, 2.6]);
-        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_FlankMound_E2', 14.8, 0.0, 92.0, -0.5, [2.8, 2.4, 2.6]);
+        // Flanking Desert Talus & Gravel Mounds along 40m-110m Corridor Edges (|X| > 9.5m, sunk into ground)
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_FlankTalus_W1', -10.8, -0.20, 42.5, 0.7, [2.1, 1.8, 2.0]);
+        placeProp(rngPbr, 'SM_CS_Ground_GravelHeap_dirty', 'AZRange_FlankGravel_E1', 11.4, -0.20, 46.0, -0.9, [2.2, 1.9, 2.1]);
+        placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_FlankMound_W2', -15.2, -0.22, 88.0, 0.4, [2.8, 2.5, 2.6]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_FlankMound_E2', 14.8, -0.22, 92.0, -0.5, [2.8, 2.4, 2.6]);
 
         // 300m Grand Backstop Berm PBR Dressing (Z = 141m .. 148m across X = -36m .. +28m)
         for (const [bx, bz, sx, sy] of [
@@ -2664,14 +2892,14 @@ export class Bay02World {
           [11.0,  143.6, 4.8, 4.2],
           [23.0,  144.2, 4.6, 3.9],
         ]) {
-          placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm300_SoilSpan', bx, 0.0, bz, 0.05, [sx, sy, 3.2]);
+          placeProp(rngPbr, 'SM_CS_Ground_SoilHeap_dirty', 'AZRange_Berm300_SoilSpan', bx, -0.24, bz, 0.05, [sx, sy, 3.2]);
         }
-        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm300_ImpactSand', -12.3, 0.0, 138.8, 0.1, [3.6, 3.2, 2.5]);
-        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm300_TalusW', -34.0, 0.0, 144.5, 0.6, [4.2, 3.8, 3.4]);
-        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm300_TalusE', 31.0, 0.0, 144.8, -0.5, [4.2, 3.8, 3.4]);
+        placeProp(rngPbr, 'SM_CS_Ground_SandHeap_dirty', 'AZRange_Berm300_ImpactSand', -12.3, -0.22, 138.8, 0.1, [3.6, 3.2, 2.5]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm300_TalusW', -34.0, -0.24, 144.5, 0.6, [4.2, 3.8, 3.4]);
+        placeProp(rngPbr, 'SM_CS_Ground_RubbleHeap_dirty', 'AZRange_Berm300_TalusE', 31.0, -0.24, 144.8, -0.5, [4.2, 3.8, 3.4]);
 
-        for (const sPos of [[-4.8, 23.6], [4.2, 24.4], [-1.8, 25.8], [5.8, 27.2]]) {
-          placeProp(rngPbr, 'SM_CS_Ground_Stones_clean', 'AZRange_ApronStones', sPos[0], 0.01, sPos[1], sPos[0], 1.35);
+        for (const sPos of [[-4.8, 23.6], [4.2, 24.4], [-3.8, 26.2], [5.8, 27.2]]) {
+          placeProp(rngPbr, 'SM_CS_Ground_Stones_clean', 'AZRange_ApronStones', sPos[0], -0.02, sPos[1], sPos[0], 1.35);
         }
 
         this._pbrV3Loaded = true;
@@ -2738,7 +2966,7 @@ export class Bay02World {
 
         // Downrange wind flags flanking lane borders (50m, 150m, 250m) - replace legacy plane flags
         const flagPlacements = [
-          [2.75, 0.0, 29.5, 0.0, 1.0],
+          [6.25, 0.0, 39.5, 0.0, 1.0],
           [-6.75, 0.0, 69.5, 0.0, 1.05],
           [10.65, 0.0, 110.0, 0.0, 1.12],
         ];

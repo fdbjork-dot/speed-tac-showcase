@@ -881,7 +881,8 @@
     }
     .cin-seg-btn {
       background: transparent; color: #cbd5e1; border: none; border-radius: 7px;
-      padding: 6px 11px; font-size: 11.5px; font-weight: 700; cursor: pointer; transition: all 0.14s;
+      min-height: 44px; min-width: 44px; padding: 6px 12px; font-size: 11.5px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: all 0.14s;
     }
     .cin-seg-btn.active {
       background: rgba(217, 164, 65, 0.26); color: var(--amber-bright);
@@ -1898,13 +1899,13 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.25;
+    renderer.toneMappingExposure = 1.06;
     viewportEl.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     const initW = SCALE_CAPTURE_MODE ? SCALE_CAP_W : HD_FIXED_MODE ? 1280 : window.innerWidth;
     const initH = SCALE_CAPTURE_MODE ? SCALE_CAP_H : HD_FIXED_MODE ? 720 : window.innerHeight;
-    const camera = new THREE.PerspectiveCamera(50, initW / initH, 0.04, 160);
+    const camera = new THREE.PerspectiveCamera(50, initW / initH, 0.04, 520);
 
     const composerPR = renderer.getPixelRatio();
     const rtW = Math.max(1, Math.round(initW * composerPR));
@@ -1942,7 +1943,7 @@
         uMacroDof: { value: 0.0 },
         uFocusDist: { value: 1.05 },
         uFocalRange: { value: 0.55 },
-        uNearFar: { value: new THREE.Vector2(0.04, 180.0) },
+        uNearFar: { value: new THREE.Vector2(0.04, 520.0) },
         uResolution: { value: new THREE.Vector2(rtW, rtH) },
       },
       vertexShader: `
@@ -2073,7 +2074,7 @@
     // --- 2. CAMERA PRESETS & INTERIOR-CLAMPED CONTROLLER ---
     // Preset 1 frames the RIGHT-HANDED (-X) side of the rifle (seated mag, right-side ejection port, rifled barrel, live bullet flight) + East Spine!
     const CAMERA_PRESETS = [
-      { id: 1, key: '1', name: 'Right-Side Rifle & Hall', pos: [-3.35, 3.35, 12.6], look: [1.45, 2.05, 5.8],   fov: 48 },
+      { id: 1, key: '1', name: 'Right-Side Rifle & Hall', pos: [-14.45, 3.48, 9.05], look: [0.00, 2.22, 9.05], fov: 50 },
       { id: 2, key: '2', name: 'Macro Bullet/Bolt',       pos: [-1.28, 2.48, 7.15], look: [0.0, 2.36, 6.72],  fov: 38 },
       { id: 3, key: '3', name: 'Right-Hand 8-Cycle & Bore', pos: [-4.05, 2.42, 6.45], look: [0.0, 2.15, 6.25], fov: 46 },
       { id: 4, key: '4', name: 'Mag Compatibility',       pos: [-2.15, 2.08, 7.05], look: [0.0, 2.02, 6.58],  fov: 44 },
@@ -2321,6 +2322,7 @@
 
       if (d === 'home') {
         cinemaFirstMode = true;
+        document.body.classList.remove('sh-try-card-open');
         if (document.body.classList.contains('spatial-hub-active')) {
           document.body.classList.add('cinema-first');
           document.body.classList.remove('doors-front', 'door-learn-active', 'door-build-active');
@@ -2345,6 +2347,7 @@
       document.body.classList.remove('doors-front');
       document.body.classList.toggle('door-learn-active', d === 'learn');
       document.body.classList.toggle('door-build-active', d === 'build');
+      document.body.classList.toggle('sh-try-card-open', d === 'learn');
 
       if (d === 'daily') {
         closePartCallout();

@@ -1861,13 +1861,16 @@ export class DailyRunController {
             <span id="dr-mStreak"></span>
           </div>
           <div class="dr-chall" id="dr-mChall" hidden></div>
-          <ol class="dr-how">
-            <li id="dr-rule-zero"><b>Zero.</b> ${(() => { const dz = E.DAILY.zero; const w = ['', 'one', 'two', 'three', 'four', 'five', 'six'][dz.groups] || String(dz.groups); return `${dz.seconds} seconds, ${w} ${dz.groups === 1 ? 'group' : 'groups'} of ${dz.rounds_per_group}`; })()} at the 25 m paper. After each group: adjust the sights or leave them.</li>
-            <li><b>Run.</b> ${E.DAILY.targets} 3D pop-up targets, ${E.DAILY.rounds} rounds, 50 to 300 m. Opening shot standing unsupported, then four 10-round magazines across positions.</li>
-            <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
-            <li><b>Center circle pays full, edge pays half.</b> Breathing moves the sight: press in the pause. Hold high at 250 and 300 m.</li>
-            <li><b>Drag anywhere</b> or on the breath pad to aim. <b>Right thumb</b> slides the trigger (hold and ease to green to ride the reset), reloads, clears, and unloads on cease fire.</li>
-          </ol>
+          <details class="dr-rules-details" style="margin:6px 0;">
+            <summary style="cursor:pointer;font-size:11.5px;font-weight:800;color:#ffcf7a;min-height:44px;display:flex;align-items:center;">Course Rules &amp; Scoring (40 Pop-Up Silhouettes) &#9662;</summary>
+            <ol class="dr-how">
+              <li id="dr-rule-zero"><b>Zero.</b> ${(() => { const dz = E.DAILY.zero; const w = ['', 'one', 'two', 'three', 'four', 'five', 'six'][dz.groups] || String(dz.groups); return `${dz.seconds} seconds, ${w} ${dz.groups === 1 ? 'group' : 'groups'} of ${dz.rounds_per_group}`; })()} at the 25 m paper. After each group: adjust the sights or leave them.</li>
+              <li><b>Run.</b> ${E.DAILY.targets} 3D pop-up targets, ${E.DAILY.rounds} rounds, 50 to 300 m. Opening shot standing unsupported, then four 10-round magazines across positions.</li>
+              <li><b>Pairs pay 1.5x, triples 2x</b>, only if you drop every one of them. Faster hits score more.</li>
+              <li><b>Center circle pays full, edge pays half.</b> Breathing moves the sight: press in the pause. Hold high at 250 and 300 m.</li>
+              <li><b>Drag anywhere</b> or on the breath pad to aim. <b>Right thumb</b> slides the trigger (hold and ease to green to ride the reset), reloads, clears, and unloads on cease fire.</li>
+            </ol>
+          </details>
           <label>Name on the board<input id="dr-nm" maxlength="16" autocomplete="off" autocapitalize="characters" placeholder="YOUR NAME"></label>
           <button class="dr-big" id="dr-goRec">Today's record run</button>
           <div class="dr-pracBox">

@@ -1090,17 +1090,31 @@ export class SpatialAudioEngine {
       src.playbackRate.value = isSuppressed ? (1.06 + Math.random() * 0.04) : (0.985 + Math.random() * 0.03);
       g.gain.value = baseGain;
 
+      // Subtle pre-limiter soft-clip WaveShaperNode for crisp supersonic transient punch
+      if (!this._shotSoftClipCurve) {
+        const n = 256;
+        const curve = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          const x = (i * 2) / (n - 1) - 1;
+          curve[i] = Math.tanh(x * 1.45) / Math.tanh(1.45);
+        }
+        this._shotSoftClipCurve = curve;
+      }
+      const shaper = this.ctx.createWaveShaper();
+      shaper.curve = this._shotSoftClipCurve;
+      shaper.oversample = '2x';
+
       if (isSuppressed) {
         // Muffled QD 5.56 baffle-stack signature: roll off harsh uncorked muzzle crack & add gas-stack hiss + BCG clack
         const suppLp = this.ctx.createBiquadFilter();
         suppLp.type = 'lowpass';
         suppLp.frequency.setValueAtTime(lowpassHz, t);
         suppLp.Q.value = 0.85;
-        src.connect(suppLp).connect(g).connect(out);
+        src.connect(suppLp).connect(shaper).connect(g).connect(out);
         this._burstNoise(out, t, 0.095, 2250, 1.8, 0.16);
         this._modalBurst(out, t + 0.012, [[1920, 1280, 0.11, 0.042], [3120, 2450, 0.075, 0.038]], 'triangle');
       } else {
-        src.connect(g).connect(out);
+        src.connect(shaper).connect(g).connect(out);
         if (opMult > 1.25) {
           // 3-Chamber Muzzle Brake concussive side-port bark
           this._burstNoise(out, t, 0.055, 2850, 0.9, 0.24);
@@ -1126,6 +1140,25 @@ export class SpatialAudioEngine {
       // Procedural 5.56 muzzle crack + low chest thump fallback
       this._burstNoise(out, t, 0.36, opMult > 1.25 ? 1480 : 1150, 0.65, (opMult > 1.25 ? 0.48 : 0.42) * Math.min(1.3, recoilIdx));
       this._modalBurst(out, t, [[138, 40, 0.38, 0.22]], 'triangle');
+    }
+
+    // +34ms AR-15 receiver-extension helical buffer-spring metallic scrape ("sproing") right at shooter's cheekweld!
+    this._burstNoise(out, t + 0.034, 0.068, 2650, 3.6, 0.075);
+    this._modalBurst(
+      out,
+      t + 0.034,
+      [
+        [1190, 945, 0.068, 0.11],
+        [1820, 1510, 0.052, 0.095],
+        [2640, 2210, 0.036, 0.08],
+      ],
+      'sine'
+    );
+
+    // +68ms 7-lug bolt-to-barrel-extension steel lockup clack on carrier return!
+    if (!this._playSample('bolt_lug_lockup', out, 0.46, 0.03, 0.068)) {
+      this._burstNoise(out, t + 0.068, 0.022, 2480, 2.4, 0.14);
+      this._modalBurst(out, t + 0.068, [[2150, 1680, 0.09, 0.04], [3380, 2760, 0.06, 0.032]], 'triangle');
     }
 
     // Ejected brass clink

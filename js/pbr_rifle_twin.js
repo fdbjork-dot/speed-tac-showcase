@@ -19,6 +19,7 @@ const OPTIC_LPVO_GLB_URL = './assets/models/ar15_lpvo_and_mlok_kit.glb?v=2026120
 const V4_HARDWARE_GLB_URLS = {
   acog_ta31: './assets/models/v4_hardware/acog_ta31.glb?v=20261206v4',
   cco_m68: './assets/models/v4_hardware/cco_m68.glb?v=20261206v4',
+  lpvo_1_6x24: './assets/models/v4_hardware/lpvo_1_6x24.glb?v=20261206v4',
   brake_3chamber: './assets/models/v4_hardware/brake_3chamber.glb?v=20261206v4',
   suppressor_qd556: './assets/models/v4_hardware/suppressor_qd556.glb?v=20261206v4',
 };
@@ -116,12 +117,14 @@ export function loadV4HardwareGlbs(opts = {}) {
   _v4HardwarePromise = Promise.all([
     loadOne(V4_HARDWARE_GLB_URLS.acog_ta31),
     loadOne(V4_HARDWARE_GLB_URLS.cco_m68),
+    loadOne(V4_HARDWARE_GLB_URLS.lpvo_1_6x24),
     loadOne(V4_HARDWARE_GLB_URLS.brake_3chamber),
     loadOne(V4_HARDWARE_GLB_URLS.suppressor_qd556),
-  ]).then(([acog_ta31, cco_m68, brake_3chamber, suppressor_qd556]) => {
+  ]).then(([acog_ta31, cco_m68, lpvo_1_6x24, brake_3chamber, suppressor_qd556]) => {
     _v4HardwareCache = {
       acog_ta31,
       cco_m68,
+      lpvo_1_6x24,
       brake_3chamber,
       suppressor_qd556,
     };
@@ -275,6 +278,9 @@ function _ensureV4HardwareNodesOnRig(rig) {
   if (!rig.userData.v4CcoNode && hw.cco_m68) {
     rig.userData.v4CcoNode = mountCloned(hw.cco_m68, 'V4_Mounted_CCO_M68', rig.opticMount, [0, 0.0265, -0.055], true);
   }
+  if (!rig.userData.v4LpvoNode && hw.lpvo_1_6x24) {
+    rig.userData.v4LpvoNode = mountCloned(hw.lpvo_1_6x24, 'V4_Mounted_LPVO_1_6x24', rig.opticMount, [0, 0.0265, -0.062], true);
+  }
   if (!rig.userData.v4BrakeNode && hw.brake_3chamber) {
     rig.userData.v4BrakeNode = mountCloned(hw.brake_3chamber, 'V4_Mounted_Brake_3Chamber', rig.barrelGroup, [0, 0, 0.388], false);
   }
@@ -312,13 +318,15 @@ export function syncV4HardwareOnRifle(rig, buildInput = {}) {
 
   const hasV4Acog = Boolean(rig.userData.v4AcogNode);
   const hasV4Cco = Boolean(rig.userData.v4CcoNode);
+  const hasV4Lpvo = Boolean(rig.userData.v4LpvoNode);
 
   if (rig.userData.v4AcogNode) rig.userData.v4AcogNode.visible = isAcog;
   if (rig.userData.v4CcoNode) rig.userData.v4CcoNode.visible = isCco;
+  if (rig.userData.v4LpvoNode) rig.userData.v4LpvoNode.visible = isLpvo;
 
   if (rig.userData.opticPrismNode) rig.userData.opticPrismNode.visible = isAcog && !hasV4Acog;
   if (rig.userData.opticRedDotNode) rig.userData.opticRedDotNode.visible = isCco && !hasV4Cco;
-  if (rig.userData.opticLpvoNode) rig.userData.opticLpvoNode.visible = isLpvo;
+  if (rig.userData.opticLpvoNode) rig.userData.opticLpvoNode.visible = isLpvo && !hasV4Lpvo;
 
   // 2. Muzzle Device / Suppressor V4 GLB Swap (Brake / QD Suppressor -> sculpted Blender GLBs; A2 -> stock Flash_Hider_A2)
   const rawSupp = String(merged.suppressor || merged.v4SuppressorId || '').toLowerCase();

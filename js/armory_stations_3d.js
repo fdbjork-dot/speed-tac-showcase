@@ -28,7 +28,7 @@ export const BAY02_STATIONS = {
     worldPos: new THREE.Vector3(6.4, 2.0, 6.2),
     camPos: new THREE.Vector3(2.45, 2.32, 6.2),
     lookAt: new THREE.Vector3(6.4, 2.02, 6.2),
-    accentHex: 0xf4c45a,
+    accentHex: 0xc89d4c,
   },
   xray_vise: {
     id: 'xray_vise',
@@ -36,10 +36,10 @@ export const BAY02_STATIONS = {
     shortLabel: 'X-Ray Proving Vise',
     subtitle: '1-Click Ghost Shell X-Ray & Fire Out Blast Door',
     benchCategory: 'carrier',
-    worldPos: new THREE.Vector3(0.0, 2.35, 6.2),
-    camPos: new THREE.Vector3(-6.6, 2.48, 6.6),
-    lookAt: new THREE.Vector3(0.0, 2.25, 6.45),
-    accentHex: 0x38d6f5,
+    worldPos: new THREE.Vector3(0.0, 2.35, 8.95),
+    camPos: new THREE.Vector3(-14.45, 3.48, 9.05),
+    lookAt: new THREE.Vector3(0.0, 2.22, 9.05),
+    accentHex: 0xd4a857,
   },
   optic_case: {
     id: 'optic_case',
@@ -47,10 +47,10 @@ export const BAY02_STATIONS = {
     shortLabel: 'Optic 5S Case',
     subtitle: 'TA31 4x32 ACOG · M68 CCO · 1-6x24 LPVO · Irons',
     benchCategory: 'optic',
-    worldPos: new THREE.Vector3(-6.2, 1.32, 6.6),
-    camPos: new THREE.Vector3(-3.35, 2.28, 6.6),
-    lookAt: new THREE.Vector3(-6.2, 1.32, 6.6),
-    accentHex: 0xf97316,
+    worldPos: new THREE.Vector3(-8.8, 1.32, -2.6),
+    camPos: new THREE.Vector3(-5.65, 2.26, -2.6),
+    lookAt: new THREE.Vector3(-8.8, 1.32, -2.6),
+    accentHex: 0xb8893e,
   },
   ready_bench: {
     id: 'ready_bench',
@@ -58,10 +58,10 @@ export const BAY02_STATIONS = {
     shortLabel: 'Mags & Ammo Bench',
     subtitle: '30-Rd Mags · 55/62/77gr Ammo Cans · Corkboard',
     benchCategory: 'magazine',
-    worldPos: new THREE.Vector3(-3.8, 1.26, 14.4),
-    camPos: new THREE.Vector3(-2.35, 1.98, 12.15),
-    lookAt: new THREE.Vector3(-3.8, 1.54, 14.4),
-    accentHex: 0x4ade80,
+    worldPos: new THREE.Vector3(3.35, 1.26, 15.10),
+    camPos: new THREE.Vector3(4.55, 1.88, 11.75),
+    lookAt: new THREE.Vector3(2.95, 1.72, 15.10),
+    accentHex: 0xc49748,
   },
 };
 
@@ -116,29 +116,49 @@ export class ArmoryStations3D {
     this._mountStationPopover();
   }
 
-  _makeHeaderPlacard(title, subtitle, accentCss = '#f4c45a') {
+  _makeHeaderPlacard(title, subtitle, accentCss = '#d4a857') {
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 128;
     const g = c.getContext('2d');
-    g.fillStyle = '#0d1119';
+    // Quiet-professional matte anodized dark-bronze shop plaque
+    g.fillStyle = '#181512';
     g.fillRect(0, 0, 512, 128);
     g.strokeStyle = accentCss;
-    g.lineWidth = 6;
-    g.strokeRect(4, 4, 504, 120);
-    g.fillStyle = accentCss;
-    g.font = '900 28px ui-monospace, Menlo, monospace';
+    g.lineWidth = 3;
+    g.strokeRect(8, 8, 496, 112);
+    g.strokeStyle = 'rgba(212, 168, 87, 0.34)';
+    g.lineWidth = 1.5;
+    g.strokeRect(14, 14, 484, 100);
+    g.fillStyle = '#e7dfd2';
+    g.font = '800 25px ui-monospace, Menlo, monospace';
     g.textAlign = 'center';
-    g.fillText(title, 256, 52);
-    g.fillStyle = '#cbd5e1';
-    g.font = '600 18px ui-sans-serif, system-ui, sans-serif';
-    g.fillText(subtitle, 256, 92);
+    g.fillText(title, 256, 53);
+    g.fillStyle = '#b6aca0';
+    g.font = '600 17px ui-sans-serif, system-ui, sans-serif';
+    g.fillText(subtitle, 256, 90);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    return new THREE.Mesh(
-      new THREE.PlaneGeometry(1.75, 0.44),
-      new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+    const plaqueGrp = new THREE.Group();
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(1.78, 0.47, 0.024),
+      new THREE.MeshStandardMaterial({ color: 0x262018, roughness: 0.55, metalness: 0.58 })
     );
+    backing.position.z = -0.013;
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.74, 0.43),
+      new THREE.MeshStandardMaterial({
+        map: tex,
+        roughness: 0.55,
+        metalness: 0.38,
+        emissive: new THREE.Color(0x281e10),
+        emissiveMap: tex,
+        emissiveIntensity: 0.14,
+        side: THREE.DoubleSide,
+      })
+    );
+    plaqueGrp.add(backing, face);
+    return plaqueGrp;
   }
 
   _tagPickable(obj, stationId) {
@@ -183,13 +203,20 @@ export class ArmoryStations3D {
     }
   }
 
-  _makeFloorRing(radius, hex) {
+  _makeFloorRing(radius, hex = 0xb8893e) {
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(radius - 0.045, radius, 48),
-      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+      new THREE.RingGeometry(radius - 0.028, radius, 48),
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        roughness: 0.55,
+        metalness: 0.58,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+      })
     );
     ring.rotation.x = -Math.PI * 0.5;
-    ring.position.y = 0.018;
+    ring.position.y = 0.012;
     return ring;
   }
 
@@ -279,12 +306,27 @@ export class ArmoryStations3D {
       grp.add(buf, bumper);
     }
 
-    // Base work ledge
-    const ledge = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.12, 0.68), this._mats.steelDark);
-    ledge.position.set(0, 0.78, 0.16);
+    // Base work ledge (deepened to 0.86m) + Mitutoyo 0.104" Digital Calipers, Pin-Gauge Block, Torque Driver & Shop Rag
+    const ledge = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.12, 0.86), this._mats.steelDark);
+    ledge.position.set(0, 0.78, 0.28);
     grp.add(ledge);
 
-    const sign = this._makeHeaderPlacard('STATION 1 · 5S HARDWARE WALL', 'Barrels · Speed-Tac BCG · Triggers · Buffers', '#f4c45a');
+    const kitKeyLight = new THREE.PointLight(0xfff4dc, 1.35, 3.2, 1.4);
+    kitKeyLight.position.set(-0.62, 1.48, 0.62);
+    grp.add(kitKeyLight);
+
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}machinist_kit.glb`,
+      key: 'machinist_kit',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: null,
+      position: [-0.62, 0.842, 0.44],
+      rotation: [0, Math.PI, 0],
+      scale: 2.15,
+    });
+
+    const sign = this._makeHeaderPlacard('STATION 1 · 5S HARDWARE WALL', 'Barrels · Speed-Tac BCG · Triggers · Buffers', '#c89d4c');
     sign.position.set(0, 3.28, 0.02);
     grp.add(sign);
 
@@ -309,14 +351,14 @@ export class ArmoryStations3D {
     grp.add(ring);
     this._highlightRings.set(def.id, ring);
 
-    // Subtle low-profile floor lectern at front-right of pedestal so it never obscures the giant rifle
-    const lectern = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.92, 0.36), this._mats.steelDark);
-    lectern.position.set(-1.68, 0.46, -1.65);
-    lectern.rotation.y = 0.52;
-    const sign = this._makeHeaderPlacard('STATION 2 · GIANT X-RAY VISE', 'Click: Ghost Shell X-Ray & Fire Out Door', '#38d6f5');
-    sign.scale.setScalar(0.56);
-    sign.position.set(-1.68, 1.02, -1.65);
-    sign.rotation.y = 0.52;
+    // Subtle low-profile floor lectern clear of the hero side-profile sightline
+    const lectern = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.78, 0.34), this._mats.steelDark);
+    lectern.position.set(1.95, 0.39, -3.45);
+    lectern.rotation.y = -0.52;
+    const sign = this._makeHeaderPlacard('STATION 2 · GIANT X-RAY VISE', 'Click: Ghost Shell X-Ray & Fire Out Door', '#d4a857');
+    sign.scale.setScalar(0.54);
+    sign.position.set(1.95, 0.88, -3.45);
+    sign.rotation.y = -0.52;
     sign.rotation.x = -0.38;
     grp.add(lectern, sign);
 
@@ -421,7 +463,7 @@ export class ArmoryStations3D {
       scale: 2.4,
     });
 
-    // 3. Sculpted 1-6x24 LPVO in cantilever mount
+    // 3. Sculpted 1-6x24 LPVO in cantilever mount (upgraded via Blender 5.3 lpvo_1_6x24.glb!)
     const lpvoGrp = new THREE.Group();
     lpvoGrp.name = 'StationOptic_LPVO_1_6x24';
     lpvoGrp.position.set(0.48, 1.25, 0.05);
@@ -430,12 +472,34 @@ export class ArmoryStations3D {
     const lpvoBell = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.046, 0.14, 16), this._mats.gunmetal);
     lpvoBell.rotation.z = Math.PI * 0.5;
     lpvoBell.position.x = -0.24;
-    const lpvoTurret = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.05, 12), this._mats.foamGold);
+    const lpvoTurret = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.05, 12), this._mats.gunmetal);
     lpvoTurret.position.set(0.0, 0.055, 0);
     lpvoGrp.add(lpvoTube, lpvoBell, lpvoTurret);
     grp.add(lpvoGrp);
 
-    const sign = this._makeHeaderPlacard('STATION 3 · OPTIC 5S FOAM CASE', 'TA31 4x32 ACOG · M68 CCO · 1-6x24 LPVO', '#f97316');
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}lpvo_1_6x24.glb`,
+      key: 'lpvo_1_6x24',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: lpvoGrp,
+      position: [0.48, 1.16, 0.05],
+      rotation: [0, Math.PI * 0.5, 0],
+      scale: 2.45,
+    });
+
+    this._loadStationGlb({
+      url: `${V4_GLB_BASE}machinist_kit.glb`,
+      key: 'machinist_kit',
+      stationId: def.id,
+      parent: grp,
+      fallbackObj: null,
+      position: [0.92, 0.962, 0.36],
+      rotation: [0, -0.34, 0],
+      scale: 1.45,
+    });
+
+    const sign = this._makeHeaderPlacard('STATION 3 · OPTIC 5S FOAM CASE', 'TA31 4x32 ACOG · M68 CCO · 1-6x24 LPVO', '#b8893e');
     sign.position.set(0, 2.28, -0.34);
     grp.add(sign);
 
@@ -454,7 +518,7 @@ export class ArmoryStations3D {
     const grp = new THREE.Group();
     grp.name = 'Station_BlastDoorReadyBench_5S';
     grp.position.set(def.worldPos.x, 0, def.worldPos.z);
-    grp.rotation.y = Math.PI - 0.56; // Face inward toward Bay 02 & ready_bench camera so corkboard is front-and-center!
+    grp.rotation.y = Math.PI - 0.42; // Angled so camera looks across Corkboard straight through open blast door into desert sky!
 
     const top = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.08, 0.96), this._mats.steelDark);
     top.position.set(0, 0.90, 0);
@@ -512,8 +576,8 @@ export class ArmoryStations3D {
     this._lastCorkboardSummary = null;
     this.updateShotGroupCorkboard(null);
 
-    const sign = this._makeHeaderPlacard('STATION 4 · READY-LINE BENCH', '30-Rd Mags · 55/62/77gr Ammo · Corkboard', '#4ade80');
-    sign.position.set(0, 2.66, -0.34);
+    const sign = this._makeHeaderPlacard('STATION 4 · READY-LINE BENCH', '30-Rd Mags · 55/62/77gr Ammo · Corkboard', '#c49748');
+    sign.position.set(0, 2.52, -0.34);
     grp.add(sign);
 
     const ring = this._makeFloorRing(1.36, def.accentHex);
@@ -666,11 +730,11 @@ export class ArmoryStations3D {
     g.fillRect(rx, ry, rw, rh);
     g.restore();
 
-    g.strokeStyle = '#4ade80';
+    g.strokeStyle = '#c89d4c';
     g.lineWidth = 3;
     g.strokeRect(rx, ry, rw, rh);
 
-    g.fillStyle = '#4ade80';
+    g.fillStyle = '#f4c45a';
     g.font = '900 22px ui-monospace, Menlo, monospace';
     g.textAlign = 'left';
     g.fillText(totalShots > 0 ? 'LATEST RANGE TELEMETRY' : 'RANGE STANDBY · READY', rx + 24, ry + 42);
@@ -752,7 +816,46 @@ export class ArmoryStations3D {
         color: #f8fafc;
         max-width: calc(100vw - 24px);
       }
-      #bay02-station-popover.hidden { display: none !important; }
+      #bay02-station-popover.hidden,
+      body.range-mode-active #bay02-station-popover,
+      body.daily-run-active #bay02-station-popover,
+      body.sh-marketplace-open #bay02-station-popover,
+      body:has(#range-results-modal:not(.hidden)) #bay02-station-popover,
+      body:has(#armory-market-drawer.open) #bay02-station-popover {
+        display: none !important;
+      }
+      body.b02-station-open #spatial-range-radio,
+      body:has(#bay02-station-popover:not(.hidden)) #spatial-range-radio {
+        display: none !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+      }
+      .b02-holiday-banner {
+        width: 100%;
+        padding: 6px 12px;
+        border-radius: 8px;
+        background: linear-gradient(90deg, rgba(180, 128, 34, 0.28), rgba(120, 82, 18, 0.22));
+        border: 1px solid rgba(244, 196, 90, 0.55);
+        color: #fef08a;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        text-align: center;
+      }
+      .b02-st-cta-link {
+        min-height: 46px;
+        padding: 0 15px;
+        border-radius: 10px;
+        border: 1px solid rgba(244, 196, 90, 0.85);
+        background: linear-gradient(180deg, rgba(212, 160, 48, 0.42), rgba(146, 98, 18, 0.48));
+        color: #fef9c3;
+        font-size: 12px;
+        font-weight: 800;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
       .b02-st-meta { display: flex; flex-direction: column; margin-right: 6px; }
       .b02-st-title { font-size: 13px; font-weight: 800; color: #fef08a; letter-spacing: 0.02em; }
       .b02-st-sub { font-size: 11px; color: #94a3b8; }
@@ -790,6 +893,9 @@ export class ArmoryStations3D {
   hidePopover() {
     this.activeStationId = null;
     this._popoverEl?.classList.add('hidden');
+    if (typeof document !== 'undefined') {
+      document.body.classList.remove('b02-station-open');
+    }
   }
 
   _renderPopoverForStation(stationId, hooks = {}) {
@@ -879,15 +985,17 @@ export class ArmoryStations3D {
       const curMag = eq.magazine || 'mag_pmag_30';
       const curAmmo = eq.ammoId || 'm193_55';
       pop.innerHTML = `
+        <div class="b02-holiday-banner">HOLIDAY EVENT (DEC 7 - DEC 25) · FREE U.S. SHIPPING APPLIED AUTOMATICALLY AT SPEED-TAC.COM</div>
         <div class="b02-st-meta">
           <span class="b02-st-title">${def.label}</span>
-          <span class="b02-st-sub">1-Click Magazine &amp; Ammo Load</span>
+          <span class="b02-st-sub">1-Click Magazine &amp; Ammo Load · Stripped carrier only · Fit depends on your magazine.</span>
         </div>
         <button type="button" class="b02-st-btn ${curMag === 'mag_pmag_30' ? 'gold' : ''}" data-b02-mag="mag_pmag_30">30-Rd Polymer</button>
         <button type="button" class="b02-st-btn ${curMag === 'mag_usgi_28' ? 'gold' : ''}" data-b02-mag="mag_usgi_28">28-Rd Downloaded</button>
         <button type="button" class="b02-st-btn ${curAmmo === 'm193_55' ? 'primary' : ''}" data-b02-ammo="m193_55">55gr M193</button>
         <button type="button" class="b02-st-btn ${curAmmo === 'm855_62' ? 'primary' : ''}" data-b02-ammo="m855_62">62gr M855</button>
         <button type="button" class="b02-st-btn ${curAmmo === 'otm_77' ? 'primary' : ''}" data-b02-ammo="otm_77">77gr OTM</button>
+        <a class="b02-st-cta-link" href="https://speed-tac.com/?utm_source=speedtac_3d_range&amp;utm_medium=referral&amp;utm_campaign=dec7_holiday_free_shipping" target="_blank" rel="noopener noreferrer">Order Proven ST2 / ST3 Carrier · Free U.S. Shipping</a>
         <button type="button" class="b02-st-btn" id="b02-act-close">Done</button>
       `;
       pop.querySelectorAll('[data-b02-mag]').forEach((btn) => {
@@ -923,6 +1031,9 @@ export class ArmoryStations3D {
       pop.querySelector('#b02-act-close')?.addEventListener('click', () => this.hidePopover());
     }
     pop.classList.remove('hidden');
+    if (typeof document !== 'undefined') {
+      document.body.classList.add('b02-station-open');
+    }
   }
 
   /**
@@ -939,8 +1050,8 @@ export class ArmoryStations3D {
       toPos: def.camPos.clone(),
       fromLook: hooks.currentLookAt ? hooks.currentLookAt.clone() : def.lookAt.clone(),
       toLook: def.lookAt.clone(),
-      t0: performance.now(),
-      durMs: 650,
+      elapsed: 0,
+      durSec: 0.50,
       onDone: hooks.onArrive || null,
     };
 
@@ -971,12 +1082,10 @@ export class ArmoryStations3D {
     const sdt = Math.min(0.05, dt || 0.016);
     this._pulseElapsed += sdt;
 
-    // Pulse floor station rings gently; brighten active station
+    // Quiet-professional matte bronze floor rings (zero neon TRON pulsing)
     for (const [id, ring] of this._highlightRings.entries()) {
       const isAct = id === this.activeStationId;
-      ring.material.opacity = isAct
-        ? 0.72 + Math.sin(this._pulseElapsed * 4.0) * 0.16
-        : 0.28 + Math.sin(this._pulseElapsed * 1.8) * 0.08;
+      ring.material.opacity = isAct ? 0.44 : 0.20;
     }
 
     // Sunlight-reactive TA31 ACOG fiber-optic light collector on Station 3 (procedural + Blender GLB)
@@ -988,11 +1097,16 @@ export class ArmoryStations3D {
       this._acogGlbFiberMat.emissiveIntensity = fiberIntensity;
     }
 
-    // Smooth camera-to-station inspection glide
+    // Smooth deterministic dt-stepped camera-to-station glide with overhead parabolic arc over center rifle
     if (this._glide && camera) {
-      const u = THREE.MathUtils.clamp((performance.now() - this._glide.t0) / this._glide.durMs, 0, 1);
+      this._glide.elapsed += sdt;
+      const u = THREE.MathUtils.clamp(this._glide.elapsed / Math.max(0.05, this._glide.durSec), 0, 1);
       const ease = 1 - Math.pow(1 - u, 3);
       camera.position.lerpVectors(this._glide.fromPos, this._glide.toPos, ease);
+      const crossX = (this._glide.fromPos.x * this._glide.toPos.x) < 0;
+      const arc = 4.0 * ease * (1.0 - ease);
+      camera.position.y += arc * (crossX ? 1.65 : 0.28);
+      if (crossX) camera.position.z += arc * 3.0;
       const curLook = new THREE.Vector3().lerpVectors(this._glide.fromLook, this._glide.toLook, ease);
       camera.lookAt(curLook);
       if (u >= 1.0) {
