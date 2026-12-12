@@ -1,0 +1,116 @@
+/* Native dialog isolates notebook gestures from the game behind it. */
+#htJournal {
+  --paper:#f2ead5; --pine:#142721; --oxide:#9d4225;
+  --narrow:"Barlow Condensed","Arial Narrow",sans-serif;
+  --copy:"Barlow",system-ui,sans-serif;
+  position:fixed; inset:0; margin:auto; padding:0;
+  border:0; width:100%; max-width:none; height:100%; height:100dvh; max-height:none;
+  background:transparent; color:var(--paper); color-scheme:light;
+  font:500 16px var(--copy); overflow:auto; overscroll-behavior:contain;
+  touch-action:pan-y; -webkit-overflow-scrolling:touch; text-align:left;
+}
+#htJournal::backdrop {background:radial-gradient(ellipse at 50% 38%, #20382ff7, #0a1512fc 85%)}
+#htJournal :is(h2,h3,figure,p) {margin:0}
+#htJournal .htj-desk {
+  margin:auto; width:min(100%,500px); height:100%; max-height:960px;
+  display:flex; flex-direction:column; padding:calc(env(safe-area-inset-top,0px) + 8px) 16px calc(env(safe-area-inset-bottom,0px) + 10px);
+}
+#htJournal[open] {display:grid; align-items:center; grid-template-rows:minmax(0,1fr)}
+#htJournal :is(header,footer) {display:flex; align-items:center; gap:12px; margin:0 2px; flex:none}
+#htJournal header {padding-bottom:12px}
+#htJournal header > svg {color:#eaab75}
+#htJournal h2 {font:700 26px/1 var(--narrow); letter-spacing:.025em; color:var(--paper)}
+#htJournal button {
+  color:var(--paper); margin:0; padding:0; background:transparent; border:1px solid #dfebd650; border-radius:8px;
+  font:600 16px var(--copy); display:flex; align-items:center; justify-content:center; cursor:pointer;
+  min-width:44px; min-height:44px; touch-action:manipulation; transition:background-color .12s ease-out;
+}
+#htJournal button:not(:disabled):active {background:#fcf5dd24}
+#htJournal button:disabled {opacity:.4; cursor:auto}
+#htJournal button:focus-visible {outline:2px solid #f6b477; outline-offset:2px}
+#htJournal .htj-close {margin-left:auto; border-radius:50%}
+#htJournal .htj-cover {
+  position:relative; flex:1; min-height:0; background:linear-gradient(90deg,#273b31,#3a5243 6%,#253c32 11%,#354c40);
+  border:1px solid #64705d; border-radius:6px 14px 14px 6px; padding:10px 10px 14px 11px; display:flex;
+  box-shadow:0 10px 24px #06130dad,inset 1px 0 #e0eac747;
+}
+#htJournal .htj-cover::after {
+  content:""; position:absolute; pointer-events:none; inset:4px; border:1px dashed #d0c4a057; border-radius:2px 10px 10px 2px;
+}
+#htJournal .htj-leaf {
+  flex:1; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; min-height:0;
+  border-radius:3px 6px 7px 3px; background:var(--paper); color:var(--pine); scrollbar-width:thin; scrollbar-color:#7e8573 transparent;
+  box-shadow:0 1px #a59878,0 3px #e4d9bd,0 4px #a49572,0 5px #ded3b8,0 7px 10px #0b19128c;
+}
+#htJournal .htj-paper {
+  min-height:100%; padding:clamp(12px,2.3vh,24px) clamp(15px,5vw,24px) 14px clamp(28px,8vw,42px);
+  background:
+    linear-gradient(90deg,#8b775044,transparent 7%),
+    repeating-linear-gradient(19deg,#86642804 0 1px,#fffdf107 1px 3px),
+    radial-gradient(ellipse at right,#fff9e9,transparent 85%);
+  display:flex; flex-direction:column; overflow-wrap:anywhere;
+}
+#htJournal .htj-wire {
+  pointer-events:none; display:flex; flex-direction:column; justify-content:space-between;
+  position:absolute; left:-6px; width:31px; top:8%; bottom:8%; z-index:1;
+}
+#htJournal .htj-wire i {
+  display:block; height:8px; width:100%; border-radius:5px; position:relative;
+  background:linear-gradient(#443d2d,#ede6cf 26%,#aa9f80 60%,#483f30 90%);
+  box-shadow:0 2px 2px #3e322b78;
+}
+#htJournal .htj-wire i::before {
+  content:""; background:#332d21; width:12px; height:12px; position:absolute; top:-2px; right:-3px; z-index:-1;
+  border-radius:50%; box-shadow:0 1px #fff6df,0 -1px 1px #3e341946;
+}
+#htJournal :is(.htj-index,figcaption,label,.htj-when,.htj-counter) {
+  display:flex; align-items:center; justify-content:space-between; gap:5px;
+  font:700 13px/1.15 var(--narrow); letter-spacing:.12em; text-transform:uppercase;
+}
+#htJournal .htj-index {border-bottom:2px solid; padding:0 0 8px}
+#htJournal .htj-num {letter-spacing:.07em; color:var(--oxide)}
+#htJournal figure {
+  position:relative; padding:5px; background:#fff8e7; border:1px solid #bfb694;
+  margin:clamp(14px,3vh,26px) 0 clamp(12px,2.4vh,20px); box-shadow:0 2px 4px #3b301a3b;
+  transform:rotate(-1deg);
+}
+#htJournal figure::after {
+  content:""; position:absolute; left:36%; top:-8px; width:28%; height:16px; transform:rotate(2deg);
+  background:linear-gradient(14deg,#d4bc85b8,#daca97c9); box-shadow:0 1px #af986427;
+}
+#htJournal canvas {display:block; width:100%; height:auto; aspect-ratio:5/2}
+#htJournal figcaption {color:#4a5344; padding:6px 3px 2px; font-size:11px}
+#htJournal .htj-when {color:var(--oxide); letter-spacing:.08em; font-variant-numeric:tabular-nums}
+#htJournal h3 {margin-top:5px; color:var(--pine); font:800 clamp(30px,5.3vh,43px)/1 var(--narrow); letter-spacing:-.015em}
+#htJournal .htj-summary {margin-top:9px; color:#384b3c; font:500 16px/1.36 var(--copy); white-space:pre-line}
+#htJournal label {margin:clamp(12px,3vh,24px) 0 4px; border-top:1px solid #9d9e84; padding-top:10px}
+#htJournal .htj-char {font-weight:600; letter-spacing:.04em; color:#596351}
+#htJournal textarea {
+  border:none; border-radius:0; background:repeating-linear-gradient(transparent 0 26px,#52746347 26px 27px);
+  font:500 17px/27px var(--copy); color:#163e40; padding:0 2px; margin:0; width:100%; resize:none;
+  min-height:81px; flex:1; touch-action:pan-y; -webkit-user-select:text; user-select:text; -webkit-touch-callout:default;
+}
+#htJournal textarea::placeholder {color:#616955; opacity:1}
+#htJournal textarea:focus {outline:2px solid #ac5637; outline-offset:3px}
+#htJournal .htj-save {margin-top:10px; font:500 13px/1.3 var(--copy); color:#52604f}
+#htJournal footer {justify-content:space-between; padding-top:13px}
+#htJournal footer button {width:85px; gap:7px}
+#htJournal footer button span {font:400 25px/1 var(--copy); margin-top:-4px}
+#htJournal .htj-counter {font-size:14px; letter-spacing:.06em; text-align:center}
+@media (max-height:720px) {
+  #htJournal :is(header,footer) {padding:4px 0}
+  #htJournal .htj-desk {padding-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px)}
+  #htJournal figure {margin:13px 0; padding:4px}
+  #htJournal canvas {height:clamp(65px,13vh,100px); object-fit:cover}
+  #htJournal figcaption {display:none}
+  #htJournal .htj-paper {padding-block:12px}
+  #htJournal .htj-summary {font-size:15px}
+  #htJournal label {margin-top:12px}
+}
+@media (max-height:500px) {
+  #htJournal .htj-desk {width:min(100%,700px); padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+  #htJournal .htj-paper {display:block}
+  #htJournal figure {float:left; width:36%; margin:10px 16px 10px 0}
+  #htJournal .htj-when {margin-top:10px}
+  #htJournal label {clear:both}
+}

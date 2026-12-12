@@ -246,3 +246,10 @@ Run view: the 4x coach line is one short sentence, wind reads on one line, small
 ## 22. Direct aim (2026-12-12)
 
 Fernandez: looks much better, still hard to move the sights. He took the question to another model; it would not give aiming numbers but its code read was right on four points, all checked: drag gain changed with thumb speed, a fast flick swung the rifle toward a target and ignored the thumb while it did, gain dropped near a target, and nothing cleared a held touch when the page lost focus. Fix: direct aim is now the default (same drag, same distance, stops when the thumb stops; a bounded speed ramp only through the 4x). The old behavior is a "Flick to swing" switch. Touches are dropped on blur. Still open: stillness auto-holds the breath (one gesture, two meanings), tilt-to-aim lowers modeled muscle sway on the record run, and a first-run tutorial.
+
+## 23. Clubhouse (2026-12-12)
+
+Fernandez took a visual brief to another model and brought back a patch (clubhouse front room and a rebuilt range menu) against 55e82c1. Checked here before taking it: applies clean, engine and scene.js untouched, 133 tests pass, its two UI checks pass at seven sizes, no outside requests, fonts bundled.
+What it adds: a desk to open on (radio with three instrumentals, season and sky, coffee break, locker with callsign and patch, journal, postcard calendar), a photo header and tabs on the range menu, a clipboard kit check, install and offline for the repo-served page.
+What it had cut because the brief said no sensors, and what was done: real pulse (camera, clip, tap-along) put back and restyled for the clipboard; tilt to aim put back, and the motion sensor is now only listened to once the switch is on; the hints under the breath pad put back. The "Flick to swing" switch stays gone: direct aim is the only mode.
+Costs to watch: the game is one more tap away (desk, then Open range) and the page is about 2.5 MB heavier (four photos, eight font files). Not checked on a real phone; the radio music has not been listened to here.

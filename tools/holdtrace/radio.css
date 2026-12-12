@@ -1,0 +1,156 @@
+/* Solana Model 07. Cabinet dimensions are relative to the radio, not screen width. */
+#htRadio {
+  --sr-display:'Barlow Condensed','Arial Narrow',sans-serif;
+  --sr-font:'Barlow',system-ui,sans-serif;
+  --sr-brass:linear-gradient(130deg,#765128,#e5b66c 24%,#ffe7a9 39%,#946332 61%,#dbac63 90%);
+  position:fixed; inset:0; margin:auto; width:100%;max-width:none;height:100%;height:100dvh;
+  max-height:none;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;
+  background:transparent;padding:0;border:0;color:#fff1d6;font:500 16px/1.35 var(--sr-font);
+}
+#htRadio::backdrop {background:radial-gradient(ellipse at 40% 18%,#4b4030f5,#15251ffb 55%,#081210fe)}
+#htRadio[open]{display:flex;flex-direction:column}
+#htRadio * {box-sizing:border-box}
+#htRadio :is(h2,h3,p,button){margin:0}
+#htRadio button {padding:0;border:0;cursor:pointer;background:transparent;display:flex;align-items:center;justify-content:center;touch-action:manipulation;color:inherit}
+#htRadio button:focus-visible,#htRadio :is(.sr-knob,.sr-glass):has(input:focus-visible){outline:3px solid #ffcb7b;outline-offset:3px}
+#htRadio .sr-page {
+  margin:auto;flex-shrink:0;width:min(100%,468px);
+  padding:calc(env(safe-area-inset-top,0px) + 10px) clamp(12px,4.7vw,24px) calc(env(safe-area-inset-bottom,0px) + 16px);
+  display:grid;gap:clamp(12px,2.25vh,22px);grid-template-columns:minmax(0,1fr);
+}
+#htRadio .sr-head{display:flex;align-items:center;justify-content:space-between}
+#htRadio h2 {font:700 28px/1.05 var(--sr-display);letter-spacing:.02em}
+#htRadio .sr-close {border-radius:50%;height:44px;width:44px;border:1px solid #ffedce72}
+#htRadio .sr-close:active {background:#ffeabe16}
+#htRadio .sr-case {
+  padding:19px 19px 21px;border-radius:25px 25px 17px 17px;
+  position:relative;isolation:isolate;background:#783c21;
+  display:flex;flex-direction:column;gap:11px;
+  box-shadow:0 3px 0 #31190b,0 5px 0 #160c07,0 16px 28px -8px #030806d6,0 2px 6px #0a0403c4;
+}
+#htRadio[open] .sr-case{animation:sr-lift .36s cubic-bezier(.22,1,.36,1)}
+@keyframes sr-lift {from{transform:translateY(12px) scale(.965);opacity:.2}to{transform:none;opacity:1}}
+#htRadio .sr-case:after, #htRadio .sr-wood {z-index:-1;position:absolute;inset:0;pointer-events:none;border-radius:inherit;width:100%;height:100%}
+#htRadio .sr-case:after {
+  content:'';background:linear-gradient(128deg,#ffe2a02b,transparent 30%,#2a0c002d 65%,#180b04aa);
+  box-shadow:inset 0 1px 2px #fff4bfa3,inset 0 4px 4px #f0b05c6b,inset 4px 0 5px #d4935061,
+    inset -2px -2px 2px #160701ce,inset 0 -7px 4px #311300b0,inset -6px 0 7px #2f15018c,inset 0 0 0 10px #240d0126;
+}
+#htRadio .sr-grille {
+  border-radius:12px 12px 4px 4px;position:relative;overflow:hidden;
+  height:clamp(92px,16.7vh,157px);
+  background:
+    linear-gradient(122deg,#ffe8b542,#0000 41%,#23130659),
+    repeating-linear-gradient(89deg,#23180973 0 1px,transparent 1px 4px),
+    repeating-linear-gradient(0deg,#c49a6366 0 1px,#2716063d 1px 3px),
+    radial-gradient(circle,#b59463 0 1px,transparent 1.6px) 0 1px/4px 4px,
+    radial-gradient(circle,#231509 20%,#432c1b 39%,#8e7145 47%,#c19660);
+  box-shadow:0 0 0 2px #301709, 0 0 0 3px #d1a265,0 0 0 5px #411900,0 2px 3px 5px #ffc17a69,inset 0 6px 8px #291605cf;
+}
+#htRadio .sr-grille:before {
+  content:'';position:absolute;inset:0;opacity:.46;
+  background:repeating-linear-gradient(45deg,#4d301533 0 2px,#ffe2a13b 2px 3px,transparent 3px 6px);
+}
+#htRadio .sr-brand {
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-3deg);
+  border:2px solid #daa064;color:#ffe5a7;box-shadow:0 3px 4px #120802cc,0 1px 0 2px #321807,inset 0 0 0 2px #412516;
+  background:linear-gradient(152deg,#604027,#241711 56%,#442b16);padding:6px 18px;border-radius:55% / 64%;
+  display:flex;flex-direction:column;align-items:center;text-shadow:0 2px #291106;
+}
+#htRadio .sr-brand b {font:italic bold 28px/.99 Georgia,serif;letter-spacing:-.04em}
+#htRadio .sr-brand small {font:600 9px/1.55 var(--sr-display);letter-spacing:.28em;text-transform:uppercase}
+#htRadio .sr-lamp {
+  position:absolute;right:15px;bottom:13px;width:10px;height:10px;border-radius:50%;
+  background:radial-gradient(circle at 36% 30%,#a05f33,#512812 50%,#1c0d05);
+  box-shadow:0 0 0 1px #2e1905,0 0 0 3px #b99057,0 2px 4px 4px #180a0399;
+}
+#htRadio.sr-on .sr-lamp {background:#fff6ae;box-shadow:0 0 0 2px #8b4516,0 0 0 3px #f8cb7f,0 0 10px 5px #ff881ae6}
+#htRadio .sr-glass {
+  position:relative;isolation:isolate;border-radius:3px;
+  background:linear-gradient(#655038,#bba77e 25%,#b1986c 83%,#8d7147);
+  box-shadow:0 0 0 2px #251404,0 0 0 3px #be884c,0 2px 2px 4px #210d05,inset 0 3px 7px #120a0599;
+}
+#htRadio .sr-glass:before{
+  content:'';position:absolute;inset:0;opacity:0;transition:opacity .2s ease;z-index:-1;
+  background:radial-gradient(ellipse at 50% 0%,#ffefad,#ffc76a 63%,#be7629);
+  box-shadow:inset 0 4px 10px #41220799,0 0 17px #ff9d2c6b;
+}
+#htRadio.sr-on .sr-glass:before{opacity:1}
+#htRadio .sr-glass:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 16%,#fffff71a 16.5% 34%,transparent 34.5% 65%,#fffcee22 65.5% 70%,transparent 70.5%);pointer-events:none}
+#htRadio .sr-glass canvas {display:block;width:100%;height:auto}
+#htRadio .sr-needle {position:absolute;top:0;bottom:0;width:2px;transform:translateX(-50%);background:#ad2512;box-shadow:2px 1px 2px #592c1288}
+#htRadio input {position:absolute;opacity:0;left:0;top:0;margin:0;width:100%;height:100%;cursor:ew-resize;touch-action:none}
+#htRadio .sr-linear {left:4%;width:92%;z-index:2}
+#htRadio .sr-bank {
+  padding:9px 4px 7px;
+  background:repeating-linear-gradient(0deg,#16130e00 0 1px,#ffe4b006 1px 2px),linear-gradient(110deg,#37372c,#20221c 60%,#191a15);
+  border-radius:3px;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;
+  box-shadow:0 0 0 2px #321709,0 0 0 3px #c69b60,0 1px 0 4px #321709,inset 0 0 9px #10080099;
+}
+#htRadio .sr-ctrl {position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;border-radius:5px}
+#htRadio .sr-mark {color:#f9e0ad;letter-spacing:.15em;text-transform:uppercase;font:600 12px/1 var(--sr-display)}
+#htRadio .sr-boss {
+  padding:4px;display:block;width:clamp(55px,15vw,68px);aspect-ratio:1;border-radius:50%;
+  background:var(--sr-brass);box-shadow:0 0 0 1px #100c06,0 4px 4px #080501dd,0 1px 0 #ffe3af inset;
+}
+#htRadio .sr-wheel {
+  display:block;position:relative;width:100%;height:100%;border-radius:50%;transform:rotate(var(--sr-turn,0));
+  background:repeating-conic-gradient(#251d14 0 3deg,#756b57 3deg 5deg,#120e07 5deg 7deg);
+}
+#htRadio .sr-wheel:before {
+  content:'';position:absolute;inset:4px;border-radius:50%;
+  background:repeating-radial-gradient(#413d34 0 1px,#2e2b24 1px 2px);
+  box-shadow:inset 0 0 0 1px #64594a,inset 0 0 8px #140f08,0 0 1px 2px #141006;
+}
+#htRadio .sr-wheel:after {content:'';position:absolute;left:calc(50% - 1.5px);top:3px;height:30%;width:3px;background:#ffe2a6;border-radius:3px}
+#htRadio .sr-switch .sr-boss {width:48px;padding:3px}
+#htRadio .sr-rocker {display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:linear-gradient(#56483c,#261e15);color:#f4d8a3;box-shadow:0 0 0 2px #130f0c,0 2px 1px #80735d inset,inset 0 -4px 3px #1b150e}
+#htRadio.sr-on .sr-rocker {box-shadow:inset 0 3px 6px #150801;background:#953e20;color:#ffebad}
+#htRadio .sr-switch:active .sr-rocker{transform:scale(.92)}
+#htRadio .sr-keys {display:flex;gap:3px;border-radius:5px;padding:3px;background:#1d1108;box-shadow:0 1px 2px #d9a06c}
+#htRadio .sr-keys button {
+  flex:1;min-height:44px;border-radius:3px;background:linear-gradient(#fff5d4,#c4af86);
+  color:#332416;box-shadow:inset 0 2px 1px #fff6cb,inset 0 -5px 1px #8c7045;
+  font:700 18px/1 var(--sr-display);letter-spacing:.05em;padding-bottom:5px;
+}
+#htRadio .sr-keys button[aria-pressed=true] {
+  background:linear-gradient(#9c8258,#e8d2a8);color:#692511;padding-bottom:0;
+  box-shadow:inset 0 5px 4px #5b391b,inset 0 -2px 1px #b29b69;
+}
+#htRadio .sr-listing {margin:4px 2px 0;align-self:center}
+#htRadio .sr-meta {display:flex;justify-content:space-between;align-items:center;font:600 14px var(--sr-display);text-transform:uppercase;letter-spacing:.16em;color:#e0ccab}
+#htRadio .sr-state:before {content:'';display:inline-block;background:#908674;margin-right:7px;width:7px;height:7px;border-radius:50%;vertical-align:2px}
+#htRadio.sr-on .sr-state:before {background:#ffba6c}
+#htRadio .sr-freq {font-variant-numeric:tabular-nums;color:#ffbe72}
+#htRadio h3 {font:700 36px/1.06 var(--sr-display);margin:6px 0 3px}
+#htRadio .sr-track {color:#cfdbc8;font-size:15px}
+#htRadio .sr-dispatch {margin:12px 0 15px;color:#f4eddd;min-height:3.95em}
+#htRadio .sr-guide {padding-top:11px;border-top:1px solid #fff2c736;color:#c6cabb;font-size:14px}
+@media(max-height:740px) {
+  #htRadio .sr-page{gap:11px;max-width:395px}
+  #htRadio .sr-grille{height:84px}
+  #htRadio .sr-boss{width:51px}
+  #htRadio .sr-case{padding:15px;gap:9px}
+  #htRadio .sr-dispatch{margin:7px 0 9px;font-size:15px}
+  #htRadio h3{font-size:30px}
+}
+@media(orientation:portrait) and (max-height:630px) {
+  #htRadio .sr-page{gap:8px;padding-top:calc(env(safe-area-inset-top,0px) + 4px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 6px)}
+  #htRadio .sr-grille{height:68px}
+  #htRadio .sr-brand{padding:3px 15px}
+  #htRadio .sr-guide{padding-top:6px}
+  #htRadio .sr-dispatch{min-height:0;margin:5px 0 7px;font-size:14px}
+}
+@media(orientation:landscape) and (min-width:560px) and (max-height:580px) {
+  #htRadio .sr-page {
+    width:min(100%,940px);max-width:none;grid-template-columns:minmax(245px,45%) 1fr;
+    grid-template-rows:auto 1fr;gap:8px 24px;align-items:center;
+    padding:calc(env(safe-area-inset-top,0px) + 13px) calc(env(safe-area-inset-right,0px) + 22px) calc(env(safe-area-inset-bottom,0px) + 13px) calc(env(safe-area-inset-left,0px) + 22px);
+  }
+  #htRadio .sr-case{grid-area:1/1/3/2}
+  #htRadio .sr-head,#htRadio .sr-listing{grid-column:2}
+  #htRadio .sr-listing{margin:0}
+  #htRadio .sr-grille{height:72px}
+}
+@media(prefers-reduced-motion:reduce) {#htRadio .sr-case,#htRadio .sr-glass:before{animation:none!important;transition:none!important}}

@@ -3,16 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#0e100c">
+<meta name="theme-color" content="#10201e">
 <meta name="description" content="A daily rifle range on your phone. Zero, reload, clear malfunctions, read the wind, 40 pop-up targets. Same lane for everyone, one try a day.">
-<meta property="og:title" content="Holdtrace · Daily Range">
+<meta property="og:title" content="Holdtrace · Lane 07">
 <meta property="og:description" content="Same lane, same targets, same wind for everyone today. One try.">
-<title>Holdtrace · Daily Range</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap">
+<title>Holdtrace · Clubhouse 07</title>
 <style>
 :root{
-  --bg:#0e100c; --ink:#f1ebdb; --dim:#a9a690; --mute:#7b7a68; --line:rgba(255,240,210,.11); --line2:rgba(255,240,210,.2);
+  --bg:#10201e; --ink:#f1ebdb; --dim:#a9a690; --mute:#7b7a68; --line:rgba(255,240,210,.11); --line2:rgba(255,240,210,.2);
   --glass:rgba(16,18,13,.72); --glass2:rgba(24,27,20,.86); --amber:#f2a93b; --amber2:#ffcf7a; --red:#e2553f; --good:#8fd694; --steel:#cfd5da;
   --display:"Barlow Condensed","Arial Narrow",sans-serif; --body:"Barlow",system-ui,sans-serif; color-scheme:dark;
   --safe-b:env(safe-area-inset-bottom,0px); --safe-t:env(safe-area-inset-top,0px);
@@ -256,6 +254,15 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 #app.lefty #hands{flex-direction:row-reverse}
 @media (orientation:landscape) and (max-height:520px){#app.lefty #breath{justify-self:end}#app.lefty #trig{justify-self:start}}
 </style>
+<link rel="stylesheet" href="./field.css">
+<link rel="stylesheet" href="./journal.css">
+<link rel="stylesheet" href="./js/kit.css">
+<link rel="stylesheet" href="./club.css">
+<link rel="stylesheet" href="./locker.css">
+<link rel="stylesheet" href="./radio.css">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./art/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <div id="app" class="menuing">
@@ -266,7 +273,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="hudR"><span class="hudTag" id="hClockLab">Time</span><span class="hudBig" id="hClock">0</span><div id="mags"></div><span class="hudSm" id="hWind"></span></div>
     </div>
     <div id="clockBar" hidden><div id="clockFill"></div></div>
-    <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Stop moving and you hold your breath.<br>Flick toward a target to swing onto it.</span></div>
+    <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Lift to finish a drag.</span></div>
     <div id="call" aria-live="polite"><b></b><small></small></div>
     <div id="freeBar" hidden><button id="fbLess" aria-label="50 meters closer">−50</button><b id="fbDist">300 m</b><button id="fbMore" aria-label="50 meters further">+50</button><button id="fbDone">Done</button></div>
     <div id="spotBar" hidden><div id="spBar0">
@@ -278,7 +285,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <p id="clNow"></p><p id="clT"></p></div>
     <div id="why" hidden aria-live="polite"><canvas></canvas><div class="t"><div class="h"><b class="n"></b><span class="l"></span></div><div class="bars"></div></div></div>
     <div id="tally" hidden></div>
-    <div id="radio"><span id="rTxt"></span><small id="rSub"></small></div>
+    <div id="radio" role="status"><div class="channel"><i></i><i></i><i></i>Range control</div><span id="rTxt"></span><small id="rSub"></small></div>
     <button id="quit" aria-label="Leave the range" hidden>✕</button>
     <div id="banner"></div>
     <div id="coach" hidden><div id="ctext"><b></b><span></span></div>
@@ -290,57 +297,78 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div id="act"><canvas id="wpn" width="360" height="132" aria-hidden="true"></canvas><div class="arrow" id="aArrow">↓</div><b id="aLab">Drop mag</b><small id="aHow">swipe down</small><div class="dots" id="aDots"></div></div></div>
   </div>
 
-  <div class="ov" id="menu"><div class="wrap">
-    <div class="brand"><div><h1>HOLD<em>TRACE</em></h1><div class="sub">Daily range</div></div><span class="pill" id="mStreak"><span class="dot"></span><span>No streak</span></span></div>
-    <nav class="jump" aria-label="Go to"><a role="button" tabindex="0" data-to="mToday">Record run</a><a role="button" tabindex="0" data-to="pracCard">Practice</a><a role="button" tabindex="0" data-to="drillCard">Drills</a><a role="button" tabindex="0" data-to="freeCard">Long range</a><a role="button" tabindex="0" data-to="labCard">Lab</a><a role="button" tabindex="0" data-to="corkCard" id="jCork" hidden>Corkboard</a></nav>
-    <div class="spacer"></div>
-    <div class="chall" id="mChall" hidden></div>
-    <div class="card" id="mToday">
-      <div><div class="kicker" id="mDate">Today</div><h2>Lane <span id="mLane">7</span>. Same targets for everyone.</h2><div class="cond" id="mCond"></div></div>
-      <div class="facts"><div><b>40</b><i>targets</i></div><div><b>4×10</b><i>magazines</i></div><div><b>300</b><i>meters</i></div><div><b>1</b><i>try</i></div></div>
-      <button class="cta" id="goRec">Take the line<small>Hard · heart rate 115 · red dot</small></button>
-      <div class="lab">Callsign on the board</div>
-      <input class="name" id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="YOUR NAME">
-      <input class="name" id="unit" maxlength="18" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="UNIT OR TEAM (OPTIONAL)" style="font-size:15px;min-height:42px">
-    </div>
-    <div class="card" id="pracCard">
-      <div><div class="kicker">Practice lane</div><h2>Unlimited. A new course every time.</h2></div>
+  <div class="ov" id="menu">
+    <header class="vista" id="vista">
+      <div class="land"><img src="./art/lane07.jpg" alt="" fetchpriority="high" width="1536" height="1024"><canvas id="atmos" aria-hidden="true"></canvas></div>
+      <div class="masthead">
+        <span class="station"><i data-icon="sunrise"></i>Arizona<span> / </span>Lane 0<span id="mLane">7</span></span>
+        <button id="openJournal" aria-label="Journal"><i data-icon="journal"></i>Journal</button>
+        <button id="settingsOpen" aria-label="Settings"><i data-icon="gear"></i></button>
+      </div>
+      <div class="wordmark"><h1>HOLD<em>TRACE</em></h1><div class="strap">Daily range</div></div>
+      <button id="skipScene" hidden>Skip intro <i data-icon="skip"></i></button>
+    </header>
+    <div class="panes">
+      <nav class="jump" aria-label="Range modes">
+        <button data-to="mToday" aria-current="page">Daily</button>
+        <button data-to="pracCard">Practice</button>
+        <button data-to="drillCard">Drills</button>
+        <button data-to="freeCard">Long range</button>
+        <button data-to="labCard">Lab</button>
+      </nav>
+      <div class="wrap">
+      <div class="chall" id="mChall" hidden></div>
+      <section class="card" id="mToday">
+        <div class="dateLine"><div class="kicker"><i data-icon="calendar"></i><span id="mDate">Today</span></div><span id="mStreak" hidden><i data-icon="streak"></i><span></span></span></div>
+        <div class="headline"><h2>Record run</h2><span class="oneTry">One try</span></div>
+        <div class="weather"><i data-icon="wind"></i><span id="mCond"></span></div>
+        <div class="facts"><div><b>40</b><i>Targets</i></div><div><b>4<span>×</span>10</b><i>Magazines</i></div><div><b>300<span> m</span></b><i>Max distance</i></div></div>
+        <button class="cta" id="goRec">Start record run<small id="recordMeta"></small><i data-icon="arrow"></i></button>
+        <button class="ghost" id="toPractice"><i data-icon="practice"></i>Practice instead</button>
+        <details class="idcard"><summary><i data-icon="user"></i><span id="who">Add callsign</span><span class="right">Optional</span></summary>
+          <label>Callsign<input class="name" id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Your name"></label>
+          <label>Unit or team<input class="name" id="unit" maxlength="18" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Optional"></label>
+        </details>
+        <details class="idcard"><summary><i data-icon="board"></i>Today's board</summary><div class="board" id="mBoard"></div></details>
+      </section>
+    <div class="card" id="pracCard" hidden>
+      <div><div class="kicker">Unlimited runs</div><h2>Practice lane</h2></div>
       <div class="lab">Difficulty</div>
       <div class="seg" id="pDiff"><button data-diff="easy">Easy ♥70</button><button data-diff="medium">Medium ♥95</button><button data-diff="hard">Hard ♥115</button></div>
       <div class="lab">Optic</div>
       <div class="seg" id="pOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
       <div class="lab">Conditions</div>
       <div class="seg" id="pCond"><button data-cond="clear">Clear</button><button data-cond="night">Night</button><button data-cond="dust">Dust storm</button><button data-cond="rain">Rain</button></div>
-      <button class="ghost" id="goPrac">Practice lane</button>
+      <button class="ghost" id="goPrac">Start practice<i data-icon="arrow"></i></button>
       <details class="more"><summary>More settings</summary><div class="moreIn">
       <div class="lab">What the range tells you</div>
       <div class="toggle"><span>Show rounds left<br><small style="color:var(--mute)">Off: count your own rounds</small></span><button class="sw" id="pCount" aria-pressed="false" aria-label="Show rounds left"></button></div>
       <div class="toggle"><span>Call my reloads<br><small style="color:var(--mute)">Off: nobody tells you. The bolt locks back and the trigger goes dead. Tap your magazines, top right, to reload</small></span><button class="sw" id="pCall" aria-pressed="false" aria-label="Call my reloads"></button></div>
       <div class="toggle"><span>True-size targets<br><small style="color:var(--mute)">300 m looks and shoots like 300 m. Off: larger targets to learn on</small></span><button class="sw" id="pTrue" aria-pressed="false" aria-label="True-size targets"></button></div>
       <div class="lab">Drills on the lane</div>
-      <div class="toggle"><span>My real pulse<br><small style="color:var(--mute)">Stress shoot: do push-ups, read your pulse, and your real heart rate drives the sights</small></span><button class="sw" id="pPulse" aria-pressed="false" aria-label="My real pulse"></button></div>
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
       <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
+      <div class="toggle"><span>My real pulse<br><small style="color:var(--mute)">Stress shoot: do push-ups, read your pulse, and your real heart rate drives the sights</small></span><button class="sw" id="pPulse" aria-pressed="false" aria-label="My real pulse"></button></div>
       </div></details>
     </div>
-    <div class="card" id="drillCard">
-      <div><div class="kicker">Drills</div><h2>Five ways to use the long range.</h2></div>
+    <div class="card" id="drillCard" hidden>
+      <div><div class="kicker">Five sessions</div><h2>Range drills</h2></div>
       <button class="cork" id="dKyl"><b>Know your limits</b><span>200 m. Every hit, the plate shrinks. One miss ends it.</span></button>
       <button class="cork" id="dUkd"><b>Unknown distance</b><span>Five targets, nobody tells you the range. Read it off the 4x reticle.</span></button>
       <button class="cork" id="dCold"><b>Cold bore</b><span>One round a day at long range. No sighters. Same shot for everyone.</span></button>
       <button class="cork" id="dLad"><b>Distance ladder</b><span>100 to 500 m, two rounds a rung. Hold off the 4x marks. First-round hits pay double.</span></button>
       <button class="cork" id="dSpot"><b>Spotter</b><span>Someone else shoots. You read the splash and call the correction.</span></button>
     </div>
-    <div class="card" id="freeCard">
-      <div><div class="kicker">Free play</div><h2>One target. Out to 800 meters.</h2><div class="cond">Step the range out 50 m at a time and learn the hold. True-size target, the day's air, not scored.</div></div>
+    <div class="card" id="freeCard" hidden>
+      <div><div class="kicker">Free play</div><h2>Long range</h2><div class="cond">Step the range out 50 m at a time and learn the hold. True-size target, the day's air, not scored.</div></div>
       <div class="lab">Optic</div>
       <div class="seg" id="fOptic"><button data-optic="red_dot">Red dot</button><button data-optic="chevron_bdc">4x chevron</button><button data-optic="irons">Irons</button></div>
       <div class="row2"><label class="sel"><span>Start at</span><select id="fDist" aria-label="Starting distance"></select></label><div class="toggle tight"><span>Crosswind<br><small style="color:var(--mute)">8 mph, gusting</small></span><button class="sw" id="fWind" aria-pressed="false" aria-label="Crosswind"></button></div></div>
       <button class="ghost" id="goFree">Go long</button>
     </div>
-    <div class="card" id="labCard">
-      <div><div class="kicker">Try-it lab</div><h2>Change one thing. See what it does.</h2><div class="cond">Five rounds, then the same five with one change. Two groups side by side. Not scored.</div></div>
+    <div class="card" id="labCard" hidden>
+      <div><div class="kicker">Side by side</div><h2>Comparison lab</h2><div class="cond">Five rounds, then the same five with one change. Two groups side by side. Not scored.</div></div>
       <div class="lab">Change the</div>
       <div class="seg" id="lKind"><button data-kind="optic">Optic</button><button data-kind="trigger">Trigger</button><button data-kind="position">Position</button></div>
       <div class="labAB"><label><span>A</span><select id="lA" aria-label="String A"></select></label><label><span>B</span><select id="lB" aria-label="String B"></select></label></div>
@@ -348,11 +376,17 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="seg" id="lDist"></div>
       <button class="ghost" id="goLab">Open the lab</button>
     </div>
+    <button id="jCork" class="ghost" hidden>View corkboard</button>
     <div class="card" id="corkCard" hidden>
       <div><div class="kicker">Corkboard</div><h2>Your groups, with what you ran.</h2><div class="cond">Saved on this phone. Tap one to open it, run it again or share it.</div></div>
       <div id="corkList"></div>
       <button class="ghost" id="corkClear" style="min-height:42px;font-size:14px">Clear the board</button>
     </div>
+    <div class="foot"><button id="guideOpen">How it works</button><span aria-hidden="true"></span><button id="replay">Replay arrival</button></div>
+    </div></div>
+  </div>
+  <dialog id="preferences" aria-labelledby="prefTitle">
+    <div class="prefHead"><h2 id="prefTitle">Settings</h2><button id="settingsClose" aria-label="Close settings"><i data-icon="x"></i></button></div>
     <details class="how"><summary>How it works</summary><ol>
       <li><b>Kit up and take the line.</b> The tower runs the range. Load when told, fire on "commence fire", stop on "cease fire".</li>
       <li><b>Zero.</b> 90 seconds on the clock (top right), two groups of five at 25 m paper. After the first group: adjust the sights or leave them, then confirm with the second.</li>
@@ -369,15 +403,13 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Conditions.</b> Practice, the lab and free play can run at night (tracers, and a muzzle flash that costs you your night vision for a moment), in a dust storm (targets fade with distance and the wind is stronger) or in rain. The record run is always clear.</li>
       <li><b>The rifle and you.</b> Recoil comes back fastest prone and slowest standing. Cases land and skip. Prone lifts dust at the muzzle. A fast string heats the barrel and the group opens. Holding the rifle up tires your arms; a pounding heart narrows your vision and dulls your hearing.</li>
       <li><b>Free play.</b> One true-size target you can step out to 800 m, 50 m at a time. A trajectory model flies the round: drop, time of flight and wind, in the air of that time of day. The 4x has hold marks to 800 m. Results pin to your corkboard with the lab's.</li>
-      <li><b>Hands.</b> Drag anywhere to move the rifle. Flick toward a target and it swings onto it; slow down and it settles. Stop moving and you hold your breath (or touch the breath pad to hold right away). Right thumb works the trigger. Press in the pause, before the air runs out.</li></ol></details>
-    <div class="board" id="mBoard"></div>
+      <li><b>Controls.</b> Touch the open view to drag. Switch sides in Settings.</li></ol></details>
     <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
-    <div class="toggle"><span>Flick to swing<br><small style="color:var(--mute)">Off: the sights follow your thumb and nothing else. On: a fast flick swings the rifle toward a target and it slows near one</small></span><button class="sw" id="mSwing" aria-pressed="false" aria-label="Flick to swing"></button></div>
     <div class="toggle"><span>Tilt to aim <small id="tiltState" style="color:var(--mute)"></small><br><small style="color:var(--mute)">Turn and tip the phone like a rifle. The pad still drags for big moves</small></span><button class="sw" id="mTilt" aria-pressed="false" aria-label="Tilt to aim"></button></div>
     <div class="toggle"><span>Familiarization fire<br><small style="color:var(--mute)">After the zero, every target position comes up. 5 rounds, not scored</small></span><button class="sw" id="mFam" aria-pressed="true" aria-label="Familiarization fire"></button></div>
-    <div class="toggle"><span>Sound and range commands <small id="sndState" style="color:var(--mute)"></small></span><button class="sw" id="mSnd" aria-pressed="true" aria-label="Sound"></button></div>
-    <p class="fine">A simulation and a game. Not official training and not affiliated with any military. One record run a day on this phone, honor system. Everyone gets the same rifle, sight error, dummy round and 40 targets each day.</p>
-  </div></div>
+    <div class="toggle"><span>Range sound and commands <small id="sndState" style="color:var(--mute)"></small></span><button class="sw" id="mSnd" aria-pressed="true" aria-label="Sound"></button></div>
+    <div id="installPanel"></div><p class="fine">A simulation and a game. Not official training and not affiliated with any military. One record run a day on this phone, honor system. Everyone gets the same rifle, sight error, dummy round and 40 targets each day.</p>
+  </dialog>
 
   <div class="ov" id="brief" hidden><div class="wrap">
     <div class="spacer" style="height:4vh"></div>
@@ -408,7 +440,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 
   <div class="ov" id="done" hidden><div class="wrap">
     <div id="dCardWrap"><canvas id="dCard" width="1080" height="1350" aria-label="Holdtrace result card"></canvas></div>
-    <div id="dStats"></div>
+    <button class="ghost readJournal">Open journal</button><div id="dStats"></div>
     <div class="plot"><div class="lab" style="margin:0 0 6px">Where your rounds went</div><canvas id="dPlot" width="600" height="440"></canvas><p class="fine" id="dPlotNote"></p></div>
     <div class="debrief" id="dDebrief"></div>
     <div class="plot coach" id="dCoach"></div>
@@ -426,7 +458,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="lrStats" id="lrStats"></div>
       <ul class="lrLines" id="lrLines"></ul>
       <p class="fine" id="lrCav"></p>
-      <button class="cta" id="lrAgain">Run it again</button>
+      <button class="ghost readJournal">Open journal</button><button class="cta" id="lrAgain">Run it again</button>
       <button class="ghost" id="lrShare">Share this card</button>
       <div class="row"><button class="ghost" id="lrSwap">Swap</button><button class="ghost" id="lrMenu">Menu</button></div>
       <p class="fine">Modeled, not measured. The lab shows what the simulation does with a change, on your own five rounds.</p>

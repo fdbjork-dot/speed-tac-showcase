@@ -20,6 +20,7 @@ export function createAudio(urls) {
   }
   let tag = null;
   function unlock() {
+    if (document.documentElement.dataset.club) return;
     if (!on) return;
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (_) {}
     try {
@@ -137,11 +138,35 @@ export function createAudio(urls) {
       windSrc.connect(windFilt).connect(windGain).connect(master); windSrc.start(); }
     const m = Math.min(14, Math.abs(mph)); windGain.gain.setTargetAtTime(0.012 + m * 0.009, ac.currentTime, 0.4); windFilt.frequency.setTargetAtTime(250 + m * 70, ac.currentTime, 0.4);
   }
+  // Separate menu foley. Neither sound uses the simulation RNG or requests recording access.
+  function paper() {
+    if (!ok()) return;
+    const length = .19, n = Math.floor(ac.sampleRate * length);
+    const buf = ac.createBuffer(1,n,ac.sampleRate), x = buf.getChannelData(0);
+    let seed = 321;
+    for(let i=0; i<n; ++i){
+      seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+      const u=i/n;
+      x[i]=(seed/2147483648-1)*Math.sin(u*Math.PI)*(.6+.3*Math.cos(u*17));
+    }
+    const src=ac.createBufferSource(), f=ac.createBiquadFilter(), g=ac.createGain();
+    src.buffer=buf;
+    f.type='bandpass'; f.frequency.setValueAtTime(2300,ac.currentTime);
+    f.frequency.exponentialRampToValueAtTime(550,ac.currentTime+length);
+    g.gain.value=.075; src.connect(f).connect(g).connect(master); src.start();
+  }
+  function arrival(){
+    if (!ok()) return;
+    const t=ac.currentTime;
+    for(const [offset,from,to] of [[0,2050,2670],[.17,2400,1750],[.41,2180,2650]])
+      tone(t+offset,from,to,.115,.009,'sine',0,.0);
+  }
   // The tower loudspeaker: a megaphone-ish beep before a command.
   const tower = () => { if (!ok()) return; const t = ac.currentTime; tone(t, 880, 880, 0.12, 0.07, 'sine', 0, 0.4); tone(t + 0.14, 660, 660, 0.16, 0.07, 'sine', 0, 0.4); };
 
   return {
-    unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
+    quietMenu(){ if (windGain && ac) windGain.gain.setTargetAtTime(0,ac.currentTime,.04); },
+    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

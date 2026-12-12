@@ -3,6 +3,7 @@ import * as E from '../../../js/engine/index.js';
 import { createScene, themeForKey, THEMES } from './scene.js';
 import { createAudio, createTower } from './audio.js';
 import { drawResultCard } from './card.js';
+import { createField } from './field.js';
 import { createPulse } from './pulse.js';
 import { renderCoach } from './coachui.js';
 import { createWhyCam } from './whycam.js';
@@ -47,11 +48,13 @@ const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AU
   maginsert: AUDIO_BASE + 'ar15_mag_insert.mp3', magdetach: AUDIO_BASE + 'ar15_mag_detach.mp3', boltdrop: AUDIO_BASE + 'ar15_bolt_drop.mp3', fullrack: AUDIO_BASE + 'ar15_full_rack.mp3', pullback: AUDIO_BASE + 'ar15_bolt_pull_back.mp3',
   dryfire: AUDIO_BASE + 'ar15_dry_fire.mp3', safety: AUDIO_BASE + 'ar15_safety.mp3', trigreset: AUDIO_BASE + 'ar15_trigger_reset.mp3', shotfar: AUDIO_BASE + 'ar15_556_shot_far.mp3',
   shotside: AUDIO_BASE + 'ar15_556_shot_side.mp3' });
+const field = createField({ store, fast: FAST, audio });
 let radioT = 0;
 const cap = (n) => (window.claude && typeof window.claude.use === 'function' ? window.claude.use(n).catch(() => null) : Promise.resolve(null));
 const tower = createTower(audio, (text, sub) => { $('rTxt').textContent = text; $('rSub').textContent = sub || ''; $('radio').classList.add('on'); radioT = performance.now() + Math.max(2600, text.length * 75); }, cap('tts'));
 // Every delayed step belongs to one trip to the line. Quitting starts a new session, so anything
 // still waiting from the old one does nothing.
+if (!store.get('ht_field_sound', true)) { audio.on = false; tower.enabled = false; }
 let session = 0;
 const inSession = (fn) => { const my = session; return (...a) => { if (my === session) fn(...a); }; };
 const later = (fn, ms) => setTimeout(inSession(fn), ms);
@@ -138,7 +141,9 @@ let leftPtr = null, bLast = null, aimT = 0;
 // Tilt to aim (optional): the phone is the rifle. Turn it to swing across the lane, tip it to come up
 // and down; the drag pad still works for big moves. Real hand shake replaces most of the simulated sway.
 let tiltOn = !!store.get('ht_tilt', false), tilt = null, tiltSample = null;
-addEventListener('deviceorientation', (e) => { if (e.alpha == null || e.beta == null) return; tiltSample = { xDeg: e.alpha, yDeg: e.beta }; });
+// The motion sensor is only listened to once the shooter turns tilt on.
+let tiltBound = false; function tiltBind() { if (tiltBound) return; tiltBound = true; addEventListener('deviceorientation', (e) => { if (e.alpha == null || e.beta == null) return; tiltSample = { xDeg: e.alpha, yDeg: e.beta }; }); }
+if (tiltOn) tiltBind();
 function tiltRecenter() { tilt = tiltSample ? E.motionAimRecenter(null, tiltSample) : null; }
 function tiltStep(dt) {
   if (!tiltOn || !tiltSample || !(live() || G.mode === 'load' || G.mode === 'ready')) return;
@@ -154,7 +159,7 @@ async function askTilt() {
   try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; } } catch (_) { return false; }
   return true;
 }
-let aimTravel = 0, lastMoveT = 0, swingOn = !!store.get('ht_swing', false);
+let aimTravel = 0, lastMoveT = 0;
 // Targets standing in your lane right now.
 function upTargets() { if (G.mode !== 'run' && G.mode !== 'fam') return []; return ownTargets(S.t - G.t0).filter((o) => o.st.up01 > 0.6 && !(o.st.fall01 > 0.05)).map((o) => o.tg); }
 function aimMove(dx, dy, ts) {
@@ -164,31 +169,18 @@ function aimMove(dx, dy, ts) {
   // Slow drag settles a 300 m target; a quick thumb flick crosses the lane.
   // Thumb speed is read over a few events, and the gain ramps in gently, so the reticle never lurches.
   aimV = aimV * 0.6 + (Math.hypot(dx, dy) / dtm) * 0.4;
-  const v = Math.max(aimV, Math.hypot(dx, dy) / dtm * 0.5), flickMoa = Math.min(3.4, Math.pow(Math.max(0, aimV - 0.12), 1.5) * 6);
-  const fine = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification * 0.6 : 1;
-  let g = 0.75 / (ppm * fine) + flickMoa; const F = E.DAILY.lane_limit_moa + 40;
-  if (S.glide) return;
   aimTravel += Math.hypot(dx, dy);
   // Direct aim (the default): the sights follow the thumb and nothing else. The same drag always moves
   // them the same distance at 1x. Through the 4x a slow thumb is exact and a fast one covers ground,
   // on one smooth bounded ramp. No swing to a target, no slowing near one.
-  if (!swingOn) { const mag = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification : 1;
+  { const mag = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification : 1;
     const boost = mag > 1 ? 1 + 2.2 * Math.max(0, Math.min(1, (aimV - 0.25) / 0.9)) : 1, gd = boost / (ppm * mag);
     S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * gd / (dtm / 1000)); aimPend.x -= dx * gd; aimPend.y -= dy * gd; return; }
-  const vis = upTargets();
-  // Flick toward a target and the rifle swings to it and stops just short: you finish the aim.
-  if (v > 0.6 && vis.length) { const ux = -dx / Math.hypot(dx, dy), uy = -dy / Math.hypot(dx, dy); let best = null, bs = 0;
-    for (const t of vis) { const tx = t.xMoa - S.aim.x, ty = t.yMoa - S.aim.y, d = Math.hypot(tx, ty); if (d < t.halfWidthMoa * 3) continue; const c = (tx * ux + ty * uy) / d; if (c > 0.8 && c / (1 + d / 200) > bs) { bs = c / (1 + d / 200); best = { t, tx, ty, d }; } }
-    if (best) { const k = 1 - Math.min(0.5, (best.t.halfWidthMoa * 1.6) / best.d); aimPend.x = aimPend.y = 0; S.glide = { fx: S.aim.x, fy: S.aim.y, tx: S.aim.x + best.tx * k, ty: S.aim.y + best.ty * k, t0: S.t, dur: 0.13 + Math.min(0.1, best.d / 1500) }; S.aimVel = 200; return; } }
-  // Slow near a target: the last little bit is fine work, like settling a real rifle.
-  if (v < 0.3) for (const t of vis) { const d = Math.max(Math.abs(S.aim.x - t.xMoa) / t.halfWidthMoa, Math.abs(S.aim.y - t.yMoa) / t.halfHeightMoa); if (d < 2.5) { g *= d < 1 ? 0.5 : 0.5 + 0.5 * (d - 1) / 1.5; break; } }
-  S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * g / (dtm / 1000));
-  aimPend.x -= dx * g; aimPend.y -= dy * g;
 }
 // The drag lands on the rifle over a few frames instead of all at once: same distance, no steps.
 let aimV = 0; const aimPend = { x: 0, y: 0 };
 function aimEase(dt) {
-  if (!aimPend.x && !aimPend.y) return; const k = 1 - Math.exp(-dt / (swingOn ? 0.038 : 0.016)), F = E.DAILY.lane_limit_moa + 40, run = isRun();
+  if (!aimPend.x && !aimPend.y) return; const k = 1 - Math.exp(-dt / 0.016), F = E.DAILY.lane_limit_moa + 40, run = isRun();
   const ax = aimPend.x * k, ay = aimPend.y * k; aimPend.x -= ax; aimPend.y -= ay; if (Math.abs(aimPend.x) < 0.003) aimPend.x = 0; if (Math.abs(aimPend.y) < 0.003) aimPend.y = 0;
   S.aim.x += ax; S.aim.y += ay; if (run) { S.aim.x = Math.max(-F, Math.min(F, S.aim.x)); S.aim.y = Math.max(-40, Math.min(G.free ? 80 : 34, S.aim.y)); }
 }
@@ -208,7 +200,7 @@ addEventListener('pointermove', (e) => { if (e.pointerId === leftPtr && bLast) {
 const padEnd = (e) => { if (e.pointerId === leftPtr) { leftPtr = null; bLast = null; S.breath.holding = false; } };
 addEventListener('pointerup', padEnd); addEventListener('pointercancel', padEnd);
 // A call, a notification or a tab switch must never leave a thumb stuck down.
-const dropTouches = () => { leftPtr = null; bLast = null; S.breath.holding = false; aimPend.x = aimPend.y = 0; S.glide = null; };
+const dropTouches = () => { leftPtr = null; bLast = null; S.breath.holding = false; aimPend.x = aimPend.y = 0; };
 addEventListener('blur', dropTouches); document.addEventListener('visibilitychange', () => { if (document.hidden) dropTouches(); });
 for (const el of [trig, scope, bBtn]) for (const ev of ['touchstart', 'touchmove']) el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
@@ -219,6 +211,7 @@ const GESTURE = { drop: 'down', insert: 'up', release: 'tapg', tap: 'tapg', rack
 const LABEL = { drop: ['Drop mag', 'swipe down', '↓'], insert: ['Insert mag', 'swipe up hard', '↑'], release: ['Bolt catch', 'tap', '●'], tap: ['Tap mag', 'tap', '●'],
   rack: ['Rack', 'pull all the way down', '⇣'], lock: ['Lock bolt back', 'press and hold', '■'], strip: ['Strip mag', 'swipe down', '↓'], clear: ['Clear', 'swipe down', '⇣'], show: ['Show clear', 'tap', '●'] };
 function setPad(mode, list = []) {
+  view.toggleAttribute('data-setup',mode === 'load');
   padMode = mode; steps = list; stepIdx = 0; stepT0 = S.t;
   trig.classList.toggle('actmode', mode !== 'trigger' && mode !== 'off');
   if (mode === 'trigger') { $('knob').textContent = (S.zero && S.zero.roundsFired) ? 'PRESS' : 'SLIDE ↓'; setKnob(0, 0); }
@@ -581,21 +574,21 @@ function runLand(run, shot, why) {
 
 // ---------------------------------------------------------------- flow
 let famOn = store.get('ht_fam', true) !== false;
-// Your real pulse (practice only: the record run is the same heart for everyone).
-const pulse = createPulse(E); let pracPulse = !!store.get('ht_prac_pulse', false);
 let pracDiff = store.get('ht_prac_diff', 'medium'); if (!E.DAILY.difficulty[pracDiff]) pracDiff = 'medium';
 let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_optic', 'red_dot')) ? store.get('ht_prac_optic', 'red_dot') : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
 const presetAssist = (d) => { const a = E.dailyAssists(d); return { count: a.round_count, call: a.reload_call, trueSize: E.dailyTargetScale(d) === 1 }; };
 let pracAssist = { ...presetAssist(pracDiff), ...(store.get('ht_prac_assist', null) || {}) };
+// Your real pulse (practice only: the record run is the same heart for everyone).
+const pulse = createPulse(E); let pracPulse = !!store.get('ht_prac_pulse', false);
 function syncMenu() {
   [...$('pCond').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.cond === pracCond));
   $('pCount').setAttribute('aria-pressed', pracAssist.count); $('pCall').setAttribute('aria-pressed', pracAssist.call); $('pTrue').setAttribute('aria-pressed', pracAssist.trueSize);
   syncLab(); syncFree(); renderCork();
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
-  $('mSwing').setAttribute('aria-pressed', swingOn); $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
+  $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
   $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
-  $('sndState').textContent = !audio.on ? '(off)' : audio.state === 'running' ? '' : '(tap anywhere to wake it)';
+  $('sndState').textContent = !audio.on ? '(off)' : '';
 }
 $('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { pracDiff = b.dataset.diff; store.set('ht_prac_diff', pracDiff); pracAssist = presetAssist(pracDiff); store.set('ht_prac_assist', pracAssist); syncMenu(); } };
 for (const [id, key] of [['pCount', 'count'], ['pCall', 'call'], ['pTrue', 'trueSize']]) $(id).onclick = () => { pracAssist[key] = !pracAssist[key]; store.set('ht_prac_assist', pracAssist); syncMenu(); };
@@ -606,16 +599,15 @@ $('pCond').onclick = (e) => { const b = e.target.closest('[data-cond]'); if (b) 
 // Conditions are practice only. Night and rain pick their own light; a dust storm hides far targets and blows harder.
 function setCond(c) { G.cond = c || 'clear'; scene.setWeather(G.cond === 'dust' ? 0.93 : G.cond === 'rain' ? 0.22 : 0); if (G.cond === 'night') scene.setTheme('dusk'); else if (G.cond === 'rain') scene.setTheme('overcast'); S.blind = 0; }
 $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
-$('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse', pracPulse); syncMenu(); };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
-$('mSwing').onclick = () => { swingOn = !swingOn; store.set('ht_swing', swingOn); syncMenu(); };
-$('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; $('tiltState').textContent = ''; syncMenu();
-  if (tiltOn) setTimeout(() => { if (tiltOn && !tiltSample) { tiltOn = false; store.set('ht_tilt', false); $('tiltState').textContent = 'no motion sensor in this viewer'; syncMenu(); } }, 1500); };
 $('mFam').onclick = () => { famOn = !famOn; store.set('ht_fam', famOn); syncMenu(); };
 $('mLefty').onclick = () => { lefty = !lefty; store.set('ht_lefty', lefty); syncMenu(); setTimeout(resize, 50); };
-$('mSnd').onclick = () => { audio.on = !audio.on; tower.enabled = audio.on; syncMenu(); if (audio.on) setTimeout(() => audio.tick(660, 0.1), 60); };
+$('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse', pracPulse); syncMenu(); };
+$('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; if (tiltOn) tiltBind(); $('tiltState').textContent = ''; syncMenu();
+  if (tiltOn) setTimeout(() => { if (tiltOn && !tiltSample) { tiltOn = false; store.set('ht_tilt', false); $('tiltState').textContent = 'no motion sensor in this viewer'; syncMenu(); } }, 1500); };
+$('mSnd').onclick = () => { audio.on = !audio.on; tower.enabled = audio.on; store.set('ht_field_sound', audio.on); syncMenu(); if (audio.on) setTimeout(() => audio.tick(660, 0.1), 60); };
 const prevDayKey = (k) => new Date(Date.parse(k + 'T12:00:00Z') - 86400000).toISOString().slice(0, 10);
 function recordDays() { const s = new Set(store.get('ht_streak_days_v1', [])); for (const r of store.get('ht_board_v1', [])) if (r && /^\d{4}-\d{2}-\d{2}$/.test(r.key)) s.add(r.key); return s; }
 function streak(today) { const s = recordDays(); let cur = s.has(today) ? today : prevDayKey(today), n = 0; while (s.has(cur)) { n++; cur = prevDayKey(cur); } return n; }
@@ -635,12 +627,15 @@ function showMenu() {
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   $('mLane').textContent = E.DAILY.lane_number; $('nm').value = store.get('ht_name', ''); $('unit').value = store.get('ht_unit', '');
-  const ms = $('mStreak'); ms.lastElementChild.textContent = st ? `${st}-day streak` : 'No streak yet'; ms.classList.toggle('hot', st > 0);
+  const ms = $('mStreak'); ms.hidden = !st; ms.lastElementChild.textContent = st ? `${st}-day streak` : 'No streak yet'; ms.classList.toggle('hot', st > 0);
   if (CHALLENGE) { $('mChall').textContent = CHALLENGE.text; $('mChall').hidden = false; }
-  $('goRec').disabled = !!used; $('goRec').firstChild.textContent = used ? 'Done for today' : 'Take the line';
+  const fixed = E.dailyDifficulty(E.DAILY.record_difficulty);
+  $('recordMeta').textContent = fixed.name + ' · ' + fixed.heartRate + ' bpm · Red dot';
+  $('goRec').disabled = !!used; $('goRec').firstChild.textContent = used ? 'Done for today' : 'Start record run';
   boardHtml($('mBoard'), key, null); syncMenu(); scene.setTheme(qp.get('light') || themeForKey(key));
   { const dc = E.dailyCourse(key), wd = dc.wind, mph = Math.abs(wd.baseMph); $('mCond').textContent = `${dc.theme ? dc.theme.name + ' · ' : ''}${THEMES[themeForKey(key)].name} · wind ${mph < 2 ? 'calm' : mph < 5 ? 'light' : 'steady'}${mph >= 2 ? ', from the ' + (wd.baseMph > 0 ? 'right' : 'left') : ''}${wd.gustMph > 2 ? ', gusting' : ''}`; }
   $('done').hidden = true; $('brief').hidden = true; $('menu').hidden = false; banner('');
+  field.enter(themeForKey(key), used);
   rebuild(); resize();
 }
 function startGame(record) {
@@ -656,7 +651,7 @@ function startGame(record) {
   if (FAST) { $('menu').hidden = true; toLine(); return; }
   $('bKick').textContent = record ? `Record run · ${E.dailyKey()}${G.course.theme ? ' · ' + G.course.theme.name : ''}` : `Practice${G.course.theme ? ' · ' + G.course.theme.name : ''} · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
   [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
-  $('menu').hidden = true; $('brief').hidden = false;
+  audio.paper(); $('menu').hidden = true; $('brief').hidden = false; $('brief').scrollTop = 0;
 }
 $('kit').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); audio.tick(1500, 0.02, 0.05);
   const all = [...$('kit').children].every((x) => x.getAttribute('aria-pressed') === 'true'); $('goLine').disabled = !all; $('goLine').lastElementChild.textContent = all ? 'the tower runs the range from here' : 'tap each item to check it'; };
@@ -676,6 +671,7 @@ $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 
 // On the firing line: prone for the zero, the tower calls it.
 function toLine() {
+  field.begin();
   app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = false; $('quit').hidden = false;
   session++; tilt = null; G.famT = null; G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported';
   S.body = E.createBody({ baseBpm: S.hr, position: 'prone_supported', kit: 'full_kit', seed: [...String(G.key)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) }); S.later = []; S.pending = null; S.fx = []; S.smoke = []; G.shots = 0; G.crossLane = 0; G.afterCease = 0; G.reloads = []; G.ia = [];
@@ -736,6 +732,7 @@ $('lA').onchange = (e) => setLabPick('a', e.target.value); $('lB').onchange = (e
 $('goLab').onclick = () => startLab(); $('lrMenu').onclick = showMenu;
 $('lrSwap').onclick = () => { const c = labChoice(); labPick[labKind] = { a: c.b, b: c.a }; store.set('ht_lab_pick', labPick); syncLab(); startLab(); };
 function startLab() {
+  field.begin();
   audio.unlock(); const c = labChoice(); G.free = null; $('freeBar').hidden = true;
   G.record = false; G.key = 'lab-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = pracDiff; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
@@ -779,7 +776,9 @@ function showLabResult() {
 }
 const slimTarget = (t) => ({ type: t.type, halfWidthMoa: t.halfWidthMoa, halfHeightMoa: t.halfHeightMoa, distanceM: t.distanceM });
 const slimGroup = (g) => ({ n: g.n, hits: g.hits, centerX: g.centerX, centerY: g.centerY, meanRadiusMoa: g.meanRadiusMoa, meanRadiusIn: g.meanRadiusIn, score: g.tape && g.tape.shots ? g.tape.total : null });
-function endToResult(res) { $('spotBar').hidden = true; whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
+function endToResult(res) {
+  field.complete(res.kick.split(' · ')[0], res.head, scene.theme.name);
+  $('spotBar').hidden = true; whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
 // One result card for the lab, free play and anything pinned to the corkboard.
 let shownRes = null;
 function showResult(res) {
@@ -811,13 +810,11 @@ $('lrShare').onclick = async () => { const res = shownRes; if (!res) return;
 const CORK_MAX = 12;
 function corkAdd(res) { const list = store.get('ht_cork', []) || []; list.unshift(res); store.set('ht_cork', list.slice(0, CORK_MAX)); }
 function renderCork() {
-  const list = store.get('ht_cork', []) || [], el = $('corkList'); $('corkCard').hidden = !list.length; $('jCork').hidden = !list.length;
+  const list = store.get('ht_cork', []) || [], el = $('corkList'); if (!list.length) $('corkCard').hidden = true; $('jCork').hidden = !list.length;
   { const cd = store.get('ht_cold', null), b = $('dCold'); let tag = b.querySelector('small.done'); if (cd && cd.key === E.dailyKey()) { if (!tag) { tag = document.createElement('small'); tag.className = 'done'; b.appendChild(tag); } tag.textContent = `Done today: ${cd.res.head.replace(/\.$/, '')}. Tap to see it.`; } else if (tag) tag.remove(); }
   if (!list.length) return;
   el.innerHTML = list.map((r, i) => `<button class="cork" data-i="${i}"><b>${r.head}</b><span>${new Date(r.t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} · ${r.kick.split(' · ').slice(0, 3).join(' · ')}</span></button>`).join('');
 }
-// Quick-jump chips at the top of the menu. Scroll inside the menu; never touch the address bar.
-document.querySelector('.jump').addEventListener('click', (e) => { const a = e.target.closest('[data-to]'); if (!a) return; const el = $(a.dataset.to), m = $('menu'); if (el && m) m.scrollTo({ top: el.offsetTop - 52, behavior: 'smooth' }); });
 $('corkList').onclick = (e) => { const b = e.target.closest('[data-i]'); if (!b) return; const r = (store.get('ht_cork', []) || [])[Number(b.dataset.i)]; if (r) { $('menu').hidden = true; showResult(r); } };
 $('corkClear').onclick = () => { if ($('corkClear').dataset.armed !== '1') { $('corkClear').dataset.armed = '1'; $('corkClear').textContent = 'Tap again to clear'; setTimeout(() => { $('corkClear').dataset.armed = ''; $('corkClear').textContent = 'Clear the board'; }, 2500); return; } store.set('ht_cork', []); renderCork(); };
 
@@ -840,6 +837,7 @@ function freeTargetAt(d, given) {
   return { ...tg, id: 'free' + d + (given ? 'L' + given.level : ''), emplacement: null, xMoa: 0, yMoa: Number((ground + tg.halfHeightMoa).toFixed(2)), groundYMoa: ground };
 }
 function startFree(opts = {}) {
+  field.begin();
   const drill = opts.drill || null, cold = drill === 'cold' ? E.coldBore(E.dailyKey()) : null, D = drill ? E.DRILLS[drill] : null;
   audio.unlock(); G.lab = null; G.record = false; G.key = 'free-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = 'easy'; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
@@ -1004,6 +1002,7 @@ function finish() {
   const band = E.rateQual(r.hits);
   const pbKey = G.record ? 'ht_pb_record' : `ht_pb_${G.diff}_${S.optic}`, pb = store.get(pbKey, 0), newPb = r.score > pb; if (newPb) store.set(pbKey, r.score);
   G.result = { ...r, code, marks, reloadAvg, iaAvg, band, newPb, pb };
+  field.complete(G.record ? 'Record run' : 'Practice', 'Score ' + r.score + ' · ' + r.hits + '/' + r.of + ' hits', scene.theme.name);
   if (G.record) { const s = recordDays(); s.add(G.key); store.set('ht_streak_days_v1', [...s].sort().slice(-400));
     const b = store.get('ht_board_v1', []); b.push({ key: G.key, name: G.name, score: r.score, hits: r.hits, code }); store.set('ht_board_v1', b.slice(-80)); }
   $('dKind').textContent = G.record ? `Record run ${G.key} ${G.name}` : `Practice run ${G.name}`; $('dScore').textContent = r.score; $('dCode').textContent = code;
@@ -1065,8 +1064,14 @@ function debrief(r, rl, ia) {
 }
 
 // ---------------------------------------------------------------- HUD
+// Reuse text nodes. Most of these values stay fixed for hundreds of animation frames.
+function setHudText(id, value) {
+  const element = $(id);
+  const text = String(value);
+  if (element.textContent !== text) element.textContent = text;
+}
 function updateTally() {
-  const el = $('tally'), c = G.course; if (!c || (G.mode !== 'run' && G.mode !== 'cease')) { el.hidden = true; return; } el.hidden = false;
+  const el = $('tally'), c = G.course; if (!c || (G.mode !== 'run' && G.mode !== 'cease')) { if (!el.hidden) el.hidden = true; return; } if (el.hidden) el.hidden = false;
   if (el.childElementCount !== 40) el.innerHTML = '<i></i>'.repeat(40);
   const rt = S.t - G.t0; let k = 0;
   for (const e of c.events) for (const t of e.targets) { const i = el.children[k++]; if (!i) continue; const z = G.zoneOf.get(t.id);
@@ -1074,26 +1079,26 @@ function updateTally() {
 }
 function updateHud() {
   updateTally();
-  if (G.free && G.free.drill && (G.mode === 'fam' || G.mode === 'transition')) { const F = G.free, D = E.DRILLS[F.drill]; $('hWind').textContent = F.wind ? `WIND ${windNow() > 0 ? '←' : '→'} ${Math.abs(windNow()).toFixed(0)} MPH` : '';
-    if (F.drill === 'kyl') { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = F.level; $('hSub').textContent = 'plates cleared'; $('hClockLab').textContent = 'Plate'; $('hClock').textContent = `${G.famT[0].widthIn} in`; }
-    else if (F.drill === 'ukd') { $('hPhase').textContent = `${D.name} · target ${Math.min(F.idx + 1, D.targets)} of ${D.targets}`; $('hScore').textContent = F.done.filter((q) => q.hit).length; $('hSub').textContent = 'hits'; $('hClockLab').textContent = 'Rounds'; $('hClock').textContent = D.rounds - F.used; }
-    else if (F.drill === 'ladder') { const L = F.lad; $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = E.scoreLadder(L.rungs).points; $('hSub').textContent = `of ${D.distances_m.length * D.points[0]} points`; $('hClockLab').textContent = 'Rounds'; $('hClock').textContent = L.done ? 0 : D.rounds - L.used; }
-    else if (F.drill === 'cold') { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = '1'; $('hSub').textContent = 'round. no sighters'; $('hClockLab').textContent = 'Hold'; $('hClock').textContent = F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'; }
-    else { $('hPhase').textContent = `${D.name} · ${F.distM} m`; $('hScore').textContent = F.spotShots.length; $('hSub').textContent = `of ${D.rounds} rounds`; $('hClockLab').textContent = 'Call'; $('hClock').textContent = spotCallText(true); }
+  if (G.free && G.free.drill && (G.mode === 'fam' || G.mode === 'transition')) { const F = G.free, D = E.DRILLS[F.drill]; setHudText('hWind', F.wind ? `WIND ${windNow() > 0 ? '←' : '→'} ${Math.abs(windNow()).toFixed(0)} MPH` : '');
+    if (F.drill === 'kyl') { setHudText('hPhase', `${D.name} · ${F.distM} m`); setHudText('hScore', F.level); setHudText('hSub', 'plates cleared'); setHudText('hClockLab', 'Plate'); setHudText('hClock', `${G.famT[0].widthIn} in`); }
+    else if (F.drill === 'ukd') { setHudText('hPhase', `${D.name} · target ${Math.min(F.idx + 1, D.targets)} of ${D.targets}`); setHudText('hScore', F.done.filter((q) => q.hit).length); setHudText('hSub', 'hits'); setHudText('hClockLab', 'Rounds'); setHudText('hClock', D.rounds - F.used); }
+    else if (F.drill === 'ladder') { const L = F.lad; setHudText('hPhase', `${D.name} · ${F.distM} m`); setHudText('hScore', E.scoreLadder(L.rungs).points); setHudText('hSub', `of ${D.distances_m.length * D.points[0]} points`); setHudText('hClockLab', 'Rounds'); setHudText('hClock', L.done ? 0 : D.rounds - L.used); }
+    else if (F.drill === 'cold') { setHudText('hPhase', `${D.name} · ${F.distM} m`); setHudText('hScore', '1'); setHudText('hSub', 'round. no sighters'); setHudText('hClockLab', 'Hold'); setHudText('hClock', F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'); }
+    else { setHudText('hPhase', `${D.name} · ${F.distM} m`); setHudText('hScore', F.spotShots.length); setHudText('hSub', `of ${D.rounds} rounds`); setHudText('hClockLab', 'Call'); setHudText('hClock', spotCallText(true)); }
     return; }
-  if (G.free && G.mode === 'fam') { const F = G.free, n = F.shots.filter((q) => q.distM === F.distM); $('hPhase').textContent = `Free play · ${F.distM} m`; $('hScore').textContent = `${n.filter((q) => q.hit).length}/${n.length}`; $('hSub').textContent = 'hits at this range';
-    $('hClockLab').textContent = 'Hold'; $('hClock').textContent = F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'; const wm = windNow(); $('hWind').textContent = !F.wind ? 'NO WIND' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; return; }
-  if (G.lab && (G.mode === 'fam' || G.mode === 'transition')) { const L = G.lab; $('hPhase').textContent = `Lab · String ${L.step ? 'B' : 'A'} · ${L.opts[L.step].name}`; $('hScore').textContent = 'Not scored'; $('hSub').textContent = `${Math.max(0, E.LAB.rounds - (G.famShots || 0))} rounds left`;
-    $('hClockLab').textContent = 'Range'; $('hClock').textContent = L.distM; $('hWind').textContent = ''; return; }
-  if (G.mode === 'fam') { $('hPhase').textContent = `Lane ${E.DAILY.lane_number} · Familiarization`; $('hScore').textContent = 'Not scored'; $('hSub').textContent = `${Math.max(0, FAM.rounds - (G.famShots || 0))} rounds left`;
-    $('hClockLab').textContent = 'Time'; $('hClock').textContent = Math.ceil(Math.max(0, FAM.seconds - (S.t - G.famT0))); return; }
+  if (G.free && G.mode === 'fam') { const F = G.free, n = F.shots.filter((q) => q.distM === F.distM); setHudText('hPhase', `Free play · ${F.distM} m`); setHudText('hScore', `${n.filter((q) => q.hit).length}/${n.length}`); setHudText('hSub', 'hits at this range');
+    setHudText('hClockLab', 'Hold'); setHudText('hClock', F.brief ? (F.brief.holdMoa > 0 ? '+' : '') + F.brief.holdMoa.toFixed(1) : '0'); const wm = windNow(); setHudText('hWind', !F.wind ? 'NO WIND' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`); return; }
+  if (G.lab && (G.mode === 'fam' || G.mode === 'transition')) { const L = G.lab; setHudText('hPhase', `Lab · String ${L.step ? 'B' : 'A'} · ${L.opts[L.step].name}`); setHudText('hScore', 'Not scored'); setHudText('hSub', `${Math.max(0, E.LAB.rounds - (G.famShots || 0))} rounds left`);
+    setHudText('hClockLab', 'Range'); setHudText('hClock', L.distM); setHudText('hWind', ''); return; }
+  if (G.mode === 'fam') { setHudText('hPhase', `Lane ${E.DAILY.lane_number} · Familiarization`); setHudText('hScore', 'Not scored'); setHudText('hSub', `${Math.max(0, FAM.rounds - (G.famShots || 0))} rounds left`);
+    setHudText('hClockLab', 'Time'); setHudText('hClock', Math.ceil(Math.max(0, FAM.seconds - (S.t - G.famT0)))); return; }
   const zero = G.mode === 'zero' || (G.loadFor === 'zero' && G.mode !== 'run');
-  $('hPhase').textContent = `Lane ${E.DAILY.lane_number} · ${zero ? 'Zero' : POS_NAME[S.position] || 'Qualify'}`;
-  if (zero) { const left = G.mode === 'zero' ? Math.max(0, DZ.seconds - (S.t - G.zeroT0)) : DZ.seconds; $('hScore').textContent = `Group ${Math.min(S.groupNo, DZ.groups)}/${DZ.groups}`; $('hSub').textContent = `${S.group.length}/${DZ.rounds_per_group} rounds`;
-    $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / DZ.seconds) + '%'; }
+  setHudText('hPhase', `Lane ${E.DAILY.lane_number} · ${zero ? 'Zero' : POS_NAME[S.position] || 'Qualify'}`);
+  if (zero) { const left = G.mode === 'zero' ? Math.max(0, DZ.seconds - (S.t - G.zeroT0)) : DZ.seconds; setHudText('hScore', `Group ${Math.min(S.groupNo, DZ.groups)}/${DZ.groups}`); setHudText('hSub', `${S.group.length}/${DZ.rounds_per_group} rounds`);
+    setHudText('hClock', Math.ceil(left)); $('clockFill').style.width = (100 * left / DZ.seconds) + '%'; }
   else { const rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : 0, dur = G.course ? G.course.durationS : 1, left = Math.max(0, dur - rt);
-    $('hScore').textContent = G.score; $('hSub').textContent = `${G.scored.size}/40 hits`; $('hClock').textContent = Math.ceil(left); $('clockFill').style.width = (100 * left / dur) + '%'; }
-  { const wm = G.course && !G.record && (G.mode === 'run' || G.mode === 'ready') ? windNow() : null; $('hWind').textContent = wm == null ? '' : Math.abs(wm) < 1 ? 'WIND CALM' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`; }
+    setHudText('hScore', G.score); setHudText('hSub', `${G.scored.size}/40 hits`); setHudText('hClock', Math.ceil(left)); $('clockFill').style.width = (100 * left / dur) + '%'; }
+  { const wm = G.course && !G.record && (G.mode === 'run' || G.mode === 'ready') ? windNow() : null; setHudText('hWind', wm == null ? '' : Math.abs(wm) < 1 ? 'WIND CALM' : `WIND ${wm > 0 ? '←' : '→'} ${Math.abs(wm).toFixed(0)} MPH`); }
   const w = S.weapon; if (w) { const ms = w.mags.map((m, i) => `<i class="${m.used && i !== w.magIn ? 'used' : i === w.magIn ? 'in' : ''}"></i>`).join('') + (w.mags.length > 1 ? `<b class="mlab">${w.magIn != null ? `MAG ${w.magIn + 1}/${w.mags.length}` : 'NO MAG'}${G.assist && G.assist.count && G.mode === 'run' && w.magIn != null ? ` · ${w.mags[w.magIn].rounds + (w.chamber && w.chamber !== 'empty' ? 1 : 0)} RDS` : ''}</b>` : ''); if ($('mags').innerHTML !== ms) $('mags').innerHTML = ms; }
 }
 
@@ -1101,12 +1106,16 @@ function updateHud() {
 let last = performance.now();
 function frame(now) {
   const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; S.t += dt;
+  // Only the photographic menu is visible here. Its own clock sleeps when covered.
+  if (G.mode === 'menu') {
+    if (audio.unlocked && now >= (S.menuWindAt || 0)) { if(document.documentElement.dataset.club) audio.quietMenu(); else audio.wind(1.5); S.menuWindAt = now + 1000; }
+    requestAnimationFrame(frame); return;
+  }
   // The body (engine): heart, lungs and air. Position changes and stoppages raise the heart rate,
   // steady breathing brings it down, and a held breath runs out.
   const b = S.breath; aimEase(dt);
-  if (S.glide) { const u = Math.min(1, (S.t - S.glide.t0) / S.glide.dur), e2 = 1 - (1 - u) ** 3; S.aim.x = S.glide.fx + (S.glide.tx - S.glide.fx) * e2; S.aim.y = S.glide.fy + (S.glide.ty - S.glide.fy) * e2; S.aimVel = Math.max(S.aimVel || 0, 120 * (1 - u)); if (u >= 1) S.glide = null; }
   // Dragging on the range: while the rifle is moving you breathe; stop, and you hold.
-  if (leftPtr !== null && !leftOnPad) b.holding = !S.glide && S.t - lastMoveT > 0.18;
+  if (leftPtr !== null && !leftOnPad) b.holding = S.t - lastMoveT > 0.18;
   if (!S.body) S.body = E.createBody({ baseBpm: S.hr, position: S.position, kit: 'full_kit', seed: 4242 });
   E.bodyStep(S.body, dt, { holding: b.holding && (live() || G.mode === 'load'), position: S.position, measuredBpm: G.pulse ? pulse.liveBpm() : null });
   // Stress and tired arms: hearing dulls with a pounding heart, and the coach says once when the arms go.
@@ -1126,10 +1135,18 @@ function frame(now) {
   bBtn.classList.toggle('on', canHold); bBtn.classList.toggle('gasp', b.exhausted > 0.01); bBtn.classList.toggle('pause', bs.inPause && b.exhausted <= 0.01);
   $('lung').style.height = Math.round(bs.lungFill * 100) + '%';
   // Air: while you hold, the bar shows what is left of the steady window and turns red as the air runs out.
-  { const air = $('air'); if (air) { const left = canHold ? Math.max(0, 1 - bv.debt) : 1 - bv.debt; air.style.height = Math.round(left * 100) + '%'; air.className = bv.debt > 0.55 ? 'low' : bv.debt > 0.25 ? 'mid' : ''; }
-    const up = bv.bpm - S.hr; $('hr').className = up > 12 ? 'hi' : up > 5 ? 'up' : ''; $('hr').title = up > 5 ? 'Heart rate up from moving. Breathe steady to bring it down.' : ''; }
-  $('bLabel').textContent = b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause || bs.lungFill < 0.3 ? (bv.holdLeftS > 0 ? 'Holding' : 'Shaking') : bs.inhaling ? 'Lungs full' : 'Half breath') : bs.inPause ? 'Pause' : bs.inhaling ? 'Breathe in' : 'Breathe out';
-  $('bSub').textContent = canHold ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe') : bs.inPause ? 'press now' : 'drag anywhere to aim';
+  { const air = $('air'); if (air) { const left = canHold ? Math.max(0, 1 - bv.debt) : 1 - bv.debt; air.style.height = Math.round(left * 100) + '%'; const tint = bv.debt > 0.55 ? 'low' : bv.debt > 0.25 ? 'mid' : ''; if (air.className !== tint) air.className = tint; }
+    const up = bv.bpm - S.hr, hr = $('hr'), state = up > 12 ? 'hi' : up > 5 ? 'up' : '';
+    if (hr.className !== state) {
+      hr.className = state;
+      hr.title = up > 5 ? 'Heart rate up from moving. Breathe steady to bring it down.' : '';
+    }
+  }
+  // During setup, use a neutral label. This is presentation only.
+  const passive = padMode !== 'trigger' || !live();
+  bBtn.classList.toggle('passive', passive);
+  setHudText('bLabel', passive ? 'Breath' : b.exhausted > 0.01 ? 'Out of air' : canHold ? (bs.inPause || bs.lungFill < 0.3 ? (bv.holdLeftS > 0 ? 'Holding' : 'Shaking') : bs.inhaling ? 'Lungs full' : 'Half breath') : bs.inPause ? 'Pause' : bs.inhaling ? 'Breathe in' : 'Breathe out');
+  setHudText('bSub', passive ? '' : canHold ? (bv.holdLeftS > 0 ? `${bv.holdLeftS.toFixed(1)} s steady` : 'shaking: breathe') : bs.inPause ? 'press now' : 'drag anywhere to aim');
   if (tp && padMode === 'trigger') { const p = pressProgress();
     // A press from the reset starts when the finger starts back, not while it rests at the reset.
     if (tp.fromReset && p.y <= (tp.minY ?? p.y) + 0.008) { tp.minY = Math.min(tp.minY ?? p.y, p.y); tp.samples = []; tp.t0 = performance.now(); }
@@ -1527,7 +1544,7 @@ $('dChallengeBtn').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- boot
-rebuild(); showMenu(); setInterval(syncMenu, 1500); requestAnimationFrame(frame);
+rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
 window.__LAB = { S, E, G, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
