@@ -114,6 +114,8 @@ details.more>summary::-webkit-details-marker{display:none}details.more>summary::
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
 #coach{position:absolute;left:10px;right:10px;bottom:10px;padding:9px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);border-left:3px solid var(--line2);display:flex;flex-wrap:wrap;gap:8px;align-items:center;z-index:3;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#coach{transition:opacity .25s,transform .25s}#coach.away{opacity:0;transform:translateY(10px);pointer-events:none}
+#coachTab{position:absolute;left:10px;bottom:10px;z-index:6;min-height:30px;padding:0 12px;border-radius:15px;border:1px solid #cddac355;background:#0f211dcc;color:var(--dim);font:700 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;touch-action:manipulation}
 #coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--red)}#coach.mid{border-left-color:var(--amber)}
 #ctext{flex:1;min-width:0}
 #coach b{display:block;font:700 18px/1.12 var(--display);letter-spacing:.03em}
@@ -290,6 +292,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="banner"></div>
     <div id="coach" hidden><div id="ctext"><b></b><span></span></div>
       <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
+    <button id="coachTab" hidden aria-label="Show the coach note">Coach</button>
   </div>
   <div id="hands">
     <button id="breath" aria-label="Hold breath and aim"><div id="lungs"><div id="lung"></div></div><div id="airbar"><div id="air"></div></div><span class="t" id="bLabel">Breathing</span><small id="bSub">hold and drag to aim</small><span id="hr"><b>♥</b> <span id="hrN">80</span></span></button>

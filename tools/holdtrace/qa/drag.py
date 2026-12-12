@@ -1,5 +1,6 @@
 # Direct aim check: the same drag must move the sights the same distance at any thumb speed (1x),
-# and the sights must stop when the thumb stops.
+# and the sights must stop when the thumb stops. Through the 4x a slow drag is fine work (about a third
+# of the thumb on screen) and a brisk one moves the sight as far as the thumb (120 px for 120 px).
 import asyncio
 from playwright.async_api import async_playwright
 G2 = {'drop':'down','insert':'up','release':'tapg','tap':'tapg','rack':'downlong','lock':'hold','strip':'down','clear':'down','show':'tapg'}

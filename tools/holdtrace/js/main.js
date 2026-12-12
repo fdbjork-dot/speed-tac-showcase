@@ -73,7 +73,14 @@ const TERMS = {
 const termRe = new RegExp('\\b(' + Object.keys(TERMS).join('|') + ')(s|ed|ing)?\\b', 'gi');
 const withTerms = (t) => String(t).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(termRe, (m, k) => `<u data-term="${k.toLowerCase()}">${m}</u>`);
 document.addEventListener('click', (e) => { const u = e.target.closest('u[data-term]'); if (u) $('ctext').querySelector('span').textContent = TERMS[u.dataset.term]; });
-function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; }
+// The coach card folds away by itself while you are shooting, so it never sits on the range. Tap it to fold it
+// now; tap the small Coach tab to read it again. It comes back on its own whenever there is something new.
+let coachT = 0;
+function coachFold(away) { clearTimeout(coachT); $('coach').classList.toggle('away', away); $('coachTab').hidden = !away || $('coach').hidden; }
+function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; coachFold(false);
+  if (head && (G.mode === 'run' || G.mode === 'fam' || G.mode === 'cease') && $('zbtns').style.display === 'none') coachT = setTimeout(() => coachFold(true), G.free ? 5000 : 3500); }
+$('coach').addEventListener('pointerdown', (e) => { if (e.target.closest('button, u[data-term]') || !live()) return; e.stopPropagation(); coachFold(true); });
+$('coachTab').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); coachFold(false); coachT = setTimeout(() => coachFold(true), 7000); });
 let bannerT = 0;
 function banner(text, ms = 900) { const b = $('banner'); b.textContent = text; b.classList.toggle('on', !!text); bannerT = text ? performance.now() + ms : 0; }
 function buzz(ms) { try { if (GP.on) rumble(ms * 4, Math.min(1, ms / 40)); if (navigator.vibrate) navigator.vibrate(ms); else $('hxl').click(); } catch (_) {} }
@@ -131,7 +138,7 @@ function resize() {
   const r = view.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
   scope.width = Math.round(r.width * dpr); scope.height = Math.round(r.height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ppm = isZero() ? Math.min(r.width / (2 * (E.ZERO.paper_half_width_moa + 1.5)), r.height / (2 * 13))
-                 : Math.min(2.3, Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(2.3, r.height / 110)));   // one scale in portrait and landscape: turning the phone shows more range, not bigger targets
+                 : Math.min(2.3, Math.max(r.width / (2 * (E.DAILY.field_half_width_moa + 12)), Math.min(r.width < r.height ? 1.9 : 2.3, r.height / 110)));   // portrait is a little wider than landscape so every target position is on screen at once
   const F = E.DAILY.lane_limit_moa + 40; maxPanPx = F * ppm + 40;   // the view follows the rifle all the way to the limits
 }
 addEventListener('resize', resize);
@@ -174,7 +181,7 @@ function aimMove(dx, dy, ts) {
   // them the same distance at 1x. Through the 4x a slow thumb is exact and a fast one covers ground,
   // on one smooth bounded ramp. No swing to a target, no slowing near one.
   { const mag = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification : 1;
-    const boost = mag > 1 ? 1 + 2.2 * Math.max(0, Math.min(1, (aimV - 0.25) / 0.9)) : 1, gd = boost / (ppm * mag);
+    const u = Math.max(0, Math.min(1, (aimV - 0.05) / 0.25)), boost = mag > 1 ? 1.3 + (mag - 1.3) * u * u * (3 - 2 * u) : 1, gd = boost / (ppm * mag);
     S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * gd / (dtm / 1000)); aimPend.x -= dx * gd; aimPend.y -= dy * gd; return; }
 }
 // The drag lands on the rifle over a few frames instead of all at once: same distance, no steps.
@@ -623,7 +630,7 @@ function showMenu() {
   audio.muffle(0); S.muff = 0;
   $('clear').hidden = true; whycam.hide(); G.lab = null; G.free = null; $('freeBar').hidden = true; renderCork(); $('labDone').hidden = true;
   session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
-  $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
+  $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('coachTab').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
   $('mLane').textContent = E.DAILY.lane_number; $('nm').value = store.get('ht_name', ''); $('unit').value = store.get('ht_unit', '');
@@ -778,7 +785,7 @@ const slimTarget = (t) => ({ type: t.type, halfWidthMoa: t.halfWidthMoa, halfHei
 const slimGroup = (g) => ({ n: g.n, hits: g.hits, centerX: g.centerX, centerY: g.centerY, meanRadiusMoa: g.meanRadiusMoa, meanRadiusIn: g.meanRadiusIn, score: g.tape && g.tape.shots ? g.tape.total : null });
 function endToResult(res) {
   field.complete(res.kick.split(' · ')[0], res.head, scene.theme.name);
-  $('spotBar').hidden = true; whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
+  $('spotBar').hidden = true; whycam.hide(); G.mode = 'done'; banner(''); setPad('off'); $('hud').hidden = true; $('clockBar').hidden = true; $('quit').hidden = true; $('coach').hidden = true; $('coachTab').hidden = true; $('freeBar').hidden = true; $('radio').classList.remove('on'); app.classList.add('menuing'); $('menu').hidden = true; showResult(res); }
 // One result card for the lab, free play and anything pinned to the corkboard.
 let shownRes = null;
 function showResult(res) {
@@ -1182,13 +1189,20 @@ function gameTick() {
 }
 
 // ---------------------------------------------------------------- drawing
+// The range stands still and the sight moves across it, so every target position stays in view. The view
+// only slides when the optic would run off the edge of the screen (free play keeps its big tube centered).
+function camPan(w, h) {
+  if (G.free) return S.aim.x;
+  const edge = S.optic === 'chevron_bdc' ? Math.min(w, h) * 0.27 * 1.12 + 10 : Math.min(w, h) * 0.29, L = Math.max(0, (w / 2 - edge) / ppm);
+  return Math.max(S.aim.x - L, Math.min(S.aim.x + L, 0));
+}
 function draw() {
   const w = scope.clientWidth, h = scope.clientHeight, scx = w / 2, scy = h / 2;
   let cx = scx, cy = scy;
   const F = E.DAILY.lane_limit_moa + 40;
   if (G.mode === 'menu') S.aim.x = Math.sin(S.t * 0.07) * 110, S.aim.y = 4;
   // The view follows the rifle: the optic stays centered and the range swings past it.
-  if (isRun()) cx += S.aim.x * ppm;
+  if (isRun()) cx += camPan(w, h) * ppm;
   ctx.clearRect(0, 0, w, h);
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 6 * S.flash, (Math.random() - 0.5) * 6 * S.flash);
   if (isZero()) drawPaper(w, h, cx, cy);

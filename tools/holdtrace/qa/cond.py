@@ -8,6 +8,7 @@ async def main():
             pg = await b.new_page(viewport={'width':390,'height':844}, device_scale_factor=1)
             errs=[]; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
             await pg.goto("http://127.0.0.1:8661/tools/holdtrace/index.html?seed=7&fast=1#rd"); await pg.wait_for_timeout(700)
+            await pg.wait_for_timeout(300); await pg.evaluate("document.querySelector('.jump [data-to=pracCard]').click()")
             await pg.evaluate(f"document.querySelector('#pCond [data-cond={cond}]').click()")
             await pg.evaluate("window.__LAB.startGame(false)")
             for it in range(600):

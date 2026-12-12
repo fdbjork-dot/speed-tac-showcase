@@ -7,7 +7,7 @@ async def main():
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type=='error' else None)
         await pg.goto("http://127.0.0.1:8661/tools/holdtrace/index.html?seed=7&fast=1&light=midday"); await pg.wait_for_timeout(900)
         await pg.evaluate("document.getElementById('freeCard').scrollIntoView()"); await pg.wait_for_timeout(200); await pg.screenshot(path='freemenu.png')
-        await pg.click('#fWind'); await pg.select_option('#fDist','300'); await pg.click('#goFree'); await pg.wait_for_timeout(700)
+        await pg.evaluate("document.querySelector('.jump [data-to=freeCard]').click()"); await pg.click('#fWind'); await pg.select_option('#fDist','300'); await pg.click('#goFree'); await pg.wait_for_timeout(700)
         box = await pg.locator('#trig').bounding_box(); x = box['x']+box['width']/2; y0 = box['y']+box['height']*0.3
         async def shoot(n, tag):
             for i in range(n):

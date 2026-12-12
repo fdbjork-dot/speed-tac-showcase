@@ -253,3 +253,10 @@ Fernandez took a visual brief to another model and brought back a patch (clubhou
 What it adds: a desk to open on (radio with three instrumentals, season and sky, coffee break, locker with callsign and patch, journal, postcard calendar), a photo header and tabs on the range menu, a clipboard kit check, install and offline for the repo-served page.
 What it had cut because the brief said no sensors, and what was done: real pulse (camera, clip, tap-along) put back and restyled for the clipboard; tilt to aim put back, and the motion sensor is now only listened to once the switch is on; the hints under the breath pad put back. The "Flick to swing" switch stays gone: direct aim is the only mode.
 Costs to watch: the game is one more tap away (desk, then Open range) and the page is about 2.5 MB heavier (four photos, eight font files). Not checked on a real phone; the radio music has not been listened to here.
+
+## 24. Seeing the field, moving the 4x, long range card (2026-12-12)
+
+Fernandez after playing the clubhouse build: still fighting left to right, flicking over and over to get the 4x across, hard to see the field and the targets; and in long range the numbers would not go away.
+Cause, measured: in portrait the view showed about 170 MOA of a target field 230 MOA wide and panned with the rifle, so targets were off screen until you swung onto them; and a full 4x crossing took two to four swipes.
+Changed (page only, engine untouched): the range now stands still and the sight moves across it, with the whole target field on screen in portrait (1.9 px per MOA instead of 2.3); the view slides only when the optic nears the edge. The 4x drag is fine at a slow thumb and equal to the thumb on screen at a brisk one, so one swipe crosses the lane. The coach card (the long range numbers) folds away after a few seconds while shooting, folds on a tap, and a small Coach tab brings it back.
+Cost: at 1x everything draws about 17 percent smaller in portrait. Old menu checks (free, lab, cond) were pointed at the new tabs. Checked by script and screenshot; not felt on a phone.
