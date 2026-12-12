@@ -275,3 +275,10 @@ Red dot: the tube was 40 percent of the screen with the outside dimmed; now a sl
 Targets: rounded shading with a core shadow and bounce light, a soft highlight on the head, a dark seat where they meet the ground, a thinner outline, fewer old holes. Mounds are uneven dirt berms that fade into the ground.
 Range: plates sharpened a little, fine grain at screen resolution over the ground (the 4x picture no longer reads as a blown-up photo), slow cloud shadows on midday and dusk.
 Tried and removed: stones on the berms (read as rivets) and drawn grass and stones on the photo (clip art against a photograph). Page only; engine untouched. Checked by screenshot, not on a phone.
+
+## 27. One Thumb patch (2026-12-12)
+
+Fernandez brought a second patch from the other model, against 2bd0728. It merged on top of section 26 with one trivial conflict (cache version).
+Kept: its touch layer. It measured a real flaw in the aim code here: the drag was eased over a few frames, so on a 32 px swipe about 11 px arrived after the lift. Now each delta lands at once. One contact owns a drag; stale, cancelled and second contacts add nothing and cannot press a button. A Thumb controls panel sets response and sensitivity for practice; the record run is fixed at Direct 100 percent.
+Changed from the patch: it had removed real pulse and tilt again (put back, same as section 23), and it put the trigger in the middle with the new drag pad on the firing-hand edge. Upright that makes two-thumb play reach for the trigger, so the row is drag pad, breath, trigger; landscape keeps the patch's layout. The close button no longer sits on the wind readout.
+Fernandez's call was "do what you feel is right". Not felt on a phone.

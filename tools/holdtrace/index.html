@@ -53,10 +53,6 @@ button{font:inherit;color:inherit}
 .coachDrill{margin:0;font:700 14px/1.4 var(--body);color:var(--amber2)}.coachSay{display:none;margin:0;font:500 15px/1.5 var(--body);color:var(--ink);border-left:3px solid var(--amber2);padding:4px 0 4px 12px;white-space:pre-wrap}.coachSay.on{display:block}
 .tapeCv{display:block;width:100%;height:auto;border-radius:10px;background:#12140f;border:1px solid var(--line)}.tapeCap{margin:0;font-size:12.5px;line-height:1.4;color:var(--dim)}
 .coach .row .ghost{min-height:42px;font-size:14px}.coachTalk{display:flex;flex-direction:column;gap:8px}.coachAsk{flex:1;min-width:0;min-height:42px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);padding:0 12px;font:500 15px var(--body)}
-#aimHint{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;padding:14px 18px;border-radius:16px;background:rgba(10,12,9,.72);border:1px solid var(--line2);width:min(260px,74%)}
-#aimHint b{display:block;font:800 20px/1.1 var(--display);letter-spacing:.06em;color:#ffd27f}#aimHint span{display:block;margin-top:6px;font:500 13px/1.4 var(--body);color:var(--ink)}
-#aimHint i{display:block;width:34px;height:34px;margin:0 auto 8px;border-radius:50%;border:2px solid #ffd27f;background:rgba(255,210,127,.2);animation:aimSwipe 1.6s ease-in-out infinite}
-@keyframes aimSwipe{0%,100%{transform:translateX(-46px)}50%{transform:translateX(46px)}}
 #call{position:absolute;left:50%;top:calc(78px + var(--safe-t));transform:translate(-50%,-6px) scale(.92);opacity:0;pointer-events:none;z-index:4;text-align:center;transition:opacity .18s,transform .18s}
 #call.on{opacity:1;transform:translate(-50%,0) scale(1)}
 #call b{display:block;font:800 40px/1 var(--display);letter-spacing:.06em;text-shadow:0 2px 14px rgba(0,0,0,.7)}
@@ -87,6 +83,7 @@ button{font:inherit;color:inherit}
 #why.mini{padding:6px 10px;align-items:center}#why.mini canvas,#why.mini .bars{display:none}#why.mini .n{font-size:22px;min-width:30px}#why.mini .l{font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 #freeBar{position:absolute;right:10px;bottom:10px;z-index:5;display:flex;align-items:center;gap:6px;padding:5px;border-radius:14px;background:rgba(10,12,9,.82);border:1px solid var(--line2)}
 #freeBar[hidden]{display:none}#view:has(#freeBar:not([hidden])) #coach{bottom:70px}#freeBar button{min-width:50px;min-height:40px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--amber2);font:800 16px var(--display);letter-spacing:.04em}
+@media (orientation:landscape) and (max-height:520px){#freeBar{right:auto;left:50%;transform:translateX(-50%);bottom:8px}}
 #freeBar b{min-width:74px;text-align:center;font:800 22px var(--display);color:#fff}
 .cork{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--ink)}
 .cork b{display:block;font:700 16px/1.2 var(--display);letter-spacing:.03em}.cork span{display:block;margin-top:2px;font:500 12px/1.3 var(--body);color:var(--dim)}
@@ -114,9 +111,9 @@ details.more>summary::-webkit-details-marker{display:none}details.more>summary::
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
 #tally i.c{background:#8fe39a}#tally i.e{background:#f2c14b}#tally i.m{background:#ff6b55}#tally i.now{outline:1px solid #fff}
 #coach{position:absolute;left:10px;right:10px;bottom:10px;padding:9px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);border-left:3px solid var(--line2);display:flex;flex-wrap:wrap;gap:8px;align-items:center;z-index:3;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--red)}#coach.mid{border-left-color:var(--amber)}
 #coach{transition:opacity .25s,transform .25s}#coach.away{opacity:0;transform:translateY(10px);pointer-events:none}
 #coachTab{position:absolute;left:10px;bottom:10px;z-index:6;min-height:30px;padding:0 12px;border-radius:15px;border:1px solid #cddac355;background:#0f211dcc;color:var(--dim);font:700 12px/1 var(--display);letter-spacing:.08em;text-transform:uppercase;touch-action:manipulation}
-#coach.good{border-left-color:var(--good)}#coach.bad{border-left-color:var(--red)}#coach.mid{border-left-color:var(--amber)}
 #ctext{flex:1;min-width:0}
 #coach b{display:block;font:700 18px/1.12 var(--display);letter-spacing:.03em}
 #coach span{display:block;font-size:13px;line-height:1.3;color:var(--dim);margin-top:2px}
@@ -157,7 +154,6 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 #act small{font:600 11px var(--display);letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
 #act .dots{display:flex;gap:5px;margin-top:4px}#act .dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.18)}#act .dots i.done{background:var(--good)}#act .dots i.now{background:var(--amber2)}
 #act.bad{animation:shake .25s}@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
-@media (orientation:landscape) and (max-height:520px){#freeBar{right:auto;left:50%;transform:translateX(-50%);bottom:8px}}
 @media (orientation:landscape) and (max-height:520px){#app{grid-template:"view" 1fr / 1fr;max-width:none}#hands{display:contents}#view{grid-area:view}
 #breath,#trig{grid-area:view;align-self:end;z-index:6;margin:8px;height:min(210px,calc(100% - 110px));background:rgba(12,14,11,.62);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #breath{justify-self:start;width:184px;padding-left:72px}#trig{justify-self:end;width:138px}#quit{top:calc(86px + var(--safe-t));right:auto;left:12px;width:38px;height:38px}
@@ -263,6 +259,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
 <link rel="stylesheet" href="./club.css">
 <link rel="stylesheet" href="./locker.css">
 <link rel="stylesheet" href="./radio.css">
+<link rel="stylesheet" href="./thumb.css">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./art/icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -276,7 +273,6 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="hudR"><span class="hudTag" id="hClockLab">Time</span><span class="hudBig" id="hClock">0</span><div id="mags"></div><span class="hudSm" id="hWind"></span></div>
     </div>
     <div id="clockBar" hidden><div id="clockFill"></div></div>
-    <div id="aimHint" hidden><i></i><b>Drag anywhere to aim</b><span>Lift to finish a drag.</span></div>
     <div id="call" aria-live="polite"><b></b><small></small></div>
     <div id="freeBar" hidden><button id="fbLess" aria-label="50 meters closer">−50</button><b id="fbDist">300 m</b><button id="fbMore" aria-label="50 meters further">+50</button><button id="fbDone">Done</button></div>
     <div id="spotBar" hidden><div id="spBar0">
@@ -291,12 +287,17 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="radio" role="status"><div class="channel"><i></i><i></i><i></i>Range control</div><span id="rTxt"></span><small id="rSub"></small></div>
     <button id="quit" aria-label="Leave the range" hidden>✕</button>
     <div id="banner"></div>
+    <button id="coachTab" hidden aria-label="Show the coach note">Coach</button>
     <div id="coach" hidden><div id="ctext"><b></b><span></span></div>
       <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
-    <button id="coachTab" hidden aria-label="Show the coach note">Coach</button>
   </div>
   <div id="hands">
     <button id="breath" aria-label="Hold breath and aim"><div id="lungs"><div id="lung"></div></div><div id="airbar"><div id="air"></div></div><span class="t" id="bLabel">Breathing</span><small id="bSub">hold and drag to aim</small><span id="hr"><b>♥</b> <span id="hrN">80</span></span></button>
+    <div id="thumbPan" role="group" aria-label="Drag to move the view">
+        <div class="tp-dots" aria-hidden="true"></div>
+        <div class="tp-guide" aria-hidden="true"><i></i><b>Drag here</b><small>or on the view</small></div>
+        <span class="tp-echo" aria-hidden="true"></span>
+    </div>
     <div id="trig" role="slider" aria-label="Trigger"><span class="cap">TRIGGER</span><canvas id="trgv" aria-hidden="true"></canvas><div id="rail"></div><div id="wall"></div><div id="knob">PRESS</div>
       <div id="act"><canvas id="wpn" width="360" height="132" aria-hidden="true"></canvas><div class="arrow" id="aArrow">↓</div><b id="aLab">Drop mag</b><small id="aHow">swipe down</small><div class="dots" id="aDots"></div></div></div>
   </div>
@@ -329,6 +330,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
         <div class="facts"><div><b>40</b><i>Targets</i></div><div><b>4<span>×</span>10</b><i>Magazines</i></div><div><b>300<span> m</span></b><i>Max distance</i></div></div>
         <button class="cta" id="goRec">Start record run<small id="recordMeta"></small><i data-icon="arrow"></i></button>
         <button class="ghost" id="toPractice"><i data-icon="practice"></i>Practice instead</button>
+        <button data-thumb-open class="thumb-open">Thumb controls</button>
         <details class="idcard"><summary><i data-icon="user"></i><span id="who">Add callsign</span><span class="right">Optional</span></summary>
           <label>Callsign<input class="name" id="nm" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Your name"></label>
           <label>Unit or team<input class="name" id="unit" maxlength="18" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Optional"></label>
@@ -337,6 +339,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       </section>
     <div class="card" id="pracCard" hidden>
       <div><div class="kicker">Unlimited runs</div><h2>Practice lane</h2></div>
+      <button data-thumb-open class="thumb-open">Thumb controls</button>
       <div class="lab">Difficulty</div>
       <div class="seg" id="pDiff"><button data-diff="easy">Easy ♥70</button><button data-diff="medium">Medium ♥95</button><button data-diff="hard">Hard ♥115</button></div>
       <div class="lab">Optic</div>
@@ -391,6 +394,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
   </div>
   <dialog id="preferences" aria-labelledby="prefTitle">
     <div class="prefHead"><h2 id="prefTitle">Settings</h2><button id="settingsClose" aria-label="Close settings"><i data-icon="x"></i></button></div>
+    <button data-thumb-open class="thumb-open">Thumb controls</button>
     <details class="how"><summary>How it works</summary><ol>
       <li><b>Kit up and take the line.</b> The tower runs the range. Load when told, fire on "commence fire", stop on "cease fire".</li>
       <li><b>Zero.</b> 90 seconds on the clock (top right), two groups of five at 25 m paper. After the first group: adjust the sights or leave them, then confirm with the second.</li>
@@ -407,8 +411,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>Conditions.</b> Practice, the lab and free play can run at night (tracers, and a muzzle flash that costs you your night vision for a moment), in a dust storm (targets fade with distance and the wind is stronger) or in rain. The record run is always clear.</li>
       <li><b>The rifle and you.</b> Recoil comes back fastest prone and slowest standing. Cases land and skip. Prone lifts dust at the muzzle. A fast string heats the barrel and the group opens. Holding the rifle up tires your arms; a pounding heart narrows your vision and dulls your hearing.</li>
       <li><b>Free play.</b> One true-size target you can step out to 800 m, 50 m at a time. A trajectory model flies the round: drop, time of flight and wind, in the air of that time of day. The 4x has hold marks to 800 m. Results pin to your corkboard with the lab's.</li>
-      <li><b>Controls.</b> Touch the open view to drag. Switch sides in Settings.</li></ol></details>
-    <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, aim and breath on the right</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
+      <li><b>Controls.</b> Drag the view or the thumb pad. Lift and start again anywhere on either surface. Switch sides in Thumb controls.</li></ol></details>
+    <div class="toggle"><span>Left-handed<br><small style="color:var(--mute)">Trigger on the left, drag pad on the right when held upright</small></span><button class="sw" id="mLefty" aria-pressed="false" aria-label="Left-handed"></button></div>
     <div class="toggle"><span>Tilt to aim <small id="tiltState" style="color:var(--mute)"></small><br><small style="color:var(--mute)">Turn and tip the phone like a rifle. The pad still drags for big moves</small></span><button class="sw" id="mTilt" aria-pressed="false" aria-label="Tilt to aim"></button></div>
     <div class="toggle"><span>Familiarization fire<br><small style="color:var(--mute)">After the zero, every target position comes up. 5 rounds, not scored</small></span><button class="sw" id="mFam" aria-pressed="true" aria-label="Familiarization fire"></button></div>
     <div class="toggle"><span>Range sound and commands <small id="sndState" style="color:var(--mute)"></small></span><button class="sw" id="mSnd" aria-pressed="true" aria-label="Sound"></button></div>
@@ -435,7 +439,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
         <p class="fine" id="puStatus" style="margin:6px 0 0;min-height:1.3em"></p>
         <p class="fine" style="margin:4px 0 0">Camera or clip: cover the back lens with a fingertip, flash on if you can. Tap: two fingers on your neck, tap the button on every beat. No reading means the standard heart rate.</p>
       </div>
-      <div class="legend"><div class="lab" style="margin:0 0 6px">Your right thumb, when the rifle needs you</div><div class="lg"><span><b>↓</b>drop mag</span><span><b>↑</b>insert</span><span><b>●</b>tap</span><span><b>⇣</b>rack</span></div></div>
+      <div class="legend"><div class="lab" style="margin:0 0 6px">Touch gestures</div><div class="lg"><span><b>↓</b>drop mag</span><span><b>↑</b>insert</span><span><b>●</b>tap</span><span><b>⇣</b>rack</span></div></div>
       <ol class="rules"><li><b>Muzzle downrange</b>, finger off the trigger until you are on target.</li><li><b>Fire only on your lane</b>, between your red and white stakes.</li><li><b>Cease fire means stop</b>. Every round after it costs you.</li></ol>
       <button class="cta" id="goLine" disabled>To the firing line<small>tap each item to check it</small></button>
       <button class="ghost" id="bBack" style="min-height:46px;font-size:15px">Back</button>

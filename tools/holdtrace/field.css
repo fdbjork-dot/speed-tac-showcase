@@ -235,7 +235,7 @@ summary::-webkit-details-marker {display:none}
 .on .channel i:nth-child(3) {animation-delay:-.25s}
 @keyframes signal {from{transform:scaleY(.23)}to{transform:scaleY(1)}}
 #radio small {font-size:13px}
-#view:has(#radio.on) #aimHint,#view:has(#call.on) #aimHint,#view:has(#radio.on) #call:not(.on) {visibility:hidden}
+#view:has(#radio.on) #call:not(.on) {visibility:hidden}
 #view:has(#radio.on) #coach:not(:has(button:focus)) {transition:opacity .14s}
 #view[data-setup]:has(#radio.on) #coach {visibility:hidden;pointer-events:none}
 #view[data-setup]:has(#radio.on):has(#quit[data-armed='1']) #coach {visibility:visible;pointer-events:auto}
@@ -263,7 +263,7 @@ summary::-webkit-details-marker {display:none}
   #breath,#trig {background:#13241ee8;backdrop-filter:none;-webkit-backdrop-filter:none}
 }
 @media (prefers-reduced-motion:reduce) {
-  #aimHint i,.on .channel i {animation:none}
+  .on .channel i {animation:none}
 }
 /* Keep the post in frame on tall screens, with all controls clear of the intro. */
 @media (min-width:900px) { .land img {object-position:82% center} }

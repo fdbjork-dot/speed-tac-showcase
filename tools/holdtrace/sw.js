@@ -1,6 +1,6 @@
 // One complete release per cache. Bump RELEASE when any shipped asset changes.
 // A new worker waits for current windows to close rather than replacing a running session.
-const RELEASE = 'clubhouse-05';
+const RELEASE = 'thumb-05';
 const ROOT = new URL(self.registration.scope);
 const PREFIX = 'holdtrace:' + ROOT.pathname + ':';
 const CACHE = PREFIX + RELEASE;
@@ -11,12 +11,12 @@ const paths = (folder, names, ext = '') =>
 // Only public, static files are fetched. No journal entries, URL queries or request history.
 const ASSETS = [
   'index.html', 'manifest.webmanifest', 'field.css', 'journal.css', 'js/kit.css',
-  'club.css', 'radio.css', 'locker.css',
+  'club.css', 'radio.css', 'locker.css', 'thumb.css',
   ...paths('art/', 'lane07 desk storm night', '.jpg'),
   ...paths('art/icon-', '192 512 180', '.png'),
   ...paths('art/Barlow-', 'Regular Medium SemiBold Bold', '.ttf'),
   ...paths('art/BarlowCondensed-', 'Medium SemiBold Bold ExtraBold', '.ttf'),
-  ...paths('js/', 'main field journal scene audio card coachui labui sky whycam club clubradio locker ambient desert install pulse', '.js'),
+  ...paths('js/', 'main field journal scene audio card coachui labui sky whycam club clubradio locker ambient desert install thumb thumb-panel panorama swipe-test pulse', '.js'),
   ...paths('../../js/engine/', 'index assembly_graph body catalog coach cycle daily lab press pulse qual range seating shooter stats tape trajectory util voice weapon zero', '.js'),
   ...paths('../../assets/img/holdtrace/plate_', 'dawn dusk midday overcast', '.jpg'),
   ...paths('../../assets/audio/foley/', 'ar15_556_shot_1 ar15_556_shot_2', '.wav'),
