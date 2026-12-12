@@ -242,3 +242,7 @@ Fernandez: the 4x faded in and out while aiming. It did: the tube's opacity foll
 Also fixed: a target texture error that could blank the range on first draw.
 Menu: quick-jump chips at the top (Record run, Practice, Drills, Long range, Lab, Corkboard), practice extras folded under More settings, drills moved up under practice, free play distance and crosswind laid out as clean rows, lab option names shortened so they fit, cold bore shows "Done today" with the result. Menu is about 300 px shorter.
 Run view: the 4x coach line is one short sentence, wind reads on one line, small HUD text has a shadow so it holds against bright sky. Landscape: the close button no longer covers the trigger pad and the breath pad text has room.
+
+## 22. Direct aim (2026-12-12)
+
+Fernandez: looks much better, still hard to move the sights. He took the question to another model; it would not give aiming numbers but its code read was right on four points, all checked: drag gain changed with thumb speed, a fast flick swung the rifle toward a target and ignored the thumb while it did, gain dropped near a target, and nothing cleared a held touch when the page lost focus. Fix: direct aim is now the default (same drag, same distance, stops when the thumb stops; a bounded speed ramp only through the 4x). The old behavior is a "Flick to swing" switch. Touches are dropped on blur. Still open: stillness auto-holds the breath (one gesture, two meanings), tilt-to-aim lowers modeled muscle sway on the record run, and a first-run tutorial.

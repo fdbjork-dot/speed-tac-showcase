@@ -154,7 +154,7 @@ async function askTilt() {
   try { if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; } } catch (_) { return false; }
   return true;
 }
-let aimTravel = 0, lastMoveT = 0;
+let aimTravel = 0, lastMoveT = 0, swingOn = !!store.get('ht_swing', false);
 // Targets standing in your lane right now.
 function upTargets() { if (G.mode !== 'run' && G.mode !== 'fam') return []; return ownTargets(S.t - G.t0).filter((o) => o.st.up01 > 0.6 && !(o.st.fall01 > 0.05)).map((o) => o.tg); }
 function aimMove(dx, dy, ts) {
@@ -169,6 +169,12 @@ function aimMove(dx, dy, ts) {
   let g = 0.75 / (ppm * fine) + flickMoa; const F = E.DAILY.lane_limit_moa + 40;
   if (S.glide) return;
   aimTravel += Math.hypot(dx, dy);
+  // Direct aim (the default): the sights follow the thumb and nothing else. The same drag always moves
+  // them the same distance at 1x. Through the 4x a slow thumb is exact and a fast one covers ground,
+  // on one smooth bounded ramp. No swing to a target, no slowing near one.
+  if (!swingOn) { const mag = S.optic === 'chevron_bdc' ? E.RETICLES.chevron_bdc.magnification : 1;
+    const boost = mag > 1 ? 1 + 2.2 * Math.max(0, Math.min(1, (aimV - 0.25) / 0.9)) : 1, gd = boost / (ppm * mag);
+    S.aimVel = Math.max(S.aimVel || 0, Math.hypot(dx, dy) * gd / (dtm / 1000)); aimPend.x -= dx * gd; aimPend.y -= dy * gd; return; }
   const vis = upTargets();
   // Flick toward a target and the rifle swings to it and stops just short: you finish the aim.
   if (v > 0.6 && vis.length) { const ux = -dx / Math.hypot(dx, dy), uy = -dy / Math.hypot(dx, dy); let best = null, bs = 0;
@@ -182,7 +188,7 @@ function aimMove(dx, dy, ts) {
 // The drag lands on the rifle over a few frames instead of all at once: same distance, no steps.
 let aimV = 0; const aimPend = { x: 0, y: 0 };
 function aimEase(dt) {
-  if (!aimPend.x && !aimPend.y) return; const k = 1 - Math.exp(-dt / 0.038), F = E.DAILY.lane_limit_moa + 40, run = isRun();
+  if (!aimPend.x && !aimPend.y) return; const k = 1 - Math.exp(-dt / (swingOn ? 0.038 : 0.016)), F = E.DAILY.lane_limit_moa + 40, run = isRun();
   const ax = aimPend.x * k, ay = aimPend.y * k; aimPend.x -= ax; aimPend.y -= ay; if (Math.abs(aimPend.x) < 0.003) aimPend.x = 0; if (Math.abs(aimPend.y) < 0.003) aimPend.y = 0;
   S.aim.x += ax; S.aim.y += ay; if (run) { S.aim.x = Math.max(-F, Math.min(F, S.aim.x)); S.aim.y = Math.max(-40, Math.min(G.free ? 80 : 34, S.aim.y)); }
 }
@@ -201,6 +207,9 @@ app.addEventListener('pointerdown', (e) => {
 addEventListener('pointermove', (e) => { if (e.pointerId === leftPtr && bLast) { aimMove(e.clientX - bLast[0], e.clientY - bLast[1], e.timeStamp); bLast = [e.clientX, e.clientY]; } });
 const padEnd = (e) => { if (e.pointerId === leftPtr) { leftPtr = null; bLast = null; S.breath.holding = false; } };
 addEventListener('pointerup', padEnd); addEventListener('pointercancel', padEnd);
+// A call, a notification or a tab switch must never leave a thumb stuck down.
+const dropTouches = () => { leftPtr = null; bLast = null; S.breath.holding = false; aimPend.x = aimPend.y = 0; S.glide = null; };
+addEventListener('blur', dropTouches); document.addEventListener('visibilitychange', () => { if (document.hidden) dropTouches(); });
 for (const el of [trig, scope, bBtn]) for (const ev of ['touchstart', 'touchmove']) el.addEventListener(ev, (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 
 // ---------------------------------------------------------------- right hand: trigger, or the rifle's controls
@@ -584,7 +593,7 @@ function syncMenu() {
   syncLab(); syncFree(); renderCork();
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
-  $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
+  $('mSwing').setAttribute('aria-pressed', swingOn); $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
   $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : audio.state === 'running' ? '' : '(tap anywhere to wake it)';
 }
@@ -601,6 +610,7 @@ $('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse',
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
+$('mSwing').onclick = () => { swingOn = !swingOn; store.set('ht_swing', swingOn); syncMenu(); };
 $('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; $('tiltState').textContent = ''; syncMenu();
   if (tiltOn) setTimeout(() => { if (tiltOn && !tiltSample) { tiltOn = false; store.set('ht_tilt', false); $('tiltState').textContent = 'no motion sensor in this viewer'; syncMenu(); } }, 1500); };
 $('mFam').onclick = () => { famOn = !famOn; store.set('ht_fam', famOn); syncMenu(); };
