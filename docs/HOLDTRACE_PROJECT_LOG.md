@@ -260,3 +260,10 @@ Fernandez after playing the clubhouse build: still fighting left to right, flick
 Cause, measured: in portrait the view showed about 170 MOA of a target field 230 MOA wide and panned with the rifle, so targets were off screen until you swung onto them; and a full 4x crossing took two to four swipes.
 Changed (page only, engine untouched): the range now stands still and the sight moves across it, with the whole target field on screen in portrait (1.9 px per MOA instead of 2.3); the view slides only when the optic nears the edge. The 4x drag is fine at a slow thumb and equal to the thumb on screen at a brisk one, so one swipe crosses the lane. The coach card (the long range numbers) folds away after a few seconds while shooting, folds on a tap, and a small Coach tab brings it back.
 Cost: at 1x everything draws about 17 percent smaller in portrait. Old menu checks (free, lab, cond) were pointed at the new tabs. Checked by script and screenshot; not felt on a phone.
+
+## 25. HUD in his face on the phone (2026-12-12)
+
+Fernandez sent a phone screenshot of long range in the Claude app: the HUD text sat a third of the way down the view on top of the optic, and the range bar (-50 / 550 m / +50 / Done) sat on the aim point over the target.
+Cause: inside the app's viewer frame the top safe-area inset is counted again even though the frame already starts below the app's bar, so everything tied to it dropped about 105 px. This has likely been true on his phone all along.
+Changed (page only): when the page runs inside a frame the top inset is zero (the repo-served and installed page keep the real one), and the clubhouse dialogs use the same value. The range bar moved to the bottom right corner of the view, clear of the target, with the coach card sitting above it.
+Not reproducible here (no way to fake the inset); needs his eyes on the phone.

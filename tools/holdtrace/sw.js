@@ -1,6 +1,6 @@
 // One complete release per cache. Bump RELEASE when any shipped asset changes.
 // A new worker waits for current windows to close rather than replacing a running session.
-const RELEASE = 'clubhouse-03';
+const RELEASE = 'clubhouse-04';
 const ROOT = new URL(self.registration.scope);
 const PREFIX = 'holdtrace:' + ROOT.pathname + ':';
 const CACHE = PREFIX + RELEASE;

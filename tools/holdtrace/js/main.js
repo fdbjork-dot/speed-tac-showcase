@@ -4,6 +4,9 @@ import { createScene, themeForKey, THEMES } from './scene.js';
 import { createAudio, createTower } from './audio.js';
 import { drawResultCard } from './card.js';
 import { createField } from './field.js';
+// Inside a viewer frame the host has already moved the page below its own bar; counting the top inset again
+// pushes the HUD and buttons down onto the sights. Standalone (repo page, installed) keeps the real inset.
+if (window.self !== window.top) document.documentElement.style.setProperty('--safe-t', '0px');
 import { createPulse } from './pulse.js';
 import { renderCoach } from './coachui.js';
 import { createWhyCam } from './whycam.js';

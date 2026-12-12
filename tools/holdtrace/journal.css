@@ -13,7 +13,7 @@
 #htJournal :is(h2,h3,figure,p) {margin:0}
 #htJournal .htj-desk {
   margin:auto; width:min(100%,500px); height:100%; max-height:960px;
-  display:flex; flex-direction:column; padding:calc(env(safe-area-inset-top,0px) + 8px) 16px calc(env(safe-area-inset-bottom,0px) + 10px);
+  display:flex; flex-direction:column; padding:calc(var(--safe-t,0px) + 8px) 16px calc(env(safe-area-inset-bottom,0px) + 10px);
 }
 #htJournal[open] {display:grid; align-items:center; grid-template-rows:minmax(0,1fr)}
 #htJournal :is(header,footer) {display:flex; align-items:center; gap:12px; margin:0 2px; flex:none}
@@ -99,7 +99,7 @@
 #htJournal .htj-counter {font-size:14px; letter-spacing:.06em; text-align:center}
 @media (max-height:720px) {
   #htJournal :is(header,footer) {padding:4px 0}
-  #htJournal .htj-desk {padding-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px)}
+  #htJournal .htj-desk {padding-block:var(--safe-t,0px) env(safe-area-inset-bottom,0px)}
   #htJournal figure {margin:13px 0; padding:4px}
   #htJournal canvas {height:clamp(65px,13vh,100px); object-fit:cover}
   #htJournal figcaption {display:none}

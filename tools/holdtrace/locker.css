@@ -11,7 +11,7 @@
 #htLocker [hidden]{display:none!important}
 #htLocker *{box-sizing:border-box}
 #htLocker .lk-tray {
-  width:min(100%,470px);min-height:100%;margin:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) clamp(14px,5vw,24px) calc(env(safe-area-inset-bottom,0px) + 16px);
+  width:min(100%,470px);min-height:100%;margin:auto;padding:calc(var(--safe-t,0px) + 12px) clamp(14px,5vw,24px) calc(env(safe-area-inset-bottom,0px) + 16px);
   background:linear-gradient(90deg,#080e09a6,transparent 2%,transparent 98%,#080e09a6),
     repeating-linear-gradient(96deg,#ffffe805 0 1px,#0000 1px 4px),linear-gradient(145deg,#304b40,#152b24 65%,#1c322c);
   border-inline:2px solid #14271f;box-shadow:0 0 40px #050d0799,inset 0 0 0 3px #cbd3ad26;
