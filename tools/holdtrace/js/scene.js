@@ -82,6 +82,14 @@ export function createScene(E) {
     return c;
   }
 
+  // Fine grain at the screen's own pixel size. Laid over the photo it gives the eye something sharp to hold at
+  // any zoom, so the ground through the 4x reads as dirt and not as a blown-up picture.
+  let grain = null;
+  function makeGrain() {
+    const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'), im = g.createImageData(192, 192), r = E.createSeededRng(4242);
+    for (let i = 0; i < 192 * 192; i++) { const a = r(), b = r(), v = 128 + (a + b - 1) * 150; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = Math.max(0, Math.min(255, v)); im.data[i * 4 + 3] = 255; }
+    g.putImageData(im, 0, 0); return c;
+  }
   // ---------------------------------------------------------------- world (static)
   function drawWorld(ctx, v) {
     const { w, h, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm;
@@ -95,6 +103,9 @@ export function createScene(E) {
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(P, px0, py0, pw, ph);
       // Past the photo's sides: its own edge columns, stretched.
       if (px0 > 0) ctx.drawImage(P, 0, 0, 4, P.height, 0, py0, px0 + 1, ph); if (px0 + pw < w) ctx.drawImage(P, P.width - 4, 0, 4, P.height, px0 + pw - 1, py0, w - px0 - pw + 2, ph);
+      { grain ||= makeGrain(); const sc = ctx.getTransform().a || 1, pat = ctx.createPattern(grain, 'repeat');
+        if (pat && pat.setTransform) { pat.setTransform(new DOMMatrix().scale(1 / sc)); ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.fillStyle = pat;
+          ctx.globalAlpha = 0.035; ctx.fillRect(0, 0, w, hzY); ctx.globalAlpha = 0.24; ctx.fillRect(0, hzY, w, h - hzY); ctx.restore(); } }
     } else {
     // Sky: deep blue up high to a warm haze at the horizon. Golden hour, sun low on the left.
     const sky = ctx.createLinearGradient(0, Y(150), 0, hzY);
@@ -160,12 +171,14 @@ export function createScene(E) {
       ctx.beginPath(); ctx.ellipse(px, Y(y + r * 0.35), Math.max(0.8, r * ppm * 1.25), Math.max(0.5, r * ppm * 0.6), 0, 0, 6.283); ctx.fill();
       if (r * ppm > 3) { ctx.strokeStyle = 'rgba(70,70,40,0.7)'; ctx.lineWidth = 1; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(px + k * r * ppm * 0.4, Y(y)); ctx.lineTo(px + k * r * ppm * 0.6, Y(y + r * (1.1 + 0.2 * Math.abs(k)))); ctx.stroke(); } } }
     // Grass tufts close in: a few blades each, swaying a touch in the drawing (static here).
+    { const gc = P ? PI.ground : null, tone = (f, al) => `rgba(${gc.map((v) => Math.round(Math.min(255, v * f)))},${al})`;
     if (!P) for (const t of tufts) { const y = Y(gy(t.d)), px = X(t.x), hh = Math.min(26, t.hgt * scaleAt(t.d) * 0.06 * ppm); if (px < -20 || px > w + 20 || y > v.h + 30) continue;
-      ctx.strokeStyle = t.tone < 0.5 ? 'rgba(96,92,48,0.85)' : 'rgba(132,118,64,0.8)'; ctx.lineWidth = Math.max(1, hh * 0.08);
+      ctx.strokeStyle = gc ? (t.tone < 0.5 ? tone(0.5, 0.85) : tone(1.12, 0.8)) : t.tone < 0.5 ? 'rgba(96,92,48,0.85)' : 'rgba(132,118,64,0.8)'; ctx.lineWidth = Math.max(1, hh * 0.08);
       for (let k = -3; k <= 3; k++) { ctx.beginPath(); ctx.moveTo(px + k * hh * 0.12, y); ctx.quadraticCurveTo(px + k * hh * 0.2, y - hh * 0.6, px + k * hh * 0.35 + t.lean * hh, y - hh * (0.75 + 0.25 * Math.cos(k))); ctx.stroke(); } }
     if (!P) for (const s of stones) { const y = gy(s.d), px = X(s.x), r = s.r * scaleAt(s.d) * 0.05; if (px < -10 || px > w + 10) continue;
-      ctx.fillStyle = 'rgba(140,126,108,0.9)'; ctx.beginPath(); ctx.ellipse(px, Y(y), Math.max(0.8, r * ppm), Math.max(0.5, r * ppm * 0.55), 0, 0, 6.283); ctx.fill();
-      ctx.fillStyle = 'rgba(60,46,30,0.35)'; ctx.beginPath(); ctx.ellipse(px + r * ppm * 0.5, Y(y) + 1, Math.max(0.8, r * ppm), Math.max(0.4, r * ppm * 0.3), 0, 0, 6.283); ctx.fill(); }
+      ctx.fillStyle = 'rgba(60,46,30,0.3)'; ctx.beginPath(); ctx.ellipse(px + SH().dir * r * ppm * 0.5, Y(y) + 1, Math.max(0.8, r * ppm * 1.1), Math.max(0.4, r * ppm * 0.3), 0, 0, 6.283); ctx.fill();
+      ctx.fillStyle = gc ? tone(0.82, 0.95) : 'rgba(140,126,108,0.9)'; ctx.beginPath(); ctx.ellipse(px, Y(y), Math.max(0.8, r * ppm), Math.max(0.5, r * ppm * 0.55), 0, 0, 6.283); ctx.fill();
+      if (r * ppm > 1.6) { ctx.fillStyle = 'rgba(255,244,220,0.3)'; ctx.beginPath(); ctx.ellipse(px - SH().dir * r * ppm * 0.25, Y(y) - r * ppm * 0.2, r * ppm * 0.55, r * ppm * 0.22, 0, 0, 6.283); ctx.fill(); } } }
     // Left and right limit stakes on every row of every lane edge, red and white.
     for (let k = -3; k <= 3; k++) for (const sgn of [-1, 1]) {
       const x = k * LANE_W + sgn * L; const px0 = X(x); if (px0 < -30 || px0 > w + 30) continue;
@@ -291,29 +304,34 @@ export function createScene(E) {
     { const sd = SH(), dx = H * ppm * sd.len * sd.dir, dy = H * ppm * Math.min(0.1, 0.03 + sd.len * 0.06);
       ctx.fillStyle = `rgba(40,26,12,${(sd.a * k).toFixed(3)})`; ctx.beginPath();
       ctx.moveTo(px - hw * ppm, pb); ctx.lineTo(px + hw * ppm, pb); ctx.lineTo(px + hw * ppm + dx, pb + dy); ctx.lineTo(px - hw * ppm + dx, pb + dy); ctx.closePath(); ctx.fill(); }
-    // The silhouette: head and shoulders up close, a full torso further out. Olive drab, lit from the left.
+    // Where it meets the ground: a soft dark seat, so it stands on the range instead of floating on it.
+    { const ww = hw * ppm * 1.25, hh2 = Math.max(1.2, hw * ppm * 0.14), ag = ctx.createRadialGradient(px, pb, 0, px, pb, ww); ag.addColorStop(0, `rgba(22,14,6,${(0.42 * k).toFixed(3)})`); ag.addColorStop(1, 'rgba(22,14,6,0)');
+      ctx.save(); ctx.translate(px, pb); ctx.scale(1, hh2 / ww); ctx.translate(-px, -pb); ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(px, pb, ww, 0, 6.283); ctx.fill(); ctx.restore(); }
+    // The silhouette: head and shoulders up close, a full torso further out. Olive drab, rounded like molded plastic:
+    // bright on the sun side, a core shadow past the middle, a little light bounced back on the far edge.
     ctx.beginPath(); silhouettePath(ctx, P, sm);
-    const shade = 1 - 0.45 * fall, lg = ctx.createLinearGradient(px + hw * ppm, 0, px - hw * ppm, 0);
+    const sdir = SH().dir, shade = 1 - 0.45 * fall, lg = ctx.createLinearGradient(px - sdir * hw * ppm, 0, px + sdir * hw * ppm, 0);
     // Lanes alternate color, like a real range: your lane olive drab, the lanes beside you tan, so
     // you never mistake a neighbour's target for yours.
     const nb = opts.nb && (Math.abs(opts.nb) % 2 === 1);
     const c1 = nb ? (st.flash > 0 ? [190, 168, 128] : [164, 140, 100]) : st.flash > 0 ? [96, 112, 74] : [70, 84, 50], c2 = nb ? [112, 92, 62] : [44, 54, 32];
     if (plates[tKey]) { const L = PLATE[tKey].lum; for (let i = 0; i < 3; i++) { c1[i] = Math.round(c1[i] * L); c2[i] = Math.round(c2[i] * L); } }
-    lg.addColorStop(0, `rgb(${Math.round(c1[0] * shade + 30 * (st.flash || 0))},${Math.round(c1[1] * shade + 30 * (st.flash || 0))},${Math.round(c1[2] * shade)})`);
-    lg.addColorStop(1, `rgb(${Math.round(c2[0] * shade)},${Math.round(c2[1] * shade)},${Math.round(c2[2] * shade)})`);
-    ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = 'rgba(20,26,14,0.9)'; ctx.lineWidth = Math.max(0.8, ppm * 0.12); ctx.stroke();
+    { const fl = 30 * (st.flash || 0), col = (c, f, add = 0) => `rgb(${Math.round(Math.min(255, c[0] * f * shade + add))},${Math.round(Math.min(255, c[1] * f * shade + add))},${Math.round(Math.min(255, c[2] * f * shade))})`;
+      lg.addColorStop(0, col(c1, 1.16, fl)); lg.addColorStop(0.22, col(c1, 1.0, fl)); lg.addColorStop(0.62, col(c2, 1.0)); lg.addColorStop(0.86, col(c2, 0.8)); lg.addColorStop(1, col(c2, 1.08)); }
+    ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = 'rgba(20,26,14,0.55)'; ctx.lineWidth = Math.max(0.6, ppm * 0.08); ctx.stroke();
     // Molded plastic, not a flat shape: a sheen from the sky, a lit edge on the sun side, a dark edge
     // away from it, and the wear of a target that has been shot before.
     const wpx = hw * ppm;
     if (wpx > 5) { const sd = SH(), topY = Y(top), lw = Math.max(1, Math.min(4, wpx * 0.04));
       ctx.save(); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.clip();
       const sg = ctx.createLinearGradient(0, topY, 0, pb); sg.addColorStop(0, 'rgba(255,255,240,0.16)'); sg.addColorStop(0.35, 'rgba(255,255,240,0.03)'); sg.addColorStop(1, 'rgba(0,0,0,0.22)'); ctx.fillStyle = sg; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4);
+      { const hx2 = px - sdir * wpx * 0.14, hy2 = topY + (pb - topY) * (sm ? 0.2 : 0.11), hr2 = wpx * (sm ? 0.5 : 0.42), hg = ctx.createRadialGradient(hx2, hy2, 0, hx2, hy2, hr2); hg.addColorStop(0, 'rgba(255,250,225,0.2)'); hg.addColorStop(1, 'rgba(255,250,225,0)'); ctx.fillStyle = hg; ctx.fillRect(hx2 - hr2, hy2 - hr2, hr2 * 2, hr2 * 2); }
       if (!speckle) speckle = makeSpeckle(); tgPat ||= ctx.createPattern(speckle, 'repeat'); if (tgPat) { ctx.globalAlpha = 0.22; ctx.fillStyle = tgPat; ctx.fillRect(px - wpx - 2, topY - 2, wpx * 2 + 4, pb - topY + 4); ctx.globalAlpha = 1; }
       ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(255,238,200,0.3)'; ctx.save(); ctx.translate(sd.dir * lw * 0.9, lw * 0.5); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.stroke(); ctx.restore();
       ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.save(); ctx.translate(-sd.dir * lw * 0.9, -lw * 0.4); ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.stroke(); ctx.restore();
       if (wpx > 9 && !fall) { let h0 = ((tg.emplacement ?? tg.id ?? 1) * 2654435761 + (opts.nb || 0) * 97) >>> 0; const r = () => ((h0 = (h0 * 1664525 + 1013904223) >>> 0) / 4294967296);
-        for (let i = 0; i < 5; i++) { const ox = (r() * 2 - 1) * 0.7 * wpx, oy = topY + (0.25 + r() * 0.7) * (pb - topY), rr = Math.max(0.7, wpx * 0.035);
-          ctx.fillStyle = 'rgba(14,16,10,0.75)'; ctx.beginPath(); ctx.arc(px + ox, oy, rr, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(190,196,160,0.35)'; ctx.lineWidth = Math.max(0.5, rr * 0.5); ctx.stroke(); }
+        for (let i = 0; i < 3; i++) { const ox = (r() * 2 - 1) * 0.7 * wpx, oy = topY + (0.25 + r() * 0.7) * (pb - topY), rr = Math.max(0.6, wpx * 0.02);
+          ctx.fillStyle = 'rgba(14,16,10,0.6)'; ctx.beginPath(); ctx.arc(px + ox, oy, rr, 0, 6.283); ctx.fill(); ctx.strokeStyle = 'rgba(190,196,160,0.22)'; ctx.lineWidth = Math.max(0.4, rr * 0.5); ctx.stroke(); }
         ctx.strokeStyle = 'rgba(200,205,170,0.09)'; ctx.lineWidth = Math.max(0.5, wpx * 0.008); for (let i = 0; i < 6; i++) { const ox = (r() * 2 - 1) * 0.6 * wpx, oy = topY + (0.3 + r() * 0.6) * (pb - topY), l = wpx * (0.05 + r() * 0.12), a = r() * 3; ctx.beginPath(); ctx.moveTo(px + ox, oy); ctx.lineTo(px + ox + Math.cos(a) * l, oy + Math.sin(a) * l); ctx.stroke(); } }
       ctx.restore(); }
     // Fresh bullet holes: dark, with a pale torn rim.
@@ -335,11 +353,21 @@ export function createScene(E) {
     poly.forEach(([fx, fy], i) => { const [a, b] = P(fx, fy); i ? ctx.lineTo(a, b) : ctx.moveTo(a, b); }); ctx.closePath();
   }
   // The earth mound in front of an emplacement, covering the lifter.
+  let moundPat = null;
   function drawMound(ctx, X, Y, ppm, e, xOff) {
-    const hw = e.halfWidthMoa * 1.35, hh = Math.max(0.5, e.halfHeightMoa * 0.12), px = X(e.xMoa + xOff), py = Y(e.groundYMoa);
-    const mg = ctx.createLinearGradient(0, py - hh * ppm, 0, py + hh * ppm * 0.6); if (plates[tKey]) { const c = PLATE[tKey].ground, k = (f) => c.map((v) => Math.round(Math.min(255, v * f))); mg.addColorStop(0, `rgb(${k(1.1)})`); mg.addColorStop(0.7, `rgb(${k(0.8)})`); mg.addColorStop(1, `rgba(${k(0.7)},0)`); } else { mg.addColorStop(0, '#c7a06b'); mg.addColorStop(1, '#8a6a40'); }
-    ctx.fillStyle = mg; ctx.beginPath(); ctx.moveTo(px - hw * ppm, py + hh * ppm * 0.5); ctx.quadraticCurveTo(px - hw * ppm * 0.6, py - hh * ppm, px, py - hh * ppm * 0.9);
-    ctx.quadraticCurveTo(px + hw * ppm * 0.6, py - hh * ppm, px + hw * ppm, py + hh * ppm * 0.5); ctx.closePath(); ctx.fill();
+    const hw = e.halfWidthMoa * 1.45, hh = Math.max(0.6, e.halfHeightMoa * 0.16), px = X(e.xMoa + xOff), py = Y(e.groundYMoa), W = hw * ppm, Hh = hh * ppm, sd = SH();
+    const c = plates[tKey] ? PLATE[tKey].ground : [176, 140, 92], k = (f) => c.map((v) => Math.round(Math.min(255, v * f)));
+    // A pushed-up dirt berm: an uneven crest, and a foot that fades into the ground instead of ending on a line.
+    const N = 18, seed = 40 + e.xMoa * 0.37 + e.distanceM * 0.11 + xOff * 0.013, top = (u) => py - Hh * Math.pow(Math.max(0, 1 - u * u), 0.75) * (0.86 + 0.28 * nBerm(seed + u * 2.3, 3));
+    const path = () => { ctx.beginPath(); ctx.moveTo(px - W, py + Hh * 0.9); for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N; ctx.lineTo(px + u * W, top(u)); } ctx.lineTo(px + W, py + Hh * 0.9); ctx.closePath(); };
+    const mg = ctx.createLinearGradient(0, py - Hh, 0, py + Hh * 0.9); mg.addColorStop(0, `rgb(${k(1.16)})`); mg.addColorStop(0.45, `rgb(${k(0.92)})`); mg.addColorStop(0.75, `rgba(${k(0.8)},0.75)`); mg.addColorStop(1, `rgba(${k(0.78)},0)`);
+    path(); ctx.fillStyle = mg; ctx.fill();
+    if (W > 6) { ctx.save(); path(); ctx.clip();
+      // Sun on one shoulder, shade on the other, grit over all of it.
+      const sg = ctx.createLinearGradient(px - sd.dir * W, 0, px + sd.dir * W, 0); sg.addColorStop(0, 'rgba(255,238,200,0.16)'); sg.addColorStop(0.5, 'rgba(0,0,0,0)'); sg.addColorStop(1, 'rgba(20,10,0,0.26)'); ctx.fillStyle = sg; ctx.fillRect(px - W, py - Hh * 1.2, W * 2, Hh * 1.7);
+      if (!speckle) speckle = makeSpeckle(); moundPat ||= ctx.createPattern(speckle, 'repeat'); if (moundPat) { ctx.globalAlpha = 0.55; ctx.fillStyle = moundPat; ctx.fillRect(px - W, py - Hh * 1.2, W * 2, Hh * 1.5); ctx.globalAlpha = 1; }
+      ctx.restore();
+      ctx.strokeStyle = 'rgba(255,242,210,0.22)'; ctx.lineWidth = Math.max(0.7, Math.min(2, Hh * 0.1)); ctx.beginPath(); for (let i = 3; i <= N - 3; i++) { const u = -1 + 2 * i / N, x = px + u * W, y = top(u) + ctx.lineWidth * 0.5; i === 3 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke(); }
   }
 
   // Draw every lane's targets and mounds, far to near. own: [{ tg, st }] for your lane's live targets.
@@ -501,5 +529,16 @@ export function createScene(E) {
   // Photo plates: a real place behind the lane. Sky, mountains and ground are a photograph (CC0 Poly
   // Haven captures); the lane furniture and targets are drawn on top in the photo's own colors.
   function loadPlates(base) { if (!base) return; for (const k of Object.keys(PLATE)) { const im = new Image(); im.onload = () => { plates[k] = im; cacheKey = ''; win = null; }; im.src = base + 'plate_' + k + '.jpg'; } }
-  return { setTheme, setDifficulty, setWind, setWeather, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  // Cloud shadows sliding over the range floor on the sunny lights: the ground is never one flat brightness.
+  // Scenery only. They pass under the targets and change nothing the engine sees.
+  const cloudSh = [{ x0: -260, d: 95, w: 150, sp: 3.1 }, { x0: 120, d: 170, w: 210, sp: 2.4 }, { x0: 420, d: 260, w: 260, sp: 1.9 }, { x0: -520, d: 320, w: 300, sp: 1.6 }];
+  function drawCloudShadows(ctx, v, t) {
+    if (!(tKey === 'midday' || tKey === 'dusk') || weatherHaze > 0.2) return;
+    const { w, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm, span = 1500;
+    for (const c of cloudSh) { const x = ((c.x0 + t * c.sp * (windMph >= 0 ? -1 : 1) + span * 10.5) % span) - span / 2, px = X(x), py = Y(gy(c.d)), rw = c.w * ppm, rh = Math.max(3, (gy(c.d * 0.82) - gy(c.d)) * -ppm * 2.2);
+      if (px + rw < 0 || px - rw > w) continue;
+      ctx.save(); ctx.translate(px, py); ctx.scale(1, Math.abs(rh) / rw); const g = ctx.createRadialGradient(0, 0, rw * 0.2, 0, 0, rw); g.addColorStop(0, 'rgba(28,20,34,0.17)'); g.addColorStop(0.7, 'rgba(28,20,34,0.09)'); g.addColorStop(1, 'rgba(28,20,34,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rw, 0, 6.283); ctx.fill(); ctx.restore(); }
+  }
+  return { drawCloudShadows, setTheme, setDifficulty, setWind, setWeather, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

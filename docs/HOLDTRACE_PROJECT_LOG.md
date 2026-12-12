@@ -267,3 +267,11 @@ Fernandez sent a phone screenshot of long range in the Claude app: the HUD text 
 Cause: inside the app's viewer frame the top safe-area inset is counted again even though the frame already starts below the app's bar, so everything tied to it dropped about 105 px. This has likely been true on his phone all along.
 Changed (page only): when the page runs inside a frame the top inset is zero (the repo-served and installed page keep the real one), and the clubhouse dialogs use the same value. The range bar moved to the bottom right corner of the view, clear of the target, with the coach card sitting above it.
 Not reproducible here (no way to fake the inset); needs his eyes on the phone.
+
+## 26. Red dot, irons, targets, range (2026-12-12)
+
+Fernandez asked for the red dot and irons to be worked on, the range more beautiful and the targets better.
+Red dot: the tube was 40 percent of the screen with the outside dimmed; now a slim half-seen ring at 20 percent, nothing dimmed, so the range stands still for it like the 4x. Irons: the rear aperture was a dark tunnel and the front sight a black slab; now a soft ghost ring and a post between two ears on a narrow neck over the rail.
+Targets: rounded shading with a core shadow and bounce light, a soft highlight on the head, a dark seat where they meet the ground, a thinner outline, fewer old holes. Mounds are uneven dirt berms that fade into the ground.
+Range: plates sharpened a little, fine grain at screen resolution over the ground (the 4x picture no longer reads as a blown-up photo), slow cloud shadows on midday and dusk.
+Tried and removed: stones on the berms (read as rivets) and drawn grass and stones on the photo (clip art against a photograph). Page only; engine untouched. Checked by screenshot, not on a phone.

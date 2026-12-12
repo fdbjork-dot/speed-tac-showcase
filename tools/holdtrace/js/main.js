@@ -79,7 +79,8 @@ document.addEventListener('click', (e) => { const u = e.target.closest('u[data-t
 // The coach card folds away by itself while you are shooting, so it never sits on the range. Tap it to fold it
 // now; tap the small Coach tab to read it again. It comes back on its own whenever there is something new.
 let coachT = 0;
-function coachFold(away) { clearTimeout(coachT); $('coach').classList.toggle('away', away); $('coachTab').hidden = !away || $('coach').hidden; }
+let coachTabT = 0;
+function coachFold(away) { clearTimeout(coachT); clearTimeout(coachTabT); $('coach').classList.toggle('away', away); $('coachTab').hidden = true; if (away && !$('coach').hidden) coachTabT = setTimeout(() => { $('coachTab').hidden = !$('coach').classList.contains('away') || $('coach').hidden; }, 280); }
 function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; coachFold(false);
   if (head && (G.mode === 'run' || G.mode === 'fam' || G.mode === 'cease') && $('zbtns').style.display === 'none') coachT = setTimeout(() => coachFold(true), G.free ? 5000 : 3500); }
 $('coach').addEventListener('pointerdown', (e) => { if (e.target.closest('button, u[data-term]') || !live()) return; e.stopPropagation(); coachFold(true); });
@@ -1196,7 +1197,7 @@ function gameTick() {
 // only slides when the optic would run off the edge of the screen (free play keeps its big tube centered).
 function camPan(w, h) {
   if (G.free) return S.aim.x;
-  const edge = S.optic === 'chevron_bdc' ? Math.min(w, h) * 0.27 * 1.12 + 10 : Math.min(w, h) * 0.29, L = Math.max(0, (w / 2 - edge) / ppm);
+  const edge = S.optic === 'chevron_bdc' ? Math.min(w, h) * 0.27 * 1.12 + 10 : Math.min(w, h) * 0.2 + 18, L = Math.max(0, (w / 2 - edge) / ppm);
   return Math.max(S.aim.x - L, Math.min(S.aim.x + L, 0));
 }
 function draw() {
@@ -1258,6 +1259,7 @@ function drawRange(w, h, cx, cy) {
   const v = { w, h, cx, cy, ppm }, rt = G.mode === 'run' || G.mode === 'cease' ? S.t - G.t0 : -1, nbt = S.t - (G.nbT0 || 0);
   scene.setWind(G.mode === 'menu' || G.mode === 'done' ? 0 : windNow());
   scene.blitWorld(ctx, v, maxPanPx, dpr, S.t);
+  scene.drawCloudShadows(ctx, v, S.t);
   drawFx(w, h, cx, cy, 'back');
   scene.drawLife(ctx, v, S.t, G.course ? windNow() : 2);
   scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t); scene.drawWind(ctx, v, S.t);
@@ -1278,7 +1280,7 @@ function drawFourPower(w, h, cx, cy, rx, ry, s) {
   ctx.save(); ctx.beginPath(); ctx.arc(rx, ry, HR, 0, 6.283); ctx.clip();
   ppm = p1 * mag;   // the glass is always solid: a real 4x does not fade when you move it
   const mcx = rx + (s.x + S.nudge) * ppm, mcy = ry + s.y * ppm, v4 = { w, h, cx: mcx, cy: mcy, ppm };
-  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); scene.drawWind(ctx, v4, S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front'); drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, mcx, mcy, 'tracer');
+  scene.blitWindow(ctx, v4, { x: rx - HR, y: ry - HR, w: HR * 2, h: HR * 2 }, dpr, 70, S.t); scene.drawCloudShadows(ctx, v4, S.t); scene.drawFlags(ctx, v4, windNow(), S.t); scene.drawWind(ctx, v4, S.t); drawFx(w, h, mcx, mcy, 'back'); scene.drawTargets(ctx, v4, ownTargets(rt), nbt); drawFx(w, h, mcx, mcy, 'front'); drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, mcx, mcy, 'tracer');
   ppm = p1; ctx.globalAlpha = 1; ppm = p1 * mag; SCOPE.on = true; SCOPE.hr = HR; drawChevronOptic(w, h, rx, ry, rx, ry); SCOPE.on = false; ppm = p1;
   ctx.restore();
   ctx.lineWidth = HR * 0.12; ctx.strokeStyle = 'rgba(8,9,7,0.94)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.06, 0, 6.283); ctx.stroke();
@@ -1469,19 +1471,19 @@ function drawPauseRing(rx, ry, baseR) {
 }
 const pulseTick = () => (S.pulseBeat ? S.pulseBeat.beat01 : 0) * (0.45 + 0.55 * Math.min(1, Math.max(0, (S.hr - 70) / 45)));
 function drawRedDot(w, h, cx, cy, rx, ry) {
-  const HR = Math.min(w, h) * 0.4, hx = cx + (rx - cx) * 0.85, hy = cy + (ry - cy) * 0.85;
-  { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = 'rgba(9,11,8,0.38)'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
-  const gl = ctx.createRadialGradient(hx - HR * 0.4, hy - HR * 0.5, 0, hx, hy, HR); gl.addColorStop(0, 'rgba(160,210,230,0.10)'); gl.addColorStop(1, 'rgba(120,175,195,0.03)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
-  { const eg = ctx.createRadialGradient(hx, hy, HR * 0.72, hx, hy, HR); eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(0.8, 'rgba(0,0,0,0.10)'); eg.addColorStop(1, 'rgba(0,0,0,0.42)'); ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
+  // Both eyes open: the tube is a slim ring you half see through, and the whole range stays in view around it.
+  const HR = Math.min(w, h) * 0.2, hx = rx - (rx - cx) * 0.05, hy = ry - (ry - cy) * 0.05;
+  const gl = ctx.createRadialGradient(hx - HR * 0.4, hy - HR * 0.5, 0, hx, hy, HR); gl.addColorStop(0, 'rgba(160,210,230,0.07)'); gl.addColorStop(1, 'rgba(120,175,195,0.02)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
+  { const eg = ctx.createRadialGradient(hx, hy, HR * 0.72, hx, hy, HR); eg.addColorStop(0, 'rgba(0,0,0,0)'); eg.addColorStop(0.8, 'rgba(0,0,0,0.05)'); eg.addColorStop(1, 'rgba(0,0,0,0.22)'); ctx.fillStyle = eg; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill();
     ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); const cg = ctx.createLinearGradient(hx - HR, hy - HR, hx, hy - HR * 0.3); cg.addColorStop(0, 'rgba(190,120,255,0.10)'); cg.addColorStop(0.5, 'rgba(120,255,200,0.05)'); cg.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.strokeStyle = cg; ctx.lineWidth = HR * 0.22; ctx.beginPath(); ctx.arc(hx + HR * 0.12, hy + HR * 0.16, HR * 0.98, 3.5, 4.9); ctx.stroke(); ctx.restore(); }
-  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); ctx.fillStyle = 'rgba(14,15,13,0.6)';
+  ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); ctx.fillStyle = 'rgba(14,15,13,0.34)';
   ctx.beginPath(); ctx.moveTo(hx - HR * 0.3, hy + HR); ctx.lineTo(hx - HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx - HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx - HR * 0.085, hy + HR * 0.7);
   ctx.lineTo(hx - HR * 0.022, hy + HR * 0.7); ctx.lineTo(hx - HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.018, hy + HR * 0.52); ctx.lineTo(hx + HR * 0.022, hy + HR * 0.7);
   ctx.lineTo(hx + HR * 0.085, hy + HR * 0.7); ctx.lineTo(hx + HR * 0.1, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.15, hy + HR * 0.5); ctx.lineTo(hx + HR * 0.16, hy + HR * 0.72); ctx.lineTo(hx + HR * 0.3, hy + HR); ctx.closePath(); ctx.fill(); ctx.restore();
-  ctx.lineWidth = HR * 0.17; const rg = ctx.createLinearGradient(hx - HR, hy - HR, hx + HR, hy + HR); rg.addColorStop(0, '#2a2c27'); rg.addColorStop(0.5, '#0b0c0a'); rg.addColorStop(1, '#1a1b18'); ctx.strokeStyle = rg; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.085, 0, 6.283); ctx.stroke();
-  ctx.lineWidth = 1.5; ctx.strokeStyle = '#4a4e45'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
-  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.17, -2.6, -1.2); ctx.stroke();
+  ctx.lineWidth = HR * 0.13; const rg = ctx.createLinearGradient(hx - HR, hy - HR, hx + HR, hy + HR); rg.addColorStop(0, 'rgba(42,44,39,0.8)'); rg.addColorStop(0.5, 'rgba(11,12,10,0.8)'); rg.addColorStop(1, 'rgba(26,27,24,0.8)'); ctx.strokeStyle = rg; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.065, 0, 6.283); ctx.stroke();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(74,78,69,0.8)'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.12, -2.6, -1.2); ctx.stroke();
   drawRifleTop(hx, hy, HR, h);
   const pt = pulseTick(), baseR = Math.max(1.8, E.RETICLES.red_dot.dot_moa / 2 * ppm), dotR = baseR * (1 + pt * 0.42), ryT = ry - pt * 1.3;
   drawPauseRing(rx, ryT, baseR);
@@ -1490,13 +1492,14 @@ function drawRedDot(w, h, cx, cy, rx, ry) {
   ctx.fillStyle = pt > 0.25 ? '#ff5947' : '#ff3323'; ctx.beginPath(); ctx.arc(rx, ryT, dotR, 0, 6.283); ctx.fill();
 }
 // The top of the rifle under the optic: the mount, the rail running back to you, the charging handle.
-function drawRifleTop(hx, hy, HR, h) {
+function drawRifleTop(hx, hy, HR, h, mount = true) {
   const y0 = hy + HR * 1.12, top = HR * 0.26, bot = HR * 0.62;
   let g = ctx.createLinearGradient(hx - bot, 0, hx + bot, 0); g.addColorStop(0, '#15171a'); g.addColorStop(0.35, '#2a2e33'); g.addColorStop(0.5, '#3a3f45'); g.addColorStop(0.65, '#262a2e'); g.addColorStop(1, '#101214');
   ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(hx - top, y0); ctx.lineTo(hx + top, y0); ctx.lineTo(hx + bot, h); ctx.lineTo(hx - bot, h); ctx.closePath(); ctx.fill();
   // Picatinny slots, wider as they come toward you.
   for (let i = 0; i < 14; i++) { const u = i / 14, y = y0 + (h - y0) * Math.pow(u, 1.3), wd = top + (bot - top) * Math.pow(u, 1.3); if (y > h) break;
     ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(hx - wd * 0.7, y, wd * 1.4, Math.max(1, 2 + u * 7)); ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(hx - wd * 0.7, y - 1, wd * 1.4, 1); }
+  if (!mount) return;
   // Optic mount: a block under the tube with two cross bolts.
   g = ctx.createLinearGradient(0, hy + HR * 0.95, 0, y0 + HR * 0.12); g.addColorStop(0, '#2c3035'); g.addColorStop(1, '#121417');
   ctx.fillStyle = g; ctx.fillRect(hx - HR * 0.34, hy + HR * 0.98, HR * 0.68, HR * 0.24);
@@ -1507,14 +1510,20 @@ function drawRifleTop(hx, hy, HR, h) {
 // Iron sights: the rear aperture a soft ring close to your eye, the front post sharp, the target beyond it.
 // The top of the post is the aim point. The post is drawn at its real width (RETICLES.irons).
 function drawIrons(w, h, cx, cy, rx, ry) {
-  const pt = pulseTick(), ryT = ry - pt * 1.3, R = Math.min(w, h) * 0.3, ax = cx + (rx - cx) * 0.55, ay = cy + (ry - cy) * 0.55;
-  { const big = Math.max(w, h) * 2.2, g = ctx.createRadialGradient(ax, ay, R * 0.82, ax, ay, R * 1.5); g.addColorStop(0, 'rgba(12,13,11,0)'); g.addColorStop(0.35, 'rgba(12,13,11,0.82)'); g.addColorStop(1, 'rgba(12,13,11,0.96)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, R * 1.5, 0, 6.283); ctx.fill(); ctx.lineWidth = big; ctx.strokeStyle = 'rgba(12,13,11,0.96)'; ctx.beginPath(); ctx.arc(ax, ay, R * 1.5 + big / 2, 0, 6.283); ctx.stroke(); }
-  const pw = Math.max(3, E.RETICLES.irons.post_width_moa * ppm * 0.5), wingGap = pw * 3.2;
-  ctx.fillStyle = '#0e0f0d';
-  ctx.beginPath(); ctx.moveTo(rx - pw / 2, ryT); ctx.lineTo(rx + pw / 2, ryT); ctx.lineTo(rx + pw * 0.7, h); ctx.lineTo(rx - pw * 0.7, h); ctx.closePath(); ctx.fill();
-  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(rx + sg * wingGap, ryT + pw * 1.2); ctx.lineTo(rx + sg * (wingGap + pw * 0.9), ryT + pw * 1.4); ctx.lineTo(rx + sg * (wingGap + pw * 2.6), h); ctx.lineTo(rx + sg * (wingGap - pw * 0.2), h); ctx.closePath(); ctx.fill(); }
-  { const t = ryT + pw * 8.5, hw2 = wingGap + pw * 1.6; ctx.beginPath(); ctx.moveTo(rx - hw2 * 0.8, t); ctx.lineTo(rx + hw2 * 0.8, t); ctx.lineTo(rx + hw2 * 1.25, h); ctx.lineTo(rx - hw2 * 1.25, h); ctx.closePath(); ctx.fill(); }
+  // Both eyes open: the rear aperture is a soft ghost ring close to your eye, not a tunnel. The range stays in view.
+  const pt = pulseTick(), ryT = ry - pt * 1.3, R = Math.min(w, h) * 0.21, ax = rx - (rx - cx) * 0.08, ay = ry - (ry - cy) * 0.08;
+  { const g = ctx.createRadialGradient(ax, ay, R * 0.8, ax, ay, R * 1.3); g.addColorStop(0, 'rgba(12,13,11,0)'); g.addColorStop(0.3, 'rgba(12,13,11,0.42)'); g.addColorStop(0.62, 'rgba(12,13,11,0.42)'); g.addColorStop(1, 'rgba(12,13,11,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ax, ay, R * 1.3, 0, 6.283); ctx.fill(); }
+  // Front sight: a sharp post between two ears on a small block, a narrow neck, then the rail running back to you.
+  const pw = Math.max(3, E.RETICLES.irons.post_width_moa * ppm * 0.5), gap = pw * 2.2, ear = pw * 0.75, yb = ryT + pw * 4.2, yn = ryT + R * 1.12;
+  drawRifleTop(rx, ryT, R, h, false);
+  const mg = ctx.createLinearGradient(rx - gap - ear * 2, 0, rx + gap + ear * 2, 0); mg.addColorStop(0, '#0c0d0e'); mg.addColorStop(0.45, '#25282b'); mg.addColorStop(0.55, '#2b2e32'); mg.addColorStop(1, '#0a0b0c');
+  ctx.fillStyle = mg;
+  ctx.beginPath(); ctx.moveTo(rx - pw * 1.5, yb + pw * 2); ctx.lineTo(rx + pw * 1.5, yb + pw * 2); ctx.lineTo(rx + R * 0.26, yn + 1); ctx.lineTo(rx - R * 0.26, yn + 1); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(rx - gap - ear * 1.6, yb); ctx.lineTo(rx + gap + ear * 1.6, yb); ctx.lineTo(rx + gap + ear * 1.2, yb + pw * 2.2); ctx.lineTo(rx - gap - ear * 1.2, yb + pw * 2.2); ctx.closePath(); ctx.fill();
+  for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(rx + sg * gap, ryT - pw * 0.45); ctx.quadraticCurveTo(rx + sg * (gap + ear * 0.6), ryT - pw * 0.8, rx + sg * (gap + ear), ryT - pw * 0.2); ctx.lineTo(rx + sg * (gap + ear * 1.6), yb + 1); ctx.lineTo(rx + sg * (gap - ear * 0.1), yb + 1); ctx.closePath(); ctx.fill(); }
+  ctx.fillStyle = '#0b0c0b'; ctx.beginPath(); ctx.moveTo(rx - pw / 2, ryT); ctx.lineTo(rx + pw / 2, ryT); ctx.lineTo(rx + pw * 0.58, yb + 1); ctx.lineTo(rx - pw * 0.58, yb + 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(rx - pw / 2, ryT, pw, 1);
   drawPauseRing(rx, ryT - 2, 2);
 }
 const SCOPE = { on: false, hr: 0 };
