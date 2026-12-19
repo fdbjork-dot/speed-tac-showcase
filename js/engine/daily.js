@@ -183,3 +183,21 @@ export function scoreDailyRun(course, hits, roundsFired = null, safety = null) {
 export function runCode(key, name, score, hits) {
   return (hashString(`${key}|${String(name).trim().toLowerCase()}|${score}|${hits}`) >>> 0).toString(36).toUpperCase().padStart(6, '0').slice(-6);
 }
+
+// The share grid: one square per target in the order they came up, ten to a row (green center, yellow
+// edge, black miss). It shows how the run went without giving away where the targets stand, so a
+// friend can still shoot the same course. A hit only counts inside its exposure, the same rule as scoring.
+export const SHARE_MARKS = { center: '\u{1F7E9}', edge: '\u{1F7E8}', miss: '\u2B1B' };
+export function shareGrid(course, hits, { key = '', score = 0, record = false, perRow = 10 } = {}) {
+  const got = new Map();
+  for (const h of hits || []) if (!got.has(h.targetId)) got.set(h.targetId, h);
+  const marks = [];
+  for (const e of course.events) for (const g of e.targets) {
+    const h = got.get(g.id), inTime = h && h.tSec >= e.upS && h.tSec <= e.downS;
+    marks.push(!inTime ? SHARE_MARKS.miss : h.zone === 'edge' ? SHARE_MARKS.edge : SHARE_MARKS.center);
+  }
+  const n = marks.filter((m) => m !== SHARE_MARKS.miss).length, rows = [];
+  for (let i = 0; i < marks.length; i += perRow) rows.push(marks.slice(i, i + perRow).join(''));
+  const head = `Holdtrace ${key}${record ? '' : ' practice'} · ${score} · ${n}/${marks.length}`;
+  return { head, rows, hits: n, of: marks.length, text: [head, ...rows].join('\n') };
+}

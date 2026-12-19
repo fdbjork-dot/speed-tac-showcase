@@ -85,6 +85,9 @@ button{font:inherit;color:inherit}
 #freeBar[hidden]{display:none}#view:has(#freeBar:not([hidden])) #coach{bottom:70px}#freeBar button{min-width:50px;min-height:40px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.06);color:var(--amber2);font:800 16px var(--display);letter-spacing:.04em}
 @media (orientation:landscape) and (max-height:520px){#freeBar{right:auto;left:50%;transform:translateX(-50%);bottom:8px}}
 #freeBar b{min-width:74px;text-align:center;font:800 22px var(--display);color:#fff}
+.locked{opacity:.22;filter:saturate(.2);pointer-events:none;transition:opacity .4s}
+.lit{animation:litOn 1.1s ease-in-out 3}@keyframes litOn{0%,100%{box-shadow:0 0 0 0 rgba(242,169,59,0)}50%{box-shadow:0 0 0 3px rgba(242,169,59,.85),0 0 22px rgba(242,169,59,.55)}}
+@media (prefers-reduced-motion:reduce){.lit{animation:none;box-shadow:0 0 0 3px rgba(242,169,59,.85)}}
 .cork{display:block;width:100%;text-align:left;padding:10px 12px;margin-bottom:6px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.28);color:var(--ink)}
 .cork b{display:block;font:700 16px/1.2 var(--display);letter-spacing:.03em}.cork span{display:block;margin-top:2px;font:500 12px/1.3 var(--body);color:var(--dim)}
 #spotBar{position:absolute;left:10px;right:10px;bottom:calc(var(--coach-h,58px) + 18px);z-index:5}#spotBar[hidden]{display:none}
@@ -323,6 +326,11 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       </nav>
       <div class="wrap">
       <div class="chall" id="mChall" hidden></div>
+      <section class="card first" id="firstCard" hidden>
+        <div><div class="kicker">New here</div><h2>First shots</h2><div class="cond">About two minutes. One control at a time: press, breathe, aim, reach out to 250 m. Practice only.</div></div>
+        <button class="cta" id="goFirst">Start first shots<i data-icon="arrow"></i></button>
+        <button class="ghost" id="skipFirst">Skip, take me to the range</button>
+      </section>
       <section class="card" id="mToday">
         <div class="dateLine"><div class="kicker"><i data-icon="calendar"></i><span id="mDate">Today</span></div><span id="mStreak" hidden><i data-icon="streak"></i><span></span></span></div>
         <div class="headline"><h2>Record run</h2><span class="oneTry">One try</span></div>
@@ -360,7 +368,8 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       </div></details>
     </div>
     <div class="card" id="drillCard" hidden>
-      <div><div class="kicker">Five sessions</div><h2>Range drills</h2></div>
+      <div><div class="kicker">Six sessions</div><h2>Range drills</h2></div>
+      <button class="cork" id="dFirst"><b>First shots</b><span>The two-minute lesson. Press, breathe, aim, reach. One control at a time.</span></button>
       <button class="cork" id="dKyl"><b>Know your limits</b><span>200 m. Every hit, the plate shrinks. One miss ends it.</span></button>
       <button class="cork" id="dUkd"><b>Unknown distance</b><span>Five targets, nobody tells you the range. Read it off the 4x reticle.</span></button>
       <button class="cork" id="dCold"><b>Cold bore</b><span>One round a day at long range. No sighters. Same shot for everyone.</span></button>

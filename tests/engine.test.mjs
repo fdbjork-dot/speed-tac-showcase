@@ -1417,3 +1417,46 @@ test('physics: M193 crosswind drift tracks the published Federal AE193C table, a
   assert.equal(E.evaluateExternalBallistics(300, 3100).dropInches, -6.16);
   assert.equal(E.evaluateExternalBallistics(300, 3000).tofSec, 0.3753);
 });
+
+// First shots (the front door): one control at a time, a pass standard per step, never stuck.
+test('first shots: four steps in order, pass standards in the engine, a round budget that always moves you on', () => {
+  assert.deepEqual(E.FIRST.steps.map((s) => s.id), ['press', 'breath', 'aim', 'reach']);
+  // Each step adds controls and never takes one away; the first one is the trigger alone.
+  assert.deepEqual(E.FIRST.steps[0].controls, ['trigger']);
+  for (let i = 1; i < E.FIRST.steps.length; i++) for (const c of E.FIRST.steps[i - 1].controls) assert.ok(E.FIRST.steps[i].controls.includes(c), `${E.FIRST.steps[i].id} keeps ${c}`);
+  for (const s of E.FIRST.steps) { assert.ok(s.need >= 1 && s.rounds > s.need, s.id); assert.ok(!/\u2014/.test(s.say + s.sub), `no em dash in ${s.id}`); }
+  // The breathe step only counts a hit that broke in the pause or on a held breath.
+  const breath = E.FIRST.steps[1];
+  assert.equal(E.firstCounts(breath, { hit: true, inPause: false, held: false }), false);
+  assert.equal(E.firstCounts(breath, { hit: true, inPause: true }), true);
+  assert.equal(E.firstCounts(breath, { hit: true, held: true }), true);
+  assert.equal(E.firstCounts(breath, { hit: false, inPause: true }), false);
+  // A clean run: every step passes on its need.
+  let st = E.firstStart();
+  while (!st.done) st = E.firstStep(st, { hit: true, inPause: true });
+  assert.equal(st.steps.length, 4); assert.ok(st.steps.every((s) => s.passed && s.rounds === E.FIRST.steps.find((f) => f.id === s.id).need));
+  const ok = E.firstSummary(st.steps); assert.equal(ok.passed, 4); assert.equal(ok.head, 'Ready for the range.');
+  // All misses: each step closes when its rounds run out, so the lesson always ends.
+  st = E.firstStart(); let shots = 0;
+  while (!st.done) { st = E.firstStep(st, { hit: false }); shots++; }
+  assert.equal(shots, E.FIRST.steps.reduce((a, s) => a + s.rounds, 0));
+  const bad = E.firstSummary(st.steps); assert.equal(bad.passed, 0); assert.ok(/press/i.test(bad.next) || /slow/i.test(bad.next));
+  for (const l of [...bad.lines, bad.next, bad.head, ok.next]) assert.ok(!/\u2014|official|army/i.test(l), l);
+});
+
+// The share grid: Wordle-style squares, same timing rule as scoring, nothing that gives the course away.
+test('share grid: one square per target in order, ten to a row, hits only inside their exposure', () => {
+  const key = '2026-12-18', course = E.dailyCourse(key);
+  const all = course.events.flatMap((e) => e.targets.map((g) => ({ g, e })));
+  const hits = all.slice(0, 12).map(({ g, e }, i) => ({ targetId: g.id, tSec: e.upS + 0.5, zone: i % 3 === 0 ? 'edge' : 'center' }));
+  hits.push({ targetId: all[20].g.id, tSec: all[20].e.downS + 5, zone: 'center' });   // late: not a hit
+  const r = E.scoreDailyRun(course, hits), g = E.shareGrid(course, hits, { key, score: r.score, record: true });
+  assert.equal(g.of, course.targets); assert.equal(g.hits, r.hits); assert.equal(g.rows.length, Math.ceil(course.targets / 10));
+  const squares = [...g.rows.join('')].filter((c) => Object.values(E.SHARE_MARKS).includes(c));
+  assert.equal(squares.length, course.targets);
+  assert.equal(squares.filter((c) => c === E.SHARE_MARKS.edge).length, 4);
+  assert.equal(squares[20], E.SHARE_MARKS.miss);
+  assert.ok(g.text.startsWith(`Holdtrace ${key} · ${r.score} · ${r.hits}/${course.targets}`));
+  assert.ok(E.shareGrid(course, hits, { key, score: 1 }).head.includes('practice'));
+  assert.ok(!/\u2014/.test(g.text) && !/\d+ ?m\b/.test(g.text), 'no em dash, no distances in the grid');
+});

@@ -282,3 +282,10 @@ Fernandez brought a second patch from the other model, against 2bd0728. It merge
 Kept: its touch layer. It measured a real flaw in the aim code here: the drag was eased over a few frames, so on a 32 px swipe about 11 px arrived after the lift. Now each delta lands at once. One contact owns a drag; stale, cancelled and second contacts add nothing and cannot press a button. A Thumb controls panel sets response and sensitivity for practice; the record run is fixed at Direct 100 percent.
 Changed from the patch: it had removed real pulse and tilt again (put back, same as section 23), and it put the trigger in the middle with the new drag pad on the firing-hand edge. Upright that makes two-thumb play reach for the trigger, so the row is drag pad, breath, trigger; landscape keeps the patch's layout. The close button no longer sits on the wind readout.
 Fernandez's call was "do what you feel is right". Not felt on a phone.
+
+## 28. First shots and the share grid (2026-12-18)
+
+Fernandez asked for the game to teach first and stay fun, with a way to skip straight to the fun, after a review built on the published thinking of Miyamoto (teach by doing), Iwata (reach people who do not play games), Wardle (a short daily habit and a share that spoils nothing), Meier (interesting decisions) and Koster (fun is learning).
+Changed: a "First shots" lesson, about two minutes, four steps (press, breathe, aim, reach to 250 m), one new control lit at a time, pass standards and round budgets in the engine (`FIRST` in lab.js). New players see it on the Daily tab with "Skip, take me to the range"; it stays under Drills. The "beat me" button now sends a Wordle-style square grid of the run with the link (`shareGrid` in daily.js). Record run untouched; scoring untouched.
+Checked: npm test, err.py, qa/first.py (all pass and all miss), the grid copied in a browser, screenshots of the card, each step and the result. Not felt on a real phone.
+Still open from the review: a shorter daily option, tap-a-word explanations (MOA, prone supported, bolt catch), trigger haptics in a native app.

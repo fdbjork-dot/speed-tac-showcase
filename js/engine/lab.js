@@ -167,3 +167,53 @@ export function scoreLadder(rungs) {
     : 'A miss close in is the press or the hold, not the drop. Slow down on the near rungs.';
   return { label: DRILLS.label, points, max, hits, first, missed, top, grade, tip };
 }
+
+// ---------------------------------------------------------------- first shots
+// The front door for a new shooter: four short steps, one new control at a time, learned by doing.
+// Press (the sight sits on the target, only the trigger is live), breathe (the breath pad comes on),
+// aim (the sight starts off the target), reach (250 m, hold a little high). Each step has a pass
+// standard and a round budget; running out of rounds moves you on anyway, so nobody gets stuck.
+// Practice only, MODELED, never scored against anyone and never touches the record run.
+export const FIRST = {
+  label: 'MODELED',
+  optic: 'red_dot',
+  steps: [
+    { id: 'press', name: 'Press', distance_m: 100, controls: ['trigger'], need: 2, rounds: 6, rule: 'hit',
+      say: 'Slide the trigger down slowly.', sub: 'Let the shot surprise you. The sight is already on the target.' },
+    { id: 'breath', name: 'Breathe', distance_m: 100, controls: ['trigger', 'breath'], need: 2, rounds: 8, rule: 'steady_hit',
+      say: 'Watch the dot ride your breathing.', sub: 'Press in the still spot at the bottom of a breath, or hold the breath pad.' },
+    { id: 'aim', name: 'Aim', distance_m: 150, controls: ['trigger', 'breath', 'aim'], need: 2, rounds: 8, rule: 'hit', start_off_moa: { x: 14, y: -9 },
+      say: 'Drag to put the dot on the target.', sub: 'Then breathe, settle, press.' },
+    { id: 'reach', name: 'Reach', distance_m: 250, controls: ['trigger', 'breath', 'aim'], need: 1, rounds: 6, rule: 'hit',
+      say: '250 m. The round drops out here.', sub: 'Hold the dot a little high on the chest.' },
+  ],
+};
+// Does this round count toward the step? `facts` are what happened: { hit, inPause, held }.
+export function firstCounts(step, facts) {
+  if (!facts || !facts.hit) return false;
+  if (step.rule === 'steady_hit') return !!(facts.inPause || facts.held);
+  return true;
+}
+export function firstStart() { return { idx: 0, used: 0, good: 0, steps: [], done: false }; }
+// One round fired. Returns the next state; `stepDone` says the step just closed, `counted` whether this round counted.
+export function firstStep(state, facts) {
+  if (state.done) return { ...state, stepDone: false, counted: false };
+  const step = FIRST.steps[state.idx], counted = firstCounts(step, facts);
+  const used = state.used + 1, good = state.good + (counted ? 1 : 0), passed = good >= step.need;
+  if (!passed && used < step.rounds) return { ...state, used, good, stepDone: false, counted };
+  const steps = [...state.steps, { id: step.id, name: step.name, distanceM: step.distance_m, passed, good, rounds: used }];
+  const idx = state.idx + 1, done = idx >= FIRST.steps.length;
+  return { idx, used: 0, good: 0, steps, done, stepDone: true, counted };
+}
+// The card at the end: what you can do now, and the one step worth another look.
+export function firstSummary(steps) {
+  const passed = steps.filter((s) => s.passed).length, of = FIRST.steps.length, missed = steps.filter((s) => !s.passed);
+  const head = passed === of ? 'Ready for the range.' : passed >= of - 1 ? 'Nearly there.' : 'Good start.';
+  const tip = { press: 'Slow the press down. The shot should break when you are not expecting it.',
+    breath: 'Wait for the still spot at the bottom of a breath, or hold the breath pad, then press.',
+    aim: 'Get the dot on, let it settle, then press. Do not chase it.',
+    reach: 'Past 200 m the round drops. Hold a little high.' };
+  const lines = steps.map((s) => `${s.name}: ${s.passed ? 'passed' : 'not yet'} (${s.good} of ${FIRST.steps.find((f) => f.id === s.id).need} in ${s.rounds} round${s.rounds === 1 ? '' : 's'}).`);
+  const next = missed.length ? tip[missed[0].id] : 'You have the basics. Try today\'s record run, or practice on easy first.';
+  return { label: FIRST.label, passed, of, head, lines, next };
+}
