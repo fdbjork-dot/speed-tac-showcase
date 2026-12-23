@@ -21,13 +21,15 @@ const JOB = { drop: 'mag', insert: 'mag', strip: 'mag', tap: 'mag', release: 'bo
 const LIGHT = {
   midday:   { sun: '#fff1d6', i: 3.0, dir: [-0.5, 1.6, 0.5], sky: '#c3d8ef', gnd: '#a58a66', hemi: 1.5, exp: 1.0 },
   dusk:     { sun: '#ffc584', i: 2.7, dir: [1.4, 0.7, 0.4], sky: '#b9b8c4', gnd: '#a07f52', hemi: 1.2, exp: 0.95 },
-  dawn:     { sun: '#ffc3a0', i: 1.7, dir: [1.4, 0.6, 0.4], sky: '#a9a9c4', gnd: '#6e5c4a', hemi: 1.0, exp: 0.80 },
-  overcast: { sun: '#e6eaee', i: 0.9, dir: [0.2, 1.8, 0.3], sky: '#c9d0d8', gnd: '#77705f', hemi: 1.6, exp: 0.85 },
+  dawn:     { sun: '#ffc3a0', i: 1.7, dir: [1.4, 0.6, 0.4], sky: '#a9a9c4', gnd: '#6e5c4a', hemi: 1.2, exp: 1.12 },
+  overcast: { sun: '#e6eaee', i: 0.9, dir: [0.2, 1.8, 0.3], sky: '#c9d0d8', gnd: '#77705f', hemi: 1.8, exp: 1.25 },
 };
+// The day's dirt under your nose, to match what scene.js draws downrange (GROUNDS there picks it).
+const GROUND = { dry: { tint: '#ffffff', dust: '#a08a68' }, damp: { tint: '#f4ece6', wet: 1, dust: '#5c4a38' }, pale: { tint: '#fffdf6', dust: '#c9bda4' }, red: { tint: '#ffe0cc', dust: '#a8704c' } };
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = (u) => u * u * (3 - 2 * u), out3 = (u) => 1 - Math.pow(1 - clamp(u), 3);
 
-export function createFpv({ view, scope, base, plates }) {
-  const cv = document.createElement('canvas'), lens = document.createElement('div'); cv.id = 'fpv'; lens.id = 'fplens'; cv.hidden = lens.hidden = true; scope.after(cv, lens);
+export function createFpv({ view, scope, base, plates, force = false }) {
+  const cv = document.createElement('canvas'), lens = document.createElement('div'), near = document.createElement('div'); cv.id = 'fpv'; lens.id = 'fplens'; near.id = 'fpnear'; cv.hidden = lens.hidden = true; scope.after(cv, near, lens);
   let T = null, r = null, state = 'idle', world, gun, cam, gcam, n = {}, ready = false, W = 0, H = 0, theme = '', tick = 0, slow = 0, pr = Math.min(2, window.devicePixelRatio || 1);
   let k = 0, carry = 0, h = EYE.prone_supported, from = h, to = h, moveT = 9, pos = 'prone_supported', job = null, shift = 0, wallK = 0, lefty = false, optic = '', bump = 0;
   const pose = { p: null, q: null }, anim = {}, falling = [], tmp = {};
@@ -38,9 +40,12 @@ export function createFpv({ view, scope, base, plates }) {
     if (state !== 'idle') return; state = 'loading';
     try {
       T = await import('../../../vendor/three.module.js');
-      r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); r.autoClear = false; r.toneMapping = T.ACESFilmicToneMapping; r.setClearColor(0, 0);
+      r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); r.autoClear = false; r.toneMapping = T.ACESFilmicToneMapping; r.setClearColor(0, 0); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
       const [rifle, hands, cco, acog, bags] = await Promise.all(['rifle', 'hands', 'cco', 'acog', 'bags'].map(model));
-      build(rifle, hands, cco, acog, bags); ready = true; state = 'ready'; resize(true);
+      build(rifle, hands, cco, acog, bags);
+      // Get the shaders ready in the background, one scene at a time, so nothing stutters the first time you look down.
+      const breathe = () => new Promise((ok) => setTimeout(ok, 30)); await breathe(); for (const v of Object.values(n.hand)) v.visible = true; await r.compileAsync(world, cam); await breathe(); await r.compileAsync(gun, gcam); await breathe();
+      ready = true; state = 'ready'; resize(true);
       cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ready = false; hide(); });
     } catch (err) { state = 'failed'; ready = false; hide(); console.info('First person view is off:', err && err.message); }
   }
@@ -71,18 +76,32 @@ export function createFpv({ view, scope, base, plates }) {
   });
   // Cloth: a fine weave pressed into the normals, fixed to the glove so it never swims.
   function cloth(m, scale, freq, amp) { m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvOb = position * ${(scale * freq).toFixed(3)};`);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvOb = position * length(modelMatrix[0].xyz) * ${freq.toFixed(1)};`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb;').replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       { vec3 q = vOb; float fa = clamp(1.6 - 0.55 * length(fwidth(q)), 0.0, 1.0);
         vec3 gd = vec3(cos(q.x) * sin(q.y) + cos(q.x + q.z) * 0.6, sin(q.x) * cos(q.y) + cos(q.y - q.z) * 0.6, cos(q.z) * sin(q.y + q.x));
         normal = normalize(normal + gd * ${amp.toFixed(3)} * fa); diffuseColor.rgb *= 1.0 - 0.16 * fa * (0.5 + 0.5 * sin(q.x) * sin(q.y)); }`); };
     m.customProgramCacheKey = () => `cloth${scale}${freq}${amp}`; }
+  // A rifle that has been carried: pale metal on the edges, range dust settled on what faces up.
+  function worn(m, dust) { m.onBeforeCompile = (s) => { s.uniforms.uDust = dust;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOb; varying float vUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOb = position * length(modelMatrix[0].xyz); vUp = normalize(normal).y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vOb; varying float vUp; uniform vec3 uDust;
+      float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { float cu = length(fwidth(normalize(vNormal))) / max(1e-5, length(fwidth(vViewPosition))), patchy = n3(vOb * 90.) * .6 + n3(vOb * 340.) * .4;
+        float edge = smoothstep(120., 420., cu) * smoothstep(.42, .72, patchy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .29, .27), edge * .45); roughnessFactor = mix(roughnessFactor, .34, edge * .6);
+        float d = smoothstep(.15, .95, vUp) * (.35 + .65 * smoothstep(.35, .75, n3(vOb * 55.))) + .16 * smoothstep(.55, .8, n3(vOb * 120.)); diffuseColor.rgb = mix(diffuseColor.rgb, uDust, d * .075); roughnessFactor = mix(roughnessFactor, .9, d * .25); }`); };
+    m.customProgramCacheKey = () => 'worn'; }
   function build(rifle, hands, cco, acog, bags) {
     world = new T.Scene(); gun = new T.Scene(); cam = new T.PerspectiveCamera(FOV, 1, 0.02, 60); gcam = new T.PerspectiveCamera(FOV, 1, 0.01, 5); cam.rotation.order = 'YXZ';
     const env = new T.Scene(), sky = new T.Mesh(new T.SphereGeometry(5, 24, 12), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
       fragmentShader: 'varying vec3 v; void main(){ float y = normalize(v).y; vec3 c = y > 0. ? mix(vec3(.85,.80,.70), vec3(.32,.46,.66), smoothstep(0.,.7,y)) : mix(vec3(.55,.45,.32), vec3(.22,.17,.12), smoothstep(0.,-.8,y)); c += vec3(5.,4.6,3.9) * smoothstep(.965,.995, dot(normalize(v), normalize(vec3(-.4,.8,-.3)))); gl_FragColor = vec4(c,1.); }' })); env.add(sky);
     const pm = new T.PMREMGenerator(r).fromScene(env, 0.02).texture;
-    for (const s of [world, gun]) { s.environment = pm; s.environmentIntensity = 0.55; const sun = new T.DirectionalLight('#fff', 3), hemi = new T.HemisphereLight('#fff', '#a86', 1); s.add(sun, hemi); s.userData = { sun, hemi }; }
+    for (const [s, half, at, bias] of [[world, 1.7, [0, 0.5, -0.6], 0.012], [gun, 0.42, [0, -0.09, -0.36], 0.0022]]) { s.environment = pm; s.environmentIntensity = 0.55; const sun = new T.DirectionalLight('#fff', 3), hemi = new T.HemisphereLight('#fff', '#a86', 1); s.add(sun, sun.target, hemi); s.userData = { sun, hemi, at };
+      // Real shadows: the hand on the magazine, the optic on the rail, the wall on the dirt.
+      sun.castShadow = true; sun.target.position.set(...at); const c = sun.shadow.camera; c.left = c.bottom = -half; c.right = c.top = half; c.near = 0.05; c.far = half * 8; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = bias; sun.shadow.bias = -0.0006; sun.shadow.radius = 3; }
     // The rifle and its moving parts.
     const f = (x) => rifle.getObjectByName(x); n.rifle = new T.Group(); n.rifle.add(rifle); gun.add(n.rifle);
     n.mag = new T.Group(); n.mag.add(f('Magazine_Stanag')); n.magTop = [f('Stanag_TopRound_0'), f('Stanag_TopRound_1')].filter(Boolean); n.rifle.add(n.mag);
@@ -95,13 +114,16 @@ export function createFpv({ view, scope, base, plates }) {
     for (const c of [...hands.children]) { const g = new T.Group(), kids = c.isMesh ? [c] : c.children; for (const m of kids) { if (m.userData.done) continue; m.userData.done = 1; const sl = /Sleeve|Trouser/.test(m.material.name); m.material = m.material.clone(); m.material.color.set(sl ? '#c9c5b4' : '#c2b6a2'); cloth(m.material, c.scale.x, sl ? 2600 : 3600, sl ? 0.20 : 0.13); }
       g.add(c); if (c.name === 'knee') { n.knee = g; world.add(g); } else { n.hand[c.name] = g; n.hands.add(g); g.visible = false; } }
     // The ground right in front of you, from the photograph's own dirt. It fades in as you look down.
-    n.groundMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: null }, tint: { value: new T.Color(1, 1, 1) }, h: { value: 1 }, a: { value: 0 }, sc: { value: 1 } },
+    n.groundMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { map: { value: null }, tint: { value: new T.Color(1, 1, 1) }, h: { value: 1 }, a: { value: 0 }, sc: { value: 1 }, sh: { value: 0 }, wet: { value: 0 } },
       vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position,1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-      fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float h, a, sc; varying vec3 w;
-        void main(){ float d = length(w.xz), dep = degrees(atan(h, max(.001, -w.z))); vec2 uv = w.xz * sc; vec3 c = mix(texture2D(map, uv * vec2(.70,2.3)).rgb, texture2D(map, uv.yx * vec2(.52,1.55) + .37).rgb, .5); vec3 c2 = texture2D(map, uv * vec2(.17,.55) + .61).rgb; c = c * mix(.72, 1.28, c2.g);
+      fragmentShader: `uniform sampler2D map; uniform vec3 tint; uniform float h, a, sc, sh, wet; varying vec3 w;
+        void main(){ float d = length(w.xz), dep = degrees(atan(h, max(.001, -w.z))); vec2 uv = w.xz * sc; vec3 c = mix(texture2D(map, uv * vec2(.70,2.3)).rgb, texture2D(map, uv.yx * vec2(.52,1.55) + .37).rgb, .5); vec3 c2 = texture2D(map, uv * vec2(.17,.55) + .61).rgb; c = c * mix(.72, 1.28, c2.g); c *= mix(1., mix(.42, .74, smoothstep(.3, .6, c2.r)), wet);
+          vec2 q = (w.xz - vec2(0., -.44)) / vec2(.34, .30); c *= 1. - sh * .5 * exp(-dot(q, q) * 1.6);   // the rifle and arms over the dirt
           c *= tint * mix(.80, 1., smoothstep(.05, .5, d)); gl_FragColor = vec4(c, a * smoothstep(19., 29., dep));
           #include <colorspace_fragment>
         }` });
+    // Where the wall, the bags and a knee throw shade on that dirt.
+    n.shade = new T.Mesh(new T.PlaneGeometry(8, 8), new T.ShadowMaterial({ opacity: 0.4, transparent: true })); n.shade.rotation.x = -Math.PI / 2; n.shade.position.y = 0.002; n.shade.receiveShadow = true; world.add(n.shade);
     n.ground = new T.Mesh(new T.PlaneGeometry(16, 16), n.groundMat); n.ground.rotation.x = -Math.PI / 2; n.ground.renderOrder = -1; world.add(n.ground);
     // The barricade: a 2x4 frame faced with plywood, edge toward you, resting on skids. Built here, not to an official drawing.
     const pine = new T.MeshStandardMaterial({ map: wood(false), roughness: 0.86 }), ply = new T.MeshStandardMaterial({ map: wood(true), roughness: 0.9 }), steel = new T.MeshStandardMaterial({ color: '#77736a', metalness: 0.7, roughness: 0.5 });
@@ -112,12 +134,21 @@ export function createFpv({ view, scope, base, plates }) {
     for (const y of [0.12, 0.5, 0.92, 1.35, 1.74]) { const s = new T.Mesh(new T.CylinderGeometry(0.005, 0.005, 0.003, 10), steel); s.rotation.x = Math.PI / 2; s.position.set(-0.019, y, 0.046); n.wall.add(s); }
     world.add(n.wall);
     n.bags = bags; bags.scale.setScalar(0.95); bags.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.set('#a08f74'); } }); world.add(bags);
-    pose.p = new T.Vector3(); pose.q = new T.Quaternion(); tmp.m = new T.Matrix4(); tmp.p = new T.Vector3(); tmp.q = new T.Quaternion(); tmp.v = [0, 1, 2].map(() => new T.Vector3()); aimPose('mag', 1);
+    const dust = { value: new T.Color('#a08a68') }; n.dust = dust; for (const o of [rifle, cco, acog, n.mag, n.drop, n.stuck]) o.traverse((x) => { if (x.isMesh) { if (!/Glass|Lens|Ruby/i.test(x.material.name) && !x.material.userData.worn) { x.material.userData.worn = 1; worn(x.material, dust); } x.castShadow = x.receiveShadow = true; } });
+    n.hands.traverse((x) => { if (x.isMesh) x.castShadow = x.receiveShadow = true; }); for (const o of [n.wall, bags, n.knee]) o && o.traverse((x) => { if (x.isMesh) x.castShadow = x.receiveShadow = true; });
+    pose.p = new T.Vector3(); pose.q = new T.Quaternion(); tmp.m = new T.Matrix4(); tmp.c = new T.Color(); tmp.p = new T.Vector3(); tmp.q = new T.Quaternion(); tmp.v = [0, 1, 2].map(() => new T.Vector3()); aimPose('mag', 1);
   }
   function setTheme(name) {
     if (theme === name) return; theme = name; const L = LIGHT[name] || LIGHT.midday;
-    for (const s of [world, gun]) { const { sun, hemi } = s.userData; sun.color.set(L.sun); sun.intensity = L.i; sun.position.set(...L.dir); hemi.color.set(L.sky); hemi.groundColor.set(L.gnd); hemi.intensity = L.hemi; }
-    n.exp = L.exp; const img = new Image(); img.onload = () => { if (theme !== name) return; const t = canvasTex(1024, 512, (g) => g.drawImage(img, img.width * 0.2, img.height * 0.86, img.width * 0.5, img.height * 0.14, 0, 0, 1024, 512)); t.colorSpace = T.SRGBColorSpace; t.generateMipmaps = true; n.groundMat.uniforms.map.value = t; }; img.src = plates + 'plate_' + name + '.jpg';
+    for (const s of [world, gun]) { const { sun, hemi } = s.userData; sun.color.set(L.sun); sun.intensity = L.i; { const at = s.userData.at, d = s === gun ? 1.2 : 4, m = Math.hypot(...L.dir); sun.position.set(...L.dir.map((v, i) => at[i] + v / m * d)); } hemi.color.set(L.sky); hemi.groundColor.set(L.gnd); hemi.intensity = L.hemi; }
+    n.exp = L.exp; const img = new Image(); img.onload = () => { if (theme !== name) return; const t = canvasTex(1024, 512, (g) => g.drawImage(img, img.width * 0.2, img.height * 0.86, img.width * 0.5, img.height * 0.14, 0, 0, 1024, 512)); t.colorSpace = T.SRGBColorSpace; t.generateMipmaps = true; n.groundMat.uniforms.map.value = t; lightFrom(img); }; img.src = plates + 'plate_' + name + '.jpg';
+  }
+  // The light on the gloves and the steel is the light in the photograph: its sky above, its dirt below.
+  function lightFrom(img) {
+    const c = document.createElement('canvas'), W2 = 512, H2 = 256, g = c.getContext('2d'), hz = 0.44 * img.height; c.width = W2; c.height = H2;
+    for (const [x, flip] of [[0, 1], [W2 / 2, -1]]) { g.save(); g.translate(x + (flip < 0 ? W2 / 2 : 0), 0); g.scale(flip, 1); g.drawImage(img, 0, 0, img.width, hz, 0, 0, W2 / 2, H2 / 2); g.drawImage(img, 0, hz, img.width, img.height - hz, 0, H2 / 2, W2 / 2, H2 / 2); g.restore(); }
+    const t = new T.CanvasTexture(c); t.mapping = T.EquirectangularReflectionMapping; t.colorSpace = T.SRGBColorSpace; const gen = new T.PMREMGenerator(r), rt = gen.fromEquirectangular(t); gen.dispose(); t.dispose();
+    if (n.envRt) n.envRt.dispose(); n.envRt = rt; for (const s of [world, gun]) { s.environment = rt.texture; s.environmentIntensity = 0.8; }
   }
   // Eye-in-rifle-space to rifle-in-eye-space, eased so the rifle rolls in the hands instead of jumping.
   function aimPose(name, a) {
@@ -159,13 +190,16 @@ export function createFpv({ view, scope, base, plates }) {
     // Braced on the wall and on the sights nothing moves but your breathing, so half the frames are enough.
     if (k === 0 && !moving) { carry = 0; if (++tick % 2) return; }
     // A slower phone gets a softer picture, not a slower game.
-    slow += (dt - slow) * 0.06; if (slow > 0.030 && pr > 0.8) { pr = Math.max(0.75, pr * 0.75); slow = 0.016; resize(true); }
+    slow += (dt - slow) * 0.06; if (slow > 0.030 && pr > 0.8) { pr = Math.max(0.75, pr * 0.75); slow = 0.016; if (pr < 1.2) { r.shadowMap.enabled = false; world.userData.sun.castShadow = gun.userData.sun.castShadow = false; near.remove(); } resize(true); }
+    // Still crawling at its lightest: this device cannot carry it. Turn off for the session and leave the plain view.
+    const at = performance.now(), gap = at - (n.last || at); n.last = at; n.bad = gap > 90 && gap < 1500 ? (n.bad || 0) + 1 : Math.max(0, (n.bad || 0) - 2);
+    if (!force && n.bad > 14) { ready = false; state = 'slow'; hide(); wallK = 0; return; }
     const step = Math.sin(mv * Math.PI), up = to > from ? 1 : 0.7, br = st.breath01 || 0, bt = st.beat || 0, side = lefty ? 1 : -1;
     carry = Math.max(k, moving ? clamp(step * 1.5) * 0.92 : 0); if (moving && !st.step && k < 0.05) job = null;
     const look = LOOK * ease(k) + (moving ? step * 0.30 * up : 0);
     cam.position.set(side * -0.02 * step, h + 0.006 * br - 0.02 * step * Math.sin(mv * 14), 0); cam.rotation.set(-look, side * 0.10 * step, side * 0.07 * step + 0.004 * Math.sin(br * 3));
     const f = H / 2 / Math.tan(FOV * Math.PI / 360); shift = Math.tan(look) * f; scope.style.transform = shift > 0.5 ? `translate3d(0,${(-shift).toFixed(1)}px,0) rotate(${(cam.rotation.z * 57.3).toFixed(2)}deg) scale(${(1 + 0.09 * (moving ? step : 0)).toFixed(3)})` : '';
-    const g = n.groundMat.uniforms; g.a.value = g.map.value ? clamp(look / 0.12) : 0; g.h.value = h; g.sc.value = 1.1 / Math.pow(h, 0.55); const dim = st.night ? 0.10 + 0.8 * (st.flash || 0) : 1; g.tint.value.setScalar(dim);
+    const g = n.groundMat.uniforms; g.a.value = g.map.value ? clamp(look / 0.12) : 0; g.h.value = h; g.sc.value = 1.1 / Math.pow(h, 0.55); const dim = st.night ? 0.10 + 0.8 * (st.flash || 0) : 1; g.tint.value.setScalar(dim); const tn = GROUND[st.ground] || GROUND.dry; g.tint.value.multiply(tmp.c.set(tn.tint)); g.wet.value += ((tn.wet || 0) - g.wet.value) * 0.2; n.dust.value.set(tn.dust); g.sh.value = h < 0.6 ? carry : carry * 0.45; n.shade.material.opacity = g.a.value * (st.night ? 0.1 : 0.42) * Math.min(1, (LIGHT[theme] || LIGHT.midday).i / 2.5);
     // The wall sits at the support side. On the sights its edge stays outside every target (edgePx); looking down you see all of it.
     const z = 0.62, edge = -((W / 2 - st.edgePx) / f) * z, x = edge + (-0.10 - edge) * Math.max(ease(k) * 0.9, moving ? step : 0); n.wall.visible = wallK > 0;
     n.wall.position.set(lefty ? -x + (1 - wallK) * 0.8 : x - (1 - wallK) * 0.8, 0, -z); n.wall.scale.x = lefty ? -1 : 1; n.wall.rotation.y = side * -0.06;

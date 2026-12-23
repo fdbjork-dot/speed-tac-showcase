@@ -307,3 +307,11 @@ Record run: untouched, does not even download the files. It stays that way becau
 Sources: TC 3-20.40 (2019) for magazines from pouches and supported kneeling and standing. No official wall dimensions were found, so the wall is ours.
 Checked by script and screenshot, both hands, both ways up. Not checked: frame rate and feel on a real phone. Costs about 8 MB of download the first time someone practices.
 Publishing note: the first publish carried `.glb` files and `GLTFLoader.js`. The artifact host could not review them and showed people outside the organization an error for about two minutes. Rolled back, then the models were repacked as JSON and images (`fp/build/pack.py`).
+
+## 31. Look pass, daily dirt, New on the range (2026-12-23)
+
+Fernandez asked how to take the graphics further, then said do them all.
+First person: real shadows, light sampled from the day's photograph, worn edges and dust on the rifle, a soft blur on what is closest to the eye. Slow phones drop resolution, then shadows and blur.
+Ground: dry, damp after rain, pale or red, picked from the date, in the range photo and under your nose. Look only. The first version made damp dirt under cloud hide the 300 m target; wet dirt is now much lighter on the two dark photos.
+Menu: "New on the range" under the record run, hidden for brand new players and once closed.
+Not built: a per-shot hit-odds feature that was discussed. Checked by script and screenshot, not on a phone.

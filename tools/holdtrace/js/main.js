@@ -1,6 +1,6 @@
 // Holdtrace: the daily range. The page draws and listens; every number comes from the engine.
 import * as E from '../../../js/engine/index.js';
-import { createScene, themeForKey, THEMES } from './scene.js';
+import { createScene, themeForKey, THEMES, groundForKey, GROUNDS } from './scene.js';
 import { createAudio, createTower } from './audio.js';
 import { drawResultCard } from './card.js';
 import { createField } from './field.js';
@@ -14,6 +14,7 @@ import { renderCoach } from './coachui.js';
 import { createWhyCam } from './whycam.js';
 import { drawLabResult } from './labui.js';
 import { createFpv } from './fpv.js';
+import { createNews } from './news.js';
 
 const $ = (id) => document.getElementById(id);
 const whycam = createWhyCam(document.getElementById('why'), E);
@@ -48,7 +49,7 @@ const CHALLENGE = (() => { const b = qp.get('beat'), by = cleanName(qp.get('by')
 // ---------------------------------------------------------------- scene, sound, tower
 const scene = createScene(E);
 if (qp.get('photo') !== '0') scene.loadPlates('../../assets/img/holdtrace/');
-scene.setTheme(qp.get('light') || themeForKey(E.dailyKey()));
+scene.setTheme(qp.get('light') || themeForKey(E.dailyKey())); scene.setGround(qp.get('ground') || groundForKey(E.dailyKey()));
 const audio = createAudio({ shot1: AUDIO_BASE + 'ar15_556_shot_1.wav', shot2: AUDIO_BASE + 'ar15_556_shot_2.wav', clink: AUDIO_BASE + 'brass_eject_clink.mp3',
   magseat: AUDIO_BASE + 'mag_seat_click.mp3', bolt: AUDIO_BASE + 'bolt_lug_lockup.mp3', hammer: AUDIO_BASE + 'sear_hammer_snap.mp3',
   maginsert: AUDIO_BASE + 'ar15_mag_insert.mp3', magdetach: AUDIO_BASE + 'ar15_mag_detach.mp3', boltdrop: AUDIO_BASE + 'ar15_bolt_drop.mp3', fullrack: AUDIO_BASE + 'ar15_full_rack.mp3', pullback: AUDIO_BASE + 'ar15_bolt_pull_back.mp3',
@@ -144,7 +145,7 @@ function drawKnob(dt) { const a = Math.min(1, dt * (tp || S.held ? 30 : 14)); K.
   $('knob').style.transform = `translate(${K.x.toFixed(1)}px, ${(K.y * S.track.lengthPx).toFixed(1)}px) scaleY(${(1 - K.squash * 0.12).toFixed(3)})`; }
 // First person: eyes down on the rifle while your hands work, the wall you are braced on, getting up.
 // Practice only, picture only. The record run keeps the plain view, the same for everyone.
-const fpv = createFpv({ view, scope, base: './fp/', plates: '../../assets/img/holdtrace/' });
+const fpv = createFpv({ view, scope, base: './fp/', plates: '../../assets/img/holdtrace/', force: qp.has('fp') });   // ?fp=1: tests keep it on without a graphics chip
 let fpOn = store.get('ht_prac_fpv', true) !== false;
 const fpWant = () => fpOn && !G.record && (live() || G.mode === 'load' || G.mode === 'ready' || G.mode === 'transition');
 function fpFrame(dt) {
@@ -154,7 +155,7 @@ function fpFrame(dt) {
     for (const t of list) edge = Math.min(edge, lefty ? w - (cx - (t.xMoa - t.halfWidthMoa) * ppm) - 6 : cx - (t.xMoa + t.halfWidthMoa) * ppm - 6); }
   const mode = padMode, hands = mode === 'load' || mode === 'reload' || mode === 'ia' || mode === 'remedial' || mode === 'unload';
   fpv.frame(dt, { on: fpWant(), step: hands ? steps[Math.min(stepIdx, steps.length - 1)] || null : null, weapon: S.weapon, lefty, optic: S.optic, position: S.position, edgePx: Math.max(-40, edge),
-    breath01: E.breathState(S.phase).lungFill, beat: S.pulseBeat ? S.pulseBeat.beat01 : 0, theme: String(scene.theme.name || 'midday').toLowerCase(), night: G.cond === 'night', dust: G.cond === 'dust', flash: S.flash });
+    breath01: E.breathState(S.phase).lungFill, beat: S.pulseBeat ? S.pulseBeat.beat01 : 0, theme: String(scene.theme.name || 'midday').toLowerCase(), ground: scene.ground, night: G.cond === 'night', dust: G.cond === 'dust', flash: S.flash });
 }
 function resize() {
   const r = view.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -660,7 +661,7 @@ $('mags').addEventListener('pointerdown', (e) => { e.stopPropagation(); reachFor
 let pracCond = ['clear', 'night', 'dust', 'rain'].includes(store.get('ht_prac_cond', 'clear')) ? store.get('ht_prac_cond', 'clear') : 'clear';
 $('pCond').onclick = (e) => { const b = e.target.closest('[data-cond]'); if (b) { pracCond = b.dataset.cond; store.set('ht_prac_cond', pracCond); syncMenu(); } };
 // Conditions are practice only. Night and rain pick their own light; a dust storm hides far targets and blows harder.
-function setCond(c) { G.cond = c || 'clear'; scene.setWeather(G.cond === 'dust' ? 0.93 : G.cond === 'rain' ? 0.22 : 0); if (G.cond === 'night') scene.setTheme('dusk'); else if (G.cond === 'rain') scene.setTheme('overcast'); S.blind = 0; }
+function setCond(c) { G.cond = c || 'clear'; if (G.cond === 'rain') scene.setGround('damp'); scene.setWeather(G.cond === 'dust' ? 0.93 : G.cond === 'rain' ? 0.22 : 0); if (G.cond === 'night') scene.setTheme('dusk'); else if (G.cond === 'rain') scene.setTheme('overcast'); S.blind = 0; }
 $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
@@ -697,8 +698,8 @@ function showMenu() {
   const fixed = E.dailyDifficulty(E.DAILY.record_difficulty);
   $('recordMeta').textContent = fixed.name + ' · ' + fixed.heartRate + ' bpm · Red dot';
   $('goRec').disabled = !!used; $('goRec').firstChild.textContent = used ? 'Done for today' : 'Start record run';
-  boardHtml($('mBoard'), key, null); syncMenu(); scene.setTheme(qp.get('light') || themeForKey(key));
-  { const dc = E.dailyCourse(key), wd = dc.wind, mph = Math.abs(wd.baseMph); $('mCond').textContent = `${dc.theme ? dc.theme.name + ' · ' : ''}${THEMES[themeForKey(key)].name} · wind ${mph < 2 ? 'calm' : mph < 5 ? 'light' : 'steady'}${mph >= 2 ? ', from the ' + (wd.baseMph > 0 ? 'right' : 'left') : ''}${wd.gustMph > 2 ? ', gusting' : ''}`; }
+  boardHtml($('mBoard'), key, null); syncMenu(); scene.setTheme(qp.get('light') || themeForKey(key)); scene.setGround(qp.get('ground') || groundForKey(key));
+  { const dc = E.dailyCourse(key), wd = dc.wind, mph = Math.abs(wd.baseMph); $('mCond').textContent = `${dc.theme ? dc.theme.name + ' · ' : ''}${THEMES[themeForKey(key)].name} · ${GROUNDS[groundForKey(key)].name.toLowerCase()} · wind ${mph < 2 ? 'calm' : mph < 5 ? 'light' : 'steady'}${mph >= 2 ? ', from the ' + (wd.baseMph > 0 ? 'right' : 'left') : ''}${wd.gustMph > 2 ? ', gusting' : ''}`; }
   $('done').hidden = true; $('brief').hidden = true; $('menu').hidden = false; banner('');
   field.enter(themeForKey(key), used);
   rebuild(); resize();
@@ -712,7 +713,7 @@ function startGame(record) {
   S.hr = E.dailyDifficulty(G.diff).heartRate; S.optic = record ? 'red_dot' : pracOptic; $('hrN').textContent = S.hr;
   S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
   G.assist = record ? presetAssist(E.DAILY.record_difficulty) : { ...pracAssist }; G.sizeDiff = record ? E.DAILY.record_difficulty : pracSizeDiff();
-  G.course = E.dailyCourse(G.key, G.sizeDiff, E.dailyTheme(E.dailyKey())); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); setCond(record ? 'clear' : pracCond);
+  G.course = E.dailyCourse(G.key, G.sizeDiff, E.dailyTheme(E.dailyKey())); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); scene.setGround(qp.get('ground') || groundForKey(G.key)); setCond(record ? 'clear' : pracCond);
   if (FAST) { $('menu').hidden = true; toLine(); return; }
   $('bKick').textContent = record ? `Record run · ${E.dailyKey()}${G.course.theme ? ' · ' + G.course.theme.name : ''}` : `Practice${G.course.theme ? ' · ' + G.course.theme.name : ''} · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
   [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
@@ -800,7 +801,7 @@ function startLab() {
   audio.unlock(); const c = labChoice(); G.free = null; $('freeBar').hidden = true;
   G.record = false; G.key = 'lab-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = pracDiff; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.assist = { count: true, call: true }; G.sizeDiff = pracSizeDiff(); G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); setCond(pracCond);
+  G.assist = { count: true, call: true }; G.sizeDiff = pracSizeDiff(); G.course = E.dailyCourse(G.key, G.sizeDiff); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); scene.setGround(qp.get('ground') || groundForKey(G.key)); setCond(pracCond);
   const tg = scene.emplacements.filter((e) => e.distanceM === labDist).sort((p, q) => Math.abs(p.xMoa) - Math.abs(q.xMoa))[0];
   G.lab = { kind: labKind, ids: [c.a, c.b], opts: [E.labOption(labKind, c.a), E.labOption(labKind, c.b)], distM: labDist, step: 0, shots: [[], []],
     base: { optic: pracOptic, trigger: 'trig_milspec', position: 'prone_supported' }, tgt: { ...tg, id: 'lab', emplacement: tg.id, distanceYd: tg.distanceM * 1.0936 } };
@@ -905,7 +906,7 @@ function startFree(opts = {}) {
   const drill = opts.drill || null, cold = drill === 'cold' ? E.coldBore(E.dailyKey()) : null, D = drill ? E.DRILLS[drill] : null, les = E.LESSONS[drill] || null;
   audio.unlock(); G.lab = null; G.record = false; G.key = 'free-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = 'easy'; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
-  G.assist = { count: true, call: true }; G.sizeDiff = 'hard'; G.course = E.dailyCourse(G.key, 'hard'); scene.setDifficulty('hard'); const light = qp.get('light') || themeForKey(G.key); scene.setTheme(light); setCond(pracCond);
+  G.assist = { count: true, call: true }; G.sizeDiff = 'hard'; G.course = E.dailyCourse(G.key, 'hard'); scene.setDifficulty('hard'); const light = qp.get('light') || themeForKey(G.key); scene.setTheme(light); scene.setGround(qp.get('ground') || groundForKey(G.key)); setCond(pracCond);
   const air = E.airDensity({ tempF: E.TRAJ.temp_f[light] ?? 80, altitudeFt: E.TRAJ.site.altitude_ft }), dir = Math.random() < 0.5 ? -1 : 1;
   const optic = les ? les.optic : drill === 'ukd' || drill === 'spot' || drill === 'ladder' ? 'chevron_bdc' : freeOptic;
   G.free = { distM: freeDist, wind: freeWind, air, shots: [], brief: null, optic, windObj: { baseMph: dir * E.FREE.wind_mph, gustMph: 3, periodS: 11, phase: 1 }, drill };
@@ -976,7 +977,8 @@ function syncLessons() {
 }
 syncLessons();
 // The first shots card sits on the Daily tab only, until it is done or skipped.
-function syncFirstCard() { const f = store.get('ht_first', null); $('firstCard').hidden = !!f || $('mToday').hidden; }
+const news = createNews({ $, store });
+function syncFirstCard() { const f = store.get('ht_first', null); $('firstCard').hidden = !!f || $('mToday').hidden; news.sync(); }
 for (const b of document.querySelectorAll('#menu .jump button')) b.addEventListener('click', () => setTimeout(syncFirstCard, 0));
 for (const [btn, id] of [['dKyl', 'kyl'], ['dUkd', 'ukd'], ['dCold', 'cold'], ['dLad', 'ladder'], ['dSpot', 'spot']]) $(btn).onclick = () => startDrill(id);
 const OPT_NAME = { red_dot: 'red dot', chevron_bdc: '4x chevron', irons: 'irons' };

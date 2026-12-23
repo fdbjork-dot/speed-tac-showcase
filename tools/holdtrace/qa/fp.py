@@ -9,7 +9,7 @@ async def main():
         b = await p.chromium.launch(args=['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist']); pg = await b.new_page(viewport={'width':844,'height':390} if WIDE else {'width':390,'height':844})
         errs=[]; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type in ('error','info') else None)
         await pg.add_init_script(f"localStorage.setItem('ht_lefty','{str(LEFT).lower()}');localStorage.setItem('ht_free_optic','\"red_dot\"')")
-        await pg.goto('http://127.0.0.1:8661/tools/holdtrace/index.html?fast=1&seed=7&light=midday'); await pg.wait_for_timeout(700)
+        await pg.goto('http://127.0.0.1:8661/tools/holdtrace/index.html?fp=1&fast=1&seed=7&light=midday&ground=dry'); await pg.wait_for_timeout(700)
         await pg.evaluate("window.__LAB.startFree()")
         for _ in range(200):
             if await pg.evaluate("window.__LAB.fpv.state") in ('ready','failed'): break

@@ -24,6 +24,20 @@ export function themeForKey(key) {
   return names[(h >>> 0) % names.length];
 }
 
+// The day's dirt. A look and nothing else: the same for everyone on a date, and it changes no hit, dust puff or
+// score. mul is laid over the photo's ground in multiply, patchy where the ground is wet.
+export const GROUNDS = {
+  dry:  { name: 'Dry ground', mul: null },
+  damp: { name: 'Damp after rain', mul: [176, 158, 146], patch: 0.5 },
+  pale: { name: 'Pale dust', lift: [236, 226, 206], amt: 0.16 },
+  red:  { name: 'Red dirt', mul: [255, 222, 200], patch: 0.15 },
+};
+export function groundForKey(key) {
+  let h = 5381; for (const ch of 'ground:' + key) h = Math.imul(h, 33) ^ ch.charCodeAt(0);
+  h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13;
+  return ['dry', 'damp', 'pale', 'dry', 'red', 'damp'][(h >>> 0) % 6];
+}
+
 // Per plate: the ground color where the lane lies (for berms and mounds), sky top and ground bottom
 // (to extend past the photo's edge), and which way the real sun throws shadows.
 const PLATE = {
@@ -34,7 +48,7 @@ const PLATE = {
 };
 const PLATE_MOA = { w: 720, h: 270, horizon: 0.4396 };   // the plate's size in the game's angles
 export function createScene(E) {
-  const plates = {}; let tKey = 'dusk';
+  const plates = {}; let tKey = 'dusk', gKey = 'dry';
   let T = THEMES.dusk;
   const D = E.DAILY, L = D.lane_limit_moa, LANE_W = L * 2;
   const rng = E.createSeededRng(9137);
@@ -90,6 +104,19 @@ export function createScene(E) {
     for (let i = 0; i < 192 * 192; i++) { const a = r(), b = r(), v = 128 + (a + b - 1) * 150; im.data[i * 4] = im.data[i * 4 + 1] = im.data[i * 4 + 2] = Math.max(0, Math.min(255, v)); im.data[i * 4 + 3] = 255; }
     g.putImageData(im, 0, 0); return c;
   }
+  function setGround(name) { const k = GROUNDS[name] ? name : 'dry'; if (k !== gKey) { gKey = k; cacheKey = ''; win = null; } }
+  // The berms and mounds are drawn, not photographed, so they take the day's color too.
+  const dirt = (c) => { const G = GROUNDS[gKey]; return G.mul ? c.map((v, i) => Math.round(v * (1 + (G.mul[i] / 255 - 1) * 0.9 * soak()))) : G.lift ? c.map((v, i) => Math.round(v + (G.lift[i] - v) * G.amt)) : c; };
+  // Already dark under cloud or at dawn: wet dirt goes only a little darker there, so a far target still stands out.
+  const soak = () => (plates[tKey] && PLATE[tKey].lum < 0.8 ? 0.28 : 1);
+  function drawGround(ctx, v, hzY) {
+    const G = GROUNDS[gKey], k0 = soak(), { w, h, cx, ppm } = v; if (!G.mul && !G.lift) return; const top = hzY + 3 * ppm, full = hzY + 14 * ppm;     // fades in below the far hills
+    ctx.save(); ctx.globalCompositeOperation = G.mul ? 'multiply' : 'source-over'; const c = G.mul ? G.mul.map((v2) => Math.round(255 + (v2 - 255) * k0)) : G.lift, a1 = G.mul ? 1 : G.amt, g = ctx.createLinearGradient(0, top, 0, full);
+    g.addColorStop(0, `rgba(${c},0)`); g.addColorStop(1, `rgba(${c},${a1})`); ctx.fillStyle = g; ctx.fillRect(0, top, w, h - top);
+    if (G.patch) { const r = E.createSeededRng(611); for (let i = 0; i < 70; i++) { const y = top + Math.pow(r(), 1.5) * (h - top) * 1.02, x = cx + (r() - 0.5) * 760 * ppm, s = (y - hzY) / Math.max(1, h - hzY), rw = (14 + r() * 46) * ppm * (0.35 + s), a = k0 * G.patch * (0.18 + r() * 0.4) * Math.min(1, (y - top) / (full - top)); if (x + rw < 0 || x - rw > w) continue;
+      ctx.save(); ctx.translate(x, y); ctx.scale(1, 0.13 + 0.1 * s); const q = ctx.createRadialGradient(0, 0, 0, 0, 0, rw), d = c.map((k) => Math.round(k * 0.72)); q.addColorStop(0, `rgba(${d},${a})`); q.addColorStop(0.65, `rgba(${d},${a * 0.8})`); q.addColorStop(1, `rgba(${d},0)`); ctx.fillStyle = q; ctx.beginPath(); ctx.arc(0, 0, rw, 0, 6.283); ctx.fill(); ctx.restore(); } }
+    ctx.restore();
+  }
   // ---------------------------------------------------------------- world (static)
   function drawWorld(ctx, v) {
     const { w, h, cx, cy, ppm } = v, X = (x) => cx - x * ppm, Y = (y) => cy - y * ppm;
@@ -103,6 +130,7 @@ export function createScene(E) {
       ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(P, px0, py0, pw, ph);
       // Past the photo's sides: its own edge columns, stretched.
       if (px0 > 0) ctx.drawImage(P, 0, 0, 4, P.height, 0, py0, px0 + 1, ph); if (px0 + pw < w) ctx.drawImage(P, P.width - 4, 0, 4, P.height, px0 + pw - 1, py0, w - px0 - pw + 2, ph);
+      drawGround(ctx, v, hzY);
       { grain ||= makeGrain(); const sc = ctx.getTransform().a || 1, pat = ctx.createPattern(grain, 'repeat');
         if (pat && pat.setTransform) { pat.setTransform(new DOMMatrix().scale(1 / sc)); ctx.save(); ctx.globalCompositeOperation = 'overlay'; ctx.fillStyle = pat;
           ctx.globalAlpha = 0.035; ctx.fillRect(0, 0, w, hzY); ctx.globalAlpha = 0.24; ctx.fillRect(0, hzY, w, h - hzY); ctx.restore(); } }
@@ -356,7 +384,7 @@ export function createScene(E) {
   let moundPat = null;
   function drawMound(ctx, X, Y, ppm, e, xOff) {
     const hw = e.halfWidthMoa * 1.45, hh = Math.max(0.6, e.halfHeightMoa * 0.16), px = X(e.xMoa + xOff), py = Y(e.groundYMoa), W = hw * ppm, Hh = hh * ppm, sd = SH();
-    const c = plates[tKey] ? PLATE[tKey].ground : [176, 140, 92], k = (f) => c.map((v) => Math.round(Math.min(255, v * f)));
+    const c = plates[tKey] ? dirt(PLATE[tKey].ground) : [176, 140, 92], k = (f) => c.map((v) => Math.round(Math.min(255, v * f)));
     // A pushed-up dirt berm: an uneven crest, and a foot that fades into the ground instead of ending on a line.
     const N = 18, seed = 40 + e.xMoa * 0.37 + e.distanceM * 0.11 + xOff * 0.013, top = (u) => py - Hh * Math.pow(Math.max(0, 1 - u * u), 0.75) * (0.86 + 0.28 * nBerm(seed + u * 2.3, 3));
     const path = () => { ctx.beginPath(); ctx.moveTo(px - W, py + Hh * 0.9); for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N; ctx.lineTo(px + u * W, top(u)); } ctx.lineTo(px + W, py + Hh * 0.9); ctx.closePath(); };
@@ -541,5 +569,5 @@ export function createScene(E) {
       ctx.save(); ctx.translate(px, py); ctx.scale(1, Math.abs(rh) / rw); const g = ctx.createRadialGradient(0, 0, rw * 0.2, 0, 0, rw); g.addColorStop(0, 'rgba(28,20,34,0.17)'); g.addColorStop(0.7, 'rgba(28,20,34,0.09)'); g.addColorStop(1, 'rgba(28,20,34,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, rw, 0, 6.283); ctx.fill(); ctx.restore(); }
   }
-  return { drawCloudShadows, setTheme, setDifficulty, setWind, setWeather, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
+  return { drawCloudShadows, setGround, get ground() { return gKey; }, setTheme, setDifficulty, setWind, setWeather, drawWind, loadPlates, get photo() { return !!plates[tKey]; }, get theme() { return T; }, drawWorld, blitWorld, blitWindow, drawTargets, drawForeground, drawFlags, drawLife, drawGrade, neighbourTick, resetNeighbours, horizonMoa: HZ, laneWidth: LANE_W, emplacements: EMPL };
 }

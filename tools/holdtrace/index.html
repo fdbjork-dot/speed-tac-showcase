@@ -25,6 +25,8 @@ button{font:inherit;color:inherit}
 #scope{position:absolute;inset:0;width:100%;height:100%;display:block}
 #fpv,#fplens{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#fpv[hidden],#fplens[hidden]{display:none}
 /* The rim of your eye protection, at the very edge of sight. */
+/* What is closest to your eye is never sharp: the stock and your firing arm. */
+#fpnear{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;-webkit-backdrop-filter:blur(1.8px);backdrop-filter:blur(1.8px);-webkit-mask:radial-gradient(38% 24% at 106% 64%,#000 30%,transparent 100%);mask:radial-gradient(38% 24% at 106% 64%,#000 30%,transparent 100%);visibility:hidden}#view.looking #fpnear{opacity:1;visibility:visible}.lefty #fpnear{transform:scaleX(-1)}
 #fplens{background:radial-gradient(120% 96% at 50% 42%,transparent 78%,rgba(12,12,9,.20) 88%,rgba(6,6,4,.62) 100%)}
 #view.looking #clear canvas{display:none}
 /* Eyes on the chamber: the card shrinks to a strip so it does not cover what you are checking. */
@@ -116,7 +118,10 @@ details.more>summary::-webkit-details-marker{display:none}details.more>summary::
 .sel select{min-height:46px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);font:700 16px var(--display);padding:0 10px}
 .toggle.tight{margin:0}
 #hWind{white-space:nowrap}
-.cork small.done[hidden]{display:none}.drillHead{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.cork small.done[hidden]{display:none}
+.newsHead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.newsHead button{flex:none;width:44px;height:44px;margin:-8px -8px 0 0;border:0;border-radius:50%;background:none;color:var(--dim)}
+#newsList{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}#newsList button{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;width:100%;min-height:52px;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:var(--ink);text-align:left}
+#newsList b{font:700 17px/1.15 var(--display)}#newsList span{grid-column:1;font:500 13px/1.35 var(--body);color:var(--dim)}#newsList em{grid-row:1/3;grid-column:2;font:700 13px var(--display);font-style:normal;color:var(--amber2)}.drillHead{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .cork small.done{display:block;margin-top:3px;color:#8fe39a;font:700 12px var(--display);letter-spacing:.06em;text-transform:uppercase}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
@@ -353,6 +358,10 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
         </details>
         <details class="idcard"><summary><i data-icon="board"></i>Today's board</summary><div class="board" id="mBoard"></div></details>
       </section>
+      <section class="card news" id="newsCard" hidden>
+        <div class="newsHead"><div><div class="kicker">New on the range</div><h2>What changed lately</h2></div><button id="newsClose" aria-label="Hide what is new"><i data-icon="x"></i></button></div>
+        <ul id="newsList"></ul>
+      </section>
     <div class="card" id="pracCard" hidden>
       <div><div class="kicker">Unlimited runs</div><h2>Practice lane</h2></div>
       <button data-thumb-open class="thumb-open">Thumb controls</button>
@@ -428,6 +437,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>What the range tells you.</b> Easy shows your rounds, calls your reloads and uses larger targets. Hard, and the record run, tell you nothing and use true-size targets: when the bolt locks back the trigger goes dead, and you tap your magazines (top right) to reload. In practice you can set each one yourself.</li>
       <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
       <li><b>First person.</b> In practice you look down at the rifle when your hands work: magazine out, a fresh one up from the pouch, bolt catch. Kneeling and standing you lean on a wall. Left-handed changes what you see, because the bolt catch is on the left of the rifle and the chamber is on the right. The record run keeps the plain view. Turn it off under Practice, More settings.</li>
+      <li><b>The ground.</b> The dirt changes by day: dry, damp after rain, pale or red. Everyone gets the same ground on the same day. It changes the look only, never your score.</li>
       <li><b>Lessons.</b> Start with First shots, then Ride the reset. Each step has a standard to pass and a round limit, so you never get stuck.</li>
       <li><b>Drills.</b> Know your limits shrinks the plate every hit. Unknown distance hides the range: a silhouette is 19 in wide, and each bar in the 4x reticle is that width at its range. Cold bore is one round a day, the same for everyone. Spotter puts you behind the glass calling corrections for another shooter.</li>
       <li><b>Conditions.</b> Practice, the lab and free play can run at night (tracers, and a muzzle flash that costs you your night vision for a moment), in a dust storm (targets fade with distance and the wind is stronger) or in rain. The record run is always clear.</li>
