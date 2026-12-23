@@ -442,6 +442,7 @@ export function createScene(E) {
   // What is right in front of you depends on the position: sandbags prone supported, dirt and grass
   // prone unsupported, a barricade post kneeling, the barricade's top rail standing. Slight parallax.
   function drawForeground(ctx, v, pan, position = 'kneeling_supported') {
+    if (position === 'none') return;     // the first person view draws the wall itself
     const { w, h } = v, sx = -pan * 0.35;
     ctx.save();
     if (position === 'prone_supported') {

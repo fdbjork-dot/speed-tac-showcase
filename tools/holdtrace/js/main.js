@@ -13,6 +13,7 @@ import { createPulse } from './pulse.js';
 import { renderCoach } from './coachui.js';
 import { createWhyCam } from './whycam.js';
 import { drawLabResult } from './labui.js';
+import { createFpv } from './fpv.js';
 
 const $ = (id) => document.getElementById(id);
 const whycam = createWhyCam(document.getElementById('why'), E);
@@ -141,6 +142,20 @@ function drawTrigger() {
 }
 function drawKnob(dt) { const a = Math.min(1, dt * (tp || S.held ? 30 : 14)); K.y += (K.ty - K.y) * a; K.x += (K.tx - K.x) * a; drawTrigger();
   $('knob').style.transform = `translate(${K.x.toFixed(1)}px, ${(K.y * S.track.lengthPx).toFixed(1)}px) scaleY(${(1 - K.squash * 0.12).toFixed(3)})`; }
+// First person: eyes down on the rifle while your hands work, the wall you are braced on, getting up.
+// Practice only, picture only. The record run keeps the plain view, the same for everyone.
+const fpv = createFpv({ view, scope, base: './fp/', plates: '../../assets/img/holdtrace/' });
+let fpOn = store.get('ht_prac_fpv', true) !== false;
+const fpWant = () => fpOn && !G.record && (live() || G.mode === 'load' || G.mode === 'ready' || G.mode === 'transition');
+function fpFrame(dt) {
+  const w = scope.clientWidth; let edge = w * 0.16;
+  // The wall never covers a place a target can stand: its edge stops short of the outermost one on that side.
+  if (isRun()) { const cx = w / 2 + camPan(w, scope.clientHeight) * ppm, list = G.free || G.lab ? G.famT || [] : scene.emplacements;
+    for (const t of list) edge = Math.min(edge, lefty ? w - (cx - (t.xMoa - t.halfWidthMoa) * ppm) - 6 : cx - (t.xMoa + t.halfWidthMoa) * ppm - 6); }
+  const mode = padMode, hands = mode === 'load' || mode === 'reload' || mode === 'ia' || mode === 'remedial' || mode === 'unload';
+  fpv.frame(dt, { on: fpWant(), step: hands ? steps[Math.min(stepIdx, steps.length - 1)] || null : null, weapon: S.weapon, lefty, optic: S.optic, position: S.position, edgePx: Math.max(-40, edge),
+    breath01: E.breathState(S.phase).lungFill, beat: S.pulseBeat ? S.pulseBeat.beat01 : 0, theme: String(scene.theme.name || 'midday').toLowerCase(), night: G.cond === 'night', dust: G.cond === 'dust', flash: S.flash });
+}
 function resize() {
   const r = view.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
   scope.width = Math.round(r.width * dpr); scope.height = Math.round(r.height * dpr); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -316,7 +331,7 @@ function doStep(gesture) {
   const s = steps[stepIdx]; if (!s) return;
   const want = GESTURE[s], okG = gesture === want || (want === 'down' && gesture === 'downlong');
   if (!okG) { $('act').classList.remove('bad'); void $('act').offsetWidth; $('act').classList.add('bad'); buzz(12); return; }
-  const r = E.weaponAct(S.weapon, s, { seatingLatched: stats.seating.latched }); S.weapon = r.w;
+  const r = E.weaponAct(S.weapon, s, { seatingLatched: stats.seating.latched }); S.weapon = r.w; if (fpWant()) fpv.act(s, r);
   ({ drop: () => audio.magOut(), strip: () => audio.magOut(), insert: () => audio.magIn(r.w.magSeated), release: () => audio.boltRelease(), tap: () => audio.tap(), rack: () => audio.rack(), lock: () => audio.lockBack(), clear: () => audio.rack(), show: () => audio.safety() })[s]();
   if (s === 'drop' || s === 'strip') S.hfx.push({ kind: 'magdrop', t0: S.t }); if (s === 'insert') S.hfx.push({ kind: 'magin', t0: S.t, seated: r.w.magSeated });
   if (s === 'rack' || s === 'clear' || s === 'lock') S.hfx.push({ kind: 'eject', t0: S.t, live: s === 'rack' });
@@ -635,7 +650,7 @@ function syncMenu() {
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
   $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
-  $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
+  $('pFpv').setAttribute('aria-pressed', fpOn); $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : '';
 }
 $('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { pracDiff = b.dataset.diff; store.set('ht_prac_diff', pracDiff); pracAssist = presetAssist(pracDiff); store.set('ht_prac_assist', pracAssist); syncMenu(); } };
@@ -652,6 +667,7 @@ $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pra
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
 $('mFam').onclick = () => { famOn = !famOn; store.set('ht_fam', famOn); syncMenu(); };
 $('mLefty').onclick = () => { lefty = !lefty; store.set('ht_lefty', lefty); syncMenu(); setTimeout(resize, 50); };
+$('pFpv').onclick = () => { fpOn = !fpOn; store.set('ht_prac_fpv', fpOn); syncMenu(); };
 $('pPulse').onclick = () => { pracPulse = !pracPulse; store.set('ht_prac_pulse', pracPulse); syncMenu(); };
 $('mTilt').onclick = async () => { if (!tiltOn) { const ok = await askTilt(); if (!ok) { $('tiltState').textContent = 'not allowed on this device'; return; } } tiltOn = !tiltOn; store.set('ht_tilt', tiltOn); tilt = null; if (tiltOn) tiltBind(); $('tiltState').textContent = ''; syncMenu();
   if (tiltOn) setTimeout(() => { if (tiltOn && !tiltSample) { tiltOn = false; store.set('ht_tilt', false); $('tiltState').textContent = 'no motion sensor in this viewer'; syncMenu(); } }, 1500); };
@@ -688,7 +704,7 @@ function showMenu() {
   rebuild(); resize();
 }
 function startGame(record) {
-  G.lab = null; G.free = null;
+  G.lab = null; G.free = null; if (fpOn && !record) fpv.load();
   audio.unlock(); if (tiltOn) askTilt();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
@@ -780,7 +796,7 @@ $('lA').onchange = (e) => setLabPick('a', e.target.value); $('lB').onchange = (e
 $('goLab').onclick = () => startLab(); $('lrMenu').onclick = showMenu;
 $('lrSwap').onclick = () => { const c = labChoice(); labPick[labKind] = { a: c.b, b: c.a }; store.set('ht_lab_pick', labPick); syncLab(); startLab(); };
 function startLab() {
-  field.begin();
+  field.begin(); if (fpOn) fpv.load();
   audio.unlock(); const c = labChoice(); G.free = null; $('freeBar').hidden = true;
   G.record = false; G.key = 'lab-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = pracDiff; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
@@ -885,7 +901,7 @@ function freeTargetAt(d, given) {
   return { ...tg, id: 'free' + d + (given ? 'L' + given.level : ''), emplacement: null, xMoa: 0, yMoa: Number((ground + tg.halfHeightMoa).toFixed(2)), groundYMoa: ground };
 }
 function startFree(opts = {}) {
-  field.begin();
+  field.begin(); if (fpOn) fpv.load();
   const drill = opts.drill || null, cold = drill === 'cold' ? E.coldBore(E.dailyKey()) : null, D = drill ? E.DRILLS[drill] : null, les = E.LESSONS[drill] || null;
   audio.unlock(); G.lab = null; G.record = false; G.key = 'free-' + Math.random().toString(36).slice(2, 8); G.pulse = false; $('pulseBox').hidden = true; G.fam = false; G.drills = false; G.holdoff = false; G.spotter = false;
   G.diff = 'easy'; S.hr = E.dailyDifficulty(G.diff).heartRate; $('hrN').textContent = S.hr; S.cycleS = E.breathCycleSeconds(E.RANGE.breath_cycle_s, shooterNow(), breathRng);
@@ -1260,7 +1276,7 @@ function frame(now) {
   else if (S.held) S.held = null;
   gpPoll(dt); drawKnob(dt);
   if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); if (padMode === 'trigger') $('knob').textContent = 'RESET'; }
-  gameTick(); draw(); requestAnimationFrame(frame);
+  gameTick(); fpFrame(dt); draw(); requestAnimationFrame(frame);
 }
 function gameTick() {
   if (bannerT && performance.now() > bannerT) banner('');
@@ -1304,14 +1320,20 @@ function draw() {
   if (G.mode !== 'menu') {
     const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
     drawMuzzle(w, h, scx, scy);
+    // Eyes coming off the sights: the optic drops away with the rifle, and the first person view takes over.
+    const fk = fpv.k; if (fk > 0.6) { ctx.restore(); drawHandsFx(w, h, true); return finishDraw(w, h); } if (fk > 0) { ctx.save(); ctx.globalAlpha = 1 - fk / 0.6; ctx.translate(0, fk * h * 0.7); }
     if (isRun() && S.optic === 'chevron_bdc') drawFourPower(w, h, cx, cy, rx, ry, s);
     else if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry);
     else if (S.optic === 'irons') drawIrons(w, h, scx, scy, rx, ry);
     else drawRedDot(w, h, scx, scy, rx, ry);
     if (isRun()) drawBarrelHeat(w, h, rx, ry);
+    if (fk > 0) ctx.restore();
   }
   ctx.restore();
-  if (G.mode !== 'menu') drawHandsFx(w, h);
+  if (G.mode !== 'menu') drawHandsFx(w, h, fpv.k > 0);
+  finishDraw(w, h);
+}
+function finishDraw(w, h) {
   if (!isZero()) scene.drawGrade(ctx, { w, h }, S.t);
   // Out of air: the view closes in and dims (a held breath past its steady window).
   if (S.bv && S.bv.vision > 0.01 && G.mode !== 'menu') { const v = S.bv.vision, r0 = Math.min(w, h) * (0.62 - 0.32 * v), g = ctx.createRadialGradient(w / 2, h * 0.45, r0, w / 2, h * 0.45, Math.max(w, h) * 0.8);
@@ -1356,7 +1378,7 @@ function drawRange(w, h, cx, cy) {
     for (const t of G.famT) { const x = cx - t.xMoa * ppm, y = cy - t.groundYMoa * ppm + 12; ctx.fillStyle = 'rgba(0,0,0,0.55)'; const lb = G.free && G.free.hide ? '? m' : t.distanceM + ' m'; ctx.fillText(lb, x + 1, y + 1); ctx.fillStyle = '#f1ebdb'; ctx.fillText(lb, x, y); }
     ctx.textAlign = 'start'; }
   drawSmoke(w, h);
-  scene.drawForeground(ctx, v, cx - w / 2, G.mode === 'menu' ? 'standing_supported' : S.position);
+  scene.drawForeground(ctx, v, cx - w / 2, G.mode === 'menu' ? 'standing_supported' : fpv.wall > 0.02 ? 'none' : S.position);
   if (G.mode !== 'menu') { drawConditions(w, h); if (G.cond === 'night') drawFx(w, h, cx, cy, 'tracer'); }
 }
 // The 4x: both eyes open. The wide eye keeps the range; the tube rides on the aim point.
@@ -1487,7 +1509,8 @@ function drawMag(x, y, rot, sc) {
   ctx.fillStyle = '#c9a24a'; ctx.fillRect(-12, -70, 22, 10); ctx.fillStyle = '#b06a34'; ctx.beginPath(); ctx.moveTo(10, -70); ctx.lineTo(18, -65); ctx.lineTo(10, -60); ctx.fill();
   ctx.restore();
 }
-function drawHandsFx(w, h) {
+function drawHandsFx(w, h, inHand = false) {
+  if (inHand) S.hfx.length = 0;   // the first person view shows the real thing
   S.hfx = S.hfx.filter((f) => S.t - f.t0 < 0.9); S.nbFlash = S.nbFlash.filter((f) => S.t - f.t0 < 0.9);
   for (const f of S.hfx) { const a = (S.t - f.t0);
     if (f.kind === 'magdrop') { const y = h * 0.86 + 60 * a + 900 * a * a; drawMag(w * 0.44 - a * 40, y, 0.25 + a * 2.2, 1.1); }
@@ -1662,6 +1685,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, fpv, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

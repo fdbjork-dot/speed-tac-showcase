@@ -23,6 +23,13 @@ button{font:inherit;color:inherit}
 #app{position:relative;height:100%;display:grid;grid-template:"view" 1fr "hands" auto / 1fr;max-width:600px;margin:0 auto;overflow:hidden;background:#000}
 #view{grid-area:view;position:relative;overflow:hidden;min-height:140px}
 #scope{position:absolute;inset:0;width:100%;height:100%;display:block}
+#fpv,#fplens{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#fpv[hidden],#fplens[hidden]{display:none}
+/* The rim of your eye protection, at the very edge of sight. */
+#fplens{background:radial-gradient(120% 96% at 50% 42%,transparent 78%,rgba(12,12,9,.20) 88%,rgba(6,6,4,.62) 100%)}
+#view.looking #clear canvas{display:none}
+/* Eyes on the chamber: the card shrinks to a strip so it does not cover what you are checking. */
+#view.looking #clear{top:auto;bottom:calc(12px + var(--toe,0px));left:10px;right:10px;max-width:none;padding:8px 10px}#view.looking #clear h3{font-size:16px;margin:0}#view.looking #clear ol{grid-template-columns:repeat(3,1fr);margin-top:5px}#view.looking #clear li{padding:5px 6px;gap:5px;font-size:12px;letter-spacing:.01em}#view.looking #clear li::before{width:11px;height:11px}#view.looking #clear p{margin:4px 0 0;font-size:12px}#view.looking #clear #clT{display:none}#view.looking:has(#clear:not([hidden])) :is(#coach,#coachTab){visibility:hidden}
+@media (orientation:landscape) and (max-height:520px){#view.looking #clear{left:50%;right:auto;transform:translateX(-62%);width:min(300px,38%);bottom:8px}#view.looking #clear li{font-size:11px;padding:4px}.lefty #view.looking #clear{transform:translateX(-38%)}}
 
 /* ---------- HUD ---------- */
 #hud .hudSm,#hud .hudTag,#hud #hWind{text-shadow:0 1px 2px rgba(0,0,0,.9),0 0 8px rgba(0,0,0,.55)}
@@ -365,6 +372,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <div class="toggle"><span>Malfunction drills<br><small style="color:var(--mute)">Stoppages far more often than a real rifle</small></span><button class="sw" id="pDrill" aria-pressed="false" aria-label="Malfunction drills"></button></div>
       <div class="toggle"><span>Hold-off drill<br><small style="color:var(--mute)">The sights are off and locked. Find where it hits and hold against it.</small></span><button class="sw" id="pHold" aria-pressed="false" aria-label="Hold-off drill"></button></div>
       <div class="toggle"><span>Spotter<br><small style="color:var(--mute)">A voice calls your misses: low left, high right, wind</small></span><button class="sw" id="pSpot" aria-pressed="false" aria-label="Spotter"></button></div>
+      <div class="toggle"><span>First person hands<br><small style="color:var(--mute)">Look down at the rifle when you reload, lean on the wall, get up between positions. Left-handed follows your setting</small></span><button class="sw" id="pFpv" aria-pressed="true" aria-label="First person hands"></button></div>
       <div class="toggle"><span>My real pulse<br><small style="color:var(--mute)">Stress shoot: do push-ups, read your pulse, and your real heart rate drives the sights</small></span><button class="sw" id="pPulse" aria-pressed="false" aria-label="My real pulse"></button></div>
       </div></details>
     </div>
@@ -419,6 +427,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>After each practice shot.</b> One line under the sights scores the shot out of 100 and says why the round went where it did. The lab and familiarization show the full replay. The record run shows the call only.</li>
       <li><b>What the range tells you.</b> Easy shows your rounds, calls your reloads and uses larger targets. Hard, and the record run, tell you nothing and use true-size targets: when the bolt locks back the trigger goes dead, and you tap your magazines (top right) to reload. In practice you can set each one yourself.</li>
       <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
+      <li><b>First person.</b> In practice you look down at the rifle when your hands work: magazine out, a fresh one up from the pouch, bolt catch. Kneeling and standing you lean on a wall. Left-handed changes what you see, because the bolt catch is on the left of the rifle and the chamber is on the right. The record run keeps the plain view. Turn it off under Practice, More settings.</li>
       <li><b>Lessons.</b> Start with First shots, then Ride the reset. Each step has a standard to pass and a round limit, so you never get stuck.</li>
       <li><b>Drills.</b> Know your limits shrinks the plate every hit. Unknown distance hides the range: a silhouette is 19 in wide, and each bar in the 4x reticle is that width at its range. Cold bore is one round a day, the same for everyone. Spotter puts you behind the glass calling corrections for another shooter.</li>
       <li><b>Conditions.</b> Practice, the lab and free play can run at night (tracers, and a muzzle flash that costs you your night vision for a moment), in a dust storm (targets fade with distance and the wind is stronger) or in rain. The record run is always clear.</li>

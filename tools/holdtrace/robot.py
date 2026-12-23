@@ -21,9 +21,10 @@ async def main():
         b = await p.chromium.launch(); pg = await b.new_page(viewport={'width': 390, 'height': 844}, device_scale_factor=2)
         errs = []; pg.on('pageerror', lambda e: errs.append('PAGEERR ' + str(e))); pg.on('console', lambda m: errs.append(m.text) if m.type == 'error' else None)
         await pg.goto(BASE + '?seed=7&fast=1'); await pg.wait_for_timeout(800)
-        await pg.fill('#nm', 'robot ' + SKILL)
-        if MODE == 'drill': await pg.click('#pDrill')
-        await pg.click('#goRec' if MODE == 'record' else '#goPrac'); await pg.wait_for_timeout(300)
+        # The clubhouse covers the range menu, so set the name and press the buttons directly.
+        await pg.evaluate("(n)=>{document.getElementById('nm').value=n}", 'robot ' + SKILL)
+        if MODE == 'drill': await pg.evaluate("document.getElementById('pDrill').click()")
+        await pg.evaluate("(id)=>document.getElementById(id).click()", 'goRec' if MODE == 'record' else 'goPrac'); await pg.wait_for_timeout(300)
         box = await pg.locator('#trig').bounding_box(); shots = {}
         log = {'steps': 0, 'clicks': 0}
         for it in range(4000):

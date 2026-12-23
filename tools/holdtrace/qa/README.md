@@ -8,6 +8,7 @@ Run each script from inside this folder; screenshots land here (they are git-ign
 - `sweep.py sweep` screenshots every menu page, the zero, the run, a fast aim move, landscape and the results card into `./sweep/`.
 - `first.py [miss]` plays the First shots lesson (card, each step, result).
 - `reset.py [lift|wide]` plays the Ride the reset lesson with a real pointer: press, hold, ease to the reset, press again (`lift` comes all the way off every time, so nothing may pass; `wide` is landscape).
+- `fp.py [left] [wide]` plays every hand action in the first person view and writes one contact sheet `fp_sheet*.png` (software WebGL here is slow; frame cost is only real on a phone).
 - `drills.py [kyl|ukd|cold|ladder|spot]`, `lab.py optic|trigger|position`, `free.py`, `cond.py` (night, dust, rain), `clr.py` (unload and show clear, portrait and landscape), `why.py`, `fx.py`.
 - `../robot.py good|sloppy record` plays a whole record run (about 3.5 min each). Careful must beat sloppy by a wide margin.
 - `build_artifact.sh` bundles the page for the artifact.
