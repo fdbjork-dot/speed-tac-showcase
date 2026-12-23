@@ -1,13 +1,13 @@
 #!/bin/bash
 # Bundle tools/holdtrace for the Holdtrace artifact: engine copied in, paths rewritten.
 # Usage: tools/holdtrace/qa/build_artifact.sh [OUT_DIR]   (default /tmp/holdtrace_artifact)
-# Prints the out dir. Publish index.html, *.css, js/*, engine/*.js, fp/*.glb, vendor/*.js and art/* (plus any changed audio or img) from it.
+# Prints the out dir. Publish index.html, *.css, js/*, engine/*.js, fp/*.json, fp/tex/*.webp, vendor/*.js and art/* (plus any changed audio or img) from it.
 set -e
 R="$(cd "$(dirname "$0")/../../.." && pwd)"; O="${1:-/tmp/holdtrace_artifact}"
 rm -rf "$O"; mkdir -p "$O/js" "$O/engine" "$O/audio" "$O/img"; cp "$R"/assets/img/holdtrace/*.jpg "$O/img/"
 # The artifact has no service worker: drop the manifest and hide the install panel there.
 sed -e '/rel="manifest"/d' -e 's#<div id="installPanel"></div>#<div id="installPanel" style="display:none"></div>#' "$R/tools/holdtrace/index.html" > "$O/index.html"
-mkdir -p "$O/fp" "$O/vendor"; cp "$R"/tools/holdtrace/fp/*.glb "$O/fp/"; cp "$R"/vendor/three.module.js "$R"/vendor/GLTFLoader.js "$R"/vendor/BufferGeometryUtils.js "$O/vendor/"
+mkdir -p "$O/fp/tex" "$O/vendor"; cp "$R"/tools/holdtrace/fp/*.json "$O/fp/"; cp "$R"/tools/holdtrace/fp/tex/*.webp "$O/fp/tex/"; cp "$R"/vendor/three.module.js "$O/vendor/"   # no .glb and no GLTFLoader: the host will not show them to the public
 mkdir -p "$O/art"; cp "$R"/tools/holdtrace/*.css "$O/"; cp "$R/tools/holdtrace/js/kit.css" "$O/js/"; cp "$R"/tools/holdtrace/art/*.jpg "$R"/tools/holdtrace/art/*.ttf "$R"/tools/holdtrace/art/*.png "$R"/tools/holdtrace/art/OFL.txt "$O/art/"
 for f in "$R"/tools/holdtrace/js/*.js; do sed -e "s#'../../../js/engine/index.js'#'../engine/index.js'#" -e "s#'../../assets/audio/foley/'#'./audio/'#" -e "s#'../../assets/img/holdtrace/'#'./img/'#" -e "s#'../../../vendor/#'../vendor/#g" "$f" > "$O/js/$(basename "$f")"; done
 cp "$R"/js/engine/*.js "$O/engine/"

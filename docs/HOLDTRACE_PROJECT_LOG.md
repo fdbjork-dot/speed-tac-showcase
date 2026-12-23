@@ -306,3 +306,4 @@ Made here: gloves, sleeves and knee are sculpted in code; the wall is built in c
 Record run: untouched, does not even download the files. It stays that way because the view covers the sights for a moment.
 Sources: TC 3-20.40 (2019) for magazines from pouches and supported kneeling and standing. No official wall dimensions were found, so the wall is ours.
 Checked by script and screenshot, both hands, both ways up. Not checked: frame rate and feel on a real phone. Costs about 8 MB of download the first time someone practices.
+Publishing note: the first publish carried `.glb` files and `GLTFLoader.js`. The artifact host could not review them and showed people outside the organization an error for about two minutes. Rolled back, then the models were repacked as JSON and images (`fp/build/pack.py`).
