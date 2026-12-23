@@ -109,6 +109,7 @@ details.more>summary::-webkit-details-marker{display:none}details.more>summary::
 .sel select{min-height:46px;border-radius:12px;border:1px solid var(--line2);background:rgba(0,0,0,.35);color:var(--ink);font:700 16px var(--display);padding:0 10px}
 .toggle.tight{margin:0}
 #hWind{white-space:nowrap}
+.cork small.done[hidden]{display:none}.drillHead{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
 .cork small.done{display:block;margin-top:3px;color:#8fe39a;font:700 12px var(--display);letter-spacing:.06em;text-transform:uppercase}
 #tally{position:absolute;left:50%;transform:translateX(-50%);top:calc(56px + var(--safe-t));display:flex;gap:2px;z-index:3;pointer-events:none;max-width:62%;flex-wrap:wrap;justify-content:center}
 #tally i{width:5px;height:9px;border-radius:2px;background:rgba(255,255,255,.16)}
@@ -368,8 +369,10 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       </div></details>
     </div>
     <div class="card" id="drillCard" hidden>
-      <div><div class="kicker">Six sessions</div><h2>Range drills</h2></div>
-      <button class="cork" id="dFirst"><b>First shots</b><span>The two-minute lesson. Press, breathe, aim, reach. One control at a time.</span></button>
+      <div><div class="kicker">Learn it in order</div><h2>Lessons</h2></div>
+      <button class="cork" id="dFirst"><b>1. First shots</b><span>Two minutes. Press, breathe, aim, reach. One control at a time.</span><small class="done" hidden></small></button>
+      <button class="cork" id="dReset"><b>2. Ride the reset</b><span>One minute. Hold it back, ease to the reset, press again. How fast second shots stay clean.</span><small class="done" hidden></small></button>
+      <div class="drillHead"><div class="kicker">Five sessions</div><h2>Range drills</h2></div>
       <button class="cork" id="dKyl"><b>Know your limits</b><span>200 m. Every hit, the plate shrinks. One miss ends it.</span></button>
       <button class="cork" id="dUkd"><b>Unknown distance</b><span>Five targets, nobody tells you the range. Read it off the 4x reticle.</span></button>
       <button class="cork" id="dCold"><b>Cold bore</b><span>One round a day at long range. No sighters. Same shot for everyone.</span></button>
@@ -416,6 +419,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       <li><b>After each practice shot.</b> One line under the sights scores the shot out of 100 and says why the round went where it did. The lab and familiarization show the full replay. The record run shows the call only.</li>
       <li><b>What the range tells you.</b> Easy shows your rounds, calls your reloads and uses larger targets. Hard, and the record run, tell you nothing and use true-size targets: when the bolt locks back the trigger goes dead, and you tap your magazines (top right) to reload. In practice you can set each one yourself.</li>
       <li><b>Try-it lab.</b> Five rounds, then five more with one thing changed: the optic, the trigger or the position. The two groups come back side by side. The sights are zeroed for you so the change is the only difference.</li>
+      <li><b>Lessons.</b> Start with First shots, then Ride the reset. Each step has a standard to pass and a round limit, so you never get stuck.</li>
       <li><b>Drills.</b> Know your limits shrinks the plate every hit. Unknown distance hides the range: a silhouette is 19 in wide, and each bar in the 4x reticle is that width at its range. Cold bore is one round a day, the same for everyone. Spotter puts you behind the glass calling corrections for another shooter.</li>
       <li><b>Conditions.</b> Practice, the lab and free play can run at night (tracers, and a muzzle flash that costs you your night vision for a moment), in a dust storm (targets fade with distance and the wind is stronger) or in rain. The record run is always clear.</li>
       <li><b>The rifle and you.</b> Recoil comes back fastest prone and slowest standing. Cases land and skip. Prone lifts dust at the muzzle. A fast string heats the barrel and the group opens. Holding the rifle up tires your arms; a pounding heart narrows your vision and dulls your hearing.</li>

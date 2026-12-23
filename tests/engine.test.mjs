@@ -1444,6 +1444,47 @@ test('first shots: four steps in order, pass standards in the engine, a round bu
   for (const l of [...bad.lines, bad.next, bad.head, ok.next]) assert.ok(!/\u2014|official|army/i.test(l), l);
 });
 
+// The lesson ladder: Ride the reset, on the same stepper as First shots.
+test('ride the reset: only a round pressed from the reset counts, each step asks for more, and it always ends', () => {
+  const L = E.LESSONS.reset, [feel, clean, pace] = L.steps, why = (s, f) => E.lessonJudge(s, f).reason;
+  assert.deepEqual(E.LESSON_ORDER.map((id) => E.LESSONS[id].id), E.LESSON_ORDER);
+  const good = { hit: true, fromReset: true, pressCall: 'clean', prevHeldS: 0.5, splitS: 1.2 };
+  for (const s of L.steps) {
+    assert.equal(why(s, good), 'ok', s.id);
+    assert.equal(why(s, { ...good, fromReset: false }), 'lifted', s.id);
+    assert.equal(why(s, { ...good, fromReset: false, opener: true }), 'opener', s.id);
+    assert.equal(why(s, { ...good, hit: false }), 'miss', s.id);
+    assert.ok(s.rounds >= s.need + 3, `${s.id} leaves room to start over`);
+  }
+  // Feel it asks for the motion only; clean adds the hold and the press; pace adds the clock.
+  assert.equal(why(feel, { hit: true, fromReset: true, pressCall: 'jerked', prevHeldS: 0.1, splitS: 9 }), 'ok');
+  assert.equal(why(clean, { ...good, prevHeldS: E.PRESS.follow_through_s - 0.01 }), 'early');
+  assert.equal(why(clean, { ...good, prevHeldS: null }), 'early');
+  for (const c of ['slapped', 'jerked']) assert.equal(why(clean, { ...good, pressCall: c }), 'rough');
+  assert.equal(why(pace, { ...good, splitS: pace.max_split_s }), 'ok');
+  assert.equal(why(pace, { ...good, splitS: pace.max_split_s + 0.01 }), 'slow');
+  assert.equal(why(pace, { ...good, splitS: null }), 'slow');
+  // The time shown never reads as inside the limit it just missed.
+  assert.ok(E.lessonJudge(pace, { ...good, splitS: 1.52 }).head.startsWith('1.6 s'));
+  // The pace is reachable without rushing: a full hold plus an unhurried press from the reset fits inside it.
+  assert.ok(E.PRESS.follow_through_s + E.PRESS.reset_good_press_s <= pace.max_split_s / 2);
+  // Clean run: the opener plus what the step needs, and the whole lesson is nine rounds.
+  let st = E.lessonStart(), n = 0;
+  while (!st.done) { st = E.lessonStep(L, st, { ...good, fromReset: st.used > 0 }); n++; }
+  assert.equal(n, L.steps.reduce((a, s) => a + s.need + 1, 0)); assert.ok(st.steps.every((s) => s.passed));
+  const ok = E.lessonSummary(L, st.steps); assert.ok(ok.complete); assert.equal(ok.next, L.passedNext);
+  // Never riding the reset, even with every round a hit, passes nothing and still ends on the round budget.
+  st = E.lessonStart(); n = 0;
+  while (!st.done) { st = E.lessonStep(L, st, { ...good, fromReset: false }); n++; }
+  assert.equal(n, E.lessonRounds(L)); const bad = E.lessonSummary(L, st.steps); assert.equal(bad.passed, 0); assert.equal(bad.next, feel.tip);
+  // Stopping early is never called complete.
+  assert.equal(E.lessonSummary(L, [{ id: 'feel', name: 'Feel it', passed: true, good: 2, rounds: 3 }]).complete, false);
+  // Everything a player reads, in every lesson.
+  const words = Object.values(E.LESSONS).flatMap((l) => [l.name, l.passedNext, ...l.heads, ...l.steps.flatMap((s) => [s.say, s.sub, s.tip])]);
+  for (const s of L.steps) for (const f of [{}, { opener: true }, { fromReset: true }, { ...good, prevHeldS: 0 }, { ...good, pressCall: 'jerked' }, { ...good, splitS: 3 }]) { const j = E.lessonJudge(s, f); words.push(j.head, j.sub); }
+  for (const w of words) { assert.equal(typeof w, 'string'); assert.ok(!/\u2014|official|army/i.test(w), w); }
+});
+
 // The share grid: Wordle-style squares, same timing rule as scoring, nothing that gives the course away.
 test('share grid: one square per target in order, ten to a row, hits only inside their exposure', () => {
   const key = '2026-12-18', course = E.dailyCourse(key);

@@ -289,3 +289,11 @@ Fernandez asked for the game to teach first and stay fun, with a way to skip str
 Changed: a "First shots" lesson, about two minutes, four steps (press, breathe, aim, reach to 250 m), one new control lit at a time, pass standards and round budgets in the engine (`FIRST` in lab.js). New players see it on the Daily tab with "Skip, take me to the range"; it stays under Drills. The "beat me" button now sends a Wordle-style square grid of the run with the link (`shareGrid` in daily.js). Record run untouched; scoring untouched.
 Checked: npm test, err.py, qa/first.py (all pass and all miss), the grid copied in a browser, screenshots of the card, each step and the result. Not felt on a real phone.
 Still open from the review: a shorter daily option, tap-a-word explanations (MOA, prone supported, bolt catch), trigger haptics in a native app.
+
+## 29. Ride the reset (2026-12-22)
+
+Job 9 of the loop, run by hand. The game models riding the reset and draws the green mark, but nothing taught it.
+Added: a Lessons card at the top of Drills (First shots, then Ride the reset) with passed marks. Ride the reset is three steps at 100 m: Feel it (two hits from the reset), Clean (the shot before held back for the full follow-through, no slap or jerk), Pace (within 1.5 s of the last shot). The first round of a step opens the string and never counts.
+Engine: First shots and the new lesson share one stepper (`LESSONS`, `lessonStep`); zero and wind lessons can be added as data.
+Found on the way: drill feedback waited 1.1 s and then read the latest shot's facts, so a fast second shot could be judged in place of the first. Each round now carries its own. Fast test mode hid it; `qa/reset.py real` runs at normal timing.
+Record run and scoring untouched. Checked by script and screenshot, not felt on a phone: the 1.5 s pace is the number to try with a real thumb.

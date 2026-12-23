@@ -3,7 +3,7 @@
 // Everything here is MODELED. The lab only offers changes the engine models as affecting where a
 // round lands (optic, trigger, position). The carrier is not offered: its relief geometry changes
 // magazine seating only, so it has nothing to show on a group.
-import { PARTS_BY_ID, SHOOTER, RANGE } from './catalog.js';
+import { PARTS_BY_ID, SHOOTER, RANGE, PRESS } from './catalog.js';
 import { qualTarget, onSilhouette } from './qual.js';
 import { hashString, createSeededRng, sampleGaussianPair } from './util.js';
 import { TRAJ } from './trajectory.js';
@@ -175,45 +175,99 @@ export function scoreLadder(rungs) {
 // standard and a round budget; running out of rounds moves you on anyway, so nobody gets stuck.
 // Practice only, MODELED, never scored against anyone and never touches the record run.
 export const FIRST = {
-  label: 'MODELED',
+  label: 'MODELED', id: 'first', name: 'First shots',
   optic: 'red_dot',
   steps: [
     { id: 'press', name: 'Press', distance_m: 100, controls: ['trigger'], need: 2, rounds: 6, rule: 'hit',
-      say: 'Slide the trigger down slowly.', sub: 'Let the shot surprise you. The sight is already on the target.' },
+      say: 'Slide the trigger down slowly.', sub: 'Let the shot surprise you. The sight is already on the target.',
+      tip: 'Slow the press down. The shot should break when you are not expecting it.' },
     { id: 'breath', name: 'Breathe', distance_m: 100, controls: ['trigger', 'breath'], need: 2, rounds: 8, rule: 'steady_hit',
-      say: 'Watch the dot ride your breathing.', sub: 'Press in the still spot at the bottom of a breath, or hold the breath pad.' },
+      say: 'Watch the dot ride your breathing.', sub: 'Press in the still spot at the bottom of a breath, or hold the breath pad.',
+      tip: 'Wait for the still spot at the bottom of a breath, or hold the breath pad, then press.' },
     { id: 'aim', name: 'Aim', distance_m: 150, controls: ['trigger', 'breath', 'aim'], need: 2, rounds: 8, rule: 'hit', start_off_moa: { x: 14, y: -9 },
-      say: 'Drag to put the dot on the target.', sub: 'Then breathe, settle, press.' },
+      say: 'Drag to put the dot on the target.', sub: 'Then breathe, settle, press.',
+      tip: 'Get the dot on, let it settle, then press. Do not chase it.' },
     { id: 'reach', name: 'Reach', distance_m: 250, controls: ['trigger', 'breath', 'aim'], need: 1, rounds: 6, rule: 'hit',
-      say: '250 m. The round drops out here.', sub: 'Hold the dot a little high on the chest.' },
+      say: '250 m. The round drops out here.', sub: 'Hold the dot a little high on the chest.',
+      tip: 'Past 200 m the round drops. Hold a little high.' },
   ],
+  heads: ['Ready for the range.', 'Nearly there.', 'Good start.'],
+  passedNext: 'You have the basics. Try today\'s record run, or practice on easy first.',
 };
-// Does this round count toward the step? `facts` are what happened: { hit, inPause, held }.
-export function firstCounts(step, facts) {
-  if (!facts || !facts.hit) return false;
-  if (step.rule === 'steady_hit') return !!(facts.inPause || facts.held);
-  return true;
+
+// ---------------------------------------------------------------- the lesson ladder
+// Short lessons, one skill each, on the same stepper as First shots: a pass standard per step and a
+// round budget that always moves you on. Practice only, MODELED, never touches the record run.
+// Ride the reset: after the shot, hold the trigger back, ease it forward only until it resets, and
+// press again from there. The first round of a string opens it and can never count, so every step has
+// rounds to spare for starting over.
+const ALL_CONTROLS = ['trigger', 'breath', 'aim'];
+export const RESET_LESSON = {
+  label: 'MODELED', id: 'reset', name: 'Ride the reset',
+  live: true,                    // judged the moment a round lands: the next shot is already coming
+  optic: 'red_dot',
+  steps: [
+    { id: 'feel', name: 'Feel it', distance_m: 100, controls: ALL_CONTROLS, light: 'trigger', need: 2, rounds: 7, rule: 'reset_hit',
+      say: 'Fire one and keep your thumb down.', sub: 'Ease up only to the green RESET mark. The trigger snaps as it catches. Press again from there.',
+      tip: 'Keep your thumb on the trigger after the shot. Ease up to the green mark, no further.' },
+    { id: 'clean', name: 'Clean', distance_m: 100, controls: ALL_CONTROLS, light: 'trigger', need: 2, rounds: 7, rule: 'reset_clean',
+      say: 'Same again, smoother.', sub: 'Hold the trigger back until the dot settles. Then ease to the reset and press without a snatch.',
+      tip: 'Hold the trigger back until the dot settles, then press from the reset at one steady speed.' },
+    { id: 'pace', name: 'Pace', distance_m: 100, controls: ALL_CONTROLS, light: 'trigger', need: 2, rounds: 8, rule: 'reset_pace', max_split_s: 1.5,
+      say: 'Now keep them coming.', sub: 'Each shot within 1.5 seconds of the last, from the reset, on target.',
+      tip: 'Start easing forward as soon as the dot settles. The speed comes from the short press, not a hard one.' },
+  ],
+  heads: ['You can ride the reset.', 'Nearly there.', 'Good start.'],
+  passedNext: 'Use it on pairs and triples, where the second shot is on the clock.',
+};
+export const LESSONS = { first: FIRST, reset: RESET_LESSON };
+export const LESSON_ORDER = ['first', 'reset'];
+export const lessonRounds = (lesson) => lesson.steps.reduce((a, s) => a + s.rounds, 0);
+
+// Why this round did or did not count toward the step. `facts` are what happened: { hit, inPause, held,
+// fromReset, pressCall, prevHeldS (how long the shot before was held back), splitS (time since it) }.
+// reason: 'ok' | 'miss' | 'breath' | 'opener' | 'lifted' | 'early' | 'rough' | 'slow'.
+export function lessonJudge(step, facts) {
+  const f = facts || {};
+  const no = (reason, head = '', sub = '') => ({ counted: false, reason, head, sub });
+  if (step.rule.startsWith('reset')) {
+    // The opener is not judged: it is only there to be ridden out of, hit or miss.
+    if (!f.fromReset) return f.opener ? no('opener', 'Ease up to green, press again.', 'Stop at the RESET mark. Do not lift your thumb.')
+      : no('lifted', 'You came all the way off.', 'Keep your thumb down. Ease up to the green mark and stop there.');
+    if (!f.hit) return no('miss', 'Good reset, but a miss.', 'Get the dot back on the target before you press.');
+    if (step.rule === 'reset_clean') {
+      if (!((f.prevHeldS ?? 0) >= PRESS.follow_through_s)) return no('early', 'You let go too soon.', 'Hold the trigger back until the dot settles, then ease to the reset.');
+      if (f.pressCall === 'slapped' || f.pressCall === 'jerked') return no('rough', 'From the reset, but rough.', 'It is a short press. Keep it one steady speed.');
+    }
+    if (step.rule === 'reset_pace' && !((f.splitS ?? Infinity) <= step.max_split_s)) return no('slow', `${Number.isFinite(f.splitS) ? (Math.ceil(f.splitS * 10) / 10).toFixed(1) + ' s. ' : ''}A little quicker.`, `Under ${step.max_split_s} seconds from the last shot.`);
+    return { counted: true, reason: 'ok', head: '', sub: '' };
+  }
+  if (!f.hit) return no('miss');
+  if (step.rule === 'steady_hit' && !(f.inPause || f.held)) return no('breath', 'Hit, but mid-breath.', 'Wait for the still spot at the bottom of the breath, or hold the pad.');
+  return { counted: true, reason: 'ok', head: '', sub: '' };
 }
-export function firstStart() { return { idx: 0, used: 0, good: 0, steps: [], done: false }; }
-// One round fired. Returns the next state; `stepDone` says the step just closed, `counted` whether this round counted.
-export function firstStep(state, facts) {
-  if (state.done) return { ...state, stepDone: false, counted: false };
-  const step = FIRST.steps[state.idx], counted = firstCounts(step, facts);
+export function lessonStart() { return { idx: 0, used: 0, good: 0, steps: [], done: false }; }
+// One round fired. Returns the next state; `stepDone` says the step just closed, `counted` whether this
+// round counted, `note` what to tell the shooter when it did not.
+export function lessonStep(lesson, state, facts) {
+  if (state.done) return { ...state, stepDone: false, counted: false, note: null };
+  const step = lesson.steps[state.idx], j = lessonJudge(step, { ...facts, opener: state.used === 0 }), counted = j.counted, note = j.head ? { reason: j.reason, head: j.head, sub: j.sub } : null;
   const used = state.used + 1, good = state.good + (counted ? 1 : 0), passed = good >= step.need;
-  if (!passed && used < step.rounds) return { ...state, used, good, stepDone: false, counted };
+  if (!passed && used < step.rounds) return { ...state, used, good, stepDone: false, counted, note };
   const steps = [...state.steps, { id: step.id, name: step.name, distanceM: step.distance_m, passed, good, rounds: used }];
-  const idx = state.idx + 1, done = idx >= FIRST.steps.length;
-  return { idx, used: 0, good: 0, steps, done, stepDone: true, counted };
+  const idx = state.idx + 1, done = idx >= lesson.steps.length;
+  return { idx, used: 0, good: 0, steps, done, stepDone: true, counted, note };
 }
 // The card at the end: what you can do now, and the one step worth another look.
-export function firstSummary(steps) {
-  const passed = steps.filter((s) => s.passed).length, of = FIRST.steps.length, missed = steps.filter((s) => !s.passed);
-  const head = passed === of ? 'Ready for the range.' : passed >= of - 1 ? 'Nearly there.' : 'Good start.';
-  const tip = { press: 'Slow the press down. The shot should break when you are not expecting it.',
-    breath: 'Wait for the still spot at the bottom of a breath, or hold the breath pad, then press.',
-    aim: 'Get the dot on, let it settle, then press. Do not chase it.',
-    reach: 'Past 200 m the round drops. Hold a little high.' };
-  const lines = steps.map((s) => `${s.name}: ${s.passed ? 'passed' : 'not yet'} (${s.good} of ${FIRST.steps.find((f) => f.id === s.id).need} in ${s.rounds} round${s.rounds === 1 ? '' : 's'}).`);
-  const next = missed.length ? tip[missed[0].id] : 'You have the basics. Try today\'s record run, or practice on easy first.';
-  return { label: FIRST.label, passed, of, head, lines, next };
+export function lessonSummary(lesson, steps) {
+  const passed = steps.filter((s) => s.passed).length, of = lesson.steps.length, missed = steps.find((s) => !s.passed);
+  const find = (id) => lesson.steps.find((f) => f.id === id);
+  const lines = steps.map((s) => `${s.name}: ${s.passed ? 'passed' : 'not yet'} (${s.good} of ${find(s.id).need} in ${s.rounds} round${s.rounds === 1 ? '' : 's'}).`);
+  const next = missed ? find(missed.id).tip : passed === of ? lesson.passedNext : 'Run it again and finish every step.';
+  return { label: lesson.label, passed, of, complete: passed === of, head: lesson.heads[passed === of ? 0 : passed >= of - 1 ? 1 : 2], lines, next };
 }
+// First shots by its own names.
+export const firstCounts = (step, facts) => lessonJudge(step, facts).counted;
+export const firstStart = lessonStart;
+export const firstStep = (state, facts) => lessonStep(FIRST, state, facts);
+export const firstSummary = (steps) => lessonSummary(FIRST, steps);

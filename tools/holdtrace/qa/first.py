@@ -26,7 +26,7 @@ async def main():
                 if st['mode']=='fam' and st['pad']=='trigger': ok=True; break
                 await pg.wait_for_timeout(100)
             if not ok: break
-            info = await pg.evaluate("(()=>{const L=window.__LAB,F=L.G.free;return {idx:F.first.idx,aimLocked:document.getElementById('thumbPan').classList.contains('locked'),breathLocked:document.getElementById('breath').classList.contains('locked')}})()")
+            info = await pg.evaluate("(()=>{const L=window.__LAB,F=L.G.free;return {idx:F.ls.idx,aimLocked:document.getElementById('thumbPan').classList.contains('locked'),breathLocked:document.getElementById('breath').classList.contains('locked')}})()")
             if info['idx'] not in seen:
                 seen.add(info['idx']); await pg.wait_for_timeout(500); await pg.screenshot(path=f"f_step{info['idx']}.png"); print('step', json.dumps(info))
             t = await pg.evaluate("(()=>{const L=window.__LAB,t=L.G.famT[0],F=L.G.free,b=L.E.longShotBallistics({distanceYd:t.distanceYd,muzzleVelFps:L.stats.muzzleVelFps,air:F.air,windMph:0}),z=L.E.zeroShiftMoa(L.S.zero,L.stats).y;return {x:t.xMoa,y:t.yMoa-(b.dropMoa+z)}})()")
