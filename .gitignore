@@ -1,3 +1,4 @@
 node_modules/
 .DS_Store
 docs/panel/*.png
+tools/holdtrace/r_*.png
