@@ -114,6 +114,12 @@ export function createAudio(urls) {
   let detentAt = 0;
   const detent = (dir = 1) => { if (!ok()) return; const t = detentAt = Math.max(ac.currentTime, Math.min(ac.currentTime + 0.3, detentAt + 0.026)), j = 1 + (Math.random() - 0.5) * 0.05;
     noiseBurst(t, 0.009, 3900 * j, 3, 0.34, 0, 2, 0); tone(t, (dir > 0 ? 2350 : 2180) * j, 1500, 0.016, 0.07, 'triangle', 0, 0); tone(t + 0.003, 430 * j, 300, 0.022, 0.12, 'sine', 0, 0); };
+  // Range day: boots on gravel or dirt, grass against your legs, a round pushed into a magazine, the bus door.
+  const step = (gravel = 0) => { if (!ok()) return; const t = ac.currentTime, v = 0.8 + Math.random() * 0.4, pan = (stepL = -stepL) * 0.12; noiseBurst(t, 0.07, 190 * v, 0.8, 0.5, pan, 3, 0); noiseBurst(t + 0.015, 0.10, (gravel ? 2300 : 1150) * v, 0.7, gravel ? 0.2 : 0.09, pan, 2, 0); if (gravel) for (let i = 0; i < 3; i++) noiseBurst(t + 0.03 + Math.random() * 0.07, 0.014, 2600 + Math.random() * 2600, 3, 0.12, pan, 1, 0); };
+  let stepL = 1;
+  const rustle = (a = 1) => { if (!ok()) return; const t = ac.currentTime; noiseBurst(t, 0.24, 3600 + Math.random() * 1500, 0.6, 0.05 * a, Math.random() - 0.5, 1.2, 0); noiseBurst(t + 0.09, 0.2, 5200, 0.8, 0.03 * a, Math.random() - 0.5, 1.4, 0); };
+  const seatRound = (n = 1) => { if (!ok()) return; const t = ac.currentTime, f = 1 + n * 0.02; noiseBurst(t, 0.05, 1700 * f, 1.6, 0.12, 0, 1, 0); tone(t + 0.035, 2100 * f, 1500, 0.03, 0.10, 'triangle', 0, 0); noiseBurst(t + 0.035, 0.014, 3300 * f, 3, 0.4, 0, 2, 0); tone(t + 0.037, 330, 210, 0.05, 0.16, 'sine', 0, 0); };
+  const busDoor = () => { if (!ok()) return; const t = ac.currentTime; noiseBurst(t, 0.75, 4200, 0.5, 0.34, 0.1, 1.1, 0.1); noiseBurst(t + 0.18, 0.4, 900, 1, 0.12, 0.1, 1, 0.1); tone(t + 0.72, 190, 90, 0.10, 0.22, 'sine', 0.1, 0.1); noiseBurst(t + 0.72, 0.05, 700, 1, 0.3, 0.1, 3, 0.1); };
   // One case landing: every one a little different in pitch, the skip quieter than the first strike.
   const brass = (tone = 0.5, vol = 1) => { if (!ok()) return; const t = ac.currentTime, rate = 0.86 + tone * 0.3, pan = 0.3 + tone * 0.3; if (!sample('clink', t, 0.2 * vol, rate, pan, 0.05)) { tone2(t, 3100 + tone * 1400, vol); } };
   const tone2 = (t, f, vol) => { tone(t, f, f, 0.07, 0.035 * vol, 'sine', 0.35, 0); tone(t + 0.07, f * 1.48, f * 1.48, 0.05, 0.018 * vol, 'sine', 0.35, 0); };
@@ -170,7 +176,7 @@ export function createAudio(urls) {
 
   return {
     quietMenu(){ if (windGain && ac) windGain.gain.setTargetAtTime(0,ac.currentTime,.04); },
-    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, tap, tick, heartbeat, takeup, tower,
+    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, step, rustle, seatRound, busDoor, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

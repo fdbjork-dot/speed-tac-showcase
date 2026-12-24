@@ -6,6 +6,7 @@
 //
 // Two small scenes share one camera angle. `world` (meters, y up, looking down -z) holds the ground, the wall
 // and a knee. `gun` is drawn on top of it in rifle space (+z muzzle, +y up, +x the shooter's left).
+import { loadModel } from './fpmodel.js';
 const EYE = { prone_supported: 0.30, prone_unsupported: 0.27, kneeling_supported: 1.02, standing_supported: 1.58, standing_unsupported: 1.60 };
 const WALL = { kneeling_supported: 1, standing_supported: 1 };
 const FOV = 60, LOOK = 25 * Math.PI / 180, MOVE_S = 0.95;
@@ -18,7 +19,7 @@ const VIEW = {
   chamber: { eye: [-0.170, 0.165, -0.250], at: [-0.004, -0.045, -0.050], up: [0.22, 1, 0.25] },
 };
 const JOB = { drop: 'mag', insert: 'mag', strip: 'mag', tap: 'mag', release: 'bolt', rack: 'rack', lock: 'rack', clear: 'chamber', show: 'chamber' };
-const LIGHT = {
+export const LIGHT = {
   midday:   { sun: '#fff1d6', i: 3.0, dir: [-0.5, 1.6, 0.5], sky: '#c3d8ef', gnd: '#a58a66', hemi: 1.5, exp: 1.0 },
   dusk:     { sun: '#ffc584', i: 2.7, dir: [1.4, 0.7, 0.4], sky: '#b9b8c4', gnd: '#a07f52', hemi: 1.2, exp: 0.95 },
   dawn:     { sun: '#ffc3a0', i: 1.7, dir: [1.4, 0.6, 0.4], sky: '#a9a9c4', gnd: '#6e5c4a', hemi: 1.2, exp: 1.12 },
@@ -41,26 +42,13 @@ export function createFpv({ view, scope, base, plates, force = false }) {
     try {
       T = await import('../../../vendor/three.module.js');
       r = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, powerPreference: 'high-performance' }); r.autoClear = false; r.toneMapping = T.ACESFilmicToneMapping; r.setClearColor(0, 0); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
-      const [rifle, hands, cco, acog, bags] = await Promise.all(['rifle', 'hands', 'cco', 'acog', 'bags'].map(model));
+      const [rifle, hands, cco, acog, bags] = await Promise.all(['rifle', 'hands', 'cco', 'acog', 'bags'].map((m) => loadModel(T, base, m)));
       build(rifle, hands, cco, acog, bags);
       // Get the shaders ready in the background, one scene at a time, so nothing stutters the first time you look down.
       const breathe = () => new Promise((ok) => setTimeout(ok, 30)); await breathe(); for (const v of Object.values(n.hand)) v.visible = true; await r.compileAsync(world, cam); await breathe(); await r.compileAsync(gun, gcam); await breathe();
       ready = true; state = 'ready'; resize(true);
       cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ready = false; hide(); });
     } catch (err) { state = 'failed'; ready = false; hide(); console.info('First person view is off:', err && err.message); }
-  }
-
-  // A model is one JSON file (fp/build/pack.py) and plain images, so every host serves it and no loader is needed.
-  async function model(name) {
-    const res = await fetch(base + name + '.json'); if (!res.ok) throw new Error(name + ' ' + res.status); const d = await res.json(), raw = atob(d.bin), buf = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
-    const KIND = { int8: Int8Array, uint8: Uint8Array, int16: Int16Array, uint16: Uint16Array, uint32: Uint32Array, float32: Float32Array }, attr = ([t, c, o, k, nz]) => new T.BufferAttribute(new KIND[t](buf.buffer, o, k * c), c, !!nz);
-    const tl = new T.TextureLoader(), cache = {}, used = [], tex = (i, srgb) => { if (i == null) return null; const id = i + (srgb ? 's' : ''); if (!cache[id]) { used.push(new Promise((ok, no) => { const t = cache[id] = tl.load(base + d.tex[i], ok, undefined, () => no(new Error(d.tex[i]))); t.wrapS = t.wrapT = T.RepeatWrapping; t.flipY = false; t.anisotropy = 4; if (srgb) t.colorSpace = T.SRGBColorSpace; })); } return cache[id]; };
-    const mats = d.mats.map((m) => { const q = new T.MeshStandardMaterial({ name: m.name, metalness: m.metal, roughness: m.rough, side: m.two ? T.DoubleSide : T.FrontSide }), orm = tex(m.orm); if (m.color) { q.color.setRGB(m.color[0], m.color[1], m.color[2]); q.opacity = m.color[3]; } if (m.blend) { q.transparent = true; q.depthWrite = false; }
-      if (m.map != null) q.map = tex(m.map, true); if (orm) q.roughnessMap = q.metalnessMap = orm; if (m.nrm != null) { q.normalMap = tex(m.nrm); q.normalScale.set(m.ns, -m.ns); } if (m.emissive) q.emissive.setRGB(...m.emissive); return q; });
-    const make = (i) => { const x = d.nodes[i], o = new T.Group(); o.name = x.n; if (x.t) o.position.fromArray(x.t); if (x.r) o.quaternion.fromArray(x.r); if (x.s) o.scale.fromArray(x.s);
-      if (x.g != null) for (const p of d.meshes[x.g]) { const g = new T.BufferGeometry(); for (const k in p.a) g.setAttribute(k, attr(p.a[k])); g.setIndex(attr(p.i)); let m = mats[p.m]; if (p.a.color) { m = m.clone(); m.vertexColors = true; } o.add(new T.Mesh(g, m)); }
-      for (const c of x.c || []) o.add(make(c)); return o; };
-    const root = new T.Group(); for (const i of d.roots) root.add(make(i)); await Promise.all(used); return root;
   }
 
   // ---------------------------------------------------------------- building

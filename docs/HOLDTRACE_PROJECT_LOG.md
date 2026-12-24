@@ -324,3 +324,11 @@ Engine: `previewClicks` in zero.js, with a test that it matches `applyClicks`. W
 Also: no more "beat 0" link after a zero-point run.
 Robots, today's record course: careful 828 and 862 (old build 786 and 936), sloppy 627.
 Checked by script and screenshot. Next from the same review: the optic selector as a heavy clicking dial, then a load-and-snap start button.
+
+## 33. Range day, first slice (2026-12-24)
+
+Fernandez wants the whole day: off the bus, the brief, drawing rounds, loading, the walk to the lane, the zero, "with grass and all that". Built first: bus doors, ear muffs and glasses from a truck tailgate, ten rounds thumbed into a magazine, a walk through grass to Lane 7, down behind the rifle, then the normal zero. Practice only, every beat skippable, nothing scored.
+How: `js/rangeday.js`, its own 3D scene with the day's photo wrapped around it, so the walk ends in the same place you shoot. Grass is real bent blades that lean with the day's wind and part around your legs. Props are Antigravity's December 6 parking lot kit, repacked for phones (`fp/build/yard.py`); originals untouched. The tower and red flag idea came from his newer Bay 02 world, which is private and is not in this repo.
+Also: the tower now says "ten round magazine" for the zero (it said nine and gave ten).
+Checked by script and screenshot in four lights, upright and sideways, start to finish. Not known: frame rate and sound on a real phone.
+Next: the safety brief, walking down to your own paper, picking up brass, the ride back with the results. Gemini's three sight renders (Drive, Holdtrace Studio) are for the optic dial.

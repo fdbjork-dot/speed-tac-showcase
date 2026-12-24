@@ -16,6 +16,7 @@ import { drawLabResult } from './labui.js';
 import { createFpv } from './fpv.js';
 import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
+import { createRangeDay } from './rangeday.js';
 
 const $ = (id) => document.getElementById(id);
 const whycam = createWhyCam(document.getElementById('why'), E);
@@ -751,6 +752,10 @@ $('quit').onclick = () => { if (confirmQuit()) { tower.clear(); showMenu(); } };
 function confirmQuit() { const q = $('quit'); if (q.dataset.armed === '1') { q.dataset.armed = ''; q.textContent = '✕'; return true; }
   q.dataset.armed = '1'; q.textContent = '?'; setCoach(G.record ? 'Leave the range? Tap ✕ again.' : 'Leave the lane? Tap again.', G.record ? 'Your record run for today is used either way.' : '', 'mid');
   setTimeout(() => { q.dataset.armed = ''; q.textContent = '✕'; }, 2500); return false; }
+// Range day: the way to the lane, practice only. It hands over to the same firing line however it ends.
+const rangeday = createRangeDay({ host: app, base: './fp/', plates: '../../assets/img/holdtrace/', audio, buzz, maxDt: FAST ? 0.35 : 0.05 });
+async function startRangeDay() { startGame(false); $('brief').hidden = true; const s = session; const wd = E.dailyWindAt(G.course.wind, 0); await rangeday.play({ light: qp.get('light') || themeForKey(G.key), windMph: wd }); if (s !== session) return; toLine(); }
+$('goDay').onclick = startRangeDay;
 $('goRec').onclick = () => startGame(true); $('goPrac').onclick = () => startGame(false);
 $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 
@@ -765,7 +770,7 @@ function toLine() {
   scene.resetNeighbours(); G.nbT0 = S.t;
   setCoach('Load your rifle.', 'Insert the magazine, then hit the bolt catch.', 'mid');
   setPad('load', ['insert', 'release']); updateHud();
-  say('Firers, assume a prone supported position.'); say('With one nine round magazine, lock and load.');
+  say('Firers, assume a prone supported position.'); say('With one ten round magazine, lock and load.');
 }
 function onLoaded() {
   if (G.loadFor === 'zero') {
@@ -1715,6 +1720,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, fpv, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, fpv, rangeday, startRangeDay, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

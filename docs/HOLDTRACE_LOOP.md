@@ -27,3 +27,4 @@ A scheduled run wakes every 30 minutes and does one job from the list below, in 
 - 2026-12-23: outside the job list, asked for by Fernandez: first person view in practice (js/fpv.js, fp/, qa/fp.py), see project log section 30. Next job: 10
 - 2026-12-23: job 10 (showroom curator): "New on the range" card under the record run (js/news.js, comes back only when something newer is added), How it works and CLAUDE.md brought up to date; with it a look pass on the first person view (shadows, light from the photo, wear, near blur) and a daily ground look. Run by hand with Fernandez. Next job: 1
 - 2026-12-23: outside the job list, asked for by Fernandez: zero turrets (js/turret.js, previewClicks, qa/turret.py), see project log section 32. Next job: 1
+- 2026-12-24: outside the job list, asked for by Fernandez: range day, first slice (js/rangeday.js, qa/rangeday.py), see project log section 33. Next job: 1
