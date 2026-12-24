@@ -37,4 +37,4 @@ with sync_playwright() as p:
         pg.wait_for_timeout(60)
     pg.wait_for_selector('#rdGo:has-text("Get down")'); pg.wait_for_timeout(2500); shot('lane'); pg.click('#rdGo'); pg.wait_for_timeout(3500)
     if pg.is_visible('#rangeday'): shot('down')
-    pg.wait_for_function("__LAB.G.mode==='load'"); assert not pg.is_visible('#rangeday'); pg.wait_for_timeout(500); shot('line'); print('OK range day', 'errs', errs[:4]); b.close()
+    pg.wait_for_function("__LAB.G.mode==='load'"); assert not pg.is_visible('#rangeday'); pg.wait_for_timeout(500); shot('line'); assert pg.evaluate('__LAB.G.walkedIn'), 'the ride home is waiting at the end'; print('OK range day', 'errs', errs[:4]); b.close()

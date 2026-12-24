@@ -122,6 +122,10 @@ export function createAudio(urls) {
   const rustle = (a = 1) => { if (!ok()) return; const t = ac.currentTime; noiseBurst(t, 0.24, 3600 + Math.random() * 1500, 0.6, 0.05 * a, Math.random() - 0.5, 1.2, 0); noiseBurst(t + 0.09, 0.2, 5200, 0.8, 0.03 * a, Math.random() - 0.5, 1.4, 0); };
   const seatRound = (n = 1) => { if (!ok()) return; const t = ac.currentTime, f = 1 + n * 0.02; noiseBurst(t, 0.05, 1700 * f, 1.6, 0.12, 0, 1, 0); tone(t + 0.035, 2100 * f, 1500, 0.03, 0.10, 'triangle', 0, 0); noiseBurst(t + 0.035, 0.014, 3300 * f, 3, 0.4, 0, 2, 0); tone(t + 0.037, 330, 210, 0.05, 0.16, 'sine', 0, 0); };
   const busDoor = () => { if (!ok()) return; const t = ac.currentTime; noiseBurst(t, 0.75, 4200, 0.5, 0.34, 0.1, 1.1, 0.1); noiseBurst(t + 0.18, 0.4, 900, 1, 0.12, 0.1, 1, 0.1); tone(t + 0.72, 190, 90, 0.10, 0.22, 'sine', 0.1, 0.1); noiseBurst(t + 0.72, 0.05, 700, 1, 0.3, 0.1, 3, 0.1); };
+  // The bus on the road: a low diesel hum and tire noise, on while you ride.
+  let bus = null;
+  const engine = (go) => { if (bus) { const b = bus; bus = null; try { b.g.gain.setTargetAtTime(0, ac.currentTime, 0.25); setTimeout(() => b.stop.forEach((q) => { try { q.stop(); } catch (_) {} }), 1200); } catch (_) {} } if (!go || !ok()) return;
+    const g = ac.createGain(), lp = ac.createBiquadFilter(), n = ac.createBufferSource(), nb = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = nb.getChannelData(0); let v = 0; for (let i = 0; i < d.length; i++) { v = v * 0.985 + (Math.random() * 2 - 1) * 0.12; d[i] = v; } n.buffer = nb; n.loop = true; lp.type = 'lowpass'; lp.frequency.value = 240; g.gain.value = 0; g.gain.setTargetAtTime(0.22, ac.currentTime, 0.6); n.connect(lp).connect(g); const o = [41, 82.6].map((f, i) => { const q = ac.createOscillator(), a = ac.createGain(); q.type = 'triangle'; q.frequency.value = f; a.gain.value = i ? 0.10 : 0.26; q.connect(a).connect(g); q.start(); return q; }); g.connect(master); n.start(); bus = { g, stop: [n, ...o] }; };
   // One case landing: every one a little different in pitch, the skip quieter than the first strike.
   const brass = (tone = 0.5, vol = 1) => { if (!ok()) return; const t = ac.currentTime, rate = 0.86 + tone * 0.3, pan = 0.3 + tone * 0.3; if (!sample('clink', t, 0.2 * vol, rate, pan, 0.05)) { tone2(t, 3100 + tone * 1400, vol); } };
   const tone2 = (t, f, vol) => { tone(t, f, f, 0.07, 0.035 * vol, 'sine', 0.35, 0); tone(t + 0.07, f * 1.48, f * 1.48, 0.05, 0.018 * vol, 'sine', 0.35, 0); };
@@ -178,7 +182,7 @@ export function createAudio(urls) {
 
   return {
     quietMenu(){ if (windGain && ac) windGain.gain.setTargetAtTime(0,ac.currentTime,.04); },
-    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, clunk, step, rustle, seatRound, busDoor, tap, tick, heartbeat, takeup, tower,
+    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, clunk, step, rustle, seatRound, busDoor, engine, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

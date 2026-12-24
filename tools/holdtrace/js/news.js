@@ -2,6 +2,7 @@
 // go = the menu tab it opens (data-to) and, if given, the button to point at. id must never be reused:
 // closing the card remembers the newest id, so it comes back only when there is something newer.
 export const NEWS = [
+  { id: 'rideout-1224', title: 'The ride home', text: 'Range day has an end now: sweep up your brass, get on the bus, and hear your hits, what cost you and what to do next time.', go: { tab: 'pracCard', btn: 'goDay' } },
   { id: 'weather-1224', title: 'Turn the weather', text: 'A heavy dial for clear, night, dust and rain, and a lever for difficulty with a heart beating at the rate you will shoot at.', go: { tab: 'pracCard', btn: 'goPrac' } },
   { id: 'walkdown-1224', title: 'Go look at your own holes', text: 'After a zero group the line goes cold. Walk the 25 meters, lean in, then go back and turn the dials. Practice only.', go: { tab: 'pracCard', btn: 'goPrac' } },
   { id: 'brief-1224', title: 'Range day has people now', text: 'A safety brief at the rules board, a hand at the ammo point and shooters already firing on the line. Practice only, skip any time.', go: { tab: 'pracCard', btn: 'goDay' } },

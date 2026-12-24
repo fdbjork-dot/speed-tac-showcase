@@ -15,7 +15,7 @@ function stage(row, cls, label, max, draw) {
   const cv = document.createElement('canvas'); cv.className = cls; cv.tabIndex = 0; cv.setAttribute('role', 'slider'); cv.setAttribute('aria-label', label); cv.setAttribute('aria-valuemin', 0); cv.setAttribute('aria-valuemax', max); row.before(cv);
   let raf = 0, on = false, last = 0, t = 0;
   const kick = () => { if (on && !raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
-  function loop(now) { raf = 0; const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; const W = cv.clientWidth, H = cv.clientHeight, k = Math.min(2, devicePixelRatio || 1); let more = false;
+  function loop(now) { raf = 0; const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt; const W = cv.clientWidth, H = cv.clientHeight, k = Math.min(2, devicePixelRatio || 1); let more = false;
     if (W && H) { if (cv.width !== Math.round(W * k) || cv.height !== Math.round(H * k)) { cv.width = Math.round(W * k); cv.height = Math.round(H * k); } const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H); more = draw(c, W, H, dt, t); } if (on && more) raf = requestAnimationFrame(loop); }
   new IntersectionObserver((e) => { on = e[e.length - 1].isIntersecting; kick(); }).observe(cv); new ResizeObserver(kick).observe(cv);
   return { cv, kick };
@@ -24,7 +24,7 @@ function stage(row, cls, label, max, draw) {
 export function createWeatherDial({ row, base, says, say, onPick, onClunk }) {
   const ids = [...row.children].map((b) => b.dataset.cond), names = [...row.children].map((b) => b.textContent), det = createDetent({ pitch: 1, limit: 4000 }); let at = 0, shown = 0, vel = 0, id = null, a0 = 0, from = null, grip = 0; const lit = [1, 0, 0, 0];
   const art = pic(`${base}weather_dial_v2.webp`), geo = (W, H) => { const R = Math.min(H / 2 - 6, W * 0.31); return { R, x: R + 12, y: H / 2 }; };
-  const drops = Array.from({ length: 26 }, (_, i) => [(i * 0.6180) % 1, (i * 0.383) % 1, 0.7 + ((i * 7) % 5) / 8]);
+  const drops = Array.from({ length: 26 }, (_, i) => [(i * 0.75488) % 1, (i * 0.56984) % 1, 0.7 + ((i * 7) % 5) / 8]);
   const { cv, kick } = stage(row, 'wdial', 'Conditions', 3, (c, W, H, dt, t) => {
     const { R, x, y } = geo(W, H), to = det.lean, still = calm(); if (still) { shown = to; vel = 0; } else for (let i = 0; i < 4; i++) { const h = dt / 4; vel += ((to - shown) * 700 - vel * 32) * h; shown += vel * h; }
     grip += ((id !== null ? 1 : 0) - grip) * 0.25; for (let i = 0; i < 4; i++) lit[i] += ((i === at ? 1 : 0) - lit[i]) * (still ? 1 : Math.min(1, dt * 7));

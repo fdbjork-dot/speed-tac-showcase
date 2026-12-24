@@ -1,0 +1,3 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { scatter, swept } from '../js/rideout.js';
+test('every case lies on screen, clear of the bucket and the button', () => { for (const [w, h] of [[390, 844], [320, 568], [844, 390]]) for (const c of scatter(45, w, h)) assert.ok(c.x > 10 && c.x < w - 10 && c.y > h * 0.18 && c.y < h * 0.7, `${c.x} ${c.y}`); });
+test('a fast sweep gathers everything along the way, once', () => { const c = scatter(40, 390, 844), a = swept(c, 0, 380, 390, 380, 400); assert.equal(a.length, 40); a.forEach((q) => { q.t = 0; }); assert.equal(swept(c, 0, 380, 390, 380, 400).length, 0); assert.equal(swept(scatter(40, 390, 844), 5, 5, 5, 5).length, 0); });

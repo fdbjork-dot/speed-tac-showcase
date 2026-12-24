@@ -16,6 +16,7 @@ import { drawLabResult } from './labui.js';
 import { createFpv } from './fpv.js';
 import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
+import { createRideOut } from './rideout.js';
 import { createRangeDay } from './rangeday.js';
 import { walkPose, closeLook, focalFor, TOTAL_S } from './paperwalk.js';
 import { mountSnap } from './snap.js';
@@ -786,7 +787,7 @@ function showMenu() {
   rebuild(); resize();
 }
 function startGame(record) {
-  G.lab = null; G.free = null; if (fpOn && !record) fpv.load(); if (!record) zlane.load();
+  G.walkedIn = false; G.lab = null; G.free = null; if (fpOn && !record) fpv.load(); if (!record) zlane.load();
   audio.unlock(); if (tiltOn) askTilt();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
@@ -815,7 +816,14 @@ function confirmQuit() { const q = $('quit'); if (q.dataset.armed === '1') { q.d
   setTimeout(() => { q.dataset.armed = ''; q.textContent = '✕'; }, 2500); return false; }
 // Range day: the way to the lane, practice only. It hands over to the same firing line however it ends.
 const rangeday = createRangeDay({ host: app, base: './fp/', plates: '../../assets/img/holdtrace/', audio, buzz, maxDt: FAST ? 0.35 : 0.05 });
-async function startRangeDay() { startGame(false); $('brief').hidden = true; const s = session; const wd = E.dailyWindAt(G.course.wind, 0); await rangeday.play({ light: qp.get('light') || themeForKey(G.key), windMph: wd }); if (s !== session) return; toLine(); }
+// And the way home: your brass, then the bus and three beats (js/rideout.js). Only after a range day you walked into.
+const rideout = createRideOut({ host: app, base: './studio/', plates: '../../assets/img/holdtrace/', art: loadBrass('./studio/'), audio, buzz });
+// The three beats are the engine's own words: its score, the coach's first finding, the drill that goes with it.
+function dayBeats() {
+  const r = G.result, c = G.coach || {}, f = c.top && c.top[0], cut = (t) => { const m = t.match(/^[^.!?]+[.!?](?=\s|$)/); return m ? [m[0], t.slice(m[0].length).trim()] : [t, '']; }, why = f ? cut(f.line) : ['Nothing stood out.', 'No one habit cost you today.'], fix = (c.drill || '').replace(/^Drill:\s*(.)/, (m, q) => q.toUpperCase()), next = cut(fix || 'Do it again.');
+  return [{ kick: 'Your hits', head: `${r.hits} of ${r.of}`, line: `${r.centerHits} dead center. Score ${r.score}${r.newPb && r.pb ? `, your best yet, up from ${r.pb}` : ''}.` }, { kick: f ? 'What cost you' : 'What cost you', head: why[0], line: why[1] }, { kick: 'Next time', head: next[0], line: next[1] }];
+}
+async function startRangeDay() { startGame(false); $('brief').hidden = true; const s = session; const wd = E.dailyWindAt(G.course.wind, 0); const how = await rangeday.play({ light: qp.get('light') || themeForKey(G.key), windMph: wd }); if (s !== session) return; G.walkedIn = how === 'walked'; toLine(); }
 $('goDay').onclick = startRangeDay;
 $('goRec').onclick = () => startGame(true); $('goPrac').onclick = () => startGame(false);
 $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
@@ -1196,7 +1204,7 @@ function startUnload() {
   later(() => { if (G.mode === 'cease' && padMode === 'unload') { G.notCleared = true; clearCard(null, 'bad'); showCall('pen', 'NOT CLEARED', `minus ${E.DAILY.penalties.not_cleared}`); setCoach('Not cleared.', `Minus ${E.DAILY.penalties.not_cleared}. Always unload and show clear.`, 'bad'); setPad('off'); later(finish, 900); } }, E.DAILY.clear_s * 1000);
 }
 // The pile on the results. The marks are the engine's: one case for every target it scored.
-const brassArt = loadBrass('./studio/'), brassPile = mountBrass({ box: $('dBrass'), art: brassArt, audio, buzz });
+const brassArt = loadBrass('./studio/'), brassPile = mountBrass({ box: $('dBrass'), art: loadBrass('./studio/'), audio, buzz });
 function finish() {
   setTimeout(() => { $('clear').hidden = true; }, FAST ? 0 : 1200); whycam.hide();
   if (G.mode === 'done') return; G.mode = 'done'; banner(''); setPad('off'); setTimeout(() => { $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true; }, FAST ? 0 : 400);
@@ -1226,6 +1234,7 @@ function finish() {
     G.coach = renderCoach($('dCoach'), { E, log: G.log || [], ctx: { baseBpm: G.realBpm || S.hr, zeroErrXMoa: G.holdoff ? 0 : ex, zeroErrYMoa: G.holdoff ? 0 : ey, hand: lefty ? 'left' : 'right', optic: S.optic, difficulty: G.diff }, result: r, cap, name: G.name }); }
   boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null);
   $('dShare').textContent = 'Share result'; $('dChallengeBtn').textContent = r.score > 0 ? `Send your grid and a "beat ${r.score}" link` : ''; $('dChallengeBtn').hidden = !(r.score > 0);
+  if (G.walkedIn && !G.record) { G.walkedIn = false; const s = session; setTimeout(async () => { if (s !== session) return; await rideout.play({ rounds: G.shots, beats: dayBeats(), light: zTheme(), rain: G.cond === 'rain' }); if (s === session) $('done').hidden = false; }, FAST ? 0 : 900); return; }
   setTimeout(() => { $('done').hidden = false; }, FAST ? 0 : 400);
 }
 // Where your rounds went: every round at a target, laid on one silhouette, the mean point of impact marked.
@@ -1820,6 +1829,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { zlane, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, startRangeDay, readGroup, offerWalk, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { zlane, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, rideout, dayBeats, startRangeDay, readGroup, offerWalk, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };
