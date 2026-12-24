@@ -11,3 +11,4 @@ test('letting go early springs back, and one long swipe never loads two', () => 
   const m = createMagFeel(); m.push(30); assert.ok(m.depth > 0 && m.depth < 1); assert.equal(m.release(), true); assert.equal(m.depth, 0); assert.equal(m.n, 0);
   assert.equal(m.push(5000), true); assert.equal(m.n, 1); assert.equal(m.depth, 0); assert.equal(m.push(NaN), false); m.push(-50); assert.equal(m.depth, 0);
 });
+test('the safety brief: four short rules in plain words, no official claim', async () => { const { RULES } = await import('../js/rangeday.js'); assert.equal(RULES.length, 4); for (const [a, b, c] of RULES) { assert.ok(a.length <= 16 && b.length <= 24 && c.length <= 52, a); assert.ok(!/official|army|—/i.test(a + b + c)); } });

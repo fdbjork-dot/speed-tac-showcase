@@ -4,6 +4,13 @@
 import { loadModel } from './fpmodel.js';
 import { LIGHT } from './fpv.js';
 export const ROUNDS = 10;
+// The safety brief: what the plate says, its small line, what you hear. The same rules the lane holds you to.
+export const RULES = [
+  ['MUZZLE DOWNRANGE', 'ALWAYS', 'Muzzle downrange. Always.'],
+  ['FINGER OFF', 'UNTIL YOU ARE ON TARGET', 'Finger off the trigger until you are on target.'],
+  ['ONLY YOUR LANE', 'YOURS IS SEVEN', 'Fire only on your lane. Yours is seven.'],
+  ['CEASE FIRE', 'MEANS STOP', 'Cease fire means stop. Right then.'],
+];
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ease = (u) => u * u * (3 - 2 * u), mix = (a, b, u) => a + (b - a) * u;
 
 // Pushing one round past the feed lips. Pure: no DOM. The spring is stiffer the fuller the magazine, so the
@@ -26,11 +33,11 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
     <div id="rdTop"><div><span id="rdKick">Range day</span><b id="rdSay" aria-live="polite"></b></div><button id="rdSkip">Skip to my lane</button></div>
     <button class="rdPin" data-pin="muffs" hidden>Ear muffs</button><button class="rdPin" data-pin="glasses" hidden>Glasses</button>
     <div id="rdMag" hidden><canvas></canvas><div><b id="rdCount"></b><button id="rdRest">Load the rest for me</button></div></div>
-    <button id="rdGo" hidden></button>`;
+    <button id="rdGo" hidden></button><button id="rdPass" hidden>Skip the brief</button>`;
   host.append(el);
   const $ = (id) => el.querySelector(id), cv = $('#rdView'), say = (t, k) => { $('#rdSay').textContent = t; if (k) $('#rdKick').textContent = k; };
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  let T, r, scene, cam, w = {}, loading = null, raf = 0, last = 0, live = false, run = 0, time = 0, wind = 5, theme = 'midday', shotAt = 4, slow = 0, seen = 0, pr = 1;
+  let T, r, scene, cam, w = {}, loading = null, raf = 0, last = 0, live = false, run = 0, time = 0, wind = 5, theme = 'midday', shotAt = 4, slow = 0, seen = 0, pr = 1, still = false, only = 0;
   const eye = { x: 0, y: 1.7, z: 14, yaw: 0, pitch: 0 }, look = { yaw: 0, pitch: 0, id: null, x: 0, y: 0 }, tasks = new Set(), bob = { s: 0, y: 0, x: 0, side: 0 };
 
   // ---------------------------------------------------------------- the place
@@ -42,7 +49,7 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
     T = await import('../../../vendor/three.module.js');
     r = new T.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' }); r.toneMapping = T.ACESFilmicToneMapping; r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; pr = Math.min(2, devicePixelRatio || 1);
     scene = new T.Scene(); cam = new T.PerspectiveCamera(62, 1, 0.06, 420); cam.rotation.order = 'YXZ';
-    const [yard, rifle] = await Promise.all([loadModel(T, base, 'yard'), loadModel(T, base, 'rifle')]); build(yard, rifle);
+    const [yard, rifle, people] = await Promise.all([loadModel(T, base, 'yard'), loadModel(T, base, 'rifle'), loadModel(T, base, 'people').catch(() => null)]); build(yard, rifle); board(); if (people) crowd(people);
   })(); }
   function put(name, x, y, z, ry = 0, s = 1, p = scene) { const o = w.yard.getObjectByName(name).clone(); o.position.set(x, y, z); o.rotation.y = ry; o.scale.multiplyScalar(s); o.traverse((q) => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); p.add(o); return o; }
   function sign(text, x, z, W = 0.5, H = 0.5, y = 0.95, sub = '') {
@@ -70,7 +77,7 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
     w.yard.getObjectByName('heap').traverse((q) => { if (q.isMesh) q.material.color.setRGB(2.5, 2.05, 1.55); }); w.muffs = put('muffs', -2.68, 0.845, 5.80, 0.5, 1.15); w.glasses = put('glasses', -2.24, 0.845, 5.88, 0.35, 1.45); put('gloves', -1.72, 0.845, 5.66, 0.4); put('toolbox', -3.3, 0.845, 5.6, 0.2);
     put('cooler', -0.75, 0, 6.1, 0.5); put('cabin', 9.4, 0, 1.5, -1.2); put('tower', -9.5, 0, -2, 0.6); put('barrier', -7, 0, 8.6, 0.3); put('barrier', 6.2, 0, 8.8, -0.25); for (const [x, z] of [[-1.2, 0.2], [4.3, -1.2], [-0.4, -2.2]]) put('cone', x, 0, z, x);
     put('chest', 2.5, 0, 0.1, 0.05); put('toolbox', 2.86, 0.65, 0.02, 0.2, 0.9); for (const [x, z, s] of [[-0.4, 8, 1.4], [3.6, 4, 1.2], [-4.6, 7.6, 1.5], [1.6, -3.4, 1.1]]) put('stones', x, 0, z, x, s);
-    sign('RANGE', 3.9, -4.2, 1.2, 0.62, 1.15, 'EYES AND EARS ON');
+    sign('RANGE', 4.7, -4.2, 1.2, 0.62, 1.15, 'EYES AND EARS ON');
     // Range control: a deck on four legs, a roof, and the red flag that means live fire.
     { const t = w.tower = new T.Group(); t.position.set(12.5, 0, -39); scene.add(t); for (const x of [-1.5, 1.5]) for (const z of [-1.5, 1.5]) box(t, w.wood, x, 3.1, z, 0.18, 6.2, 0.18); box(t, w.wood, 0, 3.4, 0, 3.5, 0.16, 3.5); for (const a of [-1.65, 1.65]) { box(t, w.wood, 0, 4.4, a, 3.4, 0.09, 0.07); box(t, w.wood, a, 4.4, 0, 0.07, 0.09, 3.4); box(t, w.wood, 0, 3.95, a, 3.4, 0.5, 0.04); } box(t, w.steel, 0, 6.3, 0, 4.3, 0.12, 4.3); box(t, w.steel, 2.05, 5, -1.9, 0.07, 7.4, 0.07); for (let i = 0; i < 9; i++) box(t, w.wood, -1.95, 0.35 + i * 0.37, 0.2, 0.05, 0.05, 0.6);
       w.flag = new T.Mesh(new T.PlaneGeometry(1.7, 1, 12, 5), mat({ color: '#c22f22', side: T.DoubleSide })); w.flag.position.set(2.05, 8.1, -1.9); w.flag.userData.p = w.flag.geometry.attributes.position.array.slice(); t.add(w.flag); }
@@ -82,6 +89,26 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
     { const s = new T.Shape(); s.moveTo(-0.25, 0); s.lineTo(-0.25, 0.62); s.quadraticCurveTo(-0.22, 0.74, -0.1, 0.77); s.quadraticCurveTo(-0.13, 1.02, 0, 1.03); s.quadraticCurveTo(0.13, 1.02, 0.1, 0.77); s.quadraticCurveTo(0.22, 0.74, 0.25, 0.62); s.lineTo(0.25, 0); const g = new T.ShapeGeometry(s), m = mat({ color: '#4b5a34' });
       for (const [x, z, k] of [[-3, -70, 1], [5, -76, 1], [-9, -92, 1.4], [9, -100, 1.4], [0, -118, 1.7], [-16, -124, 1.8], [18, -128, 1.8]]) { put('heap', x, -0.05, z, x, 1.5 * k); const t = new T.Mesh(g, m); t.position.set(x, 0.55 * k, z - 1.2); t.scale.setScalar(1.1); scene.add(t); } }
     grass();
+  }
+  // The rules board: four plates on spindles in an open frame. Each starts with its number out and spins round to the rule.
+  function board() {
+    const g = w.board = new T.Group(); g.position.set(1.6, 0, 7.5); g.rotation.y = -0.25; scene.add(g); w.plates = [];
+    for (const x of [-0.63, 0.63]) box(g, w.wood, x, 1.12, 0, 0.075, 2.24, 0.075); box(g, w.wood, 0, 2.2, 0, 1.42, 0.07, 0.09); box(g, w.wood, 0, 0.72, 0, 1.2, 0.06, 0.06);
+    for (const x of [-0.63, 0.63]) put('bags2', x, 0, 0.02, 0, 0.42, g);
+    const paint = (bg, f) => mat({ roughness: 0.75, map: tex(640, 192, (c, W, H) => { c.fillStyle = bg; c.fillRect(0, 0, W, H); for (let i = 0; i < 420; i++) { c.fillStyle = `rgba(70,52,34,${rnd() * 0.13})`; c.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 26, 1 + rnd() * 2); } c.textAlign = 'center'; c.textBaseline = 'middle'; f(c, W, H); for (const x of [22, W - 22]) { c.fillStyle = 'rgba(40,32,24,.75)'; c.beginPath(); c.arc(x, H / 2, 7, 0, 7); c.fill(); } }) });
+    RULES.forEach(([a, b], i) => { const p = new T.Group(), stop = i === 3; p.position.set(0, 1.96 - i * 0.345, 0); g.add(p);
+      const front = paint(stop ? '#b63324' : '#ece4cd', (c, W, H) => { c.fillStyle = stop ? '#fff3dc' : '#231f18'; let s = 100; do { c.font = `800 ${s}px "Barlow Condensed",sans-serif`; s -= 2; } while (c.measureText(a).width > W - 84); c.fillText(a, W / 2, H * 0.40); c.font = '700 42px "Barlow Condensed",sans-serif'; c.fillText(b, W / 2, H * 0.80); });
+      const back = paint('#4d5a44', (c, W, H) => { c.translate(W / 2, H / 2); c.rotate(Math.PI); c.fillStyle = 'rgba(240,232,208,.82)'; c.font = '800 132px "Barlow Condensed",sans-serif'; c.fillText(String(i + 1), 0, 8); c.setTransform(1, 0, 0, 1, 0, 0); });
+      for (const m of [front, back]) { m.emissiveMap = m.map; m.emissive.set('#fff'); m.emissiveIntensity = 0.30; }   // the sun is behind the board: pale dirt throws light back at it
+      box(p, [w.steel, w.steel, w.steel, w.steel, front, back], 0, 0, 0, 1.13, 0.318, 0.016); w.plates.push(p); });
+  }
+  // People: the range NCO by the board, a hand at the ammo point, and other shooters already on the line. Far figures, not portraits.
+  function crowd(people) {
+    const who = (name, x, z, ry, p = scene) => { const o = people.getObjectByName(name).clone(); o.position.set(x, 0, z); o.rotation.y = ry; o.traverse((q) => { if (q.isMesh) q.castShadow = q.receiveShadow = true; }); p.add(o); return o; };
+    people.traverse((q) => { if (q.isMesh && !q.material.emissiveMap) { q.material.emissiveMap = q.material.map; q.material.emissive.set('#fff'); q.material.emissiveIntensity = 0.16; } });
+    w.nco = who('RangeSafetyOfficer', 0.62, 7.0, -0.02); w.hand = who('AmmoHandler', 3.6, -2.5, -0.25);
+    w.line = [5, 8, 9].map((l) => { const o = who('ShooterProne', (l - 7) * 4.4, -43.75, Math.PI); o.userData.z = o.position.z; o.userData.k = 0; o.userData.l = l; return o; });
+    w.flash = new T.Mesh(new T.PlaneGeometry(0.34, 0.34), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false, map: tex(64, 64, (c) => { const q = c.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.3, 'rgba(255,205,120,.8)'); q.addColorStop(1, 'rgba(255,140,40,0)'); c.fillStyle = q; c.fillRect(0, 0, 64, 64); }) })); w.flash.visible = false; scene.add(w.flash);
   }
   // Desert grass you wade through: real bent blades, thick beside the trail, thin farther out. One draw per patch.
   function grass() {
@@ -116,13 +143,16 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
 
   // ---------------------------------------------------------------- the eye
   function frame(now) {
-    if (!live) return; raf = requestAnimationFrame(frame); const real = (now - last) / 1000, dt = Math.min(maxDt, real); last = now; time += dt; for (const f of [...tasks]) f(dt);
+    if (!live) return; raf = requestAnimationFrame(frame); const real = (now - last) / 1000, dt = still ? 0 : Math.min(maxDt, real); last = now; time += dt; for (const f of [...tasks]) f(dt);
     if (look.id === null) { look.yaw *= Math.exp(-dt * 1.4); look.pitch *= Math.exp(-dt * 1.4); }
     cam.position.set(eye.x + bob.x, eye.y + bob.y, eye.z); cam.rotation.set(eye.pitch + look.pitch, eye.yaw + look.yaw, 0); w.sky.position.set(cam.position.x, w.skyY + 1.2, cam.position.z); w.dome.position.copy(cam.position);
     w.sun.target.position.set(eye.x, 0, eye.z - 6); w.sun.position.copy(w.sun.target.position).addScaledVector(w.dir, 32);
     w.gu.uT.value = calm ? 0 : time; w.gu.uW.value = clamp(0.35 + Math.abs(wind) / 9, 0.35, 1.8) * (wind < 0 ? 1 : -1); w.gu.uMe.value.set(eye.x, 0, eye.z - 0.25);
     { const p = w.flag.geometry.attributes.position, q = w.flag.userData.p, d = wind < 0 ? 1 : -1; for (let i = 0; i < p.count; i++) { const u = (q[i * 3] + 0.85) / 1.7; p.setX(i, d * u * 1.62); p.setY(i, q[i * 3 + 1] - u * 0.28); p.setZ(i, Math.sin(u * 7 - time * 6) * 0.13 * u); } p.needsUpdate = true; }
-    if (time > shotAt) { shotAt = time + 1.4 + Math.random() * 3.6; audio.neighbourShot((Math.random() - 0.5) * 1.4, 2 + Math.floor(Math.random() * 3)); }
+    if (time > shotAt) { shotAt = time + 1.4 + Math.random() * 3.6; const s = w.line && (w.line.find((q) => q.userData.l === only) || w.line[Math.floor(Math.random() * w.line.length)]);
+      if (s) { s.userData.k = 1; w.flash.position.set(s.position.x, 0.27, -44.95); w.flash.visible = true; w.flashT = time; audio.neighbourShot(clamp((s.position.x - eye.x) / 9, -0.7, 0.7), 1 + Math.abs(s.userData.l - 7)); } else audio.neighbourShot((Math.random() - 0.5) * 1.4, 2 + Math.floor(Math.random() * 3)); }
+    // The shot shoves the shooter it came from; everyone else just breathes.
+    if (w.line) { if (w.flash.visible && time - w.flashT > 0.05) w.flash.visible = false; for (const s of w.line) { s.userData.k *= Math.exp(-dt * 9); s.position.z = s.userData.z + 0.03 * s.userData.k; } if (!calm) { w.nco.scale.y = 1 + 0.0035 * Math.sin(time * 1.5); w.nco.rotation.z = 0.006 * Math.sin(time * 0.6); w.hand.scale.y = 1 + 0.0035 * Math.sin(time * 1.3 + 1); } }
     r.render(scene, cam);
     // A slow phone gives up sharpness, then half the grass and the shadows, never the walk.
     if (++seen > 20 && real < 0.5 && maxDt < 0.1) { slow = slow * 0.93 + (real > 0.036 ? 0.07 : 0); if (slow > 0.6) { slow = 0; seen = 0; if (pr > 1) { pr = Math.max(1, pr - 0.5); size(); } else if (w.sun.castShadow) { w.sun.castShadow = false; for (const p of w.patches) p.count = Math.ceil(p.userData.n * 0.55); } } }
@@ -139,6 +169,16 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
 
   // ---------------------------------------------------------------- the beats
   const tapOf = (b) => new Promise((ok) => { b.onclick = () => { b.onclick = null; ok(); }; });
+  // Four rules, a plate each. A tap moves on, a slow reader gets three seconds and more, and the whole brief can be skipped.
+  async function brief() {
+    const go = $('#rdGo'), pass = $('#rdPass'); say('Four rules, then you get your rounds.', 'Safety brief'); let off = false, next = null; const stop = new Promise((ok) => { pass.onclick = () => { off = true; ok(); }; });
+    const spin = (p) => new Promise((ok) => { let t = 0; const f = (dt) => { t = Math.min(1, t + dt / (calm ? 0.01 : 0.42)); const u = 1 - Math.pow(1 - t, 3); p.rotation.x = Math.PI * (1 - u) - (calm ? 0 : Math.sin(t * Math.PI * 3) * 0.10 * t * (1 - t) * 2); if (t >= 1) { p.rotation.x = 0; tasks.delete(f); ok(); } }; tasks.add(f); });
+    await glide([0.75, 1.64, 11.6], [1.27, 1.22, 7.4], 1.5, 1); pass.hidden = false;
+    const talk = (async () => { await wait(0.9); go.textContent = 'Got it';
+      for (let i = 0; i < RULES.length && !off; i++) { audio.clunk(); buzz(10); say(RULES[i][2]); if (w.nco) w.nco.rotation.y = i % 2 ? 0.12 : 0.02; const s = spin(w.plates[i]); go.hidden = false; await Promise.race([Promise.all([s, wait(3.6)]), new Promise((ok) => { next = ok; go.onclick = () => ok(); })]); }
+    })();
+    await Promise.race([talk, stop]); off = true; next?.(); go.onclick = null; go.hidden = pass.hidden = true; for (const p of w.plates) if (p.rotation.x > 0.5) p.rotation.x = 0;
+  }
   async function gear() {
     say('Eyes and ears before you go any farther.', 'The tailgate'); await glide([-2.45, 1.68, 7.30], [-2.45, 0.95, 5.8], 2.2, 1);
     const pin = (n) => el.querySelector(`[data-pin=${n}]`), v = new T.Vector3(), track = () => { for (const n of ['muffs', 'glasses']) { v.setFromMatrixPosition(w[n].matrixWorld); v.y += n === 'muffs' ? 0.12 : 0.03; v.project(cam); pin(n).style.transform = `translate(-50%,-50%) translate(${((v.x + 1) / 2 * el.clientWidth).toFixed(1)}px,${((1 - v.y) / 2 * el.clientHeight).toFixed(1)}px)`; } }; tasks.add(track); track();
@@ -188,20 +228,23 @@ export function createRangeDay({ host, base, plates, audio, buzz, maxDt = 0.05 }
     removeEventListener('keydown', key); removeEventListener('keyup', key); go.onpointerdown = go.onpointerup = go.onpointercancel = null; bob.x = bob.y = 0;
   }
   async function down() {
-    const go = $('#rdGo'); say('Your mat. Your rifle.', 'Lane 7'); go.textContent = 'Get down'; go.hidden = false; const g = glide([0, 1.62, -42.1], [0, 0.35, -44], 0.9); await Promise.all([tapOf(go), g]); go.hidden = true; audio.rustle(1.6);
+    const go = $('#rdGo'); go.hidden = true;
+    if (w.line) { say('Lane 8 is already at it.', 'The firing line'); await glide([1.7, 1.62, -40.9], [4.9, 0.25, -44.0], 1.0, 1); shotAt = time + 0.25; only = 8; await wait(1.5); only = 0; }
+    say('Your mat. Your rifle.', 'Lane 7'); go.textContent = 'Get down'; go.hidden = false; const g = glide([0, 1.62, -42.1], [0, 0.35, -44], 0.9); await Promise.all([tapOf(go), g]); go.hidden = true; audio.rustle(1.6);
     await glide([0.02, 0.98, -41.9], [0, 0.5, -47], 0.5); audio.step(0); buzz(26); await glide([0.0, 0.47, -42.95], [0, 0.40, -60], 0.62); audio.step(0); buzz(14); say('Breathe.'); await wait(1.0); $('#rdShade').classList.add('on'); await wait(0.42);
   }
   // Resolves when the shooter is on the mat, or skipped, or the 3D could not load. Never rejects.
   async function play({ light: L = 'midday', windMph = 5 } = {}) {
-    const mine = ++run; wind = windMph; el.hidden = false; el.classList.remove('glasses'); $('#rdShade').classList.add('on'); $('#rdDoor').className = ''; $('#rdMag').hidden = $('#rdGo').hidden = true; for (const b of el.querySelectorAll('.rdPin')) b.hidden = true; say('', 'Getting off the bus');
+    const mine = ++run; wind = windMph; el.hidden = false; el.classList.remove('glasses'); $('#rdShade').classList.add('on'); $('#rdDoor').className = ''; $('#rdMag').hidden = $('#rdGo').hidden = $('#rdPass').hidden = true; for (const b of el.querySelectorAll('.rdPin')) b.hidden = true; say('', 'Getting off the bus');
     let quit; const skipped = new Promise((ok) => { quit = ok; }); $('#rdSkip').onclick = () => quit('skip');
-    const day = (async () => { await load(); if (mine !== run) return 'gone'; await light(L); w.muffs.visible = w.glasses.visible = true; w.muffs.position.set(-2.68, 0.845, 5.80); w.glasses.position.set(-2.24, 0.845, 5.88);
+    const day = (async () => { await load(); if (mine !== run) return 'gone'; await light(L); for (const p of w.plates) p.rotation.x = Math.PI; w.muffs.visible = w.glasses.visible = true; w.muffs.position.set(-2.68, 0.845, 5.80); w.glasses.position.set(-2.24, 0.845, 5.88);
       Object.assign(eye, { x: 0.3, y: 2.35, z: 14.2 }, aimAt(-0.8, 1.2, -4, 0.3, 2.35, 14.2)); look.yaw = look.pitch = 0; size(); r.compile(scene, cam); live = true; last = performance.now(); seen = 0; shotAt = time + 2.4; raf = requestAnimationFrame(frame);
-      await wait(0.15); $('#rdShade').classList.remove('on'); await wait(0.5); audio.busDoor(); $('#rdDoor').className = 'open'; await wait(1.0); say('Off the bus. Grab your gear.', 'Range day'); await glide([0.3, 2.0, 13.4], [-0.8, 1.2, -4], 0.55); audio.step(1); await glide([0.2, 1.68, 12.6], [-1.2, 1.2, 0], 0.55); audio.step(1); $('#rdDoor').classList.add('gone'); await wait(0.35);
-      await gear(); await ammo(mine); await walk(); await down(); return 'walked'; })().catch((err) => { console.info('Range day is off:', err && err.message); return 'failed'; });
+      await wait(0.15); $('#rdShade').classList.remove('on'); await wait(0.5); audio.busDoor(); $('#rdDoor').className = 'open'; await wait(1.0); say('Off the bus. Bring it in.', 'Range day'); await glide([0.3, 2.0, 13.4], [-0.8, 1.2, -4], 0.55); audio.step(1); await glide([0.2, 1.68, 12.6], [-1.2, 1.2, 0], 0.55); audio.step(1); $('#rdDoor').classList.add('gone'); await wait(0.35);
+      await brief(); await gear(); await ammo(mine); await walk(); await down(); return 'walked'; })().catch((err) => { console.info('Range day is off:', err && err.message); return 'failed'; });
     const out = await Promise.race([day, skipped]); run++; live = false; cancelAnimationFrame(raf); tasks.clear(); magDone = null; bob.x = bob.y = 0; el.hidden = true; if (out !== 'walked') audio.muffle(0); return out;
   }
   // Tests have no graphics chip: draft drops the grass, the shadows and most of the pixels between pictures.
+  const freeze = (on) => { still = on; };   // and the clock can stand still while a picture is taken
   const draft = (on) => { if (!w.patches) return; pr = on ? 0.12 : 1; w.sun.castShadow = !on; for (const p of w.patches) p.visible = !on; size(); r.render(scene, cam); };
-  return { play, load, draft, get active() { return !el.hidden; }, get state() { return { eye, n: feel.n, tris: r?.info.render.triangles, calls: r?.info.render.calls }; } };
+  return { play, load, draft, freeze, get active() { return !el.hidden; }, get state() { return { eye, n: feel.n, tris: r?.info.render.triangles, calls: r?.info.render.calls }; } };
 }
