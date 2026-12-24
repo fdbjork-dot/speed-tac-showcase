@@ -138,6 +138,21 @@ export function analyzeZeroGroup(shots, zero, stats) {
   return result;
 }
 
+// What a dialed setting does before it is locked in: where the same group would print, and how far there is to go.
+// dClicksX / dClicksY use the applyClicks signs. Returns null when there was no readable group.
+export function previewClicks(analysis, zero, dClicksX, dClicksY) {
+  if (!analysis || !analysis.readable) return null;
+  const x = Math.round(dClicksX) || 0, y = Math.round(dClicksY) || 0;
+  const offX = analysis.offXMoa + x * zero.clickMoa, offY = analysis.offYMoa + y * zero.clickMoa;
+  return {
+    centerXMoa: Number((analysis.centerXMoa + x * zero.clickMoa).toFixed(2)),
+    centerYMoa: Number((analysis.centerYMoa + y * zero.clickMoa).toFixed(2)),
+    offMoa: Number(Math.hypot(offX, offY).toFixed(2)),
+    leftX: analysis.recommend.clicksX - x, leftY: analysis.recommend.clicksY - y,
+    onMark: Math.hypot(offX, offY) <= ZERO.center_tolerance_moa,
+  };
+}
+
 // Score for a finished zero: fewer rounds and a smaller residual error are better. 0..100.
 export function scoreZero(zero) {
   if (!zero.confirmed) return 0;

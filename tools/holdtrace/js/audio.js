@@ -110,6 +110,10 @@ export function createAudio(urls) {
     noiseBurst(t + 0.17, 0.03, 3200, 2, 0.25, 0.1, 3, 0); if (!sample('bolt', t + 0.24, 1.0)) { noiseBurst(t + 0.24, 0.06, 2600, 1, 0.55, 0, 3, 0.1); tone(t + 0.24, 600, 260, 0.05, 0.25); } };
   // One step of sear creep: a tiny dry tick, rougher on a gritty trigger.
   const grit = (amount = 0.5) => { if (!ok()) return; noiseBurst(ac.currentTime, 0.012, 3400 + Math.random() * 1400, 4, 0.05 + 0.09 * amount, 0, 1, 0); };
+  // One sight click: the ball dropping into its notch, then the drum ringing. Clicks made in the same instant are spread out so each is heard.
+  let detentAt = 0;
+  const detent = (dir = 1) => { if (!ok()) return; const t = detentAt = Math.max(ac.currentTime, Math.min(ac.currentTime + 0.3, detentAt + 0.026)), j = 1 + (Math.random() - 0.5) * 0.05;
+    noiseBurst(t, 0.009, 3900 * j, 3, 0.34, 0, 2, 0); tone(t, (dir > 0 ? 2350 : 2180) * j, 1500, 0.016, 0.07, 'triangle', 0, 0); tone(t + 0.003, 430 * j, 300, 0.022, 0.12, 'sine', 0, 0); };
   // One case landing: every one a little different in pitch, the skip quieter than the first strike.
   const brass = (tone = 0.5, vol = 1) => { if (!ok()) return; const t = ac.currentTime, rate = 0.86 + tone * 0.3, pan = 0.3 + tone * 0.3; if (!sample('clink', t, 0.2 * vol, rate, pan, 0.05)) { tone2(t, 3100 + tone * 1400, vol); } };
   const tone2 = (t, f, vol) => { tone(t, f, f, 0.07, 0.035 * vol, 'sine', 0.35, 0); tone(t + 0.07, f * 1.48, f * 1.48, 0.05, 0.018 * vol, 'sine', 0.35, 0); };
@@ -166,7 +170,7 @@ export function createAudio(urls) {
 
   return {
     quietMenu(){ if (windGain && ac) windGain.gain.setTargetAtTime(0,ac.currentTime,.04); },
-    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, tap, tick, heartbeat, takeup, tower,
+    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

@@ -15,6 +15,7 @@ import { createWhyCam } from './whycam.js';
 import { drawLabResult } from './labui.js';
 import { createFpv } from './fpv.js';
 import { createNews } from './news.js';
+import { createTurrets } from './turret.js';
 
 const $ = (id) => document.getElementById(id);
 const whycam = createWhyCam(document.getElementById('why'), E);
@@ -87,7 +88,7 @@ let coachTabT = 0;
 function coachFold(away) { clearTimeout(coachT); clearTimeout(coachTabT); $('coach').classList.toggle('away', away); $('coachTab').hidden = true; if (away && !$('coach').hidden) coachTabT = setTimeout(() => { $('coachTab').hidden = !$('coach').classList.contains('away') || $('coach').hidden; }, 280); }
 function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; coachFold(false);
   if (head && (G.mode === 'run' || G.mode === 'fam' || G.mode === 'cease') && $('zbtns').style.display === 'none') coachT = setTimeout(() => coachFold(true), G.free ? 5000 : 3500); }
-$('coach').addEventListener('pointerdown', (e) => { if (e.target.closest('button, u[data-term]') || !live()) return; e.stopPropagation(); coachFold(true); });
+$('coach').addEventListener('pointerdown', (e) => { if (e.target.closest('button, u[data-term]') || S.pending || !live()) return; e.stopPropagation(); coachFold(true); });
 $('coachTab').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); coachFold(false); coachT = setTimeout(() => coachFold(true), 7000); });
 let bannerT = 0;
 function banner(text, ms = 900) { const b = $('banner'); b.textContent = text; b.classList.toggle('on', !!text); bannerT = text ? performance.now() + ms : 0; }
@@ -103,7 +104,7 @@ function rebuild() {
   lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
   S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
   S.zero = E.applyBoresight(E.unzeroedState(stats, S.optic === 'chevron_bdc' ? 'meter_100' : S.optic === 'irons' ? E.RETICLES.irons.zero_scheme : 'combat_50_200', 'daily' + G.key));
-  $('zbtns').style.display = 'none'; newTrack(); resize();
+  zeroPanel(false); newTrack(); resize();
 }
 function newTrack() {
   S.track = E.triggerTrack(stats, S.rng); S.feel = E.triggerFeel(stats, S.track);
@@ -529,16 +530,33 @@ function finishFollowThrough(held) {
 }
 
 // ---------------------------------------------------------------- zero
+// The dials: js/turret.js owns how they feel, the engine says where the group goes.
+function zeroPanel(on) { $('zbtns').style.display = on ? 'flex' : 'none'; if (!on) { $('turrets').hidden = true; turrets.cancel(); S.dial = null; } }
+const turrets = createTurrets({ root: $('turrets'), onClick: (dir) => { audio.detent(dir); buzz(8); },
+  onChange: (v) => { if (!S.pending) return; S.dial = E.previewClicks(S.pending.a, S.zero, v.x, v.y); zeroButtons(); } });
+function zeroButtons() {
+  const { a, c } = S.pending, last = S.groupNo >= DZ.groups, r = a.recommend, turned = turrets.turned;
+  $('zAdjust').textContent = turned ? (last ? 'Lock it in, done' : 'Lock it in') : a.readable ? `Turn ${Math.abs(r.clicksX)} ${r.clicksX >= 0 ? 'L' : 'R'}, ${Math.abs(r.clicksY)} ${r.clicksY >= 0 ? 'up' : 'down'} for me` : 'Adjust';
+  $('zAdjust').hidden = !turned && a.readable && !r.clicksX && !r.clicksY;
+  $('zLeave').textContent = turned ? 'Put it back' : last ? 'Leave them, done' : 'Leave the sights';
+  $('zAdjust').classList.toggle('rec', turned || c.touchSights); $('zLeave').classList.toggle('rec', !turned && !c.touchSights);
+}
+function zeroAdjust() {
+  if (!S.pending || turrets.busy) return; const { a } = S.pending;
+  if (turrets.turned || !a.readable || !(a.recommend.clicksX || a.recommend.clicksY)) { nextGroup(true); return; }
+  turrets.turnTo({ x: a.recommend.clicksX, y: a.recommend.clicksY }, () => nextGroup(true));
+}
+function zeroLeave() {
+  if (!S.pending || turrets.busy) return;
+  if (turrets.turned) turrets.turnTo({ x: 0, y: 0 }); else nextGroup(false);
+}
 function readGroup() {
   const a = E.analyzeZeroGroup(S.group, S.zero, stats), c = E.coachGroup(a, S.group);
   S.pending = { a, c };
   setCoach(c.line, a.readable ? `Group ${a.groupMoa} MOA, center ${Math.abs(a.offXMoa)} ${a.offXMoa > 0 ? 'left' : 'right'}, ${Math.abs(a.offYMoa)} ${a.offYMoa > 0 ? 'high' : 'low'}.` : c.detail,
     c.call === 'zeroed' ? 'good' : c.call === 'adjust_sights' ? 'mid' : 'bad');
-  $('zbtns').style.display = 'flex'; $('knob').textContent = 'DECIDE';
-  $('zAdjust').classList.toggle('rec', c.touchSights); $('zLeave').classList.toggle('rec', !c.touchSights);
-  $('zAdjust').textContent = a.readable ? `Adjust ${Math.abs(a.recommend.clicksX)} ${a.recommend.clicksX >= 0 ? 'L' : 'R'}, ${Math.abs(a.recommend.clicksY)} ${a.recommend.clicksY >= 0 ? 'up' : 'down'}` : 'Adjust';
-  $('zLeave').textContent = 'Leave the sights';
-  if (S.groupNo >= DZ.groups) { $('zAdjust').textContent += ', done'; $('zLeave').textContent = 'Leave them, done'; }
+  zeroPanel(true); $('knob').textContent = 'DECIDE';
+  S.dial = null; $('turrets').hidden = !a.readable || !!G.holdoff; turrets.open({ x: a.recommend.clicksX, y: a.recommend.clicksY }, a.readable && c.touchSights); zeroButtons();
   if (G.holdoff && a.readable) { const off = E.zeroShiftMoa(S.zero, stats); G.holdNote = `It shoots ${Math.abs(off.x).toFixed(0)} MOA ${off.x > 0 ? 'left' : 'right'} and ${Math.abs(off.y).toFixed(0)} ${off.y > 0 ? 'high' : 'low'}. Hold ${off.x > 0 ? 'right' : 'left'} and ${off.y > 0 ? 'low' : 'high'}.`;
     $('zAdjust').textContent = 'Sights are locked'; $('zAdjust').disabled = true; $('zLeave').textContent = S.groupNo >= DZ.groups ? 'Got it, done' : 'Got it, five more'; $('zLeave').classList.add('rec');
     setCoach('Sights locked. Learn it.', `Group center ${Math.abs(a.offXMoa)} MOA ${a.offXMoa > 0 ? 'left' : 'right'}, ${Math.abs(a.offYMoa)} ${a.offYMoa > 0 ? 'high' : 'low'} of where you aimed. Aim the opposite way by that much.`, 'mid'); }
@@ -546,13 +564,14 @@ function readGroup() {
 }
 function nextGroup(adjust) {
   if (!S.pending) return;
-  const { a, c } = S.pending; S.pending = null; $('zbtns').style.display = 'none'; $('knob').textContent = 'PRESS';
-  if (adjust && a.readable && !G.holdoff) { S.zero = E.applyClicks(S.zero, a.recommend.clicksX, a.recommend.clicksY); audio.tick(1800, 0.02, 0.06); }
+  const { a, c } = S.pending; S.pending = null; if (adjust) lockDials(a); zeroPanel(false); $('knob').textContent = 'PRESS';
   if (S.groupNo >= DZ.groups) { endZero(); return; }
   S.group = []; S.groupNo++;
   setCoach(adjust ? (c.touchSights ? 'Sights moved. Five more to confirm.' : 'Sights moved on a loose group. Watch this one.') : 'Sights left alone. Five more to confirm.', '', '');
 }
-$('zAdjust').onclick = () => nextGroup(true); $('zLeave').onclick = () => nextGroup(false);
+// What the dials say is what the rifle has.
+function lockDials(a) { if (a.readable && !G.holdoff && turrets.turned) S.zero = E.applyClicks(S.zero, turrets.value.x, turrets.value.y); }
+$('zAdjust').onclick = zeroAdjust; $('zLeave').onclick = zeroLeave;
 
 // ---------------------------------------------------------------- the run
 function runShot(at) {
@@ -688,7 +707,7 @@ function showMenu() {
   setCond('clear'); $('spotBar').hidden = true;
   audio.muffle(0); S.muff = 0;
   $('clear').hidden = true; whycam.hide(); G.lab = null; G.free = null; $('freeBar').hidden = true; renderCork(); $('labDone').hidden = true;
-  session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; $('zbtns').style.display = 'none'; tower.clear(); setPad('off'); app.classList.add('menuing');
+  session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; zeroPanel(false); tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('coachTab').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -761,7 +780,7 @@ function onLoaded() {
 }
 function endZero() {
   if (G.mode !== 'zero') return;
-  G.mode = 'transition'; S.pending = null; $('zbtns').style.display = 'none'; setPad('off');
+  G.mode = 'transition'; S.pending = null; zeroPanel(false); setPad('off');
   say('Cease fire. Cease fire.'); say('Clear your weapons.', '', null, 200);
   if (G.fam) say('Familiarization fire.', 'Every target position comes up. Five rounds, not scored.', () => startFam(goPositions));
   else goPositions();
@@ -1136,7 +1155,7 @@ function finish() {
   { const ex = S.zero ? S.zero.errorXMoa + S.zero.clicksX * S.zero.clickMoa : 0, ey = S.zero ? S.zero.errorYMoa + S.zero.clicksY * S.zero.clickMoa : 0;
     G.coach = renderCoach($('dCoach'), { E, log: G.log || [], ctx: { baseBpm: G.realBpm || S.hr, zeroErrXMoa: G.holdoff ? 0 : ex, zeroErrYMoa: G.holdoff ? 0 : ey, hand: lefty ? 'left' : 'right', optic: S.optic, difficulty: G.diff }, result: r, cap, name: G.name }); }
   boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null);
-  $('dShare').textContent = 'Share result'; $('dChallengeBtn').textContent = `Send your grid and a "beat ${r.score}" link`;
+  $('dShare').textContent = 'Share result'; $('dChallengeBtn').textContent = r.score > 0 ? `Send your grid and a "beat ${r.score}" link` : ''; $('dChallengeBtn').hidden = !(r.score > 0);
   setTimeout(() => { $('done').hidden = false; }, FAST ? 0 : 400);
 }
 // Where your rounds went: every round at a target, laid on one silhouette, the mean point of impact marked.
@@ -1287,7 +1306,7 @@ function gameTick() {
   if ((S.windTick = (S.windTick || 0) + 1) % 15 === 0) audio.wind(G.mode === 'menu' || G.mode === 'done' ? 1.5 : windNow());
   if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => { audio.neighbourShot(s.pan, s.lane); if (Math.abs(s.lane) === 1) S.nbFlash.push({ side: Math.sign(s.lane), t0: S.t }); });
   if (G.mode === 'zero') { const left = DZ.seconds - (S.t - G.zeroT0); G.zw ||= {}; for (const k of [30, 10]) if (left <= k && G.zw.t0 === G.zeroT0 && !G.zw[k]) { G.zw[k] = 1; banner(`${k} SECONDS`, 900); audio.tick(1200, 0.05, 0.1); } if (G.zw.t0 !== G.zeroT0) G.zw = { t0: G.zeroT0 }; }
-  if (G.mode === 'zero' && S.t - G.zeroT0 >= DZ.seconds) { setCoach('Time.', 'Your zero is what it is.', 'mid'); endZero(); }
+  if (G.mode === 'zero' && S.t - G.zeroT0 >= DZ.seconds) { if (S.pending) lockDials(S.pending.a); setCoach('Time.', 'Your zero is what it is.', 'mid'); endZero(); }
   if (G.mode === 'run' && !G.openDone && G.course.opening) { const e0 = G.course.events[G.course.opening.eventIndex], rt0 = S.t - G.t0;
     if (rt0 > e0.downS || e0.targets.every((t) => G.scored.has(t.id))) { G.openDone = true; later(() => setPosition(G.course.positions[0]), G.scored.has(e0.targets[0].id) ? 500 : 0); } }
   if (G.mode === 'run') { const rt = S.t - G.t0, c = G.course;
@@ -1315,12 +1334,16 @@ function draw() {
   if (isRun()) cx += camPan(w, h) * ppm;
   ctx.clearRect(0, 0, w, h);
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 6 * S.flash, (Math.random() - 0.5) * 6 * S.flash);
-  if (isZero()) drawPaper(w, h, cx, cy);
+  // Turning the dials you are off the sights and reading the paper: no optic in the way, the mark in the clear above the card.
+  const dialing = isZero() && !!S.pending && !$('turrets').hidden;
+  if (isZero()) { const top = $('coach').offsetTop, clear = w > h ? 26 : Math.min(84, top * 0.45), want = dialing ? Math.min(0, (clear + top) / 2 + E.zeroTargetMarkMoa(S.zero, stats).y * ppm - scy) : 0;
+    S.lift = Math.abs(want - (S.lift || 0)) < 0.5 ? want : (S.lift || 0) + (want - (S.lift || 0)) * 0.22; cy += S.lift; drawPaper(w, h, cx, cy); }
   else drawRange(w, h, cx, cy);
   S.fx = S.fx.filter((f) => S.t - f.t0 < (f.dur || 0.7));
   drawFx(w, h, cx, cy, 'front');
   if (G.mode !== 'menu') {
     const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
+    if (dialing) { ctx.restore(); return finishDraw(w, h); }
     drawMuzzle(w, h, scx, scy);
     // Eyes coming off the sights: the optic drops away with the rifle, and the first person view takes over.
     const fk = fpv.k; if (fk > 0.6) { ctx.restore(); drawHandsFx(w, h, true); return finishDraw(w, h); } if (fk > 0) { ctx.save(); ctx.globalAlpha = 1 - fk / 0.6; ctx.translate(0, fk * h * 0.7); }
@@ -1429,7 +1452,12 @@ function drawPaper(w, h, cx, cy) {
     if (cur) { ctx.strokeStyle = 'rgba(180,140,60,0.8)'; ctx.lineWidth = 1; ctx.stroke(); } }
   if (S.pending && S.pending.a.readable) { const a = S.pending.a, gx = cx - a.centerXMoa * ppm, gy = cy - a.centerYMoa * ppm;
     ctx.strokeStyle = '#d23a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(gx - 5, gy - 5); ctx.lineTo(gx + 5, gy + 5); ctx.moveTo(gx + 5, gy - 5); ctx.lineTo(gx - 5, gy + 5); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(gx - 5, gy - 5); ctx.lineTo(gx + 5, gy + 5); ctx.moveTo(gx + 5, gy - 5); ctx.lineTo(gx - 5, gy + 5); ctx.stroke();
+    // The dials are turned: where the engine says this same group would print.
+    const d = S.dial; if (d && turrets.turned) { const px = cx - d.centerXMoa * ppm, py = cy - d.centerYMoa * ppm, col = d.onMark ? '#1f9d55' : '#c76a12';
+      ctx.strokeStyle = col; ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(gx, gy); ctx.lineTo(px, py); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = col;
+      for (const o of S.group) { ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(px + (a.centerXMoa - o.impactXMoa) * ppm, py + (a.centerYMoa - o.impactYMoa) * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill(); }
+      ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke(); } }
   // Paper flutters on the frame.
   const fl = Math.sin(S.t * 2.3) * 0.6; ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(cx - hw, cy - hh, hw * 2 * (0.5 + fl * 0.02), hh * 2);
 }
@@ -1687,6 +1715,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, fpv, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { S, E, G, fpv, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

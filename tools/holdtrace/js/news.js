@@ -2,6 +2,7 @@
 // go = the menu tab it opens (data-to) and, if given, the button to point at. id must never be reused:
 // closing the card remembers the newest id, so it comes back only when there is something newer.
 export const NEWS = [
+  { id: 'turret-1224', title: 'Turn your own sights', text: 'Real dials at the zero. Every click is one click on paper, and you see the group walk to the mark.', go: { tab: 'pracCard', btn: 'goPrac' } },
   { id: 'ground-1223', title: 'New dirt every day', text: 'Dry, damp after rain, pale or red. The same for everyone that day.', go: null },
   { id: 'fpv-1223', title: 'Look down and reload', text: 'Gloves, a real magazine change and a wall to lean on. Practice only, right or left handed.', go: { tab: 'pracCard', btn: 'goPrac' } },
   { id: 'reset-1222', title: 'Lesson: Ride the reset', text: 'One minute that makes your second shot faster and cleaner.', go: { tab: 'drillCard', btn: 'dReset' } },

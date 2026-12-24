@@ -1501,3 +1501,19 @@ test('share grid: one square per target in order, ten to a row, hits only inside
   assert.ok(E.shareGrid(course, hits, { key, score: 1 }).head.includes('practice'));
   assert.ok(!/\u2014/.test(g.text) && !/\d+ ?m\b/.test(g.text), 'no em dash, no distances in the grid');
 });
+
+// The zero dials: the ghost group the page draws is exactly what locking the dials in does to the rifle.
+test('previewClicks matches applyClicks, and the recommended clicks land on the mark', () => {
+  for (const optic of ['red_dot', 'chevron_bdc', 'irons']) {
+    const stats = E.evaluateBuildStats({ optic }), zero = { ...E.perfectZero(stats), errorXMoa: 2.3, errorYMoa: -3.1 };
+    const mark = E.zeroTargetMarkMoa(zero, stats), group = [[0, 0], [0.3, 0.1], [-0.3, 0.2], [0.1, -0.3], [-0.1, 0]].map(([x, y]) => ({ impactXMoa: mark.x + 2.3 + x, impactYMoa: mark.y - 3.1 + y }));
+    const a = E.analyzeZeroGroup(group, zero, stats), before = E.zeroShiftMoa(zero, stats);
+    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [-4, 6], [a.recommend.clicksX, a.recommend.clicksY]]) {
+      const p = E.previewClicks(a, zero, x, y), after = E.zeroShiftMoa(E.applyClicks(zero, x, y), stats);
+      assert.ok(Math.abs((p.centerXMoa - a.centerXMoa) - (after.x - before.x)) < 0.011); assert.ok(Math.abs((p.centerYMoa - a.centerYMoa) - (after.y - before.y)) < 0.011);
+    }
+    const good = E.previewClicks(a, zero, a.recommend.clicksX, a.recommend.clicksY);
+    assert.ok(good.onMark); assert.equal(good.leftX, 0); assert.equal(good.leftY, 0); assert.equal(E.previewClicks(a, zero, 0, 0).onMark, false);
+  }
+  assert.equal(E.previewClicks({ readable: false }, {}, 1, 1), null);
+});

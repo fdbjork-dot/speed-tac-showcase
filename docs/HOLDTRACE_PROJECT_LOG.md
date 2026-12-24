@@ -315,3 +315,12 @@ First person: real shadows, light sampled from the day's photograph, worn edges 
 Ground: dry, damp after rain, pale or red, picked from the date, in the range photo and under your nose. Look only. The first version made damp dirt under cloud hide the 300 m target; wet dirt is now much lighter on the two dark photos.
 Menu: "New on the range" under the record run, hidden for brand new players and once closed.
 Not built: a per-shot hit-odds feature that was discussed. Checked by script and screenshot, not on a phone.
+
+## 32. Zero turrets (2026-12-23)
+
+Fernandez asked for ten fields nobody thinks of, picked friction (tribology), watchmaking (horology) and insect mechanics, and had those three look over the whole site. (One model in three roles, checked against the real screens and code, not outside experts.) Shared finding: the trigger and the radio feel like machines, the menus feel like a website. Biggest miss: zeroing was one button and one tick, however many clicks it moved.
+Built: two knurled dials at the zero (`js/turret.js`). The drum leans, lets go and snaps, with one sound and one buzz per click. Elevation moves up and down, windage left and right, the way the group moves on paper. While dialing the optic is out of the way and a ghost of the group walks to the mark, green when it is on. "Lock it in", "Put it back", or let the button turn them.
+Engine: `previewClicks` in zero.js, with a test that it matches `applyClicks`. What is dialed when time runs out counts. Same for everyone on the record run; scoring untouched.
+Also: no more "beat 0" link after a zero-point run.
+Robots, today's record course: careful 828 and 862 (old build 786 and 936), sloppy 627.
+Checked by script and screenshot. Next from the same review: the optic selector as a heavy clicking dial, then a load-and-snap start button.

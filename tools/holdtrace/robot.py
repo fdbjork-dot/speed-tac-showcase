@@ -41,7 +41,8 @@ async def main():
             if st['mode'] == 'zero':
                 if st['pending']:
                     if 'zero' not in shots: await pg.screenshot(path='r_zero.png'); shots['zero'] = 1
-                    await pg.click('#zAdjust'); await pg.wait_for_timeout(150); continue
+                    await pg.evaluate("(document.getElementById('zAdjust').hidden?document.getElementById('zLeave'):document.getElementById('zAdjust')).click()")
+                    await pg.wait_for_function("!window.__LAB.S.pending", timeout=5000); continue   # the dials take a moment to turn
                 await pg.evaluate("window.__LAB.S.aim={x:0,y:0}"); await wait_pause(pg); await press(pg, box, dur=650, hold=450, steps=20); await pg.wait_for_timeout(200); continue
             if st['mode'] == 'run' and st['pad'] == 'trigger':
                 t = await pg.evaluate("""(()=>{const L=window.__LAB,G=L.G,rt=L.S.t-G.t0,ev=G.course.events.find(e=>rt>=e.upS&&rt<=e.downS);

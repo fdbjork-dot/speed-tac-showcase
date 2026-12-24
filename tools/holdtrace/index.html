@@ -133,6 +133,12 @@ details.more>summary::-webkit-details-marker{display:none}details.more>summary::
 #ctext{flex:1;min-width:0}
 #coach b{display:block;font:700 18px/1.12 var(--display);letter-spacing:.03em}
 #coach span{display:block;font-size:13px;line-height:1.3;color:var(--dim);margin-top:2px}
+#turrets{display:grid;grid-template-columns:1fr 1.25fr;gap:8px;width:100%}
+.tur{display:flex;gap:8px;align-items:center;min-width:0}.tur canvas{touch-action:none;cursor:grab;border-radius:8px;outline-offset:2px;box-shadow:0 2px 5px rgba(0,0,0,.6),0 0 0 1px rgba(255,240,210,.18);flex:none}
+.tur[data-axis=y] canvas{width:62px;height:92px}.tur[data-axis=x]{flex-direction:column;align-items:stretch;gap:5px}.tur[data-axis=x] canvas{width:100%;height:58px}
+.tur.held canvas{cursor:grabbing;box-shadow:0 1px 2px rgba(0,0,0,.7),0 0 0 1.5px var(--amber)}.tur.set canvas{box-shadow:0 2px 5px rgba(0,0,0,.6),0 0 0 1.5px var(--good)}
+.tur[data-axis=x]>div{display:flex;gap:7px;align-items:baseline;min-height:20px}.tur div{min-width:0}#app #coach .tur span{display:block!important;font:600 12px var(--display);letter-spacing:.06em;color:var(--dim);margin:0}#coach .tur b{font-size:17px;white-space:nowrap}
+.tur small{font:600 13px var(--display);color:var(--amber2);white-space:nowrap}.tur.set small{color:var(--good)}
 #zbtns{display:none;gap:8px;width:100%}
 #zbtns button{flex:1;min-height:48px;border-radius:10px;border:1px solid var(--line2);background:rgba(255,255,255,.05);font:700 15px var(--display);letter-spacing:.05em}
 #zbtns button.rec{border-color:var(--amber);color:var(--amber2);background:rgba(242,169,59,.1)}
@@ -305,6 +311,9 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <div id="banner"></div>
     <button id="coachTab" hidden aria-label="Show the coach note">Coach</button>
     <div id="coach" hidden><div id="ctext"><b></b><span></span></div>
+      <div id="turrets" role="group" aria-label="Sight dials" hidden>
+        <div class="tur" data-axis="y"><canvas role="slider" tabindex="0" aria-label="Elevation" aria-valuemin="-60" aria-valuemax="60"></canvas><div><span>Elevation</span><b>0</b><small></small></div></div>
+        <div class="tur" data-axis="x"><div><span>Windage</span><b>0</b><small></small></div><canvas role="slider" tabindex="0" aria-label="Windage" aria-valuemin="-60" aria-valuemax="60"></canvas></div></div>
       <div id="zbtns"><button id="zAdjust">Adjust</button><button id="zLeave">Leave the sights</button></div></div>
   </div>
   <div id="hands">
@@ -426,7 +435,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
     <button data-thumb-open class="thumb-open">Thumb controls</button>
     <details class="how"><summary>How it works</summary><ol>
       <li><b>Kit up and take the line.</b> The tower runs the range. Load when told, fire on "commence fire", stop on "cease fire".</li>
-      <li><b>Zero.</b> 90 seconds on the clock (top right), two groups of five at 25 m paper. After the first group: adjust the sights or leave them, then confirm with the second.</li>
+      <li><b>Zero.</b> 90 seconds on the clock (top right), two groups of five at 25 m paper. After the first group, turn the dials: each click moves the group a little, and a ghost of it slides across the paper as you turn. Lock it in, or leave the sights, then confirm with the second.</li>
       <li><b>Familiarize.</b> If it is on, every target position pops up once with its distance. 5 rounds, not scored.</li>
       <li><b>Qualify.</b> 40 pop-up targets from 50 to 300 m. The first one standing unsupported, then four magazines of ten: prone unsupported, prone supported, kneeling, standing. Every move up costs heart rate. When the bolt locks back: drop, insert, release.</li>
       <li><b>Malfunctions.</b> One dummy round is in today's magazines. Hear a click: tap, rack, and get back on target.</li>
