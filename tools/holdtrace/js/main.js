@@ -17,6 +17,7 @@ import { createFpv } from './fpv.js';
 import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
 import { createRangeDay } from './rangeday.js';
+import { mountSnap } from './snap.js';
 import { createOpticDial } from './opticdial.js';
 import { createZeroLane, ppmAt } from './zerolane.js';
 import { mountBrass, loadBrass, drawTumble } from './brasspile.js';
@@ -757,17 +758,17 @@ function startGame(record) {
   G.course = E.dailyCourse(G.key, G.sizeDiff, E.dailyTheme(E.dailyKey())); scene.setDifficulty(G.sizeDiff); scene.setTheme(qp.get('light') || themeForKey(G.key)); scene.setGround(qp.get('ground') || groundForKey(G.key)); setCond(record ? 'clear' : pracCond);
   if (FAST) { $('menu').hidden = true; toLine(); return; }
   $('bKick').textContent = record ? `Record run · ${E.dailyKey()}${G.course.theme ? ' · ' + G.course.theme.name : ''}` : `Practice${G.course.theme ? ' · ' + G.course.theme.name : ''} · ${E.dailyDifficulty(G.diff).name}${G.drills ? ' · malfunction drills' : ''}${G.holdoff ? ' · hold-off drill' : ''}`;
-  [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true;
+  [...$('kit').children].forEach((b) => b.setAttribute('aria-pressed', 'false')); $('goLine').disabled = true; goSnap.reset();
   audio.paper(); $('menu').hidden = true; $('brief').hidden = false; $('brief').scrollTop = 0;
 }
 $('kit').onclick = (e) => { const b = e.target.closest('[data-k]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); audio.tick(1500, 0.02, 0.05);
-  const all = [...$('kit').children].every((x) => x.getAttribute('aria-pressed') === 'true'); $('goLine').disabled = !all; $('goLine').lastElementChild.textContent = all ? 'the tower runs the range from here' : 'tap each item to check it'; };
+  const all = [...$('kit').children].every((x) => x.getAttribute('aria-pressed') === 'true'); $('goLine').disabled = !all; $('goLine').querySelector('small').textContent = all ? 'the tower runs the range from here' : 'tap each item to check it'; };
 $('bBack').onclick = showMenu;
 pulse.onChange((p) => { $('puBpm').textContent = p.bpm ? Math.round(p.bpm) : '--'; $('puSrc').textContent = p.bpm ? ({ live: 'live from the camera', clip: 'from your clip', tap: 'tapped' })[p.source] : 'no reading yet'; $('puStatus').textContent = p.status || ''; $('puLive').textContent = p.live ? 'Stop camera' : 'Camera, live'; });
 $('puLive').onclick = () => { audio.unlock(); if (pulse.state.live) pulse.stopLive(); else pulse.startLive(); };
 $('puClip').onchange = async (e) => { const f = e.target.files && e.target.files[0]; if (!f) return; $('puStatus').textContent = 'Reading your clip.'; await pulse.analyzeClip(f, (u) => { $('puStatus').textContent = `Reading your clip: ${Math.round(u * 100)}%`; }); e.target.value = ''; };
 $('puTap').addEventListener('pointerdown', (e) => { e.preventDefault(); pulse.tap(); audio.tick(700, 0.03, 0.06); });
-$('goLine').onclick = () => { if (G.record) store.set('ht_used_' + G.key, true); if (G.pulse && pulse.state.bpm) { G.realBpm = Math.round(pulse.state.bpm); S.hr = G.realBpm; } $('brief').hidden = true; toLine(); };
+const goSnap = mountSnap($('goLine'), { sheet: './studio/switch_sear_v3.webp', onTick: () => { audio.grit(0.8); buzz(4); }, onSnap: () => { audio.clunk(); buzz(18); }, onGo: () => { if (G.record) store.set('ht_used_' + G.key, true); if (G.pulse && pulse.state.bpm) { G.realBpm = Math.round(pulse.state.bpm); S.hr = G.realBpm; } $('brief').hidden = true; toLine(); } });
 $('radio').addEventListener('pointerdown', (e) => { e.stopPropagation(); tower.skip(); });
 $('quit').onclick = () => { if (confirmQuit()) { tower.clear(); showMenu(); } };
 function confirmQuit() { const q = $('quit'); if (q.dataset.armed === '1') { q.dataset.armed = ''; q.textContent = '✕'; return true; }

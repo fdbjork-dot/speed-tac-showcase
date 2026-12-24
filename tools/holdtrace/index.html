@@ -206,6 +206,11 @@ u[data-term]{text-decoration:underline dotted;text-underline-offset:3px}
 .facts i{display:block;font:600 10px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--dim);font-style:normal;margin-top:3px}
 .cta{min-height:62px;border-radius:14px;border:0;background:linear-gradient(180deg,#ffc35e,#ee9a22);color:#1b1408;font:800 clamp(18px,5.6vw,22px) var(--display);letter-spacing:.07em;white-space:nowrap;text-transform:uppercase;box-shadow:0 8px 22px rgba(238,154,34,.28),inset 0 1px 0 rgba(255,255,255,.35)}
 .cta small{display:block;font:700 11px var(--display);letter-spacing:.14em;opacity:.7}
+.cta.snap{display:grid;grid-template-columns:74px 1fr;align-items:center;padding:0 14px 0 0;min-height:78px;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform:translateY(calc(var(--load,0)*3px));box-shadow:0 calc(8px - var(--load,0)*6px) calc(22px - var(--load,0)*14px) rgba(238,154,34,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+.cta.snap>span{white-space:normal;line-height:1.05}
+.snapArt{width:74px;height:78px;object-fit:contain;background:radial-gradient(circle at 50% 45%,#33413a,#0c1311 78%);box-shadow:inset -1px 0 0 rgba(0,0,0,.5)}
+.cta.snap:disabled .snapArt{filter:grayscale(1) brightness(.55)}
+.card .cta.snap.set,#brief #goLine.set{background:#1c5a45!important}
 .cta:disabled{background:rgba(255,255,255,.07);color:var(--mute);box-shadow:none}
 .ghost{min-height:54px;border-radius:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);font:800 18px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--amber2)}
 .labAB{display:grid;grid-template-columns:1fr 1fr;gap:8px}.labAB label{display:flex;align-items:center;gap:8px;min-width:0}.labAB span{font:800 16px var(--display);color:var(--amber2)}
@@ -485,7 +490,7 @@ details.how ol{margin:0;padding:0 16px 14px 34px;font-size:14px;line-height:1.5;
       </div>
       <div class="legend"><div class="lab" style="margin:0 0 6px">Touch gestures</div><div class="lg"><span><b>↓</b>drop mag</span><span><b>↑</b>insert</span><span><b>●</b>tap</span><span><b>⇣</b>rack</span></div></div>
       <ol class="rules"><li><b>Muzzle downrange</b>, finger off the trigger until you are on target.</li><li><b>Fire only on your lane</b>, between your red and white stakes.</li><li><b>Cease fire means stop</b>. Every round after it costs you.</li></ol>
-      <button class="cta" id="goLine" disabled>To the firing line<small>tap each item to check it</small></button>
+      <button class="cta" id="goLine" disabled><span>To the firing line<small>tap each item to check it</small></span></button>
       <button class="ghost" id="bBack" style="min-height:46px;font-size:15px">Back</button>
     </div>
   </div></div>

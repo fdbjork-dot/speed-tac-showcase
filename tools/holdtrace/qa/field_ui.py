@@ -75,7 +75,7 @@ def run(browser):
         item.tap()
     assert page.is_enabled("#goLine")
     tap("#goLine")
-    page.wait_for_selector("#breath.passive")
+    page.wait_for_selector("#breath.passive", timeout=60000)
     assert page.inner_text("#bSub") == ""
     assert page.evaluate("window.__LAB.G.mode") == "load"
     if page.is_visible("#radio.on"):

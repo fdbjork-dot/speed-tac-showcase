@@ -8,7 +8,7 @@ rm -rf "$O"; mkdir -p "$O/js" "$O/engine" "$O/audio" "$O/img"; cp "$R"/assets/im
 # The artifact has no service worker: drop the manifest and hide the install panel there.
 sed -e '/rel="manifest"/d' -e 's#<div id="installPanel"></div>#<div id="installPanel" style="display:none"></div>#' "$R/tools/holdtrace/index.html" > "$O/index.html"
 mkdir -p "$O/fp/tex" "$O/vendor"; cp "$R"/tools/holdtrace/fp/*.json "$O/fp/"; cp "$R"/tools/holdtrace/fp/tex/*.webp "$O/fp/tex/"; cp "$R"/vendor/three.module.js "$O/vendor/"   # no .glb and no GLTFLoader: the host will not show them to the public
-mkdir -p "$O/studio"; for a in sight_red_dot sight_4x sight_irons metal_knurled_aluminum brass_sooty brass_dull; do cp "$R/tools/holdtrace/studio/$a.webp" "$O/studio/"; done   # only the studio art the page uses
+mkdir -p "$O/studio"; for a in sight_red_dot sight_4x sight_irons metal_knurled_aluminum brass_sooty brass_dull switch_sear_v3; do cp "$R/tools/holdtrace/studio/$a.webp" "$O/studio/"; done   # only the studio art the page uses
 mkdir -p "$O/art"; cp "$R"/tools/holdtrace/*.css "$O/"; cp "$R/tools/holdtrace/js/kit.css" "$O/js/"; cp "$R"/tools/holdtrace/art/*.jpg "$R"/tools/holdtrace/art/*.ttf "$R"/tools/holdtrace/art/*.png "$R"/tools/holdtrace/art/OFL.txt "$O/art/"
 for f in "$R"/tools/holdtrace/js/*.js; do sed -e "s#'../../../js/engine/index.js'#'../engine/index.js'#" -e "s#'../../assets/audio/foley/'#'./audio/'#" -e "s#'../../assets/img/holdtrace/'#'./img/'#" -e "s#'../../../vendor/#'../vendor/#g" "$f" > "$O/js/$(basename "$f")"; done
 cp "$R"/js/engine/*.js "$O/engine/"
