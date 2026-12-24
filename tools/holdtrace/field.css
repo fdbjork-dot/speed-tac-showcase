@@ -378,3 +378,18 @@ summary::-webkit-details-marker {display:none}
   #view:not(.looking) #clear #clT {display:none}
   #view:not(.looking) #clear #clNow {margin:4px 0 0;font-size:14px}
 }
+/* Look inside the trigger (js/cutaway.js), lessons only */
+#cut {position:absolute;left:10px;top:calc(84px + var(--safe-t));z-index:4}
+#cut[hidden] {display:none}
+#cut button {display:block;width:172px;padding:6px 8px 8px;border:1px solid #cddac355;border-radius:10px;background:#0f211de6;color:#f6f0dd;text-align:left;cursor:pointer;touch-action:manipulation}
+#cut canvas {display:block;width:100%;aspect-ratio:170/136}
+#cut span {display:block;min-height:36px} #cut b {display:block;font:700 17px/1.1 var(--display)} #cut small {display:block;font:500 12.5px/1.25 var(--body);color:#c9d3c6;margin-top:2px;white-space:nowrap}
+#cut[data-word=caught] b,#cut[data-word=reset] b {color:#8fe39a} #cut[data-word=wall] b,#cut[data-word=press] b {color:#ffd27f} #cut[data-word=break] b {color:#ff9a7c}
+#cut.shut button {width:auto;min-height:44px;padding:0 14px;border-radius:22px} #cut.shut canvas,#cut.shut small {display:none} #cut.shut span {min-height:0} #cut.shut b {font-size:15px;color:#ffd197}
+@media (orientation:portrait) and (max-height:700px) {#cut button {width:116px;padding:4px 6px 6px} #cut small {display:none} #cut span {min-height:0}}
+@media (orientation:landscape) and (max-height:520px) {#cut {left:calc(var(--tl,8px) + 2px);top:calc(74px + var(--safe-t))} #cut button {width:134px;padding:5px 7px} #cut small {display:none} #cut span {min-height:0} #app.lefty #cut {left:auto;right:calc(var(--tr,8px) + 2px)}}
+@media (orientation:portrait) and (max-height:700px) {#view:has(#cut:not([hidden]):not(.shut)) #banner {left:128px;right:52px;font-size:16px;letter-spacing:.05em}}
+@media (orientation:portrait) {
+  #view:has(#cut:not([hidden]):not(.shut)) #call {left:calc(50% + 66px)} #view:has(#cut:not([hidden]):not(.shut)) #call b {font-size:30px}
+}
+@media (orientation:portrait) and (min-height:701px) {#view:has(#cut:not([hidden]):not(.shut)) #banner {top:calc(292px + var(--safe-t))}}

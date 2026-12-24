@@ -19,6 +19,7 @@ import { createTurrets } from './turret.js';
 import { createRideOut } from './rideout.js';
 import { createRangeDay } from './rangeday.js';
 import { walkPose, closeLook, focalFor, TOTAL_S } from './paperwalk.js';
+import { createCutaway } from './cutaway.js';
 import { mountSnap } from './snap.js';
 import { createWeatherDial, createLever } from './weatherdial.js';
 import { createOpticDial } from './opticdial.js';
@@ -152,6 +153,7 @@ function drawTrigger() {
 }
 function drawKnob(dt) { const a = Math.min(1, dt * (tp || S.held ? 30 : 14)); K.y += (K.ty - K.y) * a; K.x += (K.tx - K.x) * a; drawTrigger();
   $('knob').style.transform = `translate(${K.x.toFixed(1)}px, ${(K.y * S.track.lengthPx).toFixed(1)}px) scaleY(${(1 - K.squash * 0.12).toFixed(3)})`; }
+const cutaway = createCutaway({ host: $('view'), store });
 // First person: eyes down on the rifle while your hands work, the wall you are braced on, getting up.
 // Practice only, picture only. The record run keeps the plain view, the same for everyone.
 const fpv = createFpv({ view, scope, base: './fp/', plates: '../../assets/img/holdtrace/', force: qp.has('fp') });   // ?fp=1: tests keep it on without a graphics chip
@@ -1380,6 +1382,8 @@ function frame(now) {
       if (live() && !S.pending) { tp = { ...S.held, t0: performance.now(), samples: [], minY: null, fromReset: true, walled: true, through: true, moved: true, grit: null, ly: null }; S.held = null; S.mustLift = false; trig.classList.remove('hold'); trig.classList.add('live'); } } }
   else if (S.held) S.held = null;
   gpPoll(dt); drawKnob(dt);
+  // Look inside: only where the press itself is the lesson (First shots step one, and Ride the reset).
+  { const F = G.free, on = G.mode === 'fam' && !G.record && !!(F && F.les && F.ls && padMode === 'trigger' && (F.drill === 'reset' || (F.drill === 'first' && F.ls.idx === 0))); cutaway.frame(dt, { on, y: K.y, feel: S.feel, shots: G.shots || 0, reset: !S.held || !!S.held.reset }); }
   if (S.ft && !S.ft.done && (now - S.ft.t0) / 1000 >= E.PRESS.follow_through_s) { finishFollowThrough(E.PRESS.follow_through_s); if (padMode === 'trigger') $('knob').textContent = 'RESET'; }
   gameTick(); fpFrame(dt); draw(); requestAnimationFrame(frame);
 }
@@ -1836,6 +1840,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { zlane, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, rideout, dayBeats, startRangeDay, readGroup, offerWalk, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { zlane, cutaway, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, rideout, dayBeats, startRangeDay, readGroup, offerWalk, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

@@ -34,6 +34,7 @@ async def main():
             for _ in range(120):                                   # press, one steady speed, until it breaks
                 y += 5; await pg.mouse.move(x, y); await pg.wait_for_timeout(16); st = await get()
                 if st['shots'] > shots: break
+            if st['shots'] == shots: await pg.mouse.up(); down = False; await pg.wait_for_timeout(200); continue   # the step changed under the thumb: lift and start over, as a person would
             for _ in range(60):                                    # hold it back until the follow-through is done
                 await pg.wait_for_timeout(16); st = await get()
                 if st['ftDone'] or not st['held']: break
