@@ -26,7 +26,7 @@ One job per wake, finished and checked. Take the first one not marked done. If G
 - [x] F. Conditions become a weather dial, difficulty a three-stop lever (Gemini job 4 if it is there).
 - [x] G. Range day, after: pick up brass, ride the bus back, results in three beats (hits, reason, lesson).
 - [x] H1. Gemini's weak moments, the slim menu picture, the mirrored hill.
-- [ ] H2. `qa/sweep_all.py`, then fix what it finds. If there is time after: sear cutaway in First shots, desert plants on the walk.
+- [ ] H2. First: the good record robot scored 629 to 729 (29 to 31 hits) at 7:30 AM, on this build and on the one before it, against 828 to 962 (33 hits) at 1 AM. Run it on commit c9a7a4e and on now, alone, to tell a slow machine from a real change. Then `qa/sweep_all.py`, then fix what it finds. If there is time after: sear cutaway in First shots, desert plants on the walk.
 - [ ] I. 11 AM: no new work. Full checks, morning note.
 
 Gemini's art is in `tools/holdtrace/studio/` (all 8 studio jobs done, handed over by Fernandez 2026-12-24 00:49). Ship only the files a job uses; add them to `sw.js` and `qa/build_artifact.sh`.
