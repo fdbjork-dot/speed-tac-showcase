@@ -94,7 +94,7 @@ document.addEventListener('click', (e) => { const u = e.target.closest('u[data-t
 let coachT = 0;
 let coachTabT = 0;
 function coachFold(away) { clearTimeout(coachT); clearTimeout(coachTabT); $('coach').classList.toggle('away', away); $('coachTab').hidden = true; if (away && !$('coach').hidden) coachTabT = setTimeout(() => { $('coachTab').hidden = !$('coach').classList.contains('away') || $('coach').hidden; }, 280); }
-function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; coachFold(false);
+function setCoach(head, sub = '', cls = '') { const c = $('ctext'); c.querySelector('b').innerHTML = withTerms(head); c.querySelector('span').innerHTML = withTerms(sub); $('coach').className = cls; coachFold(false); if (S.whyUp) { S.whyUp = false; whycam.hide(); }
   if (head && (G.mode === 'run' || G.mode === 'fam' || G.mode === 'cease') && $('zbtns').style.display === 'none') coachT = setTimeout(() => coachFold(true), G.free ? 5000 : 3500); }
 $('coach').addEventListener('pointerdown', (e) => { if (e.target.closest('button, u[data-term]') || S.pending || !live()) return; e.stopPropagation(); coachFold(true); });
 $('coachTab').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); coachFold(false); coachT = setTimeout(() => coachFold(true), 7000); });
@@ -358,6 +358,7 @@ function renderAct() {
   const s = steps[Math.min(stepIdx, steps.length - 1)], [lab, how, arrow] = LABEL[s];
   $('aArrow').textContent = arrow; $('aArrow').className = 'arrow ' + (GESTURE[s] === 'up' ? 'up' : GESTURE[s] === 'tapg' || GESTURE[s] === 'hold' ? 'tapg' : '');
   $('aLab').textContent = lab; $('aHow').textContent = how;
+  if (padMode === 'load' && s === 'release' && stepIdx > 0) { const q = $('ctext').querySelector('span'); if (/^Insert/.test(q.textContent)) q.textContent = 'Magazine in. Now hit the bolt catch.'; }
   $('aDots').innerHTML = steps.map((_, i) => `<i class="${i < stepIdx ? 'done' : i === stepIdx ? 'now' : ''}"></i>`).join('');
   drawWeaponState(PART_OF[s]);
   if (padMode === 'unload') clearCard(s);
@@ -569,7 +570,9 @@ function fire(samples) {
       // Practice only: the record run is a test, so it gets the call and nothing else.
       if (!G.record && sess === session && (G.mode === 'run' || G.mode === 'fam')) { const hit = !!(shot.hit && !run.cross && !run.after), lesson = E.shotLesson({ why, tape, hit });
         if (entry) entry.lesson = lesson.focus;
-        if (!(G.free && G.free.les && G.free.les.live)) whycam.show({ mini: G.mode === 'run' || !!G.free, tape, lesson, target: { type: tg.type, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa }, impact: { x: shot.impactXMoa, y: shot.impactYMoa }, hit }); } } }); }
+        if (!(G.free && G.free.les && G.free.les.live)) whycam.show({ mini: G.mode === 'run' || !!G.free, tape, lesson, target: { type: tg.type, halfWMoa: tg.halfWidthMoa, halfHMoa: tg.halfHeightMoa }, impact: { x: shot.impactXMoa, y: shot.impactYMoa }, hit });
+        // One card at a time: the why line says it better, so the call card steps aside. Anything new from the coach takes the place back.
+        if (G.mode === 'run' && !$('why').hidden) { if (/^(Miss|Center|Edge|No target)/.test($('ctext').querySelector('b').textContent)) { coachFold(true); S.whyUp = true; } } } } }); }
   S.later.sort((a, b) => a.at - b.at); newTrack();
   if (G.mode === 'fam' && !G.free && (++G.famShots >= (G.lab ? E.LAB.rounds : FAM.rounds) || pull.after === 'bolt_locked')) later(G.lab ? endLabString : endFam, G.lab ? 1900 : 1400);
   if (pull.after === 'bolt_locked' && G.free && !E.weaponStatus(S.weapon).spareMags) later(showFreeResult, 1800);
@@ -770,7 +773,7 @@ function showMenu() {
   setCond('clear'); $('spotBar').hidden = true;
   audio.muffle(0); S.muff = 0;
   $('clear').hidden = true; whycam.hide(); G.lab = null; G.free = null; $('freeBar').hidden = true; renderCork(); $('labDone').hidden = true;
-  session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; zeroPanel(false); tower.clear(); setPad('off'); app.classList.add('menuing');
+  $('famSkip').hidden = true; session++; S.body = null; S.hr = 70; if (pulse.state.live) pulse.stopLive(); G.mode = 'menu'; S.lane = 'menu'; S.later = []; S.pending = null; zeroPanel(false); tower.clear(); setPad('off'); app.classList.add('menuing');
   $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('coach').hidden = true; $('coachTab').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true;
   const key = E.dailyKey(), used = store.get('ht_used_' + key, false), st = streak(key);
   $('mDate').textContent = new Date(key + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -1183,13 +1186,15 @@ function startFam(next) {
   G.famT = scene.emplacements.map((e) => ({ ...e, id: 'f' + e.id, emplacement: e.id, distanceYd: e.distanceM * 1.0936 }));
   let w = E.createWeapon({ mags: [FAM.rounds] }); w = E.weaponAct(w, 'insert').w; S.weapon = E.weaponAct(w, 'release').w;
   lane = { id: 'run', distanceYd: 164, plateRadiusIn: 1 }; resize(); setPad('trigger'); newTrack();
+  $('famSkip').hidden = false;
   setCoach('Familiarization. Not scored.', `All your target positions are up, 50 to 300 m. ${FAM.rounds} rounds: try the far ones.`, '');
   later(endFam, (FAST ? 3 : FAM.seconds) * 1000);
 }
 function endFam() {
   if (G.mode !== 'fam') return;
-  G.mode = 'transition'; setPad('off'); say('Cease fire. Familiarization complete.', '', () => G.famNext && G.famNext());
+  $('famSkip').hidden = true; G.mode = 'transition'; setPad('off'); say('Cease fire. Familiarization complete.', '', () => G.famNext && G.famNext());
 }
+$('famSkip').onclick = endFam;
 function cease() {
   if (G.mode !== 'run') return;
   G.mode = 'cease'; G.ceaseAt = S.t; tower.clear(); say('Cease fire. Cease fire.', 'Stop. Any round now costs you.');
@@ -1429,7 +1434,7 @@ function draw() {
     const zk = inPlace() && S.zk != null ? Math.min(1, S.zk) : 1; if (zk < 0.55 && !(fpv.k > 0)) { ctx.restore(); return finishDraw(w, h); }
     drawMuzzle(w, h, scx, scy);
     // Eyes coming off the sights: the optic drops away with the rifle, and the first person view takes over.
-    const fk = fpv.k; if (fk > 0.6) { ctx.restore(); drawHandsFx(w, h, true); return finishDraw(w, h); } if (fk > 0) { ctx.save(); ctx.globalAlpha = 1 - fk / 0.6; ctx.translate(0, fk * h * 0.7); }
+    const fk = fpv.k; if (fk > 0.26) { ctx.restore(); drawHandsFx(w, h, true); return finishDraw(w, h); } if (fk > 0) { ctx.save(); ctx.globalAlpha = 1 - fk / 0.26; ctx.translate(0, fk * h * 0.7); }
     if (zk < 1) { ctx.save(); const u = (zk - 0.55) / 0.45; ctx.globalAlpha *= Math.max(0, u); ctx.translate(0, (1 - u) * h * 0.22); }
     if (isRun() && S.optic === 'chevron_bdc') drawFourPower(w, h, cx, cy, rx, ry, s);
     else if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry);
@@ -1485,7 +1490,9 @@ function drawRange(w, h, cx, cy) {
   scene.drawFlags(ctx, v, G.course ? windNow() : 4 * Math.sin(S.t * 0.2), S.t); scene.drawWind(ctx, v, S.t);
   scene.drawTargets(ctx, v, ownTargets(rt), G.mode === 'menu' ? S.t : nbt);
   if (G.mode === 'fam' && G.famT) { ctx.font = `700 ${Math.max(10, Math.min(14, ppm * 3))}px "Barlow Condensed", sans-serif`; ctx.textAlign = 'center';
-    for (const t of G.famT) { const x = cx - t.xMoa * ppm, y = cy - t.groundYMoa * ppm + 12; ctx.fillStyle = 'rgba(0,0,0,0.55)'; const lb = G.free && G.free.hide ? '? m' : t.distanceM + ' m'; ctx.fillText(lb, x + 1, y + 1); ctx.fillStyle = '#f1ebdb'; ctx.fillText(lb, x, y); }
+    // Nearest first: a label sits at its target's feet, or over its head if that spot is taken, or not at all. Never on top of another.
+    const put = []; for (const t of [...G.famT].sort((a, b) => a.distanceM - b.distanceM)) { const x = cx - t.xMoa * ppm, lb = G.free && G.free.hide ? '? m' : t.distanceM + ' m', half = ctx.measureText(lb).width / 2 + 3; if (x < half || x > w - half) continue;
+      const free = (q) => put.every((o) => Math.abs(o.x - x) > o.half + half || Math.abs(o.y - q) > 14), y = [cy - t.groundYMoa * ppm + 12, cy - (t.yMoa + t.halfHeightMoa) * ppm - 5].find(free); if (y == null) continue; put.push({ x, y, half }); ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillText(lb, x + 1, y + 1); ctx.fillStyle = '#f1ebdb'; ctx.fillText(lb, x, y); }
     ctx.textAlign = 'start'; }
   drawSmoke(w, h);
   scene.drawForeground(ctx, v, cx - w / 2, G.mode === 'menu' ? 'standing_supported' : fpv.wall > 0.02 ? 'none' : S.position);

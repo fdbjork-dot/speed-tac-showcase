@@ -316,3 +316,22 @@ summary::-webkit-details-marker {display:none}
 #menu #wSay span {font-size:13px;line-height:1.35;color:#c9d3c6}
 #menu #goPrac {position:sticky;bottom:10px;z-index:3;box-shadow:0 0 0 6px #10201e,0 12px 0 6px #10201e,0 -14px 22px 8px #10201e}
 @media (orientation:landscape) and (max-height:520px) {#menu .wdial,#menu #wSay {height:204px} #menu #goPrac {position:static;box-shadow:none}}
+/* Fixes, Dec 24 */
+#famSkip {position:absolute;right:10px;top:calc(176px + var(--safe-t));z-index:6;min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #cddac355;background:#0f211dd9;color:#ffd197;font:700 15px var(--display);letter-spacing:.03em;touch-action:manipulation}
+#famSkip[hidden] {display:none}
+@media (orientation:landscape) and (max-height:640px) {#famSkip {top:calc(96px + var(--safe-t));right:calc(var(--tr,10px) + 4px)}}
+#view:has(#why.mini.on) #coachTab {visibility:hidden}
+#view:has(#coach.away) #why.mini {bottom:calc(10px + var(--toe,0px))}
+/* Away from Daily the picture is a slim bar, so what you came for is on the screen. */
+@media (orientation:portrait) {
+  #menu .vista {transition:height .26s var(--ease)}
+  #menu:has(.jump button[aria-current]:not([data-to=mToday])) .vista {height:calc(74px + var(--safe-t))}
+  #menu:has(.jump button[aria-current]:not([data-to=mToday])) .wordmark {opacity:0;visibility:hidden}
+  #menu .wordmark {transition:opacity .16s}
+}
+@media (prefers-reduced-motion:reduce) {#menu .vista,#menu .wordmark {transition:none}}
+@media (orientation:portrait) {
+  #radio {right:100px}
+  #menu:has(.jump button[aria-current]:not([data-to=mToday])) .station {visibility:hidden}
+  #menu:has(.jump button[aria-current]:not([data-to=mToday])) #clubHome {top:calc(16px + var(--safe-t));bottom:auto;left:var(--gutter);right:auto}
+}

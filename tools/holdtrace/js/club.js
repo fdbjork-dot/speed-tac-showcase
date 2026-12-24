@@ -208,7 +208,9 @@ export function createClub({store,journal,settings,goRange}){
   card.addEventListener('click',e=>{
     if(e.target===card||e.target.closest('[data-finish]')){card.close();return;}
     const btn=e.target.closest('button');if(!btn)return;
-    if(btn.dataset.sky){choice=btn.dataset.sky;store.set('ht_sky',choice);update();card.close();return;}
+    if(btn.dataset.sky){choice=btn.dataset.sky;store.set('ht_sky',choice);update();
+      // Stay open: the season is right below, and you can see the desk change behind the sheet.
+      for(const b of card.querySelectorAll('[data-sky]'))b.setAttribute('aria-pressed',String(b.dataset.sky===choice));return;}
     if(btn.dataset.season){
       calendar=btn.dataset.season;store.set('ht_season',calendar);update();
       for(const b of card.querySelectorAll('[data-season]'))b.setAttribute('aria-pressed',String(b.dataset.season===calendar));

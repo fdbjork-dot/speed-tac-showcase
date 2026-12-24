@@ -44,6 +44,8 @@ def run(browser):
         if not page.is_visible("#chPanel"):
             tap("#chWeather")
         tap("#chPanelBody [data-sky=" + sky + "]")
+        assert page.is_visible("#chPanelBody [data-season]") , "the sheet stays open so a season can be picked"
+        tap("#chClose")
         if sky != "auto":
             assert page.get_attribute("#club", "data-weather") == sky
     print("OK six lighting and weather choices, Arizona time and all seasons")
