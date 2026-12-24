@@ -19,6 +19,7 @@ One job per wake, finished and checked. Take the first one not marked done. If G
 
 - [x] A. Optic dial: red dot, 4x and irons become one heavy clicking dial (`createDetent` from turret.js) with Gemini's sight renders. Practice, then Long range.
 - [x] B. Brass: Gemini's spent case sheets for the cases that land, and a brass pile on the results (one case per hit).
+- [x] B2. The zero as a place (asked for by Fernandez at 1:20 AM): js/zerolane.js.
 - [ ] C. Load-and-snap start button on "To the firing line" only. Gemini job 6 if it is there. One tap must still work (keyboard, reduced motion).
 - [ ] D. Range day, safety brief: a board in the lot, four short rules, skippable.
 - [ ] E. Range day, walk down to your own paper after the first zero group in practice, see the holes, walk back to the dials.
@@ -57,3 +58,4 @@ Rules for this run: push to engine-v2 only. Update the private preview artifact 
 - 2026-12-24: outside the job list, asked for by Fernandez: range day, first slice (js/rangeday.js, qa/rangeday.py), see project log section 33. Next job: 1
 - 2026-12-24 01:03: job A (optic dial): one heavy wheel with Gemini's sights and a look through each, on Practice and Long range (js/opticdial.js, qa/opticdial.py upright, sideways and at 320 px); not touched: the record run, any number. Next: B
 - 2026-12-24 01:14: job B (brass): one case per hit poured onto the results with real little bodies, tap to kick, and Gemini's tumbling case leaving the rifle (js/brasspile.js, qa/brass.py, qa/brass.test.mjs); a first version passed its test with an empty tray, so the test now looks for brass on the screen. Scoring untouched. Next: C
+- 2026-12-24: asked for by Fernandez between jobs: the zero as a place (js/zerolane.js, qa/zerolane.py), see project log section 34. Practice only. Next: C

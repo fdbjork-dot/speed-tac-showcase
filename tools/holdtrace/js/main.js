@@ -18,6 +18,7 @@ import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
 import { createRangeDay } from './rangeday.js';
 import { createOpticDial } from './opticdial.js';
+import { createZeroLane, ppmAt } from './zerolane.js';
 import { mountBrass, loadBrass, drawTumble } from './brasspile.js';
 
 const $ = (id) => document.getElementById(id);
@@ -160,6 +161,19 @@ function fpFrame(dt) {
   const mode = padMode, hands = mode === 'load' || mode === 'reload' || mode === 'ia' || mode === 'remedial' || mode === 'unload';
   fpv.frame(dt, { on: fpWant(), step: hands ? steps[Math.min(stepIdx, steps.length - 1)] || null : null, weapon: S.weapon, lefty, optic: S.optic, position: S.position, edgePx: Math.max(-40, edge),
     breath01: E.breathState(S.phase).lungFill, beat: S.pulseBeat ? S.pulseBeat.beat01 : 0, theme: String(scene.theme.name || 'midday').toLowerCase(), ground: scene.ground, night: G.cond === 'night', dust: G.cond === 'dust', flash: S.flash });
+}
+// The zero as a place (js/zerolane.js), practice only for now. Your eye moves between three distances: sitting back
+// from the rifle, settled behind the sight, and up at the paper while you turn the dials.
+const zlane = createZeroLane({ base: './fp/', plates: '../../assets/img/holdtrace/', force: qp.has('fp') });
+const inPlace = () => isZero() && !G.record && zlane.ready;
+const zeroNear = (w, h) => Math.min(w / (2 * (E.ZERO.paper_half_width_moa + 1.5)), h / 26);
+function zeroPpm(w, h, dialing) {
+  if (!inPlace()) { S.zk = null; return zeroNear(w, h); }
+  const settled = zeroNear(w, h) * (S.optic === 'chevron_bdc' ? 0.60 : 0.46), wide = ppmAt(h, w > h ? 34 : 50), want = dialing ? 1.5 : (G.mode === 'load' || G.mode === 'transition') ? 0 : 1, now = performance.now(), dt = Math.min(FAST ? 0.4 : 0.05, (now - (S.zkT || now)) / 1000); S.zkT = now;
+  if (S.zk == null) { S.zk = want; S.zv = 0; } else { const c = want > 0.5 && S.zk < 0.9 ? 2.6 : 6; S.zk += (want - S.zk) * (1 - Math.exp(-dt * c)); if (Math.abs(want - S.zk) < 0.002) S.zk = want; }
+  // Holding your breath, the eye locks on and everything else drops away: a quarter closer, eased in and out.
+  const f = !dialing && G.mode === 'zero' && S.breath.holding ? 1 : 0; S.zf = (S.zf || 0) + (f - (S.zf || 0)) * (1 - Math.exp(-dt * (f ? 3.2 : 4.5)));
+  const k = S.zk, near = zeroNear(w, h) * 0.96; return k <= 1 ? Math.exp(Math.log(wide) + (Math.log(settled) - Math.log(wide)) * k) * (1 + 0.25 * S.zf * k) : Math.exp(Math.log(settled) + (Math.log(near) - Math.log(settled)) * (k - 1) * 2);
 }
 function resize() {
   const r = view.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -732,7 +746,7 @@ function showMenu() {
   rebuild(); resize();
 }
 function startGame(record) {
-  G.lab = null; G.free = null; if (fpOn && !record) fpv.load();
+  G.lab = null; G.free = null; if (fpOn && !record) fpv.load(); if (!record) zlane.load();
   audio.unlock(); if (tiltOn) askTilt();
   G.record = !!record; G.key = record ? E.dailyKey() : 'practice-' + Math.random().toString(36).slice(2, 8);
   G.name = cleanName($('nm').value) || 'SHOOTER'; store.set('ht_name', G.name); G.unit = cleanName($('unit').value).slice(0, 18); store.set('ht_unit', G.unit);
@@ -770,6 +784,7 @@ $('dPrac').onclick = () => startGame(false); $('dMenu').onclick = showMenu;
 function toLine() {
   field.begin();
   app.classList.remove('menuing'); $('hud').hidden = false; $('coach').hidden = false; $('clockBar').hidden = false; $('quit').hidden = false;
+  if (!G.record) zlane.light(zTheme()); S.zk = null;
   session++; tilt = null; G.famT = null; G.mode = 'load'; S.lane = 'zero'; S.position = 'prone_supported';
   S.body = E.createBody({ baseBpm: S.hr, position: 'prone_supported', kit: 'full_kit', seed: [...String(G.key)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) }); S.later = []; S.pending = null; S.fx = []; S.smoke = []; G.shots = 0; G.crossLane = 0; G.afterCease = 0; G.reloads = []; G.ia = [];
   rebuild(); S.weapon = E.createWeapon({ mags: [DZ.groups * DZ.rounds_per_group] }); G.loadFor = 'zero';
@@ -1351,21 +1366,25 @@ function draw() {
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 6 * S.flash, (Math.random() - 0.5) * 6 * S.flash);
   // Turning the dials you are off the sights and reading the paper: no optic in the way, the mark in the clear above the card.
   const dialing = isZero() && !!S.pending && !$('turrets').hidden;
-  if (isZero()) { const top = $('coach').offsetTop, clear = w > h ? 26 : Math.min(84, top * 0.45), want = dialing ? Math.min(0, (clear + top) / 2 + E.zeroTargetMarkMoa(S.zero, stats).y * ppm - scy) : 0;
-    S.lift = Math.abs(want - (S.lift || 0)) < 0.5 ? want : (S.lift || 0) + (want - (S.lift || 0)) * 0.22; cy += S.lift; drawPaper(w, h, cx, cy); }
+  if (isZero()) { ppm = zeroPpm(w, h, dialing); const top = $('coach').offsetTop, clear = w > h ? 26 : Math.min(84, top * 0.45), want = dialing ? Math.min(0, (clear + top) / 2 + E.zeroTargetMarkMoa(S.zero, stats).y * ppm - scy) : 0;
+    S.lift = Math.abs(want - (S.lift || 0)) < 0.5 ? want : (S.lift || 0) + (want - (S.lift || 0)) * 0.22; cy += S.lift; if (inPlace()) cy -= Math.max(0, 1 - (S.zk || 0)) * h * (w > h ? 0.05 : 0.13); drawPaper(w, h, cx, cy); }
   else drawRange(w, h, cx, cy);
   S.fx = S.fx.filter((f) => S.t - f.t0 < (f.dur || 0.7));
   drawFx(w, h, cx, cy, 'front');
   if (G.mode !== 'menu') {
     const s = sightOffset(), rx = cx - (s.x + S.nudge) * ppm, ry = cy - s.y * ppm;
     if (dialing) { ctx.restore(); return finishDraw(w, h); }
+    // Not behind the sight yet: no optic, and it comes up as you settle in.
+    const zk = inPlace() && S.zk != null ? Math.min(1, S.zk) : 1; if (zk < 0.55 && !(fpv.k > 0)) { ctx.restore(); return finishDraw(w, h); }
     drawMuzzle(w, h, scx, scy);
     // Eyes coming off the sights: the optic drops away with the rifle, and the first person view takes over.
     const fk = fpv.k; if (fk > 0.6) { ctx.restore(); drawHandsFx(w, h, true); return finishDraw(w, h); } if (fk > 0) { ctx.save(); ctx.globalAlpha = 1 - fk / 0.6; ctx.translate(0, fk * h * 0.7); }
+    if (zk < 1) { ctx.save(); const u = (zk - 0.55) / 0.45; ctx.globalAlpha *= Math.max(0, u); ctx.translate(0, (1 - u) * h * 0.22); }
     if (isRun() && S.optic === 'chevron_bdc') drawFourPower(w, h, cx, cy, rx, ry, s);
     else if (S.optic === 'chevron_bdc') drawChevronOptic(w, h, scx, scy, rx, ry);
     else if (S.optic === 'irons') drawIrons(w, h, scx, scy, rx, ry);
     else drawRedDot(w, h, scx, scy, rx, ry);
+    if (zk < 1) ctx.restore();
     if (isRun()) drawBarrelHeat(w, h, rx, ry);
     if (fk > 0) ctx.restore();
   }
@@ -1438,13 +1457,25 @@ function drawFourPower(w, h, cx, cy, rx, ry, s) {
 }
 function drawPaper(w, h, cx, cy) {
   const hw = E.ZERO.paper_half_width_moa * ppm, hh = E.ZERO.paper_half_height_moa * ppm, mark = E.zeroTargetMarkMoa(S.zero, stats);
+  if (inPlace()) {
+    // The real lane behind the paper, true to scale. A breath lifts your eye a few millimeters, so near grass slides against far dirt.
+    const lung = E.breathState(S.phase).lungFill, k = S.zk == null ? 1 : S.zk, o = { shift: cy - h / 2, back: Math.max(0, 1 - k * 1.25), headX: Math.sin(S.t * 0.41) * 0.0035 - S.kick.x * 0.0008, headY: (lung - 0.5) * 0.007 + S.kick.y * 0.0008, wind: windNow(), t: S.t };
+    if (S.optic === 'chevron_bdc' && k > 0.55 && !(S.pending && !$('turrets').hidden)) {
+      // 4x: the glass is magnified, the world around it is not. Both eyes open.
+      zlane.around(ctx, w, h, { ...o, ppm: ppm / 4 }); ctx.fillStyle = 'rgba(8,10,8,.30)'; ctx.fillRect(0, 0, w, h); const q = sightOffset(), HR = Math.min(w, h) * ZHR, hx = cx - (q.x + S.nudge) * ppm * 0.3, hy = cy - q.y * ppm * 0.3 + (k < 1 ? (1 - (k - 0.55) / 0.45) * h * 0.22 : 0);
+      ctx.save(); ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.clip(); zlane.draw(ctx, w, h, { ...o, ppm }); paper(false); ctx.restore(); return; }
+    zlane.draw(ctx, w, h, { ...o, ppm }); paper(false); if (k > 0.8) nearGrass(w, h, o); return;
+  }
   // The 25 m paper on its frame, the range behind it: berms, the backstop, the hills.
   scene.blitWorld(ctx, { w, h, cx, cy: cy - 6 * ppm, ppm: ppm * 0.42 }, 40, dpr);
   { const g = ctx.createLinearGradient(0, cy + hh, 0, h); g.addColorStop(0, 'rgba(70,52,30,0)'); g.addColorStop(1, 'rgba(60,44,26,0.55)'); ctx.fillStyle = g; ctx.fillRect(0, cy + hh, w, h - cy - hh); }
   const post = (x) => { const pg = ctx.createLinearGradient(x, 0, x + 12, 0); pg.addColorStop(0, '#4a3a24'); pg.addColorStop(0.5, '#7a6240'); pg.addColorStop(1, '#3e301d'); ctx.fillStyle = pg; ctx.fillRect(x, cy - hh - 30, 12, h); };
   post(cx - hw - 26); post(cx + hw + 14);
-  ctx.fillStyle = '#8a7656'; ctx.fillRect(cx - hw - 30, cy - hh - 18, hw * 2 + 60, hh * 2 + 36); ctx.strokeStyle = 'rgba(40,30,16,0.6)'; ctx.lineWidth = 2; ctx.strokeRect(cx - hw - 30, cy - hh - 18, hw * 2 + 60, hh * 2 + 36);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(cx - hw + 6, cy - hh + 8, hw * 2, hh * 2);
+  paper(true);
+  function paper(flat) {
+  if (ppm < 3) { ctx.fillStyle = '#efeadb'; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2); ctx.fillStyle = '#1b1c1c'; ctx.fillRect(cx - 2.8 * ppm, cy - 5.6 * ppm, 5.6 * ppm, 11.2 * ppm); return; }
+  if (flat) { ctx.fillStyle = '#8a7656'; ctx.fillRect(cx - hw - 30, cy - hh - 18, hw * 2 + 60, hh * 2 + 36); ctx.strokeStyle = 'rgba(40,30,16,0.6)'; ctx.lineWidth = 2; ctx.strokeRect(cx - hw - 30, cy - hh - 18, hw * 2 + 60, hh * 2 + 36); }
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(cx - hw + (flat ? 6 : 0.35 * ppm), cy - hh + (flat ? 8 : 0.5 * ppm), hw * 2, hh * 2);
   ctx.fillStyle = '#f1eee2'; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2);
   ctx.save(); ctx.beginPath(); ctx.rect(cx - hw, cy - hh, hw * 2, hh * 2); ctx.clip();
   for (let i = -20; i <= 20; i++) { ctx.strokeStyle = i % 5 === 0 ? '#9c9a8c' : '#d2cfbf'; ctx.lineWidth = i === 0 ? 1.4 : 0.7;
@@ -1475,6 +1506,16 @@ function drawPaper(w, h, cx, cy) {
       ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke(); } }
   // Paper flutters on the frame.
   const fl = Math.sin(S.t * 2.3) * 0.6; ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(cx - hw, cy - hh, hw * 2 * (0.5 + fl * 0.02), hh * 2);
+  if (!flat) { const L = { dusk: 'rgba(255,190,110,.16)', dawn: 'rgba(120,110,140,.30)', overcast: 'rgba(90,100,112,.18)' }[zTheme()]; if (L) { ctx.fillStyle = L; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2); } ctx.fillStyle = '#3a3a38'; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.fillRect(cx + a * (hw - 1.1 * ppm) - 0.5 * ppm, cy + b * (hh - 0.8 * ppm), ppm, 0.22 * ppm); }
+  }
+}
+const ZHR = 0.375;   // the 4x glass at the zero, small enough to leave the lane around it in view
+const zTheme = () => String(scene.theme.name || 'midday').toLowerCase();
+// The blades an arm's length from your eye: too close to focus on, so they are only soft shapes at the edges.
+let nearCv = null;
+function nearGrass(w, h, o) {
+  if (!nearCv) { nearCv = document.createElement('canvas'); nearCv.width = 56; nearCv.height = 80; const g = nearCv.getContext('2d'); g.lineCap = 'round'; for (const [x, y, dx, t, c] of [[3, 44, 5, 3, '120,104,60'], [9, 56, -5, 2.4, '150,130,78'], [15, 66, 4, 2, '104,92,54'], [51, 48, -4, 3, '132,114,66'], [45, 60, 6, 2.2, '110,96,56'], [40, 69, -4, 1.8, '150,132,82']]) { g.strokeStyle = `rgba(${c},.55)`; g.lineWidth = t; g.beginPath(); g.moveTo(x, 84); g.quadraticCurveTo(x, (84 + y) / 2, x + dx, y); g.stroke(); } }
+  ctx.save(); ctx.globalAlpha *= 0.8; ctx.imageSmoothingQuality = 'high'; const sx = -o.headX * 9000 + Math.sin(S.t * 1.3) * 5, sy = o.headY * 7000; ctx.drawImage(nearCv, -w * 0.08 + sx, h * 0.02 + sy, w * 1.16, h * 1.06); ctx.restore();
 }
 function drawFx(w, h, cx, cy, layer) {
   for (const f of S.fx) {
@@ -1685,8 +1726,9 @@ function drawIrons(w, h, cx, cy, rx, ry) {
 }
 const SCOPE = { on: false, hr: 0 };
 function drawChevronOptic(w, h, cx, cy, rx, ry) {
-  const R = E.RETICLES.chevron_bdc, HR = SCOPE.on ? SCOPE.hr : Math.min(w, h) * 0.43, hx = cx + (rx - cx) * 0.3, hy = cy + (ry - cy) * 0.3;
-  if (!SCOPE.on) { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = '#050605'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
+  const R = E.RETICLES.chevron_bdc, HR = SCOPE.on ? SCOPE.hr : Math.min(w, h) * (inPlace() ? ZHR : 0.43), hx = cx + (rx - cx) * 0.3, hy = cy + (ry - cy) * 0.3;
+  if (!SCOPE.on && inPlace()) { ctx.lineWidth = HR * 0.13; const rg = ctx.createLinearGradient(hx - HR, hy - HR, hx + HR, hy + HR); rg.addColorStop(0, '#3a3e38'); rg.addColorStop(0.45, '#0c0d0b'); rg.addColorStop(1, '#24271f'); ctx.strokeStyle = rg; ctx.beginPath(); ctx.arc(hx, hy, HR * 1.065, 0, 6.283); ctx.stroke(); drawRifleTop(hx, hy + HR * 0.06, HR, h); }
+  else if (!SCOPE.on) { const big = Math.max(w, h) * 2.4; ctx.lineWidth = big; ctx.strokeStyle = '#050605'; ctx.beginPath(); ctx.arc(hx, hy, HR + big / 2, 0, 6.283); ctx.stroke(); }
   const kx = S.kick.x + S.nudge, ky = S.kick.y, sh = Math.min(1, Math.hypot(kx, ky) / 6);
   if (sh > 0.02) { const g = ctx.createRadialGradient(hx + kx * 9, hy - ky * 9, HR * (1 - 0.55 * sh), hx, hy, HR * 1.02); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.95)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.fill(); }
   ctx.lineWidth = 3; ctx.strokeStyle = '#1b1d19'; ctx.beginPath(); ctx.arc(hx, hy, HR, 0, 6.283); ctx.stroke();
@@ -1731,6 +1773,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { brassPile, S, E, G, fpv, rangeday, startRangeDay, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { zlane, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, startRangeDay, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

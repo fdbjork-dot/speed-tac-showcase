@@ -32,11 +32,12 @@ with sync_playwright() as p:
     pg.screenshot(path=f'turret{W}_2_elevation.png'); assert pg.evaluate(Z) == before, 'nothing moves until it is locked in'
     turn('x', -rec[0] * 16); d = pg.evaluate("__LAB.S.dial"); assert d['leftX'] == 0 and d['onMark'], d
     pg.screenshot(path=f'turret{W}_3_set.png')
-    pg.click('#zLeave'); pg.wait_for_timeout(700); assert pg.evaluate("!!__LAB.S.pending && __LAB.S.dial.leftY") == rec[1], 'put it back'
+    pg.click('#zLeave'); pg.wait_for_function("y=>!!__LAB.S.pending && __LAB.S.dial.leftY===y", arg=rec[1], timeout=15000)   # put it back, however slow this machine draws
+    pg.wait_for_function("document.querySelector('#zLeave').textContent.startsWith('Leave')", timeout=15000)
     turn('y', rec[1] * 16); turn('x', -rec[0] * 16); pg.click('#zAdjust'); pg.wait_for_timeout(200)
     assert pg.evaluate(Z) == [before[0] + rec[0], before[1] + rec[1]], pg.evaluate(Z); assert pg.evaluate("__LAB.S.groupNo") == 2
     assert not pg.is_visible('#turrets'); to_group(False); pg.screenshot(path=f'turret{W}_4_loose.png')
     assert pg.is_visible('#zAdjust') == any(pg.evaluate(R))
-    r2, z2 = pg.evaluate(R), pg.evaluate(Z); pg.click('#zAdjust' if any(r2) else '#zLeave'); pg.wait_for_timeout(900)
+    r2, z2 = pg.evaluate(R), pg.evaluate(Z); pg.click('#zAdjust' if any(r2) else '#zLeave'); pg.wait_for_function("!__LAB.S.pending", timeout=15000)
     assert pg.evaluate(Z) == [z2[0] + r2[0], z2[1] + r2[1]], 'the button turns them for you'; assert not pg.evaluate("!!__LAB.S.pending")
     print('OK dials', 'errs', errs); b.close()

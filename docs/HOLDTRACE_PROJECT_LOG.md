@@ -332,3 +332,10 @@ How: `js/rangeday.js`, its own 3D scene with the day's photo wrapped around it, 
 Also: the tower now says "ten round magazine" for the zero (it said nine and gave ten).
 Checked by script and screenshot in four lights, upright and sideways, start to finish. Not known: frame rate and sound on a real phone.
 Next: the safety brief, walking down to your own paper, picking up brass, the ride back with the results. Gemini's three sight renders (Drive, Holdtrace Studio) are for the optic dial.
+
+## 34. The zero as a place (2026-12-24, about 1:20 AM)
+
+Fernandez: zeroing "doesn't feel realistic", no depth, not "okay, I'm here". Cause: the zero was one flat sheet of paper filling the screen, black around the 4x, nothing near your eye and nothing beside or behind the target.
+Built (practice only): a true-scale 25 m lane. You load sitting back from the rifle with a tiny target far down the dirt and other lanes beside it; you settle in and the world narrows to the sight; a held breath brings your eye a quarter closer; at the dials you are up at the paper. The 4x magnifies inside the glass only. A breath lifts your eye a few millimeters, so near grass slides against far dirt.
+Not changed: aim, sway, holes, clicks and scoring all stay in MOA in the engine. Record run keeps the flat paper: a smaller picture changes how the drag feels, and that is Fernandez's call.
+Not known: frame rate on a real phone. It drops sharpness, then falls back to the flat paper if a device cannot keep up.

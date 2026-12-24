@@ -1,6 +1,6 @@
 // One complete release per cache. Bump RELEASE when any shipped asset changes.
 // A new worker waits for current windows to close rather than replacing a running session.
-const RELEASE = 'brass-01';
+const RELEASE = 'zerolane-01';
 const ROOT = new URL(self.registration.scope);
 const PREFIX = 'holdtrace:' + ROOT.pathname + ':';
 const CACHE = PREFIX + RELEASE;
@@ -17,7 +17,7 @@ const ASSETS = [
   ...paths('art/icon-', '192 512 180', '.png'),
   ...paths('art/Barlow-', 'Regular Medium SemiBold Bold', '.ttf'),
   ...paths('art/BarlowCondensed-', 'Medium SemiBold Bold ExtraBold', '.ttf'),
-  ...paths('js/', 'main field journal scene audio card coachui labui sky whycam fpv news turret rangeday fpmodel opticdial brasspile club clubradio locker ambient desert install thumb thumb-panel panorama swipe-test pulse', '.js'),
+  ...paths('js/', 'main field journal scene audio card coachui labui sky whycam fpv news turret rangeday fpmodel opticdial brasspile zerolane club clubradio locker ambient desert install thumb thumb-panel panorama swipe-test pulse', '.js'),
   ...paths('../../js/engine/', 'index assembly_graph body catalog coach cycle daily lab press pulse qual range seating shooter stats tape trajectory util voice weapon zero', '.js'),
   ...paths('../../assets/img/holdtrace/plate_', 'dawn dusk midday overcast', '.jpg'),
   ...paths('../../assets/audio/foley/', 'ar15_556_shot_1 ar15_556_shot_2', '.wav'),
