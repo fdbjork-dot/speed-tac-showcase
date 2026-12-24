@@ -40,6 +40,8 @@ async def main():
                 await pg.evaluate("(g)=>window.__LAB.doStep(g)", G2[st['steps'][0]]); log['steps'] += 1; continue
             if st['mode'] == 'zero':
                 if st['pending']:
+                    if await pg.evaluate("!!window.__LAB.S.walk"):   # the walk down to the paper is offered first: read it from the rifle
+                        await pg.evaluate("(()=>{const z=document.getElementById('zLeave'),a=document.getElementById('zAdjust');(z.hidden?a:z).click()})()"); await pg.wait_for_timeout(300); continue
                     if 'zero' not in shots: await pg.screenshot(path='r_zero.png'); shots['zero'] = 1
                     await pg.evaluate("(document.getElementById('zAdjust').hidden?document.getElementById('zLeave'):document.getElementById('zAdjust')).click()")
                     await pg.wait_for_function("!window.__LAB.S.pending", timeout=5000); continue   # the dials take a moment to turn

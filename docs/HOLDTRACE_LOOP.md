@@ -22,7 +22,7 @@ One job per wake, finished and checked. Take the first one not marked done. If G
 - [x] B2. The zero as a place (asked for by Fernandez at 1:20 AM): js/zerolane.js.
 - [x] C. Load-and-snap start button on "To the firing line" only. Gemini job 6 if it is there. One tap must still work (keyboard, reduced motion).
 - [x] D. Range day, safety brief: a board in the lot, four short rules, skippable.
-- [ ] E. Range day, walk down to your own paper after the first zero group in practice, see the holes, walk back to the dials.
+- [x] E. Range day, walk down to your own paper after the first zero group in practice, see the holes, walk back to the dials.
 - [ ] F. Conditions become a weather dial, difficulty a three-stop lever (Gemini job 4 if it is there).
 - [ ] G. Range day, after: pick up brass, ride the bus back, results in three beats (hits, reason, lesson).
 - [ ] H. Look and fix pass over everything above: phone upright, sideways, small; four lights; speed of the walk.
@@ -69,3 +69,4 @@ Rules for this run: push to engine-v2 only. Update the private preview artifact 
 - 2026-12-24: asked for by Fernandez between jobs: the zero as a place (js/zerolane.js, qa/zerolane.py), see project log section 34. Practice only. Next: C
 - 2026-12-24 02:12: job C (start button): "To the firing line" is now Gemini's load-and-snap switch: hold and the collar loads, let go and it snaps green, slide off and nothing starts, one tap or a key still works (js/snap.js, qa/snap.py upright, sideways and 320 px, record and practice; qa/snap.test.mjs). field_ui.py failed on a 5 s wait with and without this change (this machine loads the 3D slowly), so that wait is now 60 s. Next: D
 - 2026-12-24 03:37: job D (safety brief): a rules board in the lot with four plates that spin round one at a time (muzzle, finger, lane, cease fire), Got it or Skip the brief, with Gemini's range NCO beside it, an ammo hand and shooters firing on lanes 5, 8 and 9 (fp/people.json, one shared picture, far figures); you now glance at lane 8 firing before you lie down. qa/rangeday.py full runs OK in midday upright, overcast upright and midday sideways, the brief alone in dusk; skip OK. If the people fail to load the walk still runs. Next: E
+- 2026-12-24 04:16: job E (your own paper): after a zero group in practice the line goes cold and you can walk the 25 m down, lean in on your own torn holes (Gemini's decals), read them in inches and go back to the dials; Read it from here and Skip ahead are always there, the zero clock waits (js/paperwalk.js, zlane.walk, qa/paperwalk.py in four lights, three sights, upright, sideways and 320 px). Practice robot 38 of 40, no errors, in the flat paper fallback; record run untouched. Next: F

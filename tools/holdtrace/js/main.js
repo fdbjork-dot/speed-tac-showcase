@@ -17,6 +17,7 @@ import { createFpv } from './fpv.js';
 import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
 import { createRangeDay } from './rangeday.js';
+import { walkPose, closeLook, focalFor, TOTAL_S } from './paperwalk.js';
 import { mountSnap } from './snap.js';
 import { createOpticDial } from './opticdial.js';
 import { createZeroLane, ppmAt } from './zerolane.js';
@@ -107,7 +108,7 @@ function rebuild() {
   drag.cancel();
   stats = E.evaluateBuildStats({ ...E.DEFAULT_BUILD, trigger: S.trigger, optic: S.optic === 'chevron_bdc' ? 'optic_prism4x' : S.optic === 'irons' ? 'optic_irons' : 'optic_reddot' });
   lane = isZero() ? { id: 'zero', distanceYd: E.ZERO.distance_yd, plateRadiusIn: 1 } : { id: 'run', distanceYd: 164, plateRadiusIn: 1 };
-  S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null;
+  S.holes = []; S.aim = { x: 0, y: 0 }; S.group = []; S.groupNo = 1; S.pending = null; S.walk = null; $('zLeave').hidden = false;
   S.zero = E.applyBoresight(E.unzeroedState(stats, S.optic === 'chevron_bdc' ? 'meter_100' : S.optic === 'irons' ? E.RETICLES.irons.zero_scheme : 'combat_50_200', 'daily' + G.key));
   zeroPanel(false); newTrack(); resize();
 }
@@ -166,6 +167,36 @@ function fpFrame(dt) {
 // The zero as a place (js/zerolane.js), practice only for now. Your eye moves between three distances: sitting back
 // from the rifle, settled behind the sight, and up at the paper while you turn the dials.
 const zlane = createZeroLane({ base: './fp/', plates: '../../assets/img/holdtrace/', force: qp.has('fp') });
+// Walking down to your own paper after a group (js/paperwalk.js), practice only. The line is cold while you are out there, so the clock waits.
+const holeArt = new Image();
+const canWalk = () => inPlace() && zlane.state === 'ready' && S.pending && S.pending.a.readable && !G.holdoff;
+function offerWalk() {
+  const a = E.analyzeZeroGroup(S.group, S.zero, stats), c = E.coachGroup(a, S.group); S.pending = { a, c };
+  if (!canWalk()) { readGroup(); return; }
+  S.walk = { phase: 'ask', t: 0, last: S.t, foot: 0 }; if (!holeArt.src) holeArt.src = './studio/paper_holes.webp'; $('knob').textContent = 'DECIDE';
+  setCoach('Cease fire. The line is clear.', S.groupNo > 1 ? 'Go down and see what the sights did?' : 'Walk down and see your own five holes?', ''); walkButtons('Walk down', 'Read it from here');
+}
+function walkButtons(a, b) { $('zbtns').style.display = 'flex'; $('turrets').hidden = true; const p = $('zAdjust'), q = $('zLeave'); p.disabled = false; p.hidden = !a; p.textContent = a; q.hidden = !b; q.textContent = b; p.classList.add('rec'); q.classList.remove('rec'); }
+function walkTap(yes) {
+  const k = S.walk; if (k.phase === 'ask') { if (!yes) { endWalk(); return; } k.phase = 'down'; setCoach('Walking down.', '', ''); walkButtons('', 'Skip ahead'); if (matchMedia('(prefers-reduced-motion:reduce)').matches) k.t = TOTAL_S; }
+  else if (k.phase === 'down') k.t = TOTAL_S; else if (k.phase === 'look') { k.phase = 'back'; k.t = 0; audio.rustle(1.2); walkButtons('', ''); $('zbtns').style.display = 'none'; }
+}
+function endWalk() { S.walk = null; $('zLeave').hidden = false; S.zk = null; S.lift = 0; readGroup(); }
+function walkTick(dt) {
+  const k = S.walk; if (!k) return; const gone = S.t - k.last; k.last = S.t; if (G.zw && G.zw.t0 === G.zeroT0) G.zw.t0 += gone; G.zeroT0 += gone;
+  if (!isZero() || !S.pending) { S.walk = null; $('zLeave').hidden = false; return; } if (!inPlace()) { endWalk(); return; }
+  if (k.phase === 'down') { if (!k.hold) k.t += dt; if (k.t >= TOTAL_S) { k.phase = 'look'; const a = S.pending.a, inch = (v) => Math.abs(E.moaToInchesAtZero(v)).toFixed(1), on = a.zeroed || Math.hypot(a.offXMoa, a.offYMoa) <= E.ZERO.center_tolerance_moa; audio.paper(); buzz(10);
+    setCoach(on ? 'Right where it should be.' : `${inch(a.offXMoa)} in ${a.offXMoa > 0 ? 'left' : 'right'}, ${inch(a.offYMoa)} in ${a.offYMoa > 0 ? 'high' : 'low'}.`, `Your holes land ${inch(a.groupMoa)} inches apart at the widest. ${on ? 'Leave the sights alone.' : 'The dials move them all together.'}`, on ? 'good' : 'mid'); walkButtons('Back to the rifle', ''); } }
+  else if (k.phase === 'back') { k.t += dt; if (k.t >= 0.45) endWalk(); }
+}
+function drawWalk(w, h) {
+  const k = S.walk, top = $('coach').offsetTop, head = w > h ? 20 : 70, f1 = h / 2 / Math.tan((w > h ? 21 : 27) * Math.PI / 180), a = S.pending.a, mark = E.zeroTargetMarkMoa(S.zero, stats), eyeY = (head + top) / 2;
+  if (!k.from) k.from = { f: focalFor(ppm), py: h / 2 + (S.lift || 0) };
+  const p = walkPose(k.phase === 'down' ? k.t : TOTAL_S, { from: k.from, f1, end: closeLook({ f: f1, w, clearH: top - head, center: { x: a.centerXMoa, y: a.centerYMoa }, mark }), w, h, eyeY });
+  if (p.step >= 0) { const s = Math.floor(p.step / 1.5); if (s !== k.foot) { k.foot = s; audio.step(0); if (s % 3 === 0) audio.rustle(0.4); } p.bob = -Math.abs(Math.sin(p.step / 1.5 * Math.PI)) * 0.02; p.py += p.bob * p.f / p.d; }
+  zlane.walk(ctx, w, h, p, { wind: windNow(), t: S.t }); ppm = p.ppm; drawSheet(p.px, p.py, w, h, false);
+  if (k.phase === 'back') { ctx.fillStyle = `rgba(6,9,7,${Math.min(1, k.t / 0.36).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
+}
 const inPlace = () => isZero() && !G.record && zlane.ready;
 const zeroNear = (w, h) => Math.min(w / (2 * (E.ZERO.paper_half_width_moa + 1.5)), h / 26);
 function zeroPpm(w, h, dialing) {
@@ -519,7 +550,7 @@ function fire(samples) {
     else if (isZero() && G.mode === 'zero') {
       S.group.push({ impactXMoa: shot.impactXMoa, impactYMoa: shot.impactYMoa }); S.holes.push({ x: shot.impactXMoa, y: shot.impactYMoa, g: S.groupNo });
       S.fx.push({ kind: 'punch', x: shot.impactXMoa, y: shot.impactYMoa, t0: S.t, dur: 0.5 });
-      if (S.group.length >= DZ.rounds_per_group) readGroup();
+      if (S.group.length >= DZ.rounds_per_group) offerWalk();
       else setCoach(`Round ${S.group.length} of ${DZ.rounds_per_group}.`, bs.inPause ? 'That one broke in the pause.' : 'That one broke mid-breath. Wait for the pause.', bs.inPause ? 'good' : 'mid');
     } } });
   // The shot log for the coach, and the why cam: what the sights, the lungs, the heart and the trigger were doing.
@@ -560,11 +591,13 @@ function zeroButtons() {
   $('zAdjust').classList.toggle('rec', turned || c.touchSights); $('zLeave').classList.toggle('rec', !turned && !c.touchSights);
 }
 function zeroAdjust() {
+  if (S.walk) { walkTap(true); return; }
   if (!S.pending || turrets.busy) return; const { a } = S.pending;
   if (turrets.turned || !a.readable || !(a.recommend.clicksX || a.recommend.clicksY)) { nextGroup(true); return; }
   turrets.turnTo({ x: a.recommend.clicksX, y: a.recommend.clicksY }, () => nextGroup(true));
 }
 function zeroLeave() {
+  if (S.walk) { walkTap(false); return; }
   if (!S.pending || turrets.busy) return;
   if (turrets.turned) turrets.turnTo({ x: 0, y: 0 }); else nextGroup(false);
 }
@@ -1335,7 +1368,8 @@ function gameTick() {
   if (radioT && performance.now() > radioT && tower.idle) { $('radio').classList.remove('on'); radioT = 0; }
   // Other lanes are shooting the whole time you are on the line.
   if ((S.windTick = (S.windTick || 0) + 1) % 15 === 0) audio.wind(G.mode === 'menu' || G.mode === 'done' ? 1.5 : windNow());
-  if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => { audio.neighbourShot(s.pan, s.lane); if (Math.abs(s.lane) === 1) S.nbFlash.push({ side: Math.sign(s.lane), t0: S.t }); });
+  if (G.mode !== 'menu' && G.mode !== 'done') scene.neighbourTick(S.t - G.nbT0, (s) => { if (S.walk) return; audio.neighbourShot(s.pan, s.lane); if (Math.abs(s.lane) === 1) S.nbFlash.push({ side: Math.sign(s.lane), t0: S.t }); });
+  walkTick(Math.min(FAST ? 0.4 : 0.05, S.t - (S.walkT || S.t))); S.walkT = S.t;
   if (G.mode === 'zero') { const left = DZ.seconds - (S.t - G.zeroT0); G.zw ||= {}; for (const k of [30, 10]) if (left <= k && G.zw.t0 === G.zeroT0 && !G.zw[k]) { G.zw[k] = 1; banner(`${k} SECONDS`, 900); audio.tick(1200, 0.05, 0.1); } if (G.zw.t0 !== G.zeroT0) G.zw = { t0: G.zeroT0 }; }
   if (G.mode === 'zero' && S.t - G.zeroT0 >= DZ.seconds) { if (S.pending) lockDials(S.pending.a); setCoach('Time.', 'Your zero is what it is.', 'mid'); endZero(); }
   if (G.mode === 'run' && !G.openDone && G.course.opening) { const e0 = G.course.events[G.course.opening.eventIndex], rt0 = S.t - G.t0;
@@ -1367,6 +1401,7 @@ function draw() {
   ctx.save(); if (S.flash > 0) ctx.translate((Math.random() - 0.5) * 6 * S.flash, (Math.random() - 0.5) * 6 * S.flash);
   // Turning the dials you are off the sights and reading the paper: no optic in the way, the mark in the clear above the card.
   const dialing = isZero() && !!S.pending && !$('turrets').hidden;
+  if (S.walk && S.walk.phase !== 'ask' && inPlace()) { drawWalk(w, h); ctx.restore(); return finishDraw(w, h); }
   if (isZero()) { ppm = zeroPpm(w, h, dialing); const top = $('coach').offsetTop, clear = w > h ? 26 : Math.min(84, top * 0.45), want = dialing ? Math.min(0, (clear + top) / 2 + E.zeroTargetMarkMoa(S.zero, stats).y * ppm - scy) : 0;
     S.lift = Math.abs(want - (S.lift || 0)) < 0.5 ? want : (S.lift || 0) + (want - (S.lift || 0)) * 0.22; cy += S.lift; if (inPlace()) cy -= Math.max(0, 1 - (S.zk || 0)) * h * (w > h ? 0.05 : 0.13); drawPaper(w, h, cx, cy); }
   else drawRange(w, h, cx, cy);
@@ -1456,8 +1491,11 @@ function drawFourPower(w, h, cx, cy, rx, ry, s) {
   ctx.lineWidth = HR * 0.12; ctx.strokeStyle = 'rgba(8,9,7,0.94)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.06, 0, 6.283); ctx.stroke();
   ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(rx, ry, HR + HR * 0.115, -2.4, -0.9); ctx.stroke();
 }
-function drawPaper(w, h, cx, cy) {
+// The sheet itself, at any size: the page's own paper, holes and marks.
+function drawSheet(cx, cy, w, h, flat) { drawPaper(w, h, cx, cy, flat ? 'flat' : 'sheet'); }
+function drawPaper(w, h, cx, cy, only = '') {
   const hw = E.ZERO.paper_half_width_moa * ppm, hh = E.ZERO.paper_half_height_moa * ppm, mark = E.zeroTargetMarkMoa(S.zero, stats);
+  if (only) { paper(only === 'flat'); return; }
   if (inPlace()) {
     // The real lane behind the paper, true to scale. A breath lifts your eye a few millimeters, so near grass slides against far dirt.
     const lung = E.breathState(S.phase).lungFill, k = S.zk == null ? 1 : S.zk, o = { shift: cy - h / 2, back: Math.max(0, 1 - k * 1.25), headX: Math.sin(S.t * 0.41) * 0.0035 - S.kick.x * 0.0008, headY: (lung - 0.5) * 0.007 + S.kick.y * 0.0008, wind: windNow(), t: S.t };
@@ -1493,9 +1531,11 @@ function drawPaper(w, h, cx, cy) {
   ctx.setLineDash([5, 4]); ctx.lineWidth = 1.6;
   ctx.strokeStyle = '#27a35c'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.inner_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke();
   ctx.strokeStyle = '#d9822b'; ctx.beginPath(); ctx.arc(mx, my, E.ZERO.outer_ring_moa / 2 * ppm, 0, 6.283); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = '#27a35c'; ctx.font = `600 ${Math.max(9, ppm * 0.9)}px "Barlow Condensed", sans-serif`; ctx.fillText('GROUP HERE', mx + E.ZERO.outer_ring_moa / 2 * ppm + 4, my + 3);
+  ctx.fillStyle = '#27a35c'; ctx.font = `600 ${Math.max(9, ppm * 0.9)}px "Barlow Condensed", sans-serif`; if (S.walk && S.walk.phase !== 'ask') { ctx.textAlign = 'center'; ctx.fillText('GROUP', mx, my); ctx.fillText('HERE', mx, my + ppm * 0.9); ctx.textAlign = 'start'; } else ctx.fillText('GROUP HERE', mx + E.ZERO.outer_ring_moa / 2 * ppm + 4, my + 3);
   ctx.restore();
-  for (const o of S.holes) { const cur = o.g === S.groupNo; ctx.fillStyle = cur ? '#2a2620' : 'rgba(40,60,120,.55)'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill();
+  // Up close they are torn holes in real paper, not dots.
+  if (S.walk && ppm > 7 && holeArt.naturalWidth) S.holes.forEach((o, i) => { const s = 2.5 * ppm, x = cx - o.x * ppm, y = cy - o.y * ppm; ctx.save(); ctx.translate(x, y); ctx.rotate(i * 2.4); if (o.g !== S.groupNo) ctx.globalAlpha = 0.5; ctx.drawImage(holeArt, (i % 4) * 160, 0, 160, 160, -s / 2, -s / 2, s, s); ctx.restore(); });
+  else for (const o of S.holes) { const cur = o.g === S.groupNo; ctx.fillStyle = cur ? '#2a2620' : 'rgba(40,60,120,.55)'; ctx.beginPath(); ctx.arc(cx - o.x * ppm, cy - o.y * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill();
     if (cur) { ctx.strokeStyle = 'rgba(180,140,60,0.8)'; ctx.lineWidth = 1; ctx.stroke(); } }
   if (S.pending && S.pending.a.readable) { const a = S.pending.a, gx = cx - a.centerXMoa * ppm, gy = cy - a.centerYMoa * ppm;
     ctx.strokeStyle = '#d23a2e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(gx, gy, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke();
@@ -1506,7 +1546,7 @@ function drawPaper(w, h, cx, cy) {
       for (const o of S.group) { ctx.globalAlpha = 0.75; ctx.beginPath(); ctx.arc(px + (a.centerXMoa - o.impactXMoa) * ppm, py + (a.centerYMoa - o.impactYMoa) * ppm, Math.max(3, 0.32 * ppm), 0, 6.283); ctx.fill(); }
       ctx.globalAlpha = 1; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, Math.max(8, a.groupMoa / 2 * ppm + 4), 0, 6.283); ctx.stroke(); } }
   // Paper flutters on the frame.
-  const fl = Math.sin(S.t * 2.3) * 0.6; ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(cx - hw, cy - hh, hw * 2 * (0.5 + fl * 0.02), hh * 2);
+  if (!S.walk) { const fl = Math.sin(S.t * 2.3) * 0.6; ctx.fillStyle = 'rgba(0,0,0,0.05)'; ctx.fillRect(cx - hw, cy - hh, hw * 2 * (0.5 + fl * 0.02), hh * 2); }
   if (!flat) { const L = { dusk: 'rgba(255,190,110,.16)', dawn: 'rgba(120,110,140,.30)', overcast: 'rgba(90,100,112,.18)' }[zTheme()]; if (L) { ctx.fillStyle = L; ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2); } ctx.fillStyle = '#3a3a38'; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) ctx.fillRect(cx + a * (hw - 1.1 * ppm) - 0.5 * ppm, cy + b * (hh - 0.8 * ppm), ppm, 0.22 * ppm); }
   }
 }
@@ -1774,6 +1814,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { zlane, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, startRangeDay, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { zlane, get ppm() { return ppm; }, brassPile, S, E, G, fpv, rangeday, startRangeDay, readGroup, offerWalk, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

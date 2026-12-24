@@ -59,7 +59,14 @@ export function createZeroLane({ base, plates, force = false }) {
     const b = back * back * (3 - 2 * back), z = mix(-0.02, 0.80, b); cam.position.set(mix(0, -0.10, b) + headX, mix(EYE, 0.70, b) + headY, z); cam.near = back > 0.02 ? 0.05 : 1.2; cam.aspect = a / h; cam.fov = fovFor(h, ppm); if (shift) cam.setViewOffset(a, h, 0, -shift, a, h); else cam.clearViewOffset(); cam.updateProjectionMatrix(); cam.lookAt(0, CENTER, -DIST);
     w.me.visible = back > 0.02; { const c = clamp((ppm - 0.45) / 0.7); w.plate.material.opacity = c; w.sky.material.opacity = 1 - c; w.sky.visible = c < 1; } w.gu.uT.value = t; w.gu.uW.value = clamp(-wind / 9, -1.4, 1.4); r.render(scene, cam);
   }
+  // Walking down to the paper (js/paperwalk.js): the same lane from a moving eye that always faces the sheet square on, so the drawn paper is an exact scaling.
+  function stroll(a, h, p, { wind = 0, t = 0 }) {
+    if (W !== a || H !== h || w.res !== pr) { W = a; H = h; w.res = pr; r.setPixelRatio(pr); r.setSize(a, h, false); }
+    cam.position.set(p.x, p.y + (p.bob || 0), p.z); cam.rotation.set(0, 0, 0); cam.near = 0.05; cam.aspect = a / h; cam.fov = 2 * Math.atan(h / 2 / p.f) * 180 / Math.PI; cam.setViewOffset(a, h, a / 2 - p.x * p.f / p.d - p.px, h / 2 + (p.y - CENTER) * p.f / p.d - p.py, a, h); cam.updateProjectionMatrix();
+    w.me.visible = p.z > -1.2; const c = clamp((p.ppm * p.d / DIST - 0.45) / 0.7); w.plate.material.opacity = c; w.sky.material.opacity = 1 - c; w.sky.visible = c < 1; w.gu.uT.value = t; w.gu.uW.value = clamp(-wind / 9, -1.4, 1.4); r.render(scene, cam);
+  }
   return {
+    walk(ctx, a, h, p, o) { const now = performance.now(); stroll(a, h, p, o); ctx.drawImage(r.domElement, 0, 0, a, h); last = now; },
     load, light(name) { if (name !== theme) light(name); }, get ready() { return state === 'ready' && !!w.lit; }, get state() { return state; }, get info() { return r && { calls: r.info.render.calls, tris: r.info.render.triangles }; },
     draw(ctx, a, h, o) { const now = performance.now(), gap = now - last; last = now; shoot(a, h, pr, o); ctx.drawImage(r.domElement, 0, 0, a, h); if (force) return;
       // A slow phone gives up sharpness first. One that still cannot keep up gets the flat paper back for the session.
