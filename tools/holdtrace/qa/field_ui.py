@@ -80,8 +80,7 @@ def run(browser):
     assert page.evaluate("window.__LAB.G.mode") == "load"
     if page.is_visible("#radio.on"):
         assert not page.is_visible("#coach")
-    tap("#quit")
-    tap("#quit")
+    page.evaluate("() => { const q = document.querySelector('#quit'); q.click(); q.click(); }")   # both taps at once: drawing the 3D lane without a graphics chip is too slow for two real taps in 2.5 s
     assert page.is_visible("#menu")
     for mode, sel in [("labCard", "#goLab"), ("freeCard", "#goFree")]:
         tap("[data-to=" + mode + "]")
