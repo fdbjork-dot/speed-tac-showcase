@@ -1,0 +1,3 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { quarter, wrap4, thump } from '../js/weatherdial.js';
+test('the ring takes the short way round and wraps', () => { assert.ok(Math.abs(quarter(3.1, -3.1) - (Math.PI * 2 - 6.2) / (Math.PI / 2)) < 1e-9); assert.equal(quarter(0, Math.PI / 2), 1); assert.deepEqual([-1, 0, 4, 5].map(wrap4), [3, 0, 0, 1]); });
+test('the lamp thumps once a beat', () => { const peaks = (bpm) => { let n = 0, up = false; for (let t = 0; t < 60; t += 0.01) { const v = thump(t, bpm) > 0.8; if (v && !up) n++; up = v; } return n; }; assert.equal(peaks(70), 70); assert.equal(peaks(115), 115); });

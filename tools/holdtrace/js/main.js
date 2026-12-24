@@ -19,6 +19,7 @@ import { createTurrets } from './turret.js';
 import { createRangeDay } from './rangeday.js';
 import { walkPose, closeLook, focalFor, TOTAL_S } from './paperwalk.js';
 import { mountSnap } from './snap.js';
+import { createWeatherDial, createLever } from './weatherdial.js';
 import { createOpticDial } from './opticdial.js';
 import { createZeroLane, ppmAt } from './zerolane.js';
 import { mountBrass, loadBrass, drawTumble } from './brasspile.js';
@@ -709,33 +710,38 @@ function runLand(run, shot, why) {
 // ---------------------------------------------------------------- flow
 let famOn = store.get('ht_fam', true) !== false;
 let pracDiff = store.get('ht_prac_diff', 'medium'); if (!E.DAILY.difficulty[pracDiff]) pracDiff = 'medium';
-let pDial = null, fDial = null;
+let pDial = null, fDial = null, wDial = null, lever = null;
 let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_optic', 'red_dot')) ? store.get('ht_prac_optic', 'red_dot') : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
 const presetAssist = (d) => { const a = E.dailyAssists(d); return { count: a.round_count, call: a.reload_call, trueSize: E.dailyTargetScale(d) === 1 }; };
 let pracAssist = { ...presetAssist(pracDiff), ...(store.get('ht_prac_assist', null) || {}) };
 // Your real pulse (practice only: the record run is the same heart for everyone).
 const pulse = createPulse(E); let pracPulse = !!store.get('ht_prac_pulse', false);
 function syncMenu() {
-  [...$('pCond').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.cond === pracCond));
+  [...$('pCond').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.cond === pracCond)); wDial?.set(pracCond);
   $('pCount').setAttribute('aria-pressed', pracAssist.count); $('pCall').setAttribute('aria-pressed', pracAssist.call); $('pTrue').setAttribute('aria-pressed', pracAssist.trueSize);
   syncLab(); syncFree(); renderCork();
-  [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
+  [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff)); lever?.set(pracDiff);
   [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic)); pDial?.set(pracOptic);
   $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
   $('pFpv').setAttribute('aria-pressed', fpOn); $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : '';
 }
-$('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { pracDiff = b.dataset.diff; store.set('ht_prac_diff', pracDiff); pracAssist = presetAssist(pracDiff); store.set('ht_prac_assist', pracAssist); syncMenu(); } };
+function pickDiff(d) { pracDiff = d; store.set('ht_prac_diff', pracDiff); pracAssist = presetAssist(pracDiff); store.set('ht_prac_assist', pracAssist); syncMenu(); }
+$('pDiff').onclick = (e) => { const b = e.target.closest('[data-diff]'); if (b) { if (b.dataset.diff !== pracDiff) clunk(); pickDiff(b.dataset.diff); } };
 for (const [id, key] of [['pCount', 'count'], ['pCall', 'call'], ['pTrue', 'trueSize']]) $(id).onclick = () => { pracAssist[key] = !pracAssist[key]; store.set('ht_prac_assist', pracAssist); syncMenu(); };
 const pracSizeDiff = () => (pracAssist.trueSize ? 'hard' : pracDiff === 'hard' ? 'easy' : pracDiff);
 $('mags').addEventListener('pointerdown', (e) => { e.stopPropagation(); reachForMag(); });
 let pracCond = ['clear', 'night', 'dust', 'rain'].includes(store.get('ht_prac_cond', 'clear')) ? store.get('ht_prac_cond', 'clear') : 'clear';
-$('pCond').onclick = (e) => { const b = e.target.closest('[data-cond]'); if (b) { pracCond = b.dataset.cond; store.set('ht_prac_cond', pracCond); syncMenu(); } };
+$('pCond').onclick = (e) => { const b = e.target.closest('[data-cond]'); if (b) { if (b.dataset.cond !== pracCond) clunk(); pickCond(b.dataset.cond); } };
+function pickCond(c) { pracCond = c; store.set('ht_prac_cond', pracCond); syncMenu(); }
 // Conditions are practice only. Night and rain pick their own light; a dust storm hides far targets and blows harder.
 function setCond(c) { G.cond = c || 'clear'; if (G.cond === 'rain') scene.setGround('damp'); scene.setWeather(G.cond === 'dust' ? 0.93 : G.cond === 'rain' ? 0.22 : 0); if (G.cond === 'night') scene.setTheme('dusk'); else if (G.cond === 'rain') scene.setTheme('overcast'); S.blind = 0; }
 // The optic wheel over each row of buttons (js/opticdial.js). Tapping a button turns the wheel with the same clunk.
 const opticDial = (row, pick) => createOpticDial({ row: $(row), base: './studio/', photo: '../../assets/img/holdtrace/plate_midday.jpg', onPick: pick, onClunk: clunk });
 function clunk() { audio.clunk(); buzz(18); }
+// The weather dial and the difficulty lever (js/weatherdial.js), over their own buttons.
+wDial = createWeatherDial({ row: $('pCond'), base: './studio/', say: $('wSay'), onPick: pickCond, onClunk: clunk, says: { clear: 'What the day gives you.', night: 'Tracers. Your own flash costs you your night eyes.', dust: 'The wind blows almost twice as hard. Far targets fade.', rain: 'Wet ground, gray light, a little less to see.' } });
+lever = createLever({ row: $('pDiff'), base: './studio/', bpm: Object.fromEntries(['easy', 'medium', 'hard'].map((d) => [d, E.dailyDifficulty(d).heartRate])), onPick: pickDiff, onClunk: clunk });
 pDial = opticDial('pOptic', (o) => { pracOptic = o; store.set('ht_prac_optic', o); syncMenu(); });
 $('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { if (b.dataset.optic !== pracOptic) clunk(); pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };

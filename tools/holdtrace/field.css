@@ -303,3 +303,16 @@ summary::-webkit-details-marker {display:none}
 #menu .odial.held {cursor:grabbing}
 #menu .odial + .seg {margin-top:-14px;border-radius:0 0 10px 10px}
 @media (orientation:landscape) and (max-height:520px) {#menu .odial {height:150px}}
+/* The weather dial and the difficulty lever (js/weatherdial.js) */
+#menu .wbox {position:relative;display:grid}
+#menu .wdial,#menu .lever {display:block;width:100%;border-radius:10px 10px 0 0;border:1px solid #8ba0955c;border-bottom:0;cursor:grab;outline-offset:2px;touch-action:pan-y}
+#menu .wdial {height:232px;background:radial-gradient(90% 90% at 32% 46%,#1d2f29,#0a1210)}
+#menu .lever {height:96px}
+#menu .wdial.held,#menu .lever.held {cursor:grabbing}
+#menu .lever + .seg {margin-top:-14px;border-radius:0 0 10px 10px}
+#menu .wdial + .seg {border-radius:0 0 10px 10px}
+#menu #wSay {position:absolute;right:14px;top:0;height:232px;width:calc(34% - 40px);min-width:80px;margin:0;display:flex;flex-direction:column;justify-content:center;gap:5px;pointer-events:none;color:#f6f0dd}
+#menu #wSay b {font:700 21px/1.05 var(--display)}
+#menu #wSay span {font-size:13px;line-height:1.35;color:#c9d3c6}
+#menu #goPrac {position:sticky;bottom:10px;z-index:3;box-shadow:0 0 0 6px #10201e,0 12px 0 6px #10201e,0 -14px 22px 8px #10201e}
+@media (orientation:landscape) and (max-height:520px) {#menu .wdial,#menu #wSay {height:204px} #menu #goPrac {position:static;box-shadow:none}}
