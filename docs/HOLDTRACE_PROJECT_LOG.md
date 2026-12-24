@@ -339,3 +339,22 @@ Fernandez: zeroing "doesn't feel realistic", no depth, not "okay, I'm here". Cau
 Built (practice only): a true-scale 25 m lane. You load sitting back from the rifle with a tiny target far down the dirt and other lanes beside it; you settle in and the world narrows to the sight; a held breath brings your eye a quarter closer; at the dials you are up at the paper. The 4x magnifies inside the glass only. A breath lifts your eye a few millimeters, so near grass slides against far dirt.
 Not changed: aim, sway, holes, clicks and scoring all stay in MOA in the engine. Record run keeps the flat paper: a smaller picture changes how the drag feels, and that is Fernandez's call.
 Not known: frame rate on a real phone. It drops sharpness, then falls back to the flat paper if a device cannot keep up.
+
+## 35. The rest of the night (2026-12-24, 1 AM to 11 AM)
+
+Fernandez asked for an hourly run until 11 AM: take Gemini's art as it lands and build. One job an hour, each on `engine-v2` and in his private preview. The public game and `main` were not touched.
+
+**Built.** Practice and lessons only unless it says otherwise.
+- Sight wheel (`js/opticdial.js`), weather dial and difficulty lever (`js/weatherdial.js`). The plain buttons under them stay the real controls.
+- Brass on the results, one case per scored target (`js/brasspile.js`), and the load-and-snap start button (`js/snap.js`). Both also show on the record run; neither changes a hit or a score.
+- Range day is now whole: safety brief at a rules board with people on the line, desert plants and tumbleweeds on the walk (`js/rangeday.js`), and after the run the brass sweep and the bus home with hits, reason, lesson (`js/rideout.js`).
+- Walk down to your own paper after a zero group (`js/paperwalk.js`).
+- Look inside the trigger in First shots step one and Ride the reset (`js/cutaway.js`).
+- Fixes from Gemini's review of a recorded run: skip for familiarization fire, distance labels that no longer stack, one card at a time, a slimmer menu picture.
+- `qa/sweep_all.py`, a sweep of every light, ground, size and hand. It found targets too close in tone to the dawn and overcast photos and small-phone overlaps; both fixed. The target lift shows on the record run and is the same for everyone; outlines and scoring did not move.
+
+**Gemini's art used:** sight renders, dial metal, start switch, brass sheets, weather dial, bullet holes, people, ride-home sky, dust and rain, brass bucket, desert plants.
+**Not used, and why:** the 3D trigger model was too dark at phone size, so that view is drawn in code. The bus window frame and roadside strip looked blocky. Bus, ammo point, tower and night kit: not needed yet.
+**Not looked at:** packs 15 to 31 landed between about 8:20 and 9:40 AM (sounds, steel targets, bench kit, wind map, ear protection sound, dust and breath, a watch and a range card, more). Read the manifest only. Gemini's notes suggest changing sway and pulse from its own tables: do not, those numbers belong to the engine and the record run must stay the same for everyone.
+
+**Not known:** speed, sound and thumb feel on a real phone. At dawn on range day more than one sun shows if you turn all the way round, because the photo repeats.
