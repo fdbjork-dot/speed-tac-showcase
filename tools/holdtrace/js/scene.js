@@ -43,8 +43,8 @@ export function groundForKey(key) {
 const PLATE = {
   midday:   { ground: [149, 130, 106], top: [95, 128, 178], bottom: [190, 167, 133], lum: 1.0, shadow: { dir: 1, len: 0.35, a: 0.34 } },
   dusk:     { ground: [169, 142, 87],  top: [183, 197, 200], bottom: [146, 130, 109], lum: 0.95, shadow: { dir: -1, len: 1.0, a: 0.34 } },
-  dawn:     { ground: [76, 65, 52],    top: [169, 180, 195], bottom: [66, 59, 50],    lum: 0.62, shadow: { dir: -1, len: 1.1, a: 0.22 } },
-  overcast: { ground: [88, 84, 77],    top: [205, 209, 215], bottom: [88, 81, 70],    lum: 0.72, shadow: { dir: 1, len: 0.4, a: 0.14 } },
+  dawn:     { ground: [76, 65, 52],    top: [169, 180, 195], bottom: [66, 59, 50],    lum: 0.62, own: 1.15, shadow: { dir: -1, len: 1.1, a: 0.22 } },
+  overcast: { ground: [88, 84, 77],    top: [205, 209, 215], bottom: [88, 81, 70],    lum: 0.72, own: 1.2, shadow: { dir: 1, len: 0.4, a: 0.14 } },
 };
 const PLATE_MOA = { w: 720, h: 270, horizon: 0.4396 };   // the plate's size in the game's angles
 export function createScene(E) {
@@ -343,7 +343,8 @@ export function createScene(E) {
     // you never mistake a neighbour's target for yours.
     const nb = opts.nb && (Math.abs(opts.nb) % 2 === 1);
     const c1 = nb ? (st.flash > 0 ? [190, 168, 128] : [164, 140, 100]) : st.flash > 0 ? [96, 112, 74] : [70, 84, 50], c2 = nb ? [112, 92, 62] : [44, 54, 32];
-    if (plates[tKey]) { const L = PLATE[tKey].lum; for (let i = 0; i < 3; i++) { c1[i] = Math.round(c1[i] * L); c2[i] = Math.round(c2[i] * L); } }
+    if (plates[tKey]) { // On the dark photos the plastic catches the sky, so a true-size target still stands out from the brush (qa/sweep_all.py tone).
+      const L = PLATE[tKey].own || PLATE[tKey].lum; for (let i = 0; i < 3; i++) { c1[i] = Math.round(c1[i] * L); c2[i] = Math.round(c2[i] * L); } }
     { const fl = 30 * (st.flash || 0), col = (c, f, add = 0) => `rgb(${Math.round(Math.min(255, c[0] * f * shade + add))},${Math.round(Math.min(255, c[1] * f * shade + add))},${Math.round(Math.min(255, c[2] * f * shade))})`;
       lg.addColorStop(0, col(c1, 1.16, fl)); lg.addColorStop(0.22, col(c1, 1.0, fl)); lg.addColorStop(0.62, col(c2, 1.0)); lg.addColorStop(0.86, col(c2, 0.8)); lg.addColorStop(1, col(c2, 1.08)); }
     ctx.fillStyle = lg; ctx.fill(); ctx.strokeStyle = 'rgba(20,26,14,0.55)'; ctx.lineWidth = Math.max(0.6, ppm * 0.08); ctx.stroke();
@@ -373,7 +374,7 @@ export function createScene(E) {
     }
     // The air between you and the target: further out it loses contrast toward the ground's color.
     { const hz = Math.min(0.95, Math.max(0, Math.min(0.4, (tg.distanceM - 100) / 500)) + weatherHaze * Math.max(0, Math.min(1, (tg.distanceM - 60) / 190))) * k * (1 - fall);
-      if (hz > 0.01) { const c = (PLATE[tKey] || PLATE.midday).bottom; ctx.save(); ctx.globalAlpha = hz; ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.fill(); ctx.restore(); } }
+      if (hz > 0.01) { const q = PLATE[tKey] || PLATE.midday, c = q.own ? q.bottom.map((v, i) => Math.round(v + (q.top[i] - v) * 0.35 * (1 - weatherHaze))) : q.bottom; ctx.save(); ctx.globalAlpha = hz; ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.beginPath(); silhouettePath(ctx, P, sm); ctx.fill(); ctx.restore(); } }
   }
   // The outline is the engine's (E.SILHOUETTES), so what you see is exactly what scores.
   function silhouettePath(ctx, P, small) {

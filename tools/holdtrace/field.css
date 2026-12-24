@@ -335,3 +335,46 @@ summary::-webkit-details-marker {display:none}
   #menu:has(.jump button[aria-current]:not([data-to=mToday])) .station {visibility:hidden}
   #menu:has(.jump button[aria-current]:not([data-to=mToday])) #clubHome {top:calc(16px + var(--safe-t));bottom:auto;left:var(--gutter);right:auto}
 }
+/* Found by qa/sweep_all.py */
+@media (orientation:portrait) and (max-height:700px) {
+  #view:not(.looking) #clear {top:calc(92px + var(--safe-t));padding:9px 12px;bottom:auto}
+  #view:not(.looking) #clear canvas {display:none}
+  #view:not(.looking) #clear h3 {font-size:20px;letter-spacing:.03em}
+  #view:not(.looking) #clear li {padding:4px 8px;font-size:15px}
+  #view:not(.looking) #clear p {margin:4px 0 0;font-size:13px}
+}
+@media (orientation:portrait) {#view:has(#clear:not([hidden])) :is(#coach,#coachTab) {visibility:hidden}}
+#view #tally {max-width:min(62%,100% - 208px)}
+@media (orientation:portrait) and (max-width:340px) {
+  #app #view:not(:has(#turrets:not([hidden]))) #quit {top:calc(116px + var(--safe-t))}
+  #view #famSkip {top:calc(168px + var(--safe-t))}
+}
+@media (orientation:portrait) and (max-width:379px) {
+  #view:not(.looking) #clear {top:calc(100px + var(--safe-t))}
+  #app #view #radio {top:calc(88px + var(--safe-t))}
+}
+/* Sideways: the tower speaks below the hit marks, and the card stops at the trigger. */
+@media (orientation:landscape) and (max-height:520px) {
+  #view #tally {max-width:62%}
+  #app #view #radio {top:calc(var(--safe-t) + 76px)}
+  #app.lefty #view #radio {right:calc(var(--tr) + 100px)}
+  #app #view:not(.looking) #clear {top:calc(76px + var(--safe-t));left:calc(var(--tl) + 8px);right:calc(var(--tr) + var(--slim,0px) + 154px);width:auto;margin:0 auto;max-width:520px}
+  #app.lefty #view:not(.looking) #clear {left:calc(var(--tl) + var(--slim,0px) + 154px);right:calc(var(--tr) + 100px)}
+}
+/* On a short, narrow sideways screen the trigger reaches the right column: the magazine count sits beside the
+   magazines, and the wind and Skip move left, where you can read them. */
+@media (orientation:landscape) and (max-height:520px) and (max-width:779px) {
+  #app #mags {flex-wrap:nowrap;max-width:none;align-items:center}
+  #app #mags .mlab {order:-1;width:auto;margin:0 6px 0 0;white-space:nowrap}
+  #app #hWind {position:absolute;top:calc(80px + var(--safe-t));left:calc(var(--tl) + 52px)}
+  #app.lefty #hWind {left:auto;right:var(--tr)}
+  #view #famSkip {top:calc(6px + var(--safe-t));right:calc(var(--tr,10px) + 74px)}
+  #app #view #radio {left:calc(var(--tl) + 146px);right:auto;transform:none;width:min(300px,100vw - var(--tl) - var(--tr) - 312px)}
+  #app.lefty #view #radio {left:calc(var(--tl) + 152px);right:auto;width:min(270px,100vw - var(--tl) - var(--tr) - 262px)}
+  #app #view:not(.looking) #clear {top:calc(98px + var(--safe-t));padding:6px 10px}
+  #app.lefty #view:not(.looking) #clear {right:calc(var(--tr) + 8px)}
+  #view:not(.looking) #clear h3 {font-size:17px;margin:0}
+  #view:not(.looking) #clear li {font-size:12px;padding:4px 6px}
+  #view:not(.looking) #clear #clT {display:none}
+  #view:not(.looking) #clear #clNow {margin:4px 0 0;font-size:14px}
+}
