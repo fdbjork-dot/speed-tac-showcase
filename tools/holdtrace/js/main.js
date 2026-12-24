@@ -18,6 +18,7 @@ import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
 import { createRangeDay } from './rangeday.js';
 import { createOpticDial } from './opticdial.js';
+import { mountBrass, loadBrass, drawTumble } from './brasspile.js';
 
 const $ = (id) => document.getElementById(id);
 const whycam = createWhyCam(document.getElementById('why'), E);
@@ -1139,6 +1140,8 @@ function startUnload() {
   setPad('unload', list); setCoach('Unload and show clear.', `Mag out, lock the bolt back, show it clear. ${E.DAILY.clear_s} seconds.`, 'mid');
   later(() => { if (G.mode === 'cease' && padMode === 'unload') { G.notCleared = true; clearCard(null, 'bad'); showCall('pen', 'NOT CLEARED', `minus ${E.DAILY.penalties.not_cleared}`); setCoach('Not cleared.', `Minus ${E.DAILY.penalties.not_cleared}. Always unload and show clear.`, 'bad'); setPad('off'); later(finish, 900); } }, E.DAILY.clear_s * 1000);
 }
+// The pile on the results. The marks are the engine's: one case for every target it scored.
+const brassArt = loadBrass('./studio/'), brassPile = mountBrass({ box: $('dBrass'), art: brassArt, audio, buzz });
 function finish() {
   setTimeout(() => { $('clear').hidden = true; }, FAST ? 0 : 1200); whycam.hide();
   if (G.mode === 'done') return; G.mode = 'done'; banner(''); setPad('off'); setTimeout(() => { $('hud').hidden = true; $('tally').hidden = true; $('clockBar').hidden = true; $('radio').classList.remove('on'); $('quit').hidden = true; }, FAST ? 0 : 400);
@@ -1163,7 +1166,7 @@ function finish() {
     const nco = i === a.length - 1 && /^Range NCO:/.test(t);
     return nco ? `<p class="nco"><span>Range NCO</span>${t.replace(/^Range NCO:\s*(.)/, (m, c) => c.toUpperCase())}</p>` : `<p class="${i === 0 ? 'head' : ''}">${t}</p>`; }).join('');
   drawResultCard($('dCard'), { E, G, S, r, code, marks, streak: streak(E.dailyKey()), challenge: CHALLENGE, reloadAvg, iaAvg, scene, band, newPb });
-  drawPlot($('dPlot'), G.plot);
+  drawPlot($('dPlot'), G.plot); brassPile.show(marks);
   { const ex = S.zero ? S.zero.errorXMoa + S.zero.clicksX * S.zero.clickMoa : 0, ey = S.zero ? S.zero.errorYMoa + S.zero.clicksY * S.zero.clickMoa : 0;
     G.coach = renderCoach($('dCoach'), { E, log: G.log || [], ctx: { baseBpm: G.realBpm || S.hr, zeroErrXMoa: G.holdoff ? 0 : ex, zeroErrYMoa: G.holdoff ? 0 : ey, hand: lefty ? 'left' : 'right', optic: S.optic, difficulty: G.diff }, result: r, cap, name: G.name }); }
   boardHtml($('dBoard'), E.dailyKey(), G.record ? code : null);
@@ -1487,6 +1490,7 @@ function drawFx(w, h, cx, cy, layer) {
         if (t2 < tB) { by = gY - (vy2 * t2 - GR * t2 * t2 / 2); if (f.clinked < 2 && t2 > tB * 0.98) f.clinked = 2; } else { by = gY; rot = f.tumble + (tLand + tB) * f.spin + 0.2; if (f.clinked < 2) { f.clinked = 2; audio.brass && audio.brass(f.tone, 0.5); } } }
       bx += f.fwd * w * 0.25 * Math.min(1, el * 2); const sc = 1 - f.fwd * 0.5 * Math.min(1, el * 2), fade = el > f.dur - 0.3 ? Math.max(0, (f.dur - el) / 0.3) : 1;
       if (bx > w + 20) continue;
+      if (brassArt.sooty.naturalWidth) { ctx.globalAlpha = fade; drawTumble(ctx, brassArt.sooty, bx, by, rot, f.len * 2.3 * sc); ctx.globalAlpha = 1; continue; }
       ctx.save(); ctx.globalAlpha = fade; ctx.translate(bx, by); ctx.rotate(rot); ctx.scale(sc, sc); const L = f.len * 1.25, bg = ctx.createLinearGradient(0, -3.2, 0, 3.2); bg.addColorStop(0, '#f6dc8c'); bg.addColorStop(0.45, '#c9a046'); bg.addColorStop(1, '#7a5c22');
       ctx.fillStyle = bg; ctx.fillRect(-L / 2, -3.2, L, 6.4); ctx.fillStyle = '#5a4520'; ctx.fillRect(L / 2 - 2.6, -3.2, 2.6, 6.4); ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(-L / 2 + 1, -2.3, L - 5, 1.1); ctx.restore(); continue; }
     if (f.kind === 'scar') { const sc = (0.38 + 0.95 * f.near) * Math.max(0.85, ppm / 2.3), al = 0.55 * Math.min(1, (f.dur - (S.t - f.t0)) / 6);
@@ -1727,6 +1731,6 @@ $('dChallengeBtn').onclick = async () => {
 rebuild(); showMenu(); requestAnimationFrame(frame);
 
 // Test hooks (tools/holdtrace/robot.py).
-window.__LAB = { S, E, G, fpv, rangeday, startRangeDay, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
+window.__LAB = { brassPile, S, E, G, fpv, rangeday, startRangeDay, readGroup, setPad, setPosition, startLab, startDrill, startFree, setFreeDist, showFreeResult, whycam, startUnload, reachForMag, pulse, upTargets, get stats() { return stats; }, windNow, startGame, startRun: () => { if (G.mode === 'zero') { S.pending = null; endZero(); } }, finish, doStep, classify, get padMode() { return padMode; }, get steps() { return steps.slice(stepIdx); },
   audio, info: () => ({ ppm, needPx: Math.ceil(slideNeed() * S.track.lengthPx * 0.48), inPause: E.breathState(S.phase).inPause, lastPress, pending: S.pending ? S.pending.c.call : null,
     rounds: S.zero ? S.zero.roundsFired : 0, kick: Math.hypot(S.kick.x, S.kick.y), shots: G.shots, group: S.group.length, mode: G.mode, pad: padMode }) };

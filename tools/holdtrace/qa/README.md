@@ -9,6 +9,7 @@ Run each script from inside this folder; screenshots land here (they are git-ign
 - `first.py [miss]` plays the First shots lesson (card, each step, result).
 - `reset.py [lift|wide]` plays the Ride the reset lesson with a real pointer: press, hold, ease to the reset, press again (`lift` comes all the way off every time, so nothing may pass; `wide` is landscape).
 - `fp.py [left] [wide]` plays every hand action in the first person view and writes one contact sheet `fp_sheet*.png` (software WebGL here is slow; frame cost is only real on a phone).
+- `brass.py` finishes runs with 0, 1, 18 and 40 hits and checks the pile. `node --test brass.test.mjs` checks the little bodies: right count, all inside, none standing in each other, and it comes to rest.
 - `opticdial.py [wide|small]` turns the optic wheel on Practice and Long range: a half push falls back, a full one clunks over, both ends stop, arrow keys work.
 - `rangeday.py [wide] [skip] [dusk|dawn|overcast]` plays range day from the bus to the firing line with a real pointer (about 7 minutes without a graphics chip). `node --test rangeday.test.mjs` checks the magazine feel.
 - `turret.py [wide|small]` turns the zero dials with a real pointer, checks the rifle got those clicks, puts them back, and lets the button do it. `node --test turret.test.mjs` checks the detent.
