@@ -2,6 +2,7 @@
 // go = the menu tab it opens (data-to) and, if given, the button to point at. id must never be reused:
 // closing the card remembers the newest id, so it comes back only when there is something newer.
 export const NEWS = [
+  { id: 'opticdial-1224', title: 'Turn the wheel, pick your sight', text: 'Red dot, 4x or irons on one heavy wheel, with a look through each before you choose.', go: { tab: 'pracCard', btn: 'goPrac' } },
   { id: 'rangeday-1224', title: 'Range day', text: 'Step off the bus, thumb ten rounds in and walk through the grass to Lane 7. Practice only, skip any time.', go: { tab: 'pracCard', btn: 'goDay' } },
   { id: 'turret-1224', title: 'Turn your own sights', text: 'Real dials at the zero. Every click is one click on paper, and you see the group walk to the mark.', go: { tab: 'pracCard', btn: 'goPrac' } },
   { id: 'ground-1223', title: 'New dirt every day', text: 'Dry, damp after rain, pale or red. The same for everyone that day.', go: null },

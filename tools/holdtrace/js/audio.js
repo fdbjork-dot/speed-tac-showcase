@@ -114,6 +114,8 @@ export function createAudio(urls) {
   let detentAt = 0;
   const detent = (dir = 1) => { if (!ok()) return; const t = detentAt = Math.max(ac.currentTime, Math.min(ac.currentTime + 0.3, detentAt + 0.026)), j = 1 + (Math.random() - 0.5) * 0.05;
     noiseBurst(t, 0.009, 3900 * j, 3, 0.34, 0, 2, 0); tone(t, (dir > 0 ? 2350 : 2180) * j, 1500, 0.016, 0.07, 'triangle', 0, 0); tone(t + 0.003, 430 * j, 300, 0.022, 0.12, 'sine', 0, 0); };
+  // A heavy wheel dropping into its notch: the catch, the weight arriving, a short ring.
+  const clunk = () => { if (!ok()) return; const t = ac.currentTime, j = 1 + (Math.random() - 0.5) * 0.06; noiseBurst(t, 0.012, 2600 * j, 2.4, 0.4, 0, 2, 0); tone(t + 0.004, 165 * j, 82, 0.075, 0.34, 'sine', 0, 0); noiseBurst(t + 0.006, 0.045, 620 * j, 1.4, 0.3, 0, 3, 0); tone(t + 0.008, 1480 * j, 1390, 0.07, 0.035, 'triangle', 0, 0); };
   // Range day: boots on gravel or dirt, grass against your legs, a round pushed into a magazine, the bus door.
   const step = (gravel = 0) => { if (!ok()) return; const t = ac.currentTime, v = 0.8 + Math.random() * 0.4, pan = (stepL = -stepL) * 0.12; noiseBurst(t, 0.07, 190 * v, 0.8, 0.5, pan, 3, 0); noiseBurst(t + 0.015, 0.10, (gravel ? 2300 : 1150) * v, 0.7, gravel ? 0.2 : 0.09, pan, 2, 0); if (gravel) for (let i = 0; i < 3; i++) noiseBurst(t + 0.03 + Math.random() * 0.07, 0.014, 2600 + Math.random() * 2600, 3, 0.12, pan, 1, 0); };
   let stepL = 1;
@@ -176,7 +178,7 @@ export function createAudio(urls) {
 
   return {
     quietMenu(){ if (windGain && ac) windGain.gain.setTargetAtTime(0,ac.currentTime,.04); },
-    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, step, rustle, seatRound, busDoor, tap, tick, heartbeat, takeup, tower,
+    paper, arrival, unlock, wind, shot, brass, muffle, neighbourShot, click, magOut, magIn, boltRelease, rack, lockBack, safety, trigReset, grit, detent, clunk, step, rustle, seatRound, busDoor, tap, tick, heartbeat, takeup, tower,
     set on(v) { on = !!v; if (on) unlock(); if (master) master.gain.value = on ? 0.9 : 0; }, get on() { return on; },
     get state() { return !ac ? 'locked' : ac.state; }, get unlocked() { return unlocked; }, get loaded() { return Object.keys(buf); },
   };

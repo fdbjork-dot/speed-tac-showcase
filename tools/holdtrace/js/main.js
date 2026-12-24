@@ -17,6 +17,7 @@ import { createFpv } from './fpv.js';
 import { createNews } from './news.js';
 import { createTurrets } from './turret.js';
 import { createRangeDay } from './rangeday.js';
+import { createOpticDial } from './opticdial.js';
 
 const $ = (id) => document.getElementById(id);
 const whycam = createWhyCam(document.getElementById('why'), E);
@@ -659,6 +660,7 @@ function runLand(run, shot, why) {
 // ---------------------------------------------------------------- flow
 let famOn = store.get('ht_fam', true) !== false;
 let pracDiff = store.get('ht_prac_diff', 'medium'); if (!E.DAILY.difficulty[pracDiff]) pracDiff = 'medium';
+let pDial = null, fDial = null;
 let pracOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_prac_optic', 'red_dot')) ? store.get('ht_prac_optic', 'red_dot') : 'red_dot', pracDrill = !!store.get('ht_prac_drill', false), pracHold = !!store.get('ht_prac_hold', false), pracSpot = !!store.get('ht_prac_spot', false);
 const presetAssist = (d) => { const a = E.dailyAssists(d); return { count: a.round_count, call: a.reload_call, trueSize: E.dailyTargetScale(d) === 1 }; };
 let pracAssist = { ...presetAssist(pracDiff), ...(store.get('ht_prac_assist', null) || {}) };
@@ -669,7 +671,7 @@ function syncMenu() {
   $('pCount').setAttribute('aria-pressed', pracAssist.count); $('pCall').setAttribute('aria-pressed', pracAssist.call); $('pTrue').setAttribute('aria-pressed', pracAssist.trueSize);
   syncLab(); syncFree(); renderCork();
   [...$('pDiff').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.diff === pracDiff));
-  [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic));
+  [...$('pOptic').children].forEach((b) => b.setAttribute('aria-pressed', b.dataset.optic === pracOptic)); pDial?.set(pracOptic);
   $('mFam').setAttribute('aria-pressed', famOn); $('mTilt').setAttribute('aria-pressed', tiltOn); $('mLefty').setAttribute('aria-pressed', lefty); app.classList.toggle('lefty', lefty);
   $('pFpv').setAttribute('aria-pressed', fpOn); $('pPulse').setAttribute('aria-pressed', pracPulse); $('pDrill').setAttribute('aria-pressed', pracDrill); $('pHold').setAttribute('aria-pressed', pracHold); $('pSpot').setAttribute('aria-pressed', pracSpot); $('mSnd').setAttribute('aria-pressed', audio.on);
   $('sndState').textContent = !audio.on ? '(off)' : '';
@@ -682,7 +684,11 @@ let pracCond = ['clear', 'night', 'dust', 'rain'].includes(store.get('ht_prac_co
 $('pCond').onclick = (e) => { const b = e.target.closest('[data-cond]'); if (b) { pracCond = b.dataset.cond; store.set('ht_prac_cond', pracCond); syncMenu(); } };
 // Conditions are practice only. Night and rain pick their own light; a dust storm hides far targets and blows harder.
 function setCond(c) { G.cond = c || 'clear'; if (G.cond === 'rain') scene.setGround('damp'); scene.setWeather(G.cond === 'dust' ? 0.93 : G.cond === 'rain' ? 0.22 : 0); if (G.cond === 'night') scene.setTheme('dusk'); else if (G.cond === 'rain') scene.setTheme('overcast'); S.blind = 0; }
-$('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
+// The optic wheel over each row of buttons (js/opticdial.js). Tapping a button turns the wheel with the same clunk.
+const opticDial = (row, pick) => createOpticDial({ row: $(row), base: './studio/', photo: '../../assets/img/holdtrace/plate_midday.jpg', onPick: pick, onClunk: clunk });
+function clunk() { audio.clunk(); buzz(18); }
+pDial = opticDial('pOptic', (o) => { pracOptic = o; store.set('ht_prac_optic', o); syncMenu(); });
+$('pOptic').onclick = (e) => { const b = e.target.closest('[data-optic]'); if (b) { if (b.dataset.optic !== pracOptic) clunk(); pracOptic = b.dataset.optic; store.set('ht_prac_optic', pracOptic); syncMenu(); } };
 $('pDrill').onclick = () => { pracDrill = !pracDrill; store.set('ht_prac_drill', pracDrill); syncMenu(); };
 $('pSpot').onclick = () => { pracSpot = !pracSpot; store.set('ht_prac_spot', pracSpot); syncMenu(); };
 $('pHold').onclick = () => { pracHold = !pracHold; store.set('ht_prac_hold', pracHold); syncMenu(); };
@@ -912,11 +918,12 @@ $('corkClear').onclick = () => { if ($('corkClear').dataset.armed !== '1') { $('
 // of flight and wind in the day's air. Perfect zero, no stoppages, not scored.
 let freeOptic = ['red_dot', 'chevron_bdc', 'irons'].includes(store.get('ht_free_optic', 'chevron_bdc')) ? store.get('ht_free_optic', 'chevron_bdc') : 'chevron_bdc', freeWind = !!store.get('ht_free_wind', false), freeDist = E.FREE.distances_m.includes(store.get('ht_free_dist', 300)) ? store.get('ht_free_dist', 300) : 300;
 function syncFree() {
-  [...$('fOptic').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.optic === freeOptic)); $('fWind').setAttribute('aria-pressed', freeWind);
+  [...$('fOptic').children].forEach((x) => x.setAttribute('aria-pressed', x.dataset.optic === freeOptic)); fDial?.set(freeOptic); $('fWind').setAttribute('aria-pressed', freeWind);
   if (!$('fDist').options.length) $('fDist').innerHTML = E.FREE.distances_m.map((d) => `<option value="${d}">${d} m</option>`).join(''); $('fDist').value = String(freeDist);
   store.set('ht_free_optic', freeOptic); store.set('ht_free_wind', freeWind); store.set('ht_free_dist', freeDist);
 }
-$('fOptic').onclick = (e) => { const x = e.target.closest('[data-optic]'); if (x) { freeOptic = x.dataset.optic; syncFree(); } };
+fDial = opticDial('fOptic', (o) => { freeOptic = o; syncFree(); }); fDial.set(freeOptic);
+$('fOptic').onclick = (e) => { const x = e.target.closest('[data-optic]'); if (x) { if (x.dataset.optic !== freeOptic) clunk(); freeOptic = x.dataset.optic; syncFree(); } };
 $('fWind').onclick = () => { freeWind = !freeWind; syncFree(); }; $('fDist').onchange = (e) => { freeDist = Number(e.target.value); syncFree(); };
 $('goFree').onclick = () => startFree();
 // Where a free play target stands in the picture: on the lane's own ground out to 300 m, then closing on the horizon the way distance does.

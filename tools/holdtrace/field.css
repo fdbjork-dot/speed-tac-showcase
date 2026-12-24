@@ -298,3 +298,8 @@ summary::-webkit-details-marker {display:none}
   .arriving .panes .facts, .arriving .panes #goRec, .arriving .panes #toPractice {animation:pageIn .52s var(--ease)}
   #preferences[open] {animation:pageIn .24s var(--ease)}
 }
+/* The optic wheel (js/opticdial.js) */
+#menu .odial {display:block;width:100%;height:176px;border-radius:10px 10px 0 0;border:1px solid #8ba0955c;border-bottom:0;touch-action:pan-y;cursor:grab;outline-offset:2px}
+#menu .odial.held {cursor:grabbing}
+#menu .odial + .seg {margin-top:-14px;border-radius:0 0 10px 10px}
+@media (orientation:landscape) and (max-height:520px) {#menu .odial {height:150px}}
